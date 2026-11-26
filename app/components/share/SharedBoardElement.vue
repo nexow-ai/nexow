@@ -3,13 +3,21 @@
 // interactive twin is dashboard/BoardElementBox.vue; this one only paints —
 // no drag, no resize, no editing — and sizes its SVG in percentages so it
 // needs no live pixel measurements (the shared canvas is %-positioned).
-import { isBoardMediaKind, type BoardElement } from '~/utils/dashboard/boardElement'
+import { boardHeads, isBoardLinearKind, isBoardMediaKind, isBoardShapeKind, type BoardElement } from '~/utils/dashboard/boardElement'
+import { shapePath } from '~/utils/dashboard/boardShapes'
 
 const props = defineProps<{ element: BoardElement }>()
 
 const isText = computed(() => props.element.kind === 'text' || props.element.kind === 'note')
 const isMedia = computed(() => isBoardMediaKind(props.element.kind))
-const isLinear = computed(() => props.element.kind === 'line' || props.element.kind === 'arrow')
+const isLinear = computed(() => isBoardLinearKind(props.element.kind))
+const isShape = computed(() => isBoardShapeKind(props.element.kind))
+const isCard = computed(() => ['link', 'doc', 'checklist', 'mermaid'].includes(props.element.kind))
+// Drawn in a 100×100 viewBox stretched over the box; strokes stay their real width.
+const shapeD = computed(() => (isShape.value ? shapePath(props.element.kind, 100, 100, 2) : null))
+// A bound connector's stored box and dir are kept current by the live canvas, so the
+// legacy corner-to-corner line points the right way here too.
+const heads = computed(() => boardHeads(props.element))
 
 const ink = computed(() =>
   props.element.kind === 'note' ? '#1f2937' : props.element.color || 'var(--ui-text, #334155)'
@@ -22,12 +30,15 @@ const hasSrc = computed(() => !!(props.element.src ?? '').trim())
 // Percentage endpoints per orientation (the read-only trade-off: a hair less
 // padding fidelity than the live canvas, but zero measuring).
 const linePts = computed(() => {
+  let p: { x1: string; y1: string; x2: string; y2: string }
   switch (props.element.dir ?? 'h') {
-    case 'v': return { x1: '50%', y1: '4%', x2: '50%', y2: '96%' }
-    case 'dd': return { x1: '4%', y1: '4%', x2: '96%', y2: '96%' }
-    case 'du': return { x1: '4%', y1: '96%', x2: '96%', y2: '4%' }
-    default: return { x1: '4%', y1: '50%', x2: '96%', y2: '50%' }
+    case 'v': p = { x1: '50%', y1: '4%', x2: '50%', y2: '96%' }; break
+    case 'dd': p = { x1: '4%', y1: '4%', x2: '96%', y2: '96%' }; break
+    case 'du': p = { x1: '4%', y1: '96%', x2: '96%', y2: '4%' }; break
+    default: p = { x1: '4%', y1: '50%', x2: '96%', y2: '50%' }
   }
+  // Same as the live canvas: `reverse` puts the head on the other end.
+  return props.element.reverse ? { x1: p.x2, y1: p.y2, x2: p.x1, y2: p.y1 } : p
 })
 const markerId = computed(() => `sb-ah-${props.element.id}`)
 </script>
@@ -64,7 +75,7 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
     </div>
 
     <!-- Shape / line drawing -->
-    <svg v-else-if="!isText" class="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+    <svg v-else-if="element.kind === 'rect' || element.kind === 'ellipse'" class="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
       <rect
         v-if="element.kind === 'rect'"
         x="2%"
@@ -75,27 +86,48 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
         :style="{ stroke: ink, fill: ink, fillOpacity: element.filled ? 0.18 : 0, strokeWidth: thickness }"
       />
       <ellipse
-        v-else-if="element.kind === 'ellipse'"
+        v-else
         cx="50%"
         cy="50%"
         rx="48%"
         ry="48%"
         :style="{ stroke: ink, fill: ink, fillOpacity: element.filled ? 0.18 : 0, strokeWidth: thickness }"
       />
-      <template v-else-if="isLinear || element.kind === 'line' || element.kind === 'arrow'">
-        <defs v-if="element.kind === 'arrow'">
-          <marker :id="markerId" markerWidth="7" markerHeight="6" refX="5.5" refY="3" orient="auto">
-            <path d="M0,0 L6,3 L0,6 z" :style="{ fill: ink }" />
-          </marker>
-        </defs>
-        <line
-          v-bind="linePts"
-          stroke-linecap="round"
-          :marker-end="element.kind === 'arrow' ? `url(#${markerId})` : undefined"
-          :style="{ stroke: ink, strokeWidth: thickness }"
-        />
-      </template>
     </svg>
+    <svg v-else-if="shapeD" class="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path
+        :d="shapeD"
+        vector-effect="non-scaling-stroke"
+        stroke-linejoin="round"
+        :style="{ stroke: ink, fill: ink, fillOpacity: element.filled ? 0.18 : 0, strokeWidth: thickness }"
+      />
+    </svg>
+    <svg v-else-if="isLinear" class="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+      <defs v-if="heads.start || heads.end">
+        <marker :id="markerId" markerWidth="7" markerHeight="6" refX="5.5" refY="3" orient="auto-start-reverse">
+          <path d="M0,0 L6,3 L0,6 z" :style="{ fill: ink }" />
+        </marker>
+      </defs>
+      <line
+        v-bind="linePts"
+        stroke-linecap="round"
+        :marker-start="heads.start ? `url(#${markerId})` : undefined"
+        :marker-end="heads.end ? `url(#${markerId})` : undefined"
+        :style="{ stroke: ink, strokeWidth: thickness }"
+      />
+    </svg>
+    <div
+      v-else-if="element.kind === 'frame'"
+      class="absolute inset-0 rounded-xl border-[1.5px] border-dashed"
+      :style="{ borderColor: element.color || 'var(--ui-border-accented, #94a3b8)' }"
+    >
+      <span
+        v-if="hasContent"
+        class="absolute left-3 top-2 truncate font-semibold"
+        :style="{ fontSize: `${fontSize}px`, color: element.color || 'var(--ui-text-muted, #64748b)' }"
+      >{{ element.content }}</span>
+    </div>
+    <DashboardBoardElementCard v-else-if="isCard" :element="element" />
 
     <!-- Text: fills the box (text / note) or sits centred (shapes / lines) -->
     <div
@@ -105,7 +137,7 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
       :style="{ fontSize: `${fontSize}px`, lineHeight: 1.35, color: ink }"
     >{{ element.content }}</div>
     <div
-      v-else-if="!isText && !isMedia && hasContent"
+      v-else-if="(isShape || isLinear) && hasContent"
       class="absolute inset-0 flex items-center justify-center"
     >
       <div

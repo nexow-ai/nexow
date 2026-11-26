@@ -27,6 +27,7 @@ import { markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { embedWidgetCode, embedWidgetTitle } from '~/utils/dashboard/embedWidget'
 import { boardElementDefaults, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
+import { applyElementsPlan, dropDanglingConnectors, type BoardPlanInput } from '~/utils/dashboard/boardPlan'
 import { canvasScrollEnabled, defaultWidgetTitle, uid } from '~/utils/dashboard/tree'
 import type { Dashboard, PlaceOnScreen } from '~/widgets/dashboards/types'
 
@@ -36,6 +37,7 @@ export interface ContentOpsCtx {
   placeOnScreen: PlaceOnScreen
   avoidTinySlot: () => boolean
 }
+
 
 export function createContentOps(ctx: ContentOpsCtx) {
   const { getDashboard, snapshot, placeOnScreen, avoidTinySlot } = ctx
@@ -335,6 +337,7 @@ export function createContentOps(ctx: ContentOpsCtx) {
     if (idx === -1 || list[idx]!.locked) return
     snapshot()
     list.splice(idx, 1)
+    dropDanglingConnectors(list, new Set([elementId]))
   }
 
   /**
@@ -343,41 +346,36 @@ export function createContentOps(ctx: ContentOpsCtx) {
    * locked screens are left alone. Returns the new ids in add order.
    */
   function applyBoardPlan(
-    plan: {
-      adds: Array<{ element: Omit<BoardElement, 'id'> }>
-      updates: Array<{ id: string; patch: Partial<Omit<BoardElement, 'id' | 'kind'>> }>
-      removes: string[]
-    },
+    plan: BoardPlanInput,
     dashboardId?: string
   ): { ids: string[]; updated: number; removed: number } | null {
     const d = getDashboard(dashboardId)
     if (!d || d.locked) return null
     if (!plan.adds.length && !plan.updates.length && !plan.removes.length) return { ids: [], updated: 0, removed: 0 }
     snapshot()
-    const list = (d.boardElements ??= [])
-    let updated = 0
-    for (const u of plan.updates) {
-      const el = list.find((e) => e.id === u.id)
-      if (!el || el.locked) continue
-      Object.assign(el, u.patch)
-      updated++
-    }
-    let removed = 0
-    for (const id of plan.removes) {
-      const idx = list.findIndex((e) => e.id === id)
-      if (idx === -1 || list[idx]!.locked) continue
-      list.splice(idx, 1)
-      removed++
-    }
-    const ids = plan.adds.map((a) => {
-      const el: BoardElement = { id: uid(), ...a.element }
-      list.push(el)
-      return el.id
-    })
-    return { ids, updated, removed }
+    return applyElementsPlan((d.boardElements ??= []), plan, uid)
+  }
+
+  /**
+   * Restack board elements: `front` paints them over every other element (the list is
+   * paint order), `back` under. Their relative order is kept. One undo step.
+   */
+  function reorderBoardElements(dashboardId: string, ids: readonly string[], to: 'front' | 'back') {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked || !ids.length) return
+    const list = d.boardElements ?? []
+    const want = new Set(ids)
+    const moving = list.filter((e) => want.has(e.id))
+    if (!moving.length) return
+    const rest = list.filter((e) => !want.has(e.id))
+    const next = to === 'front' ? [...rest, ...moving] : [...moving, ...rest]
+    if (next.every((e, i) => e === list[i])) return
+    snapshot()
+    list.splice(0, list.length, ...next)
   }
 
   return {
+    reorderBoardElements,
     applyBoardPlan,
     addWidget,
     addImageWidget,

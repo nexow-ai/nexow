@@ -8,6 +8,8 @@
 import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { Rect } from '~/utils/dashboard/layout'
+import type { BoardElement } from '~/utils/dashboard/boardElement'
+import type { FracBox } from '~/utils/dashboard/connectorPath'
 
 /** The part of the canvas on screen, in canvas CONTENT pixels (the unzoomed space
  *  fractions × `size` live in). At 100% it is the viewport at the scroll offset;
@@ -51,6 +53,17 @@ export interface CanvasContext {
   /** Pan the canvas while a drag rides one of its edges. Returns true when it
    *  actually scrolled — the drag keeps a rAF loop alive on that answer. */
   edgeAutoScroll: (clientX: number, clientY: number) => boolean
+  /** The screen's board elements (frames move what sits inside them). */
+  boardElements?: Ref<BoardElement[]>
+  /** Every box a connector can attach to — board elements, free widgets and groups —
+   *  by id, in fractions. Bound arrows are routed against this. */
+  boardBoxes?: Ref<ReadonlyMap<string, FracBox>>
+  /** The selected board elements; a drag of one of them carries all of them. */
+  boardSelection?: Ref<string[]>
+  /** Select a board element (a connector drawn from an anchor selects itself). */
+  selectBoard?: (id: string, mode?: 'replace' | 'toggle' | 'keep') => void
+  /** Snap guides while a board element is dragged, in fractions (one line per axis). */
+  boardGuides?: Ref<{ x?: number; y?: number } | null>
 }
 
 // Exported so a box mounted standalone in a test can provide its own context.

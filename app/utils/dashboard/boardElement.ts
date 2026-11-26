@@ -179,7 +179,8 @@ export const BOARD_THICKNESS = { min: 1, max: 12, step: 1 } as const
 /** Insert order + icon per kind. Shared by every surface that offers the whole
  *  set at once — the canvas context menu, the empty screen, and the toolbar's
  *  quick-insert flash — so the three can never drift apart. */
-export const BOARD_INSERT_MENU: { kind: BoardElementKind; icon: string }[] = [
+export const BOARD_INSERT_MENU: { kind: BoardElementKind; icon: string; /** Context menu only — kept off the
+ *  empty-screen palette, which would otherwise wrap into a wall of buttons. */ menuOnly?: true }[] = [
   { kind: 'image', icon: 'i-lucide-image' },
   { kind: 'video', icon: 'i-lucide-video' },
   { kind: 'text', icon: 'i-lucide-type' },
@@ -188,11 +189,11 @@ export const BOARD_INSERT_MENU: { kind: BoardElementKind; icon: string }[] = [
   { kind: 'ellipse', icon: 'i-lucide-circle' },
   { kind: 'line', icon: 'i-lucide-minus' },
   { kind: 'arrow', icon: 'i-lucide-move-up-right' },
-  { kind: 'diamond', icon: 'i-lucide-diamond' },
-  { kind: 'triangle', icon: 'i-lucide-triangle' },
-  { kind: 'hexagon', icon: 'i-lucide-hexagon' },
-  { kind: 'parallelogram', icon: 'i-lucide-rectangle-horizontal' },
-  { kind: 'cylinder', icon: 'i-lucide-database' },
+  { kind: 'diamond', icon: 'i-lucide-diamond', menuOnly: true },
+  { kind: 'triangle', icon: 'i-lucide-triangle', menuOnly: true },
+  { kind: 'hexagon', icon: 'i-lucide-hexagon', menuOnly: true },
+  { kind: 'parallelogram', icon: 'i-lucide-rectangle-horizontal', menuOnly: true },
+  { kind: 'cylinder', icon: 'i-lucide-database', menuOnly: true },
   { kind: 'frame', icon: 'i-lucide-frame' },
   { kind: 'link', icon: 'i-lucide-link' },
   { kind: 'doc', icon: 'i-lucide-file-text' },
@@ -207,9 +208,9 @@ export function boardElementDefaults(kind: BoardElementKind): Pick<BoardElement,
     content: '',
     src: '',
     color: kind === 'note' ? BOARD_NOTE_COLORS[0] : '',
-    fontSize: 16,
+    fontSize: kind === 'doc' || kind === 'checklist' || kind === 'link' ? 14 : 16,
     thickness: 2,
-    filled: true,
+    filled: kind !== 'frame',
     dir: 'h'
   }
 }
@@ -255,4 +256,44 @@ export function sanitizeBoardElements(list: unknown): BoardElement[] | undefined
     && typeof (e as BoardElement).kind === 'string'
     && ok((e as BoardElement).fx) && ok((e as BoardElement).fy)
     && ok((e as BoardElement).fw) && ok((e as BoardElement).fh))
+}
+
+const BOARD_MAX_CONTENT = 20000
+
+/**
+ * A board element rebuilt field by field from untrusted input (a paste — the clipboard
+ * can hold anything another page put there), or null when it isn't one. Unknown fields,
+ * the id and the lock are dropped; URLs must be https (media) or http(s) (links).
+ */
+export function cleanBoardElement(raw: unknown): Omit<BoardElement, 'id'> | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const kind = r.kind as BoardElementKind
+  if (!BOARD_ELEMENT_KINDS.includes(kind)) return null
+  const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  if (!num(r.fx) || !num(r.fy) || !num(r.fw) || !num(r.fh)) return null
+  const out: Omit<BoardElement, 'id'> = {
+    kind,
+    fx: Math.max(0, r.fx), fy: Math.max(0, r.fy), fw: Math.max(0.005, r.fw), fh: Math.max(0.005, r.fh)
+  }
+  if (typeof r.content === 'string') out.content = r.content.slice(0, BOARD_MAX_CONTENT)
+  if (typeof r.src === 'string') {
+    const ok = kind === 'link' ? !!safeLinkHref(r.src) : /^https:\/\//i.test(r.src) && r.src.length <= 2048
+    if (ok) out.src = r.src
+  }
+  if (typeof r.color === 'string' && (r.color === '' || /^#[0-9a-f]{3,8}$/i.test(r.color))) out.color = r.color
+  if (num(r.fontSize)) out.fontSize = Math.min(48, Math.max(10, Math.round(r.fontSize)))
+  if (num(r.thickness)) out.thickness = Math.min(12, Math.max(1, Math.round(r.thickness)))
+  if (typeof r.filled === 'boolean') out.filled = r.filled
+  if (typeof r.above === 'boolean') out.above = r.above
+  if (typeof r.reverse === 'boolean') out.reverse = r.reverse
+  if (BOARD_ELEMENT_DIRS.includes(r.dir as BoardElementDir)) out.dir = r.dir as BoardElementDir
+  if (BOARD_ROUTES.includes(r.route as BoardRoute)) out.route = r.route as BoardRoute
+  if (BOARD_HEADS.includes(r.head as BoardHead)) out.head = r.head as BoardHead
+  const media = parseNoteMedia(r.media)
+  if (media && kind === 'note') out.media = media
+  const from = parseEndpoint(r.from)
+  const to = parseEndpoint(r.to)
+  if (from && to && isBoardLinearKind(kind)) { out.from = from; out.to = to }
+  return out
 }

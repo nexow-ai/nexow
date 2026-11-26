@@ -114,7 +114,14 @@ export function planArrange(boxes: ArrangeBox[], input: Record<string, unknown>)
 
   const next = new Map<string, Rect>()
   const frozen = new Set(boxes.filter((b) => b.locked).map((b) => b.id))
-  const touch = (b: ArrangeBox, r: Rect) => { if (!frozen.has(b.id)) next.set(b.id, fit(r)) }
+  // Widgets tile the screen they're on; board elements live on the whole (scrolling,
+  // zoomable) board, so they are only kept right/below the origin.
+  const touch = (b: ArrangeBox, r: Rect) => {
+    if (frozen.has(b.id)) return
+    next.set(b.id, b.kind === 'element'
+      ? { fw: Math.max(MIN_W, r.fw), fh: Math.max(MIN_H, r.fh), fx: Math.max(0, r.fx), fy: Math.max(0, r.fy) }
+      : fit(r))
+  }
   const unlocked = (sel: ArrangeBox[]) => {
     const skipped = sel.filter((b) => frozen.has(b.id))
     if (skipped.length) warn(`${skipped.length} locked box(es) left alone.`)

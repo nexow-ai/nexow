@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { DEFAULT_PX } from '~/utils/dashboard/layout'
+import type { FracBox } from '~/utils/dashboard/connectorPath'
 import { useAppearance } from '~/composables/settings/useAppearance'
 import { isRecordingScreen } from '~/composables/ui-chrome/useScreenRecorder'
 // The canvas's logic, one concern per module (~/widgets/dashboards/canvas). This
@@ -19,6 +20,8 @@ import { createCanvasBoardInsert } from '~/widgets/dashboards/canvas/canvasBoard
 import { useCanvasRemoval } from '~/widgets/dashboards/canvas/useCanvasRemoval'
 import { createCanvasMenuItems } from '~/widgets/dashboards/canvas/canvasMenu'
 import { useCanvasViewport } from '~/widgets/dashboards/canvas/useCanvasViewport'
+import { useConnectorCache } from '~/widgets/dashboards/canvas/useConnectorCache'
+import { useBoardClipboard } from '~/widgets/dashboards/canvas/useBoardClipboard'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
@@ -102,7 +105,7 @@ const {
   addFileWidget,
   addBoardElement,
   updateBoardElement,
-  removeBoardElement,
+  applyBoardPlan,
   deployFromLibrary,
   deployFromWidget,
   beginGesture,
@@ -180,6 +183,14 @@ const topLevelItems = computed<Widget[]>(() => [
   ...freeWidgets.value.map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, mobileFh: w.mobileFh, tiled: w.tiled, collapsed: w.collapsed, title: w.title, locked: w.locked, floating: w.floating, floatZ: w.floatZ })),
   ...groups.value.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, mobileFh: g.mobileFh, title: g.title, locked: g.locked }))
 ])
+
+// Everything a connector can attach to, by id (see useCanvasContext.boardBoxes).
+const boardBoxes = computed<ReadonlyMap<string, FracBox>>(() => {
+  const m = new Map<string, FracBox>()
+  for (const b of topLevelItems.value) m.set(b.id, b)
+  for (const e of boardElements.value) m.set(e.id, e)
+  return m
+})
 
 // id -> widget index for this dashboard, rebuilt only when the widget list
 // changes. Shared by membersByGroup and the link anchors so neither re-scans the
@@ -271,11 +282,30 @@ const { view, onCanvasScroll } = useCanvasMeasure({
   canvasEl, size, zoom, allowXScroll, allowYScroll, active: isActive, workspaceActive, viewportRevision, setCanvasSize
 })
 
+// Read-only: a locked screen, or a viewer on a live shared screen (collabViewer).
+const locked = computed(() => !!props.dashboard.locked || collabViewer.value)
+
+// Focus and selection (and the canvas's keyboard handling) live in useCanvasFocus.
+const { focusWidgetBox, selectedBoardId, selectedBoardIds, selectBoard, autoEditBoardId, onCanvasPointerDown, onKeydown } = useCanvasFocus({
+  dashboard: getDashboard, canvasEl, focusedWidgetId, linkPick, selection, screenVisible, locked,
+  raiseFloatingWidget, applyBoardPlan
+})
+
+// Copy / cut / paste / ⌘D for board elements (useBoardClipboard).
+const { duplicate: duplicateBoardSelection } = useBoardClipboard({
+  dashboard: getDashboard, selectedIds: selectedBoardIds, applyBoardPlan,
+  enabled: () => screenVisible.value && !locked.value && !reflow.value
+})
+
+// Snap guides while a board element is dragged (drawn below, set by the element).
+const boardGuides = ref<{ x?: number; y?: number } | null>(null)
+
 const groupSelection = useCanvasSelection({
   dashboard: getDashboard, enabled: () => screenVisible.value && !props.dashboard.locked && !reflow.value,
   size, point: canvasPoint, selection, zoom: () => zoom.value, beginGesture, endGesture, edgeAutoScroll,
   update: (id, patch) => updateWidget(props.dashboard.id, id, patch),
-  updateGroup: (id, patch) => { const g = props.dashboard.groups?.find(g => g.id === id); if (g && !g.locked) Object.assign(g, patch) }
+  updateGroup: (id, patch) => { const g = props.dashboard.groups?.find(g => g.id === id); if (g && !g.locked) Object.assign(g, patch) },
+  boardSelection: selectedBoardIds
 })
 
 // Boxes read the canvas size + sibling set + reflow state from here by inject,
@@ -293,7 +323,12 @@ provideCanvasContext({
   toContentPoint: canvasPoint,
   edgeAutoScroll,
   startGroupDrag: groupSelection.startGroupDrag,
-  groupDragIds: groupSelection.movingIds
+  groupDragIds: groupSelection.movingIds,
+  boardElements,
+  boardBoxes,
+  boardSelection: selectedBoardIds,
+  selectBoard,
+  boardGuides
 })
 
 onMounted(() => {
@@ -315,8 +350,12 @@ onBeforeUnmount(() => {
   clearDropPreview()
 })
 
-// Read-only: a locked screen, or a viewer on a live shared screen (collabViewer).
-const locked = computed(() => !!props.dashboard.locked || collabViewer.value)
+// Bound arrows' stored boxes follow their boxes (for every reader of fx…fh).
+useConnectorCache({
+  boardElements, boardBoxes, size,
+  enabled: () => screenVisible.value && !locked.value && !reflow.value && measured.value,
+  update: (id, patch) => updateBoardElement(props.dashboard.id, id, patch, { withSnapshot: false })
+})
 
 // The drop-preview ghost (positioned by canvasDrop with direct DOM writes).
 const dropPreviewEl = ref<HTMLElement | null>(null)
@@ -339,11 +378,6 @@ const {
   importScreen, addFileWidget, deployFromLibrary, deployFromWidget, t
 })
 
-// Focus and selection (and the canvas's keyboard handling) live in useCanvasFocus.
-const { focusWidgetBox, selectedBoardId, autoEditBoardId, onCanvasPointerDown, onKeydown } = useCanvasFocus({
-  dashboard: getDashboard, canvasEl, focusedWidgetId, linkPick, selection, screenVisible, locked,
-  raiseFloatingWidget, removeBoardElement
-})
 
 const {
   menuClientPoint,
@@ -611,10 +645,39 @@ function onSwapBoxes(sourceId: string, targetId: string) {
         :element="be"
         :dashboard-id="dashboard.id"
         :locked="locked"
-        :selected="selectedBoardId === be.id"
+        :selected="selectedBoardIds.includes(be.id)"
+        :solo="selectedBoardIds.length === 1"
         :auto-edit="autoEditBoardId === be.id"
-        @select="selectedBoardId = be.id"
+        @select="(mode) => selectBoard(be.id, mode)"
       />
+
+      <!-- Several board elements selected: align / order / duplicate / delete. -->
+      <DashboardBoardSelectionBar
+        v-if="selectedBoardIds.length > 1 && !locked && !reflow"
+        :dashboard-id="dashboard.id"
+        :ids="selectedBoardIds"
+        :elements="boardElements"
+        :size="size"
+        :zoom="zoom"
+        @duplicate="duplicateBoardSelection()"
+        @cleared="selectedBoardIds = []"
+      />
+
+      <!-- Snap guides (one per axis) while a board element is dragged. -->
+      <template v-if="boardGuides">
+        <div
+          v-if="boardGuides.x !== undefined"
+          aria-hidden="true"
+          class="pointer-events-none absolute top-0 z-[47] w-px bg-primary/70"
+          :style="{ left: `${boardGuides.x * size.w}px`, height: `${Math.max(contentSize.h, size.h / zoom)}px` }"
+        />
+        <div
+          v-if="boardGuides.y !== undefined"
+          aria-hidden="true"
+          class="pointer-events-none absolute left-0 z-[47] h-px bg-primary/70"
+          :style="{ top: `${boardGuides.y * size.h}px`, width: `${Math.max(contentSize.w, size.w / zoom)}px` }"
+        />
+      </template>
 
       <!-- Other people's pointers on a live screen.
            z-30: above the widget boxes, below the link-pick (z-50) and drop

@@ -2,11 +2,22 @@ import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { Dashboard, Widget } from '~/widgets/dashboards/types'
 import type { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import { makeRoom, nearestFreeRect, SCROLL_AXIS_MAX } from '~/utils/dashboard/layout'
+import type { BoardElement } from '~/utils/dashboard/boardElement'
 
 type Point = { x: number; y: number }
 type Marquee = { x: number; y: number; w: number; h: number }
 export function intersectingWidgets(widgets: readonly Widget[], rect: Marquee, size: { w: number; h: number }): string[] {
   return widgets.filter(w => !w.hidden && !w.groupId && w.fx * size.w <= rect.x + rect.w && (w.fx + w.fw) * size.w >= rect.x && w.fy * size.h <= rect.y + rect.h && (w.fy + w.fh) * size.h >= rect.y).map(w => w.id)
+}
+
+/** Board elements under a marquee: touched, like widgets — except a frame, which must be
+ *  wholly inside it (a marquee drawn INSIDE a frame is picking its contents, not it). */
+export function intersectingBoardElements(els: readonly BoardElement[], rect: Marquee, size: { w: number; h: number }): string[] {
+  return els.filter((e) => {
+    const x0 = e.fx * size.w, y0 = e.fy * size.h, x1 = (e.fx + e.fw) * size.w, y1 = (e.fy + e.fh) * size.h
+    if (e.kind === 'frame') return x0 >= rect.x && y0 >= rect.y && x1 <= rect.x + rect.w && y1 <= rect.y + rect.h
+    return x0 <= rect.x + rect.w && x1 >= rect.x && y0 <= rect.y + rect.h && y1 >= rect.y
+  }).map((e) => e.id)
 }
 
 /** Canvas coordinates are supplied by the same zoom/scroll conversion as ordinary drags. */
@@ -16,6 +27,8 @@ export function useCanvasSelection(d: {
   update: (id: string, patch: Partial<Widget>) => void;
   updateGroup: (id: string, patch: { fx: number; fy: number }) => void;
   zoom?: () => number; beginGesture: () => void; endGesture: () => void; edgeAutoScroll: (x: number, y: number) => boolean;
+  /** The board-element selection the marquee also fills. */
+  boardSelection?: Ref<string[]>;
 }) {
   const marquee = ref<Marquee | null>(null)
   const moving = ref(false)
@@ -26,9 +39,12 @@ export function useCanvasSelection(d: {
     cleanup()
     const origin = d.point(e.clientX, e.clientY)
     if (!origin) return false
-    const original = e.shiftKey || e.metaKey || e.ctrlKey ? [...d.selection.selectedIds.value] : []
+    const additive = e.shiftKey || e.metaKey || e.ctrlKey
+    const original = additive ? [...d.selection.selectedIds.value] : []
+    const originalBoard = additive ? [...(d.boardSelection?.value ?? [])] : []
     d.selection.selecting.value = false
     d.selection.selectedIds.value = original
+    if (d.boardSelection) d.boardSelection.value = originalBoard
     e.preventDefault()
     function move(ev: PointerEvent) {
       if (ev.pointerId !== e.pointerId) return
@@ -37,6 +53,9 @@ export function useCanvasSelection(d: {
       if (!p) return
       marquee.value = { x: Math.min(p.x, origin!.x), y: Math.min(p.y, origin!.y), w: Math.abs(p.x - origin!.x), h: Math.abs(p.y - origin!.y) }
       d.selection.selectedIds.value = [...new Set([...original, ...intersectingWidgets(d.dashboard().widgets, marquee.value, d.size.value)])]
+      if (d.boardSelection) {
+        d.boardSelection.value = [...new Set([...originalBoard, ...intersectingBoardElements(d.dashboard().boardElements ?? [], marquee.value, d.size.value)])]
+      }
     }
     function key(ev: KeyboardEvent) { if (ev.key === 'Escape') { d.selection.clear(); cleanup() } }
     function end(ev: PointerEvent) { if (ev.pointerId === e.pointerId) cleanup() }

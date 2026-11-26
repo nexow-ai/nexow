@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, reactive, ref } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { useCanvasSelection, intersectingWidgets } from '~/widgets/dashboards/canvas/useCanvasSelection'
+import { useCanvasSelection, intersectingWidgets, intersectingBoardElements } from '~/widgets/dashboards/canvas/useCanvasSelection'
 import { useWidgetSelection } from '~/composables/widgets/useWidgetSelection'
 import type { Dashboard } from '~/widgets/dashboards/types'
+import type { BoardElement } from '~/utils/dashboard/boardElement'
 
 const cleanups: (() => void)[] = []
 let frames: Map<number, FrameRequestCallback>, frameId: number
@@ -154,5 +155,21 @@ describe('canvas rectangle selection and rigid movement', () => {
     expect(f.api.startGroupDrag(pointer('pointerdown', 100, 100), 'a')).toBe(true)
     expect(f.begin).toHaveBeenCalledOnce()
     expect(f.end).toHaveBeenCalledOnce()
+  })
+})
+
+describe('intersectingBoardElements', () => {
+  const size = { w: 1000, h: 1000 }
+  const els = [
+    { id: 'note', kind: 'note', fx: 0.1, fy: 0.1, fw: 0.1, fh: 0.1 },
+    { id: 'frame', kind: 'frame', fx: 0, fy: 0, fw: 0.5, fh: 0.5 },
+    { id: 'far', kind: 'rect', fx: 0.8, fy: 0.8, fw: 0.1, fh: 0.1 }
+  ] as BoardElement[]
+
+  it('picks what the marquee touches, but a frame only when wholly inside', () => {
+    // A marquee inside the frame, over the note.
+    expect(intersectingBoardElements(els, { x: 50, y: 50, w: 200, h: 200 }, size)).toEqual(['note'])
+    // A marquee around everything.
+    expect(intersectingBoardElements(els, { x: 0, y: 0, w: 1000, h: 1000 }, size)).toEqual(['note', 'frame', 'far'])
   })
 })

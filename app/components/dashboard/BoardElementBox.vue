@@ -9,11 +9,22 @@ import type { BoardElement } from '~/utils/dashboard/boardElement'
 import {
   BOARD_ELEMENT_DIRS,
   BOARD_FONT_SIZES,
+  BOARD_HEADS,
   BOARD_NOTE_COLORS,
   BOARD_PALETTE,
+  BOARD_ROUTES,
   BOARD_THICKNESS,
-  isBoardMediaKind
+  boardElementDefaults,
+  boardHeads,
+  isBoardLinearKind,
+  isBoardMediaKind,
+  isBoardShapeKind,
+  toggleChecklistItem
 } from '~/utils/dashboard/boardElement'
+import { connectorEnds, connectorPad, connectorRoute, routeBounds, shiftEnd } from '~/utils/dashboard/connectorPath'
+import { shapePath } from '~/utils/dashboard/boardShapes'
+import { snapBox } from '~/utils/dashboard/boardSnap'
+import type { BoardSide } from '~/utils/dashboard/boardElement'
 import {
   DASHBOARD_IMAGE_ACCEPT,
   DASHBOARD_VIDEO_ACCEPT,
@@ -30,13 +41,18 @@ const props = defineProps<{
   selected: boolean
   /** Enter text-edit mode as soon as the box mounts (a freshly inserted element). */
   autoEdit?: boolean
+  /** The only element selected (false while several are): its own toolbar and grips show. */
+  solo?: boolean
 }>()
 
-const emit = defineEmits<{ select: [] }>()
+/** replace = select just this; toggle = shift/⌘-click in or out; keep = leave a
+ *  multi-selection this element belongs to alone (so the group can be dragged). */
+const emit = defineEmits<{ select: [mode?: 'replace' | 'toggle' | 'keep'] }>()
+const solo = computed(() => props.solo !== false)
 
 const { t } = useI18n({ useScope: 'global' })
 const canvas = useCanvasContext()
-const { updateBoardElement, removeBoardElement, beginGesture, endGesture } = useDashboards()
+const { updateBoardElement, removeBoardElement, applyBoardPlan, reorderBoardElements, beginGesture, endGesture } = useDashboards()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { uploadDashboardImage } = useDashboardImageUpload()
@@ -44,8 +60,11 @@ const { arranging } = useLayoutChoreography()
 
 const isText = computed(() => props.element.kind === 'text' || props.element.kind === 'note')
 const isMedia = computed(() => isBoardMediaKind(props.element.kind))
-const isShape = computed(() => props.element.kind === 'rect' || props.element.kind === 'ellipse')
-const isLinear = computed(() => props.element.kind === 'line' || props.element.kind === 'arrow')
+const isShape = computed(() => isBoardShapeKind(props.element.kind))
+const isLinear = computed(() => isBoardLinearKind(props.element.kind))
+const isFrame = computed(() => props.element.kind === 'frame')
+/** Content cards: rendered by BoardElementCard, edited as raw text. */
+const isCard = computed(() => ['link', 'doc', 'checklist', 'mermaid'].includes(props.element.kind))
 const hasSrc = computed(() => !!(props.element.src ?? '').trim())
 /** Nothing on this element may move/resize/edit (screen or element lock). */
 const frozen = computed(() => !!props.locked || !!props.element.locked)
@@ -161,9 +180,24 @@ const flowRect = computed(() => (canvas.reflow.value ? canvas.reflowRects.value.
  *  still here. Rearranging on a phone goes through the stack (mobileOrder). */
 const stacked = computed(() => !!flowRect.value)
 
+// A bound connector (from/to set) is drawn between its two boxes, wherever they are
+// now: its own box is the route's bounds, and the path is re-routed inside it. When an
+// end's box is gone it falls back to the stored box, drawn the legacy way.
+const connector = computed(() => {
+  if (!isLinear.value || flowRect.value) return null
+  const ends = connectorEnds(props.element, canvas.boardBoxes?.value ?? new Map(), canvas.size.value)
+  if (!ends) return null
+  const route = props.element.route ?? 'straight'
+  const abs = connectorRoute(ends[0], ends[1], route)
+  const b = routeBounds(abs.pts, connectorPad(props.element.thickness))
+  const local = connectorRoute(shiftEnd(ends[0], b.x, b.y), shiftEnd(ends[1], b.x, b.y), route)
+  return { box: b, d: local.d, mid: local.mid }
+})
+
 const box = computed(() => {
   const r = flowRect.value
   if (r) return { x: r.x, y: r.y, w: r.w, h: r.h }
+  if (connector.value) return connector.value.box
   const s = canvas.size.value
   return {
     x: props.element.fx * s.w,
@@ -177,7 +211,13 @@ const box = computed(() => {
 // the annotation layer slots under them at 5 or over resting boxes at 45
 // (still below a raised overlay and the z-50 shields). A selected element
 // surfaces above resting widgets so its outline and toolbar stay visible.
-const zIndex = computed(() => (props.selected ? 46 : props.element.above ? 45 : 5))
+// Frames sit one step under everything else on their layer: they hold things. Selected,
+// any element surfaces (a frame's interior stays click-through, so its contents do too).
+const zIndex = computed(() => {
+  if (props.selected) return 46
+  if (isFrame.value) return props.element.above ? 44 : 4
+  return props.element.above ? 45 : 5
+})
 
 const ink = computed(() =>
   props.element.kind === 'note' ? '#1f2937' : props.element.color || 'var(--ui-text, #334155)'
@@ -225,6 +265,10 @@ let pendingPatch: Partial<Omit<BoardElement, 'id' | 'kind'>> | null = null
 
 function flushMove() {
   moveRaf = null
+  if (pendingMembers) {
+    for (const m of pendingMembers) updateBoardElement(props.dashboardId, m.id, { fx: m.fx, fy: m.fy }, { withSnapshot: false })
+    pendingMembers = null
+  }
   if (!pendingPatch) return
   const next = pendingPatch
   pendingPatch = null
@@ -234,19 +278,77 @@ function flushMove() {
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(Math.max(v, lo), hi)
 }
-// On a scroll-enabled axis the element may live past the viewport, up to the
-// current content extent; otherwise the canvas edge is the wall.
+// On a scroll-enabled axis the element may live past the viewport: anywhere the
+// content already reaches, anywhere a zoomed-out view shows, and half a screen beyond —
+// which grows the canvas, so the board never runs out of room. Otherwise the canvas
+// edge is the wall.
+const GROW_SLACK = 0.5
 function maxFx(): number {
   const s = canvas.size.value
-  return canvas.allowXScroll.value && s.w ? Math.max(1, canvas.contentSize.value.w / s.w) : 1
+  if (!canvas.allowXScroll.value || !s.w) return 1
+  return Math.max(1, canvas.contentSize.value.w / s.w, 1 / canvas.zoom.value) + GROW_SLACK
 }
 function maxFy(): number {
   const s = canvas.size.value
-  return canvas.allowYScroll.value && s.h ? Math.max(1, canvas.contentSize.value.h / s.h) : 1
+  if (!canvas.allowYScroll.value || !s.h) return 1
+  return Math.max(1, canvas.contentSize.value.h / s.h, 1 / canvas.zoom.value) + GROW_SLACK
 }
+
+// What moves along with this element: the rest of the selection when it's part of one,
+// and whatever sits wholly inside any frame that moves (membership is just geometry —
+// nothing is stored). Bound connectors follow their boxes on their own.
+interface CoMover { id: string; fx: number; fy: number; fw: number; fh: number }
+let coMovers: CoMover[] = []
+let pendingMembers: Array<{ id: string; fx: number; fy: number }> | null = null
+/** How far left/up the whole moving set may go before its outermost box hits the origin. */
+let groupMin = { x: 0, y: 0 }
+let groupBox = { fx: 0, fy: 0, fw: 0, fh: 0 }
+function captureCoMovers() {
+  const all = canvas.boardElements?.value ?? []
+  const byId = new Map(all.map((e) => [e.id, e]))
+  const self = props.element
+  const movers = new Set<string>([self.id])
+  if (props.selected) for (const id of canvas.boardSelection?.value ?? []) movers.add(id)
+  const eps = 1e-6
+  for (const id of [...movers]) {
+    const f = byId.get(id)
+    if (f?.kind !== 'frame') continue
+    for (const e of all) {
+      if (e.fx >= f.fx - eps && e.fy >= f.fy - eps && e.fx + e.fw <= f.fx + f.fw + eps && e.fy + e.fh <= f.fy + f.fh + eps) movers.add(e.id)
+    }
+  }
+  movers.delete(self.id)
+  coMovers = [...movers].flatMap((id) => {
+    const e = byId.get(id)
+    return e && !e.locked && !(e.from && e.to) ? [{ id, fx: e.fx, fy: e.fy, fw: e.fw, fh: e.fh }] : []
+  })
+  const set = [self, ...coMovers]
+  const x0 = Math.min(...set.map((b) => b.fx))
+  const y0 = Math.min(...set.map((b) => b.fy))
+  groupMin = { x: x0, y: y0 }
+  groupBox = {
+    fx: x0, fy: y0,
+    fw: Math.max(...set.map((b) => b.fx + b.fw)) - x0,
+    fh: Math.max(...set.map((b) => b.fy + b.fh)) - y0
+  }
+}
+
+/** Boxes a drag snaps to: everything on the board that isn't moving and isn't a line. */
+function snapTargets(): Array<{ fx: number; fy: number; fw: number; fh: number }> {
+  const moving = new Set([props.element.id, ...coMovers.map((m) => m.id)])
+  const lines = new Set((canvas.boardElements?.value ?? []).filter((e) => isBoardLinearKind(e.kind)).map((e) => e.id))
+  const out: Array<{ fx: number; fy: number; fw: number; fh: number }> = []
+  for (const [id, b] of canvas.boardBoxes?.value ?? []) if (!moving.has(id) && !lines.has(id)) out.push(b)
+  return out
+}
+const SNAP_PX = 6
 
 function startGesture(e: PointerEvent, mode: Gesture['mode'], edge: BoardResizeEdge = 'bottom-right') {
   if (frozen.value || stacked.value || editing.value || e.button !== 0) return
+  // A bound connector's geometry is its boxes'; dragging it would only fight them.
+  if (connector.value) return
+  coMovers = []
+  if (mode === 'move') captureCoMovers()
   interacting.value = true
   gesture = {
     mode,
@@ -270,9 +372,12 @@ let downWasSelected = false
 let dragMoved = false
 
 function onRootPointerDown(e: PointerEvent) {
-  downWasSelected = props.selected
+  downWasSelected = props.selected && solo.value
   dragMoved = false
-  emit('select')
+  const additive = e.shiftKey || e.metaKey || e.ctrlKey
+  emit('select', additive ? 'toggle' : 'keep')
+  // Shift/⌘-click only adds or removes; it never starts a drag.
+  if (additive) return
   const target = e.target as HTMLElement | null
   if (target?.closest('[data-board-tool]') || target?.closest('[data-board-grip]')) return
   // Media otherwise paints the browser's blue text/image selection while dragging.
@@ -285,8 +390,14 @@ function onRootPointerDown(e: PointerEvent) {
   startGesture(e, 'move')
 }
 
-function onRootClick() {
-  if (frozen.value || editing.value || dragMoved || !downWasSelected || isMedia.value) return
+function onRootClick(e: MouseEvent) {
+  if (dragMoved || e.shiftKey || e.metaKey || e.ctrlKey) return
+  // A plain click (no drag) on a member of a multi-selection narrows it to this one.
+  if (props.selected && !solo.value) {
+    emit('select', 'replace')
+    return
+  }
+  if (frozen.value || editing.value || !downWasSelected || isMedia.value) return
   startEdit()
 }
 
@@ -309,12 +420,32 @@ function onPointerMove(e: PointerEvent) {
     dragMoved = true
     beginGesture()
   }
-  const dx = dxPx / s.w
-  const dy = dyPx / s.h
+  // Pointer deltas are screen px; the zoom scales the canvas, so a 100px drag at 50%
+  // covers 200 content px.
+  const z = canvas.zoom.value || 1
+  const dx = dxPx / z / s.w
+  const dy = dyPx / z / s.h
   if (gesture.mode === 'move') {
-    pendingPatch = {
-      fx: clamp(gesture.fx + dx, 0, Math.max(0, maxFx() - props.element.fw)),
-      fy: clamp(gesture.fy + dy, 0, Math.max(0, maxFy() - props.element.fh))
+    let mx = dx
+    let my = dy
+    // Snap the moving set's box to its neighbours' edges and centres (Alt: free move).
+    if (!e.altKey && canvas.boardGuides) {
+      const thr = { x: SNAP_PX / z / s.w, y: SNAP_PX / z / s.h }
+      const snap = snapBox({ ...groupBox, fx: groupBox.fx + mx, fy: groupBox.fy + my }, snapTargets(), thr)
+      mx += snap.dx
+      my += snap.dy
+      canvas.boardGuides.value = snap.gx !== undefined || snap.gy !== undefined ? { x: snap.gx, y: snap.gy } : null
+    }
+    // The whole set stops at the origin together, so nothing in it gets squashed.
+    mx = Math.max(mx, -groupMin.x)
+    my = Math.max(my, -groupMin.y)
+    const fx = clamp(gesture.fx + mx, 0, Math.max(0, maxFx() - props.element.fw))
+    const fy = clamp(gesture.fy + my, 0, Math.max(0, maxFy() - props.element.fh))
+    pendingPatch = { fx, fy }
+    if (coMovers.length) {
+      const ddx = fx - gesture.fx
+      const ddy = fy - gesture.fy
+      pendingMembers = coMovers.map((m) => ({ id: m.id, fx: m.fx + ddx, fy: m.fy + ddy }))
     }
   } else {
     const minFw = (isMedia.value ? MIN_MEDIA_W_PX : MIN_W_PX) / s.w
@@ -354,6 +485,8 @@ function onPointerUp() {
   }
   if (gesture?.moved) endGesture()
   gesture = null
+  coMovers = []
+  if (canvas.boardGuides) canvas.boardGuides.value = null
   interacting.value = false
 }
 
@@ -459,10 +592,101 @@ function rotateDir() {
   const dir = props.element.dir ?? 'h'
   patch({ dir: BOARD_ELEMENT_DIRS[(BOARD_ELEMENT_DIRS.indexOf(dir) + 1) % BOARD_ELEMENT_DIRS.length] })
 }
+const ROUTE_ICONS = { straight: 'i-lucide-minus', elbow: 'i-lucide-corner-down-right', curve: 'i-lucide-spline' } as const
+function cycleRoute() {
+  const route = props.element.route ?? 'straight'
+  patch({ route: BOARD_ROUTES[(BOARD_ROUTES.indexOf(route) + 1) % BOARD_ROUTES.length] })
+}
+function cycleHead() {
+  const head = props.element.head ?? (props.element.kind === 'arrow' ? 'end' : 'none')
+  patch({ head: BOARD_HEADS[(BOARD_HEADS.indexOf(head) + 1) % BOARD_HEADS.length] })
+}
+// ---- Drawing a connector from an anchor dot ------------------------------------
+// Drag from one of the four dots: the arrow is made on the first real movement (a
+// click on a dot makes nothing), its free end follows the pointer, and on release it
+// binds to whatever box is under the pointer — or stays a free point on empty canvas.
+// One undo step: the add snapshots, the follow-up writes don't.
+const ANCHORS: Array<Exclude<BoardSide, 'auto'>> = ['t', 'r', 'b', 'l']
+const ANCHOR_STYLE: Record<Exclude<BoardSide, 'auto'>, Record<string, string>> = {
+  t: { left: '50%', top: '-14px' },
+  r: { left: 'calc(100% + 14px)', top: '50%' },
+  b: { left: '50%', top: 'calc(100% + 14px)' },
+  l: { left: '-14px', top: '50%' }
+}
+let connect: { side: Exclude<BoardSide, 'auto'>; x: number; y: number; arrowId: string | null } | null = null
+function framePoint(e: PointerEvent): { x: number; y: number } | null {
+  const p = canvas.toContentPoint(e.clientX, e.clientY)
+  const s = canvas.size.value
+  return p && s.w && s.h ? { x: Math.max(0, p.x / s.w), y: Math.max(0, p.y / s.h) } : null
+}
+/** The topmost box under a canvas point: board elements first (not lines, not frames),
+ *  then widgets and groups, then frames — the most specific thing the user aimed at. */
+function boxAt(x: number, y: number, skip: ReadonlySet<string>): string | null {
+  const hit = (b: { fx: number; fy: number; fw: number; fh: number }) => x >= b.fx && x <= b.fx + b.fw && y >= b.fy && y <= b.fy + b.fh
+  const els = [...(canvas.boardElements?.value ?? [])].reverse().filter((e) => !skip.has(e.id) && !isBoardLinearKind(e.kind))
+  return els.find((e) => e.kind !== 'frame' && hit(e))?.id
+    ?? canvas.topLevelItems.value.find((w) => !skip.has(w.id) && hit(w))?.id
+    ?? els.find((e) => e.kind === 'frame' && hit(e))?.id
+    ?? null
+}
+function startConnect(e: PointerEvent, side: Exclude<BoardSide, 'auto'>) {
+  if (e.button !== 0 || frozen.value) return
+  connect = { side, x: e.clientX, y: e.clientY, arrowId: null }
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+}
+function onConnectMove(e: PointerEvent) {
+  if (!connect) return
+  const to = framePoint(e)
+  if (!to) return
+  if (!connect.arrowId) {
+    if (Math.hypot(e.clientX - connect.x, e.clientY - connect.y) < 6) return
+    const out = applyBoardPlan({
+      adds: [{ element: { ...boardElementDefaults('arrow'), fx: to.x, fy: to.y, fw: 0.01, fh: 0.01, from: { id: props.element.id, side: connect.side }, to } }],
+      updates: [],
+      removes: []
+    }, props.dashboardId)
+    connect.arrowId = out?.ids[0] ?? null
+    if (!connect.arrowId) { connect = null; return }
+    canvas.selectBoard?.(connect.arrowId)
+    return
+  }
+  updateBoardElement(props.dashboardId, connect.arrowId, { to }, { withSnapshot: false })
+}
+function onConnectUp(e: PointerEvent) {
+  const c = connect
+  connect = null
+  if (!c?.arrowId) return
+  const p = framePoint(e)
+  const target = p && boxAt(p.x, p.y, new Set([props.element.id, c.arrowId]))
+  if (target) updateBoardElement(props.dashboardId, c.arrowId, { to: { id: target } }, { withSnapshot: false })
+}
+
+function toggleChecklist(index: number) {
+  if (frozen.value) return
+  patch({ content: toggleChecklistItem(props.element.content, index) })
+}
+function setLinkUrl(e: Event) {
+  const v = (e.target as HTMLInputElement).value.trim()
+  if (v !== (props.element.src ?? '')) patch({ src: v })
+}
 const swatches = computed(() => (props.element.kind === 'note' ? BOARD_NOTE_COLORS : BOARD_PALETTE))
 
 // ---- SVG geometry -----------------------------------------------------------
 const shapePad = computed(() => Math.max(8, thickness.value))
+const shapeD = computed(() => (isShape.value ? shapePath(props.element.kind, box.value.w, box.value.h, shapePad.value) : null))
+const heads = computed(() => boardHeads(props.element))
+// One path for every line: the routed one when bound, else the box's legacy diagonal.
+const lineD = computed(() => {
+  if (connector.value) return connector.value.d
+  const p = linePts.value
+  return `M${p.x1},${p.y1} L${p.x2},${p.y2}`
+})
+// The toolbar keeps its size on screen whatever the zoom (unreadable at 10% otherwise).
+const toolbarScale = computed(() => {
+  const z = canvas.zoom.value || 1
+  return z === 1 ? undefined : { transform: `scale(${1 / z})`, transformOrigin: box.value.y < 48 ? 'top left' : 'bottom left' }
+})
+const labelAt = computed(() => connector.value?.mid ?? { x: box.value.w / 2, y: box.value.h / 2 })
 const linePts = computed(() => {
   const { w, h } = box.value
   const pad = Math.max(10, thickness.value * 3)
@@ -488,8 +712,12 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       frozen || stacked || editing ? '' : 'cursor-move',
       // Keep media drags clean — no native blue text/image selection flash.
       isMedia || !editing ? 'select-none' : '',
-      interacting ? '' : 'transition-[left,top,width,height] duration-300 ease-in-out',
-      isArranging ? 'board-element--arranging' : ''
+      // A bound connector re-routes every frame its boxes move; a glide would lag them.
+      interacting || connector ? '' : 'transition-[left,top,width,height] duration-300 ease-in-out',
+      isArranging ? 'board-element--arranging' : '',
+      // Lines and frames are hit on their stroke / title only, so what sits beneath
+      // or inside them stays clickable (and a marquee can start inside a frame).
+      isLinear || isFrame ? 'pointer-events-none' : ''
     ]"
     :style="{
       left: `${box.x}px`,
@@ -504,11 +732,12 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
     @pointercancel="onPointerUp"
     @click="onRootClick"
     @dblclick.stop="element.kind === 'video' ? toggleVideoPlayback() : startEdit()"
-    @contextmenu.stop.prevent="emit('select')"
+    @contextmenu.stop.prevent="emit('select', 'keep')"
     @dragstart.prevent
   >
-    <!-- Selection / hover outline -->
+    <!-- Selection / hover outline (a line shows it on its stroke instead) -->
     <div
+      v-if="!isLinear"
       class="pointer-events-none absolute inset-0 rounded-lg transition"
       :class="selected ? 'ring-2 ring-primary/70' : 'group-hover/board:ring-1 group-hover/board:ring-primary/30'"
     />
@@ -616,40 +845,71 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
     </div>
 
     <!-- Shape / line drawing -->
-    <svg v-else-if="!isText" class="absolute inset-0 h-full w-full" aria-hidden="true">
-      <rect
-        v-if="element.kind === 'rect'"
-        :x="shapePad"
-        :y="shapePad"
-        :width="Math.max(1, box.w - 2 * shapePad)"
-        :height="Math.max(1, box.h - 2 * shapePad)"
-        rx="8"
-        :style="{ stroke: ink, fill: ink, fillOpacity: element.filled ? 0.18 : 0, strokeWidth: thickness }"
-      />
-      <ellipse
-        v-else-if="element.kind === 'ellipse'"
-        :cx="box.w / 2"
-        :cy="box.h / 2"
-        :rx="Math.max(1, box.w / 2 - shapePad)"
-        :ry="Math.max(1, box.h / 2 - shapePad)"
+    <svg v-else-if="isShape || isLinear" class="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+      <path
+        v-if="shapeD"
+        :d="shapeD"
+        stroke-linejoin="round"
         :style="{ stroke: ink, fill: ink, fillOpacity: element.filled ? 0.18 : 0, strokeWidth: thickness }"
       />
       <template v-else>
-        <defs v-if="element.kind === 'arrow'">
-          <marker :id="markerId" markerWidth="7" markerHeight="6" refX="5.5" refY="3" orient="auto">
+        <defs v-if="heads.start || heads.end">
+          <marker :id="markerId" markerWidth="7" markerHeight="6" refX="5.5" refY="3" orient="auto-start-reverse">
             <path d="M0,0 L6,3 L0,6 z" :style="{ fill: ink }" />
           </marker>
         </defs>
-        <line
-          :x1="linePts.x1"
-          :y1="linePts.y1"
-          :x2="linePts.x2"
-          :y2="linePts.y2"
+        <path
+          v-if="selected"
+          :d="lineD"
+          fill="none"
           stroke-linecap="round"
-          :marker-end="element.kind === 'arrow' ? `url(#${markerId})` : undefined"
+          stroke-linejoin="round"
+          class="stroke-primary/40"
+          :style="{ strokeWidth: thickness + 6 }"
+        />
+        <path
+          :d="lineD"
+          fill="none"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          :marker-start="heads.start ? `url(#${markerId})` : undefined"
+          :marker-end="heads.end ? `url(#${markerId})` : undefined"
           :style="{ stroke: ink, strokeWidth: thickness }"
         />
+        <!-- Wide invisible stroke: the line's hit area. -->
+        <path
+          :d="lineD"
+          fill="none"
+          stroke="transparent"
+          stroke-linecap="round"
+          :class="frozen || stacked ? '' : (connector ? 'cursor-pointer' : 'cursor-move')"
+          :style="{ strokeWidth: Math.max(16, thickness + 12), pointerEvents: 'stroke' }"
+        />
       </template>
+    </svg>
+
+    <!-- Frame: a titled region; its stroke and title are the handles -->
+    <svg v-else-if="isFrame" class="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+      <rect
+        x="1"
+        y="1"
+        :width="Math.max(1, box.w - 2)"
+        :height="Math.max(1, box.h - 2)"
+        rx="12"
+        stroke-dasharray="6 4"
+        :style="{ stroke: element.color || 'var(--ui-border-accented, #94a3b8)', fill: element.color || 'var(--ui-text, #334155)', fillOpacity: 0.04, strokeWidth: 1.5 }"
+      />
+      <rect
+        x="1"
+        y="1"
+        :width="Math.max(1, box.w - 2)"
+        :height="Math.max(1, box.h - 2)"
+        rx="12"
+        fill="none"
+        stroke="transparent"
+        :class="frozen || stacked ? '' : 'cursor-move'"
+        :style="{ strokeWidth: 14, pointerEvents: 'stroke' }"
+      />
     </svg>
 
     <!-- Text: fills the box (text / note), or a centred label (shapes / lines) -->
@@ -697,6 +957,73 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
         :style="{ fontSize: `${fontSize}px`, color: ink }"
       >{{ t('widget.board.placeholder') }}</span>
     </div>
+    <!-- Content cards: the rendered card, or its raw text while editing -->
+    <div v-else-if="isCard" class="absolute inset-0">
+      <DashboardBoardElementCard
+        v-if="!editing"
+        :element="element"
+        :interactive="!frozen"
+        @toggle="toggleChecklist"
+      />
+      <div v-show="editing" class="absolute inset-0 rounded-lg border border-primary/60 bg-elevated p-3 shadow-sm">
+        <div
+          ref="textEl"
+          class="h-full w-full overflow-auto whitespace-pre-wrap break-words font-mono outline-none"
+          :class="editing ? 'cursor-text select-text' : 'pointer-events-none select-none'"
+          :contenteditable="editing"
+          spellcheck="false"
+          :style="{ fontSize: '13px', lineHeight: 1.45 }"
+          @input="onTextInput"
+          @blur="stopEdit"
+          @keydown="onTextKeydown"
+        />
+      </div>
+    </div>
+
+    <!-- Frame title (also its drag handle) -->
+    <div
+      v-else-if="isFrame"
+      class="pointer-events-auto absolute left-3 top-2 max-w-[calc(100%-1.5rem)] rounded-md px-1.5 py-0.5"
+      :class="frozen || stacked || editing ? '' : 'cursor-move'"
+    >
+      <div
+        ref="textEl"
+        class="truncate whitespace-pre font-semibold outline-none"
+        :class="editing ? 'cursor-text select-text' : 'select-none'"
+        :contenteditable="editing"
+        spellcheck="false"
+        :style="{ fontSize: `${fontSize}px`, color: element.color || 'var(--ui-text-muted, #64748b)' }"
+        @input="onTextInput"
+        @blur="stopEdit"
+        @keydown="onTextKeydown"
+      />
+      <span
+        v-if="!hasContent && !editing"
+        class="pointer-events-none font-semibold opacity-40"
+        :style="{ fontSize: `${fontSize}px` }"
+      >{{ t('widget.board.frame') }}</span>
+    </div>
+
+    <!-- A line's label sits on the line's midpoint (on a bound route, the route's) -->
+    <div
+      v-else-if="isLinear"
+      v-show="hasContent || editing"
+      class="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2"
+      :style="{ left: `${labelAt.x}px`, top: `${labelAt.y}px` }"
+    >
+      <div
+        ref="textEl"
+        class="max-w-64 whitespace-pre-wrap break-words rounded-md px-2 py-0.5 text-center outline-none"
+        :class="editing ? 'cursor-text select-text' : 'select-none'"
+        :contenteditable="editing"
+        spellcheck="false"
+        :style="{ fontSize: `${fontSize}px`, lineHeight: 1.35, color: ink, background: 'var(--ui-bg, #ffffff)' }"
+        @input="onTextInput"
+        @blur="stopEdit"
+        @keydown="onTextKeydown"
+      />
+    </div>
+
     <div
       v-else-if="!isMedia"
       class="pointer-events-none absolute inset-0 flex items-center justify-center"
@@ -730,10 +1057,11 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
 
     <!-- Floating style toolbar (selected, screen unlocked) -->
     <div
-      v-if="selected && !locked"
+      v-if="selected && solo && !locked"
       data-board-tool
-      class="absolute left-0 z-10 flex items-center gap-0.5 rounded-lg border border-default bg-elevated/90 px-1 py-0.5 shadow-sm backdrop-blur"
+      class="pointer-events-auto absolute left-0 z-10 flex items-center gap-0.5 rounded-lg border border-default bg-elevated/90 px-1 py-0.5 shadow-sm backdrop-blur"
       :class="box.y < 48 ? 'top-full mt-1' : 'bottom-full mb-1'"
+      :style="toolbarScale"
       @pointerdown.stop
       @click.stop
       @dblclick.stop
@@ -762,10 +1090,28 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
           <UTooltip v-if="isShape" :text="t('widget.board.fill')">
             <UButton icon="i-lucide-paint-bucket" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.fill')" @click="patch({ filled: !element.filled })" />
           </UTooltip>
-          <UTooltip v-if="isLinear" :text="t('widget.board.rotate')">
+          <UTooltip v-if="isLinear && !connector" :text="t('widget.board.rotate')">
             <UButton icon="i-lucide-rotate-cw" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.rotate')" @click="rotateDir()" />
           </UTooltip>
-          <template v-if="!isText">
+          <UTooltip v-if="connector" :text="t('widget.board.route')">
+            <UButton :icon="ROUTE_ICONS[element.route ?? 'straight']" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.route')" @click="cycleRoute()" />
+          </UTooltip>
+          <UTooltip v-if="isLinear" :text="t('widget.board.head')">
+            <UButton icon="i-lucide-arrow-right-left" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.head')" @click="cycleHead()" />
+          </UTooltip>
+          <input
+            v-if="element.kind === 'link'"
+            type="url"
+            inputmode="url"
+            :value="element.src ?? ''"
+            :placeholder="t('widget.board.linkUrl')"
+            :aria-label="t('widget.board.linkUrl')"
+            class="h-6 w-44 rounded border border-default bg-default px-1.5 text-xs outline-none focus:border-primary"
+            @keydown.enter="($event.target as HTMLInputElement).blur()"
+            @keydown.stop
+            @change="setLinkUrl"
+          >
+          <template v-if="isShape || isLinear">
             <UTooltip :text="t('widget.board.thinner')">
               <UButton icon="i-lucide-minus" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.thinner')" @click="stepThickness(-1)" />
             </UTooltip>
@@ -811,6 +1157,12 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
             @click="replaceMedia()"
           />
         </UTooltip>
+        <UTooltip :text="t('widget.board.toFront')">
+          <UButton icon="i-lucide-arrow-up-to-line" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.toFront')" @click="reorderBoardElements(props.dashboardId, [element.id], 'front')" />
+        </UTooltip>
+        <UTooltip :text="t('widget.board.toBack')">
+          <UButton icon="i-lucide-arrow-down-to-line" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.toBack')" @click="reorderBoardElements(props.dashboardId, [element.id], 'back')" />
+        </UTooltip>
         <UTooltip :text="element.above ? t('widget.board.sendBelow') : t('widget.board.bringAbove')">
           <UButton
             :icon="element.above ? 'i-lucide-send-to-back' : 'i-lucide-bring-to-front'"
@@ -839,12 +1191,12 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </template>
     </div>
 
-    <!-- Media: widget-style edge + corner grips (wide hit strips, visible pills).
+    <!-- Widget-style edge + corner grips (wide hit strips, visible pills) on every box.
          Hidden while stacked — the flow sizes the box, like WidgetBox's grips. -->
-    <template v-if="isMedia && selected && !frozen && !stacked">
+    <template v-if="!isLinear && selected && solo && !frozen && !stacked">
       <div
         data-board-grip
-        class="grip grip-h grip-always absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        class="pointer-events-auto grip grip-h grip-always absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="horizontal"
         :aria-label="t('widget.resizeTop')"
@@ -857,7 +1209,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </div>
       <div
         data-board-grip
-        class="grip grip-v grip-always absolute inset-y-0 right-0 z-20 flex w-4 translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        class="pointer-events-auto grip grip-v grip-always absolute inset-y-0 right-0 z-20 flex w-4 translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="vertical"
         :aria-label="t('widget.resizeRight')"
@@ -870,7 +1222,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </div>
       <div
         data-board-grip
-        class="grip grip-h grip-always absolute inset-x-0 bottom-0 z-20 flex h-4 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
+        class="pointer-events-auto grip grip-h grip-always absolute inset-x-0 bottom-0 z-20 flex h-4 translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="horizontal"
         :aria-label="t('widget.resizeBottom')"
@@ -883,7 +1235,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </div>
       <div
         data-board-grip
-        class="grip grip-v grip-always absolute inset-y-0 left-0 z-20 flex w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
+        class="pointer-events-auto grip grip-v grip-always absolute inset-y-0 left-0 z-20 flex w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center"
         role="separator"
         aria-orientation="vertical"
         :aria-label="t('widget.resizeLeft')"
@@ -896,7 +1248,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </div>
       <div
         data-board-grip
-        class="grip grip-corner grip-always absolute left-0 top-0 z-30 size-6 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
+        class="pointer-events-auto grip grip-corner grip-always absolute left-0 top-0 z-30 size-6 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="onResizePointerDown($event, 'top-left')"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
@@ -906,7 +1258,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </div>
       <div
         data-board-grip
-        class="grip grip-corner grip-always absolute right-0 top-0 z-30 size-6 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
+        class="pointer-events-auto grip grip-corner grip-always absolute right-0 top-0 z-30 size-6 -translate-y-1/2 translate-x-1/2 cursor-nesw-resize touch-none"
         @pointerdown.stop="onResizePointerDown($event, 'top-right')"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
@@ -916,7 +1268,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </div>
       <div
         data-board-grip
-        class="grip grip-corner grip-always absolute bottom-0 left-0 z-30 size-6 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
+        class="pointer-events-auto grip grip-corner grip-always absolute bottom-0 left-0 z-30 size-6 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize touch-none"
         @pointerdown.stop="onResizePointerDown($event, 'bottom-left')"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
@@ -926,7 +1278,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </div>
       <div
         data-board-grip
-        class="grip grip-corner grip-always absolute bottom-0 right-0 z-30 size-6 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
+        class="pointer-events-auto grip grip-corner grip-always absolute bottom-0 right-0 z-30 size-6 translate-x-1/2 translate-y-1/2 cursor-nwse-resize touch-none"
         @pointerdown.stop="onResizePointerDown($event, 'bottom-right')"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
@@ -936,16 +1288,34 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </div>
     </template>
 
-    <!-- Non-media: compact SE grip -->
+    <!-- An unbound line: compact SE grip -->
     <div
-      v-else-if="selected && !frozen && !stacked"
+      v-else-if="isLinear && selected && solo && !frozen && !stacked && !connector"
       data-board-grip
-      class="absolute -bottom-1.5 -right-1.5 z-10 size-3.5 cursor-nwse-resize touch-none rounded-full border border-primary bg-elevated"
+      class="pointer-events-auto absolute -bottom-1.5 -right-1.5 z-10 size-3.5 cursor-nwse-resize touch-none rounded-full border border-primary bg-elevated"
       @pointerdown.stop="onResizePointerDown($event, 'bottom-right')"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
     />
+
+    <!-- Anchor dots: drag one out to draw a connector bound to this box. -->
+    <template v-if="!isLinear && !frozen && !stacked && !editing && !locked">
+      <span
+        v-for="side in ANCHORS"
+        :key="side"
+        data-board-grip
+        role="button"
+        :aria-label="t('widget.board.connect')"
+        class="board-anchor pointer-events-auto absolute z-30 size-3 -translate-x-1/2 -translate-y-1/2 cursor-crosshair touch-none rounded-full border-2 border-primary bg-elevated opacity-0 shadow-sm transition-opacity group-hover/board:opacity-100"
+        :style="ANCHOR_STYLE[side]"
+        @pointerdown.stop="startConnect($event, side)"
+        @click.stop
+        @pointermove="onConnectMove"
+        @pointerup="onConnectUp"
+        @pointercancel="onConnectUp"
+      />
+    </template>
   </div>
 </template>
 
