@@ -26,6 +26,7 @@ import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { markArriving } from '~/composables/widgets/useLayoutChoreography'
 import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget'
 import { embedWidgetCode, embedWidgetTitle } from '~/utils/dashboard/embedWidget'
+import { phoneWidgetCode } from '~/utils/dashboard/phoneWidget'
 import { boardElementDefaults, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { applyElementsPlan, dropDanglingConnectors, type BoardPlanInput } from '~/utils/dashboard/boardPlan'
 import { canvasScrollEnabled, defaultWidgetTitle, uid } from '~/utils/dashboard/tree'
@@ -200,6 +201,27 @@ export function createContentOps(ctx: ContentOpsCtx) {
       if (at >= 0) d.mobileOrder = [...d.mobileOrder.slice(0, at + 1), widgetId, ...d.mobileOrder.slice(at + 1)]
     }
 
+    return widgetId
+  }
+
+  /**
+   * A new Phone widget showing `phoneId` on the active screen — the Copilot's spawn path
+   * (the empty-hero tile fills a widget already placed via applyStarterCode instead).
+   * Placed in a handset-shaped slot; callers reshape it to life size. Null when the
+   * screen is locked or missing.
+   */
+  async function addPhoneWidget(input: { phoneId: string; title: string; prompt: string }, dashboardId?: string): Promise<string | null> {
+    const d = getDashboard(dashboardId)
+    if (!d || d.locked) return null
+    snapshot()
+    const geom = placeOnScreen(d, (items, b) => adjacentSlotGeometry(null, items, b, 'phone', {
+      avoidTiny: avoidTinySlot(),
+      grow: { x: canvasScrollEnabled(d.allowXScroll), y: canvasScrollEnabled(d.allowYScroll) }
+    }))
+    const widgetId = uid()
+    const version: WidgetVersion = { id: uid(), prompt: input.prompt, code: phoneWidgetCode({ phoneId: input.phoneId }), createdAt: Date.now() }
+    await createWidgetRecord(widgetId, [version], version.id)
+    d.widgets.push({ id: widgetId, title: input.title, ...geom })
     return widgetId
   }
 
@@ -381,6 +403,7 @@ export function createContentOps(ctx: ContentOpsCtx) {
     addImageWidget,
     addFileWidget,
     addSiteWidget,
+    addPhoneWidget,
     applyStarterCode,
     applyInstalledWidget,
     addBoardElement,
