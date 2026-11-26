@@ -1066,7 +1066,9 @@
       "logs": "终端",
       "stats": "统计",
       "backend": "后端",
-      "data": "数据"
+      "data": "数据",
+      "noBuildTitle": "尚未构建",
+      "noBuildBody": "在聊天中描述小组件——首个版本构建完成后，此标签页就会显示内容。"
     },
     "stats": {
       "preview": "实时预览",
@@ -1474,7 +1476,8 @@
       "discardTitle": "放弃未保存的编辑？",
       "discardBody": "编辑器中有从未保存的更改。打开另一个版本会替换它们。",
       "discardConfirm": "放弃并打开",
-      "discardCancel": "继续编辑"
+      "discardCancel": "继续编辑",
+      "fetchFailed": "无法获取该版本"
     },
     "versionRun": {
       "title": "你当前不在最新版本",

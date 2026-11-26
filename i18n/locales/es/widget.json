@@ -1099,7 +1099,9 @@
       "logs": "Terminal",
       "stats": "Estadísticas",
       "backend": "Backend",
-      "data": "Datos"
+      "data": "Datos",
+      "noBuildTitle": "Aún no hay nada compilado",
+      "noBuildBody": "Describe el widget en el chat: esta pestaña se completa cuando se compile la primera versión."
     },
     "stats": {
       "preview": "Vista en vivo",
@@ -1557,7 +1559,8 @@
       "discardTitle": "¿Descartar los cambios sin guardar?",
       "discardBody": "El editor tiene cambios que nunca se guardaron. Abrir otra versión los reemplaza.",
       "discardConfirm": "Descartar y abrir",
-      "discardCancel": "Seguir editando"
+      "discardCancel": "Seguir editando",
+      "fetchFailed": "No se pudo obtener esa versión"
     },
     "versionRun": {
       "title": "No tienes seleccionada la última versión",

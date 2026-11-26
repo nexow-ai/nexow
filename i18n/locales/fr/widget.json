@@ -1066,7 +1066,9 @@
       "logs": "Terminal",
       "stats": "Stats",
       "backend": "Backend",
-      "data": "Données"
+      "data": "Données",
+      "noBuildTitle": "Rien de construit pour l’instant",
+      "noBuildBody": "Décrivez le widget dans le chat : cet onglet se remplit dès que la première version est construite."
     },
     "stats": {
       "preview": "Aperçu en direct",
@@ -1474,7 +1476,8 @@
       "discardTitle": "Abandonner les modifications non enregistrées ?",
       "discardBody": "L'éditeur contient des modifications jamais enregistrées. Ouvrir une autre version les remplace.",
       "discardConfirm": "Abandonner et ouvrir",
-      "discardCancel": "Continuer la modification"
+      "discardCancel": "Continuer la modification",
+      "fetchFailed": "Impossible de récupérer cette version"
     },
     "versionRun": {
       "title": "Vous n'êtes pas sur la dernière version",

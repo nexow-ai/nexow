@@ -1066,7 +1066,9 @@
       "logs": "Terminal",
       "stats": "Stats",
       "backend": "Backend",
-      "data": "Daten"
+      "data": "Daten",
+      "noBuildTitle": "Noch nichts gebaut",
+      "noBuildBody": "Beschreibe das Widget im Chat – dieser Tab füllt sich, sobald die erste Version gebaut ist."
     },
     "stats": {
       "preview": "Live-Vorschau",
@@ -1474,7 +1476,8 @@
       "discardTitle": "Ungespeicherte Änderungen verwerfen?",
       "discardBody": "Der Editor enthält Änderungen, die nie gespeichert wurden. Das Öffnen einer anderen Version ersetzt sie.",
       "discardConfirm": "Verwerfen und öffnen",
-      "discardCancel": "Weiter bearbeiten"
+      "discardCancel": "Weiter bearbeiten",
+      "fetchFailed": "Diese Version konnte nicht geladen werden"
     },
     "versionRun": {
       "title": "Du bist nicht auf der neuesten Version",

@@ -1066,7 +1066,9 @@
       "logs": "Terminal",
       "stats": "Stats",
       "backend": "Backend",
-      "data": "Dados"
+      "data": "Dados",
+      "noBuildTitle": "Nada gerado ainda",
+      "noBuildBody": "Descreva o widget no chat — esta aba é preenchida quando a primeira versão for gerada."
     },
     "stats": {
       "preview": "Prévia ao vivo",
@@ -1474,7 +1476,8 @@
       "discardTitle": "Descartar edições não salvas?",
       "discardBody": "O editor tem alterações que nunca foram salvas. Abrir outra versão as substitui.",
       "discardConfirm": "Descartar e abrir",
-      "discardCancel": "Continuar editando"
+      "discardCancel": "Continuar editando",
+      "fetchFailed": "Não foi possível obter essa versão"
     },
     "versionRun": {
       "title": "Você não está na versão mais recente",

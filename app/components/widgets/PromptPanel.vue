@@ -293,7 +293,10 @@ const pendingVersionId = ref<string | null>(null)
 /** An inherited commit, fetched from the widget's public history and selected. */
 async function onRailFetch(commit: { lineageId: string; commitId: string }) {
   const { importCommit } = await import('~/composables/widgets/useRepoInstall')
-  const version = await importCommit(props.widgetId, commit.lineageId, commit.commitId).catch(() => null)
+  const version = await importCommit(props.widgetId, commit.lineageId, commit.commitId).catch((err: unknown) => {
+    notify({ level: 'error', title: t('widget.version.fetchFailed'), description: err instanceof Error ? err.message : undefined, force: true })
+    return null
+  })
   if (!version) return
   await versions.refresh()
   onRailSelect(version.id)
@@ -590,12 +593,22 @@ async function onUploadFiles(uploads: UploadedFile[]) {
               <!-- Backend tab: an app widget's deployment (jobs, runs, routes, secrets,
                    members), or a browser-only widget's Public API. Reads the ACTIVE tree
                    (what deploys) and the record's declarative spec; needs no running frame. -->
+              <!-- Backend / Data on a widget with nothing built yet: say so rather than spin. -->
+              <div v-else-if="(tab === 'backend' || tab === 'data') && versions.loaded.value && !activeVersion" class="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+                <WidgetsAppEmptyState
+                  icon="i-lucide-hammer"
+                  :title="t('widget.tabs.noBuildTitle')"
+                  :description="t('widget.tabs.noBuildBody')"
+                >
+                  <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-message-square" :label="t('widget.tabs.prompt')" @click="tab = 'prompt'" />
+                </WidgetsAppEmptyState>
+              </div>
               <div v-else-if="tab === 'backend'" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
                 <WidgetsBackendTab
                   :widget-id="widgetId"
                   :widget-title="widgetTitle"
                   :files="activeFiles"
-                  :loading="!activeVersion"
+                  :loading="!versions.loaded.value"
                   :has-api-spec="!!versions.record.value?.api"
                   :lineage-id="versions.record.value?.lineage?.id"
                   :lineage="versions.record.value?.lineage"
@@ -611,7 +624,7 @@ async function onUploadFiles(uploads: UploadedFile[]) {
                 <WidgetsDataTab
                   :widget-id="widgetId"
                   :files="activeFiles"
-                  :loading="!activeVersion"
+                  :loading="!versions.loaded.value"
                   :lineage-id="versions.record.value?.lineage?.id"
                   :lineage="versions.record.value?.lineage"
                   :api-spec="versions.record.value?.api"
@@ -640,6 +653,8 @@ async function onUploadFiles(uploads: UploadedFile[]) {
           <WidgetsRuntime
             v-if="previewCode"
             :key="selectedVersion?.id"
+            class="transition-opacity"
+            :class="generating ? 'opacity-60' : ''"
             :code="previewCode"
             :files="selectedFiles"
             :widget-id="widgetId"
@@ -656,8 +671,6 @@ async function onUploadFiles(uploads: UploadedFile[]) {
             {{ t('widget.livePreview.viewing', { version: previewOrdinal }) }}
           </div>
         </div>
-            class="transition-opacity"
-            :class="generating ? 'opacity-60' : ''"
 
         <WidgetsVersionRail
           v-if="showRail"

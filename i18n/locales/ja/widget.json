@@ -1066,7 +1066,9 @@
       "logs": "ターミナル",
       "stats": "統計",
       "backend": "バックエンド",
-      "data": "データ"
+      "data": "データ",
+      "noBuildTitle": "まだ何もビルドされていません",
+      "noBuildBody": "チャットでウィジェットを説明してください。最初のバージョンがビルドされるとこのタブに表示されます。"
     },
     "stats": {
       "preview": "ライブプレビュー",
@@ -1474,7 +1476,8 @@
       "discardTitle": "未保存の編集を破棄しますか?",
       "discardBody": "エディターに保存されていない変更があります。別のバージョンを開くと、それらは置き換えられます。",
       "discardConfirm": "破棄して開く",
-      "discardCancel": "編集を続ける"
+      "discardCancel": "編集を続ける",
+      "fetchFailed": "そのバージョンを取得できませんでした"
     },
     "versionRun": {
       "title": "最新バージョンではありません",

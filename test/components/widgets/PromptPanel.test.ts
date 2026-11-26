@@ -36,6 +36,7 @@ const select = vi.fn()
 vi.mock('~/composables/widgets/useWidgetVersions', () => ({
   useWidgetVersions: vi.fn(() => ({
     record,
+    loaded: ref(true),
     activeVersion: computed(() => activeVersion.value),
     selectedVersion: computed(() => selectedVersion.value ?? activeVersion.value),
     latestVersion: computed(() => latestVersion.value ?? activeVersion.value),
@@ -643,7 +644,6 @@ describe('WidgetPromptPanel live preview', () => {
     expect(wrapper.find('.preview-stub').exists()).toBe(true)
   })
 
-  it('hides it when narrow', async () => {
   it('flags the widget as previewing, so a landing build stays in the chat', async () => {
     activeVersion.value = { id: 'v9', prompt: 'p', code: 'x', createdAt: 9 }
     const fire = withWidth(1200)
@@ -657,6 +657,7 @@ describe('WidgetPromptPanel live preview', () => {
     expect(useWidgetEditorTab().isPreviewing('w1')).toBe(false)
   })
 
+  it('hides it when narrow', async () => {
     activeVersion.value = { id: 'v9', prompt: 'p', code: 'x', createdAt: 9 }
     const fire = withWidth(600)
     const wrapper = await mount()

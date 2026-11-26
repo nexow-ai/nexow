@@ -1102,7 +1102,9 @@
       "logs": "Terminal",
       "stats": "Stats",
       "backend": "Backend",
-      "data": "Data"
+      "data": "Data",
+      "noBuildTitle": "Nothing built yet",
+      "noBuildBody": "Describe the widget in the chat — this tab fills in once the first version is built."
     },
     "livePreview": {
       "empty": "Your widget appears here when the first build lands.",
@@ -1566,7 +1568,8 @@
       "discardTitle": "Discard unsaved edits?",
       "discardBody": "The editor has changes that were never saved. Opening another version replaces them.",
       "discardConfirm": "Discard and open",
-      "discardCancel": "Keep editing"
+      "discardCancel": "Keep editing",
+      "fetchFailed": "Couldn't fetch that version"
     },
     "versionRun": {
       "title": "You're not on the latest version",
