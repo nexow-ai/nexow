@@ -13,6 +13,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
+  applyLayoutBoardOps,
   archiveLayoutWidget,
   clearLayoutScreen,
   closeLayoutScreen,
@@ -184,6 +185,34 @@ describe('copilotLayoutOps — native board insertion and scrolling', () => {
   it.each(['s4', 's3'])('refuses insertion on locked or live shared screen %s without a layout write', async id => {
     const fake = fakeDb({ user_id: USER, layout: layout(), rev: 7, origin: null })
     await expect(insertLayoutCanvasElement(fake.db, USER, id, { kind: 'text', content: 'Blocked' })).rejects.toThrow(/locked|shared/)
+    expect(fake.state.updates).toBe(0)
+  })
+
+  it('plans and writes a board batch in one transaction, binding connectors to ids it minted', async () => {
+    const fake = fakeDb({ user_id: USER, layout: layout(), rev: 7, origin: null })
+    const res = await applyLayoutBoardOps(fake.db, USER, 's1', [
+      { op: 'add', kind: 'rect', ref: 'a', x: 0.1, y: 0.1, w: 0.1, h: 0.1 },
+      { op: 'add', kind: 'note', ref: 'b', x: 0.5, y: 0.1, w: 0.1, h: 0.1 },
+      { op: 'connect', from: 'a', to: 'b' },
+      { op: 'focus' }
+    ])
+    expect(fake.state.updates).toBe(1)
+    expect(res).toMatchObject({ changed: true, rev: 8 })
+    expect(res.ids).toHaveLength(3)
+    const board = screen(fake.state.row.layout, 's1').boardElements!
+    const arrow = board.find((e) => e.kind === 'arrow')!
+    expect(arrow.from).toEqual({ id: res.ids[0] })
+    expect(arrow.to).toEqual({ id: res.ids[1] })
+    expect(res.plan.focus).toMatchObject({ added: true })
+  })
+
+  it('reads a list- or focus-only batch without writing, and refuses a locked board', async () => {
+    const fake = fakeDb({ user_id: USER, layout: layout(), rev: 7, origin: null })
+    const res = await applyLayoutBoardOps(fake.db, USER, 's1', [{ op: 'list' }, { op: 'focus', ids: ['all'] }])
+    expect(fake.state.updates).toBe(0)
+    expect(res.changed).toBe(false)
+    expect(res.plan.list).toBeTruthy()
+    await expect(applyLayoutBoardOps(fake.db, USER, 's4', [{ op: 'add', kind: 'note' }])).rejects.toThrow(/locked/)
     expect(fake.state.updates).toBe(0)
   })
 

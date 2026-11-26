@@ -12,6 +12,7 @@
 //
 // Everything here is client-only by nature (DOM captures, the user's realtime session).
 
+import { focusCanvas } from '~/widgets/dashboards/canvas/useCanvasViewport'
 import { getCurrentScope, nextTick, watch } from 'vue'
 import { useAuth } from '~/composables/account/useAuth'
 import { useCollabScreens } from '~/composables/collab/useCollabScreens'
@@ -938,8 +939,22 @@ export function useCopilotAppDeps() {
 
       elements: {
         list: () => dashboards.activeDashboard.value?.boardElements ?? [],
-        canvas: () => (import.meta.client ? { w: window.innerWidth, h: Math.max(200, window.innerHeight - 40) } : { w: 1280, h: 720 }),
-        apply: (plan) => dashboards.applyBoardPlan(plan)
+        // The canvas the screen on display measured (what fractions are relative to);
+        // the window only before the first measurement.
+        canvas: () => {
+          const m = dashboards.canvasSize.value
+          if (m.w && m.h) return m
+          return import.meta.client ? { w: window.innerWidth, h: Math.max(200, window.innerHeight - 40) } : { w: 1280, h: 720 }
+        },
+        apply: (plan) => dashboards.applyBoardPlan(plan),
+        others: () => {
+          const d = dashboards.activeDashboard.value
+          return d ? screenBoxes(d).filter((b) => b.kind !== 'element') : []
+        },
+        focus: (ids) => {
+          const d = dashboards.activeDashboard.value
+          return d ? focusCanvas(d.id, ids) : false
+        }
       },
 
       look: async (widgetIds) => {

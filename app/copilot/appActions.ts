@@ -127,7 +127,9 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
   widget_readout: 'browser',
   widget_invoke: 'browser',
   app_settings: 'browser',
-  canvas_elements: 'browser',
+  // The planner is pure and runs in the layout writer's transaction; only `focus`
+  // (moving the user's view) is asked of the open tab afterwards.
+  canvas_elements: 'server',
   add_content: 'browser',
   web_widget: 'browser',
   screen_recording: 'browser',
@@ -208,7 +210,7 @@ export function isNonIdempotent(name: string, input: Record<string, unknown>): b
     // Every op makes a new file/widget or edits one; a replayed round must not do it twice.
     case 'add_content': return true
     case 'web_widget': return op === 'open'
-    case 'canvas_elements': return Array.isArray(input.ops) && input.ops.some((o) => ['add', 'connect', 'diagram'].includes((o as { op?: string })?.op ?? ''))
+    case 'canvas_elements': return Array.isArray(input.ops) && input.ops.some((o) => ['add', 'connect', 'diagram', 'template'].includes((o as { op?: string })?.op ?? ''))
     case 'insert_canvas_element': return true
     case 'manage_workspace': return op === 'create'
     case 'manage_screen': return op === 'duplicate'

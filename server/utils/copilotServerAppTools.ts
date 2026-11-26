@@ -41,6 +41,7 @@ import type { AppConfirmRequest } from '~/copilot/copilotAppTools'
 import type { CopilotSizePreset } from '~/copilot/copilotTools'
 import { applyMoves, planArrange, screenBoxes } from '~/copilot/canvasArrange'
 import { parseCanvasElementInput } from '~/copilot/canvasElement'
+import { describeElements } from '~/copilot/canvasElements'
 import type { BrowserCallBroker } from './copilotBrowserCalls'
 import { NO_APP_WINDOW } from './copilotBrowserCalls'
 import {
@@ -52,6 +53,7 @@ import {
   type LayoutBlob
 } from './copilotUserData'
 import {
+  applyLayoutBoardOps,
   archiveLayoutWidget,
   clearLayoutScreen,
   createLayoutWorkspace,
@@ -328,6 +330,40 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
           content: [plan.summary, ...plan.warnings.slice(0, 4).map((w) => `Warning: ${w}`)].join('\n'),
           meta: { moved: written.length }
         }
+      }
+
+      case 'canvas_elements': {
+        // Planned and written in one layout transaction (see applyLayoutBoardOps); the
+        // open tab is asked only to SHOW the result, once it has adopted the new rev.
+        const { tree: t } = await tree()
+        let screenId = ctx.screen?.screenId ?? t.activeScreenId
+        const named = strArg(input, 'screen', 80)
+        if (named) {
+          const r = resolveScreen({ screen: named, workspace: strArg(input, 'workspace', 80) }, t)
+          if (!r.ok) throw new Error(r.error)
+          screenId = r.value.screen.id
+        }
+        const res = await applyLayoutBoardOps(db, userId, screenId, input.ops, layoutGuard)
+        const { plan } = res
+        const refIds = new Map(plan.adds.flatMap((a, i) => (a.ref && res.ids[i] ? [[a.ref, res.ids[i]!] as const] : [])))
+        let focused = ''
+        if (plan.focus) {
+          const f = plan.focus
+          const ids = f.all ? ['all'] : [...f.ids, ...f.refs.map((r) => refIds.get(r)!).filter(Boolean), ...(f.added ? res.ids : [])]
+          if (!ctx.browser?.available()) focused = 'The app is not open, so the view was not moved.'
+          else {
+            const r = await ctx.browser.ask(toolUseId, 'canvas_elements', { ops: [{ op: 'focus', ids: ids.length ? ids : ['all'] }] }, { afterRev: res.rev })
+            focused = r.isError ? `The view was not moved: ${r.content}` : 'Zoomed the user\'s view to it.'
+          }
+        }
+        const lines = [
+          res.summary,
+          refIds.size ? `Ids: ${[...refIds].slice(0, 40).map(([r, id]) => `${r}=${id}`).join(' ')}` : '',
+          focused,
+          ...plan.warnings.slice(0, 8).map((w) => `Warning: ${w}`),
+          plan.list || !Array.isArray(input.ops) ? describeElements(res.elements, plan.list?.limit, plan.list?.offset) : ''
+        ].filter(Boolean)
+        return { content: lines.join('\n'), meta: { added: res.ids.length, updated: res.updated, removed: res.removed } }
       }
 
       case 'insert_canvas_element': {

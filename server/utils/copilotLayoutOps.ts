@@ -35,7 +35,9 @@ import {
 } from '~/utils/dashboard/layout'
 import { CANVAS_ZOOM_MAX, clampCanvasZoom } from '~/utils/dashboard/zoom'
 import { createCanvasElement, type CanvasElementInput } from '~/copilot/canvasElement'
+import { planElementOps, type ElementsPlan } from '~/copilot/canvasElements'
 import type { BoardElement } from '~/utils/dashboard/boardElement'
+import { applyElementsPlan } from '~/utils/dashboard/boardPlan'
 import {
   assertEditable,
   mutateLayout,
@@ -449,6 +451,47 @@ export async function insertLayoutCanvasElement(
   }, opts)
   const element = out.value!.element
   return { rev: out.rev, changed: out.changed, element, summary: `Inserted ${element.kind} [${id}] on "${out.value!.name}".` }
+}
+
+/**
+ * `canvas_elements` on the server: plan the batch against the screen as it is in the
+ * blob and write it in the SAME transaction, so the boxes a connector was routed against
+ * are the boxes it lands next to. Mirrors useDashboards.applyBoardPlan (same planner,
+ * same apply), minus the undo step a server write has no stack for.
+ */
+export async function applyLayoutBoardOps(
+  db: Db, userId: string, screenId: string, ops: unknown, opts?: LayoutOpOptions
+): Promise<LayoutOpResult & { plan: ElementsPlan, ids: string[], updated: number, removed: number, elements: BoardElement[] }> {
+  // A holder: a focus- or list-only batch reads without writing (the edit returns null).
+  const held: { plan?: ElementsPlan, ids: string[], updated: number, removed: number, elements: BoardElement[], name: string } =
+    { ids: [], updated: 0, removed: 0, elements: [], name: '' }
+  const out = await transact(db, userId, (layout) => {
+    const { screen } = findScreen(layout, screenId)
+    assertEditable(screen)
+    const list = screen.boardElements ?? []
+    const others = [
+      ...screen.widgets.filter((w) => !w.groupId && !w.hidden).map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh })),
+      ...(screen.groups ?? []).map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }))
+    ]
+    const plan = planElementOps(ops, list, SERVER_BOUNDS, others)
+    Object.assign(held, { plan, elements: list, name: screen.name, ids: [], updated: 0, removed: 0 })
+    if (!plan.adds.length && !plan.updates.length && !plan.removes.length) return null
+    assertUnlocked(screen, 'draw on its board')
+    const done = applyElementsPlan((screen.boardElements ??= list), plan, () => crypto.randomUUID())
+    Object.assign(held, done, { elements: screen.boardElements })
+    return true
+  }, opts)
+  const parts = [held.ids.length ? `added ${held.ids.length}` : '', held.updated ? `updated ${held.updated}` : '', held.removed ? `removed ${held.removed}` : ''].filter(Boolean)
+  return {
+    rev: out.rev,
+    changed: out.changed,
+    plan: held.plan!,
+    ids: held.ids,
+    updated: held.updated,
+    removed: held.removed,
+    elements: held.elements,
+    summary: parts.length ? `Board on "${held.name}": ${parts.join(', ')}.` : 'Nothing changed.'
+  }
 }
 
 // ───────────────────────────── widgets ───────────────────────────────────

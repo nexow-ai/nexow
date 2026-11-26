@@ -107,6 +107,7 @@ vi.mock('~/composables/community/useDmGroups', async () => {
 
 import { useCopilotAppDeps, beginLayoutCheckpoint, endLayoutCheckpoint, recordVoiceAction, takeVoiceActions, drainVoiceActions, __resetCopilotAppDeps } from '~/composables/copilot/useCopilotAppDeps'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+import { CANVAS_ZOOM_MAX } from '~/utils/dashboard/zoom'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import type { CopilotAppDeps } from '~/copilot/copilotAppTools'
 import { makeAppToolExecutor } from '~/copilot/copilotAppTools'
@@ -309,7 +310,7 @@ describe('workspaces and screens', () => {
 
   it('clamps the canvas zoom and reports what it applied', () => {
     const s = dashboards.addDashboard()
-    expect(deps.screen.setZoom(s.id, 9)).toBe(2)
+    expect(deps.screen.setZoom(s.id, 9)).toBe(CANVAS_ZOOM_MAX)
   })
 })
 

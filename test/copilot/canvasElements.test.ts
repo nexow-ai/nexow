@@ -45,7 +45,7 @@ describe('planElementOps', () => {
 
   it('rejects unknown kinds and ids without failing the batch', () => {
     const plan = planElementOps([
-      { op: 'add', kind: 'hexagon' },
+      { op: 'add', kind: 'blob' },
       { op: 'update', id: 'nope', content: 'x' },
       { op: 'remove', id: 'nope' },
       { op: 'add', kind: 'text', content: 'ok' }
@@ -201,9 +201,166 @@ describe('canvas_elements tool', () => {
     await expect(makeAppToolExecutor(d)('canvas_elements', { ops: [{ op: 'add', kind: 'note' }] })).rejects.toThrow(/locked/)
   })
 
-  it('is a browser tool and non-idempotent only when it draws', () => {
-    expect(APP_TOOL_PLACE.canvas_elements).toBe('browser')
+  it('is a server tool (one layout writer) and non-idempotent only when it draws', () => {
+    expect(APP_TOOL_PLACE.canvas_elements).toBe('server')
+    expect(isNonIdempotent('canvas_elements', { ops: [{ op: 'template' }] })).toBe(true)
+    expect(isNonIdempotent('canvas_elements', { ops: [{ op: 'focus' }] })).toBe(false)
     expect(isNonIdempotent('canvas_elements', { ops: [{ op: 'add' }] })).toBe(true)
     expect(isNonIdempotent('canvas_elements', { ops: [{ op: 'list' }] })).toBe(false)
+  })
+})
+
+describe('planElementOps — the agentic board', () => {
+  it('connect stores a binding (refs resolved later) plus a legacy box', () => {
+    const plan = planElementOps([
+      { op: 'add', kind: 'rect', ref: 'a', x: 0.1, y: 0.4, w: 0.2, h: 0.2 },
+      { op: 'connect', from: 'a', to: 'w1', route: 'elbow', toSide: 'l', content: 'feeds' }
+    ], [], { w: 1000, h: 500 }, [{ id: 'w1', fx: 0.6, fy: 0.4, fw: 0.2, fh: 0.2 }])
+    const arrow = plan.adds[1]!.element
+    expect(arrow.from).toEqual({ id: 'ref:a' })
+    expect(arrow.to).toEqual({ id: 'w1', side: 'l' })
+    expect(arrow.route).toBe('elbow')
+    expect(arrow.dir).toBe('h')
+    expect(arrow.fx).toBeLessThan(0.31)
+    expect(arrow.fx + arrow.fw).toBeGreaterThan(0.59)
+  })
+
+  it('refuses a connect to nothing', () => {
+    const plan = planElementOps([{ op: 'connect', from: 'ghost', to: 'nope' }], [])
+    expect(plan.adds).toHaveLength(0)
+    expect(plan.warnings.join()).toMatch(/connect: unknown/)
+  })
+
+  it('validates link URLs and keeps long docs', () => {
+    const doc = '# Notes\n' + 'x'.repeat(5000)
+    const plan = planElementOps([
+      { op: 'add', kind: 'link', src: 'http://example.com', content: 'Example' },
+      { op: 'add', kind: 'link', src: 'javascript:alert(1)' },
+      { op: 'add', kind: 'doc', content: doc }
+    ], [])
+    expect(plan.adds[0]!.element.src).toBe('http://example.com')
+    expect(plan.adds[1]!.element.src).toBe('')
+    expect(plan.adds[2]!.element.content).toBe(doc)
+  })
+
+  it('places a diagram in free space right of what is on the board', () => {
+    const plan = planElementOps([{ op: 'diagram', nodes: [{ ref: 'a', label: 'A' }, { ref: 'b', label: 'B' }], edges: [{ from: 'a', to: 'b' }] }],
+      [el({ fx: 0.1, fw: 0.8 })])
+    const nodes = plan.adds.filter((a) => a.ref)
+    for (const n of nodes) expect(n.element.fx).toBeGreaterThan(0.9)
+    // Edges are bound to the nodes, so they follow them.
+    const arrow = plan.adds.find((a) => a.element.kind === 'arrow')!.element
+    expect(arrow.from).toEqual({ id: 'ref:a' })
+  })
+
+  it('lays out radial mind maps round the root and grids in rows', () => {
+    const radial = layoutDiagram([{ ref: 'r' }, { ref: 'a' }, { ref: 'b' }, { ref: 'c' }], [{ from: 'r', to: 'a' }, { from: 'r', to: 'b' }, { from: 'r', to: 'c' }], { layout: 'radial' })
+    const by = Object.fromEntries(radial.placed.map((p) => [p.ref, p]))
+    const centre = (p: { fx: number, fy: number, fw: number, fh: number }) => ({ x: p.fx + p.fw / 2, y: p.fy + p.fh / 2 })
+    const dist = (r: string) => Math.hypot(centre(by[r]!).x - centre(by.r!).x, centre(by[r]!).y - centre(by.r!).y)
+    expect(dist('a')).toBeCloseTo(dist('b'), 2)
+    expect(dist('a')).toBeGreaterThan(0.1)
+    const grid = layoutDiagram([{ ref: 'a' }, { ref: 'b' }, { ref: 'c' }, { ref: 'd' }], [], { layout: 'grid' })
+    const g = Object.fromEntries(grid.placed.map((p) => [p.ref, p]))
+    expect(g.a!.fy).toBeCloseTo(g.b!.fy)
+    expect(g.c!.fy).toBeGreaterThan(g.a!.fy)
+  })
+
+  it('frames a diagram when asked', () => {
+    const plan = planElementOps([{ op: 'diagram', frame: 'Flow', nodes: [{ ref: 'a', label: 'A' }] }], [])
+    const frame = plan.adds.find((a) => a.element.kind === 'frame')!.element
+    const node = plan.adds.find((a) => a.ref === 'a')!.element
+    expect(frame.content).toBe('Flow')
+    expect(node.fx).toBeGreaterThan(frame.fx)
+    expect(node.fy).toBeGreaterThan(frame.fy)
+    expect(node.fx + node.fw).toBeLessThan(frame.fx + frame.fw)
+  })
+
+  it('records focus for this batch, named refs, or everything', () => {
+    expect(planElementOps([{ op: 'add', kind: 'note', ref: 'n' }, { op: 'focus' }], []).focus).toMatchObject({ added: true })
+    expect(planElementOps([{ op: 'add', kind: 'note', ref: 'n' }, { op: 'focus', ids: ['n', 'e1'] }], [el()]).focus).toMatchObject({ refs: ['n'], ids: ['e1'] })
+    expect(planElementOps([{ op: 'focus', ids: ['all'] }], []).focus).toMatchObject({ all: true })
+  })
+
+  it('pages the element list', () => {
+    const many = Array.from({ length: 5 }, (_, i) => el({ id: `e${i}` }))
+    const text = describeElements(many, 2, 2)
+    expect(text).toContain('e2 rect')
+    expect(text).not.toContain('e1 rect')
+    expect(text).toContain('offset:4')
+  })
+})
+
+describe('board templates', () => {
+  const kinds = (ops: unknown) => planElementOps(ops, []).adds.map((a) => a.element.kind)
+
+  it('builds a kanban of frames holding notes', () => {
+    const k = kinds([{ op: 'template', name: 'kanban', columns: [{ title: 'Todo', cards: ['a', 'b'] }, { title: 'Done', cards: ['c'] }] }])
+    expect(k.filter((x) => x === 'frame')).toHaveLength(2)
+    expect(k.filter((x) => x === 'note')).toHaveLength(3)
+  })
+
+  it('builds a mind map as a radial diagram with bound branches', () => {
+    const plan = planElementOps([{ op: 'template', name: 'mindmap', title: 'Launch', items: ['Marketing', { label: 'Product', children: ['Beta', 'GA'] }] }], [])
+    expect(plan.adds.filter((a) => a.element.kind === 'arrow')).toHaveLength(4)
+    expect(plan.adds.every((a) => a.element.kind !== 'arrow' || (a.element.from && a.element.to))).toBe(true)
+  })
+
+  it('builds a research board: frame, doc, findings, link cards, chart, questions', () => {
+    const plan = planElementOps([{
+      op: 'template', name: 'research_board', title: 'EV batteries',
+      summary: '## Summary\nCATL leads [1].',
+      sources: [{ title: 'Report', url: 'https://example.com/r', note: 'Market share' }, { title: 'Bad', url: 'javascript:x' }],
+      findings: ['CATL ~37%', 'BYD rising'],
+      questions: ['Solid state timeline?'],
+      chart: 'pie title Share\n"CATL": 37\n"BYD": 16'
+    }], [])
+    const k = plan.adds.map((a) => a.element.kind)
+    expect(k[0]).toBe('frame')
+    for (const want of ['doc', 'note', 'link', 'mermaid', 'checklist'] as const) expect(k).toContain(want)
+    const links = plan.adds.filter((a) => a.element.kind === 'link').map((a) => a.element.src)
+    expect(links).toEqual(['https://example.com/r', ''])
+    // The frame holds everything else.
+    const frame = plan.adds[0]!.element
+    for (const { element: e } of plan.adds.slice(1)) {
+      expect(e.fx).toBeGreaterThanOrEqual(frame.fx)
+      expect(e.fx + e.fw).toBeLessThanOrEqual(frame.fx + frame.fw + 1e-9)
+      expect(e.fy + e.fh).toBeLessThanOrEqual(frame.fy + frame.fh + 1e-9)
+    }
+  })
+
+  it('builds timelines, SWOTs and 2×2s, and explains a bad template', () => {
+    expect(kinds([{ op: 'template', name: 'timeline', items: [{ label: 'a', date: '2025' }, { label: 'b' }] }]).filter((x) => x === 'arrow')).toHaveLength(1)
+    expect(kinds([{ op: 'template', name: 'swot', strengths: ['x'], threats: ['y'] }]).filter((x) => x === 'frame')).toHaveLength(4)
+    expect(kinds([{ op: 'template', name: 'matrix2x2', quadrants: ['a', 'b', 'c', 'd'], items: [{ label: 'p', x: 0.9, y: 0.9 }] }])).toContain('note')
+    const bad = planElementOps([{ op: 'template', name: 'nope' }], [])
+    expect(bad.adds).toHaveLength(0)
+    expect(bad.warnings.join()).toMatch(/Unknown template/)
+  })
+})
+
+describe('canvas_elements tool — focus', () => {
+  it('frames what the batch added, by the ids it was given', async () => {
+    const focus = vi.fn(() => true)
+    const d = {
+      elements: {
+        list: () => [],
+        canvas: () => ({ w: 1000, h: 500 }),
+        apply: vi.fn((plan: { adds: unknown[] }) => ({ ids: plan.adds.map((_, i) => `n${i}`), updated: 0, removed: 0 })),
+        focus
+      }
+    } as never
+    const res = await makeAppToolExecutor(d)('canvas_elements', { ops: [{ op: 'add', kind: 'note', ref: 'a' }, { op: 'add', kind: 'note' }, { op: 'focus' }] })
+    expect(focus).toHaveBeenCalledWith(['n0', 'n1'])
+    expect(res?.content).toContain('Zoomed')
+  })
+
+  it('runs a focus-only call (what a server run asks the tab) without writing', async () => {
+    const focus = vi.fn(() => true)
+    const apply = vi.fn()
+    const d = { elements: { list: () => [el()], canvas: () => ({ w: 1000, h: 500 }), apply, focus } } as never
+    await makeAppToolExecutor(d)('canvas_elements', { ops: [{ op: 'focus', ids: ['e1'] }] })
+    expect(apply).not.toHaveBeenCalled()
+    expect(focus).toHaveBeenCalledWith(['e1'])
   })
 })

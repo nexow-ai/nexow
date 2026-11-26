@@ -177,10 +177,15 @@ export interface CopilotAppDeps {
   /** The whiteboard layer of the screen the user is looking at (notes, shapes, lines…). */
   elements: {
     list: () => BoardElement[]
-    /** Canvas size in px, only to give new elements their usual footprint. */
+    /** Canvas size in px, for new elements' usual footprint and connector routing. */
     canvas: () => { w: number, h: number }
     /** Apply a plan as ONE undo step. null = the screen is locked / missing. */
     apply: (plan: ElementsPlan) => { ids: string[], updated: number, removed: number } | null
+    /** Widgets and groups on the screen: connectors can bind to them, and new things
+     *  are placed clear of them. */
+    others?: () => Array<{ id: string, fx: number, fy: number, fw: number, fh: number }>
+    /** Zoom and scroll the user's view to frame these ids (all when omitted). */
+    focus?: (ids?: string[]) => boolean
   }
 
   /** Move/resize boxes of the screen the user is looking at (widgets, groups, board
@@ -313,7 +318,7 @@ export function copilotAppToolDefs(): ToolDef[] {
     },
     {
       name: 'insert_canvas_element',
-      description: 'Insert one native canvas element from Insert element: image, video, text, sticky note (note), rectangle (rect), ellipse, line or arrow. These annotations are not generated widgets and require no code. Uses the same board defaults, layout locks, persistence and undo as manual insertion. Text and shapes accept content/style; image/video require an existing public HTTP(S) src URL, never a local file path. Does not upload files, fetch media, generate paid media or publish anything. Omit geometry to use the normal centered placement; use above:true to place over widgets (default on an occupied screen).',
+      description: 'Legacy single-element insert — prefer canvas_elements, which does everything this does and more (bound connectors, diagrams, templates, focus). Insert one native canvas element from Insert element: image, video, text, sticky note (note), rectangle (rect), ellipse, line or arrow. These annotations are not generated widgets and require no code. Uses the same board defaults, layout locks, persistence and undo as manual insertion. Text and shapes accept content/style; image/video require an existing public HTTP(S) src URL, never a local file path. Does not upload files, fetch media, generate paid media or publish anything. Omit geometry to use the normal centered placement; use above:true to place over widgets (default on an occupied screen).',
       input_schema: {
         type: 'object',
         properties: {
@@ -439,20 +444,56 @@ export function copilotAppToolDefs(): ToolDef[] {
     },
     {
       name: 'canvas_elements',
-      description: 'Draw on the screen\'s whiteboard layer WITHOUT building a widget: sticky notes (kind "note", optionally with a picture/clip in `media`), text, rectangles, ellipses, lines, arrows, images and videos (https `src`). Use this — never create_widget — for notes, boards, diagrams and annotations. Geometry is x,y,w,h as fractions of the canvas (0..1; default sizes if omitted). One call = one undo step; batch everything for a request. Ops: add {kind, ref?, x,y,w,h, content, color "#rrggbb", fontSize, thickness, filled, dir h|v|dd|du, reverse, above, src, media}; update {id, …fields}; remove {id}; connect {from, to, kind?: arrow|line, content?} joins two elements (ids or refs added earlier in the same call) with an arrow pointing at `to`; diagram {nodes:[{ref,label,shape?: rect|ellipse|note,color?}], edges:[{from,to,label?}], direction?: down|right, region?:{x,y,w,h}} lays out a whole flowchart/mind map for you; list returns the current elements and their ids (call it before editing existing ones).',
+      description: 'Draw on the screen\'s board — an infinite, zoomable whiteboard layer — WITHOUT building a widget. Kinds: note (sticky; optional picture/clip in `media`), text, shapes (rect, ellipse, diamond, triangle, hexagon, parallelogram, cylinder), line, arrow, frame (a titled section; dragging it moves what is inside), link (a card: `src` http(s) URL, `content` "Title\\nshort description"), doc (markdown write-up; ```mermaid blocks render), checklist (content "- [ ] item" lines), mermaid (content = mermaid source: flowchart, sequence, gantt, mindmap, timeline, pie, xychart-beta bar/line charts, quadrant, sankey), image and video (https `src`). Use this — never create_widget — for notes, boards, diagrams, research, charts of fixed numbers and annotations (live/refreshing data is a widget). Geometry: x,y,w,h in fractions of one viewport (1 = a full screen width/height); positions past 1 are fine — the board grows, and new diagrams/templates are placed in free space automatically. One call = one undo step; batch everything for a request. Ops: add {kind, ref?, x,y,w,h, content, color "#rrggbb", fontSize, thickness, filled, above, src, media; lines also from/to/route/head}; update {id, …fields}; remove {id} (its connectors go too); connect {from, to, fromSide?, toSide?, kind?: arrow|line, content? (label), route?: straight|elbow|curve, head?: end|start|both|none} — a BOUND connector between element/widget ids or refs added earlier in the call; it follows the boxes when they move; diagram {nodes:[{ref,label,shape?,color?}], edges:[{from,to,label?}], layout?: flow|tree|radial|grid, direction?: down|right, route?, frame? (title of a frame drawn round it), region?:{x,y,w,h}}; template {name: mindmap|org_chart (items: ["idea", {label, children:[…]}], title) | kanban (columns:[{title, cards:[…]}]) | timeline (items:[{label, date?}]) | swot (strengths, weaknesses, opportunities, threats: […]) | matrix2x2 (quadrants:[4 labels], x_axis?:[low,high], y_axis?:[low,high], items?:[{label,x,y}]) | research_board (title, summary markdown with sources cited, sources:[{title,url,note?}], findings:[…], questions?:[…], chart? mermaid source), at?:{x,y}}; focus {ids?} zooms the user\'s view to the ids (or "all"), or to everything this call added when ids is omitted — end a build with it; list {offset?, limit?} returns elements and ids (call it before editing existing ones).',
       input_schema: {
         type: 'object',
         properties: {
+          screen: { type: 'string', description: 'Target screen name, position or id. Default: the active screen.' },
+          workspace: { type: 'string', description: 'Look for the screen in this workspace only.' },
           ops: {
             type: 'array',
             description: 'The batch, applied in order.',
             items: {
               type: 'object',
               properties: {
-                op: { type: 'string', enum: ['add', 'update', 'remove', 'connect', 'diagram', 'list'] }
+                op: { type: 'string', enum: ['add', 'update', 'remove', 'connect', 'diagram', 'template', 'focus', 'list'] },
+                kind: { type: 'string', enum: [...BOARD_ELEMENT_KINDS] },
+                id: { type: 'string', description: 'update / remove: an element id.' },
+                ref: { type: 'string', description: 'add: a name later ops in this call can use (connect, focus).' },
+                ids: { type: 'array', items: { type: 'string' }, description: 'focus: element/widget ids or refs, or "all".' },
+                x: { type: 'number' },
+                y: { type: 'number' },
+                w: { type: 'number' },
+                h: { type: 'number' },
+                content: { type: 'string', description: 'Text, note body, shape/connector label, frame title, link "Title\\ndescription", doc markdown, checklist lines, mermaid source.' },
+                color: { type: 'string', description: '#rrggbb ink / note paper / frame tint; "" follows the theme.' },
+                fontSize: { type: 'number', minimum: BOARD_FONT_SIZES.min, maximum: BOARD_FONT_SIZES.max },
+                thickness: { type: 'number', minimum: BOARD_THICKNESS.min, maximum: BOARD_THICKNESS.max },
+                filled: { type: 'boolean' },
+                above: { type: 'boolean', description: 'Paint above widget boxes.' },
+                src: { type: 'string', description: 'https media URL, or the http(s) URL of a link card.' },
+                media: { type: 'object', description: 'Notes: {kind: image|video, src: https URL}.' },
+                from: { anyOf: [{ type: 'string' }, { type: 'object' }], description: 'connect / lines: an element or widget id, a ref, or {x,y}.' },
+                to: { anyOf: [{ type: 'string' }, { type: 'object' }], description: 'connect / lines: an element or widget id, a ref, or {x,y}.' },
+                fromSide: { type: 'string', enum: ['auto', 't', 'r', 'b', 'l'] },
+                toSide: { type: 'string', enum: ['auto', 't', 'r', 'b', 'l'] },
+                route: { type: 'string', enum: ['straight', 'elbow', 'curve'] },
+                head: { type: 'string', enum: ['end', 'start', 'both', 'none'] },
+                dir: { type: 'string', enum: [...BOARD_ELEMENT_DIRS], description: 'Unbound line/arrow orientation (prefer connect).' },
+                reverse: { type: 'boolean' },
+                nodes: { type: 'array', description: 'diagram: [{ref, label, shape?, color?}].', items: { type: 'object' } },
+                edges: { type: 'array', description: 'diagram: [{from, to, label?}].', items: { type: 'object' } },
+                layout: { type: 'string', enum: ['flow', 'tree', 'radial', 'grid'] },
+                direction: { type: 'string', enum: ['down', 'right'] },
+                frame: { type: 'string', description: 'diagram: title of a frame drawn round it.' },
+                region: { type: 'object', description: 'diagram: {x,y,w,h} to fit it into.' },
+                name: { type: 'string', enum: ['mindmap', 'kanban', 'timeline', 'swot', 'matrix2x2', 'org_chart', 'research_board'] },
+                title: { type: 'string' },
+                at: { type: 'object', description: 'template: {x,y} top-left (default: free space).' },
+                offset: { type: 'number' },
+                limit: { type: 'number' }
               },
-              required: ['op'],
-              additionalProperties: true
+              required: ['op']
             }
           }
         },
@@ -941,21 +982,32 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
       case 'canvas_elements': {
         const ops = input.ops
         const existing = deps.elements.list()
-        const onlyList = Array.isArray(ops) && ops.length > 0 && ops.every((o) => (o as { op?: unknown })?.op === 'list')
-        if (!Array.isArray(ops) || !ops.length || onlyList) return { content: describeElements(existing) }
-        const plan = planElementOps(ops, existing, deps.elements.canvas())
-        const done = deps.elements.apply(plan)
+        if (!Array.isArray(ops) || !ops.length) return { content: describeElements(existing) }
+        const plan = planElementOps(ops, existing, deps.elements.canvas(), deps.elements.others?.() ?? [])
+        const writes = plan.adds.length + plan.updates.length + plan.removes.length
+        const done = writes ? deps.elements.apply(plan) : { ids: [], updated: 0, removed: 0 }
         if (!done) throw new Error('This screen is locked (or not open), so its board cannot be edited. Unlock it first.')
-        const refs = plan.adds.flatMap((a, i) => (a.ref && done.ids[i] ? [`${a.ref}=${done.ids[i]}`] : []))
+        const refIds = new Map(plan.adds.flatMap((a, i) => (a.ref && done.ids[i] ? [[a.ref, done.ids[i]!] as const] : [])))
+        const refs = [...refIds].map(([r, id]) => `${r}=${id}`)
+        // Show the user what was drawn: the server sends a focus-only call here too.
+        let focused = ''
+        if (plan.focus) {
+          const f = plan.focus
+          const ids = f.all ? undefined : [...f.ids, ...f.refs.map((r) => refIds.get(r)!).filter(Boolean), ...(f.added ? done.ids : [])]
+          const ok = deps.elements.focus?.(ids?.length ? ids : undefined) ?? false
+          focused = ok ? 'Zoomed the view to it.' : 'Could not move the view (the screen is not on display, or it is a phone layout).'
+        }
         const parts = [
           done.ids.length ? `added ${done.ids.length}` : '',
           done.updated ? `updated ${done.updated}` : '',
           done.removed ? `removed ${done.removed}` : ''
         ].filter(Boolean)
         const lines = [
-          parts.length ? `Board: ${parts.join(', ')}.` : 'Nothing changed.',
-          refs.length ? `Ids: ${refs.slice(0, 30).join(' ')}` : '',
-          ...plan.warnings.slice(0, 8).map((w) => `Warning: ${w}`)
+          parts.length ? `Board: ${parts.join(', ')}.` : writes || !plan.focus ? 'Nothing changed.' : '',
+          refs.length ? `Ids: ${refs.slice(0, 40).join(' ')}` : '',
+          focused,
+          ...plan.warnings.slice(0, 8).map((w) => `Warning: ${w}`),
+          plan.list ? describeElements(writes ? deps.elements.list() : existing, plan.list.limit, plan.list.offset) : ''
         ].filter(Boolean)
         return { content: lines.join('\n'), meta: { added: done.ids.length, updated: done.updated, removed: done.removed } }
       }
