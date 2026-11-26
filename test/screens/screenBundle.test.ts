@@ -167,6 +167,25 @@ describe('screen bundle round trip', () => {
     expect(build.dashboard.boardElements![0]!.id).not.toBe('b-1')
   })
 
+  it('keeps connectors attached to the elements and widgets they join, through the id remap', async () => {
+    fx.dashboard.boardElements = [
+      ...fx.dashboard.boardElements!,
+      { id: 'c-1', kind: 'arrow', fx: 0.5, fy: 0.5, fw: 0.1, fh: 0.1, from: { id: 'b-1', side: 'l' }, to: { id: fx.chartId }, route: 'elbow', head: 'both' },
+      { id: 'c-2', kind: 'arrow', fx: 0.5, fy: 0.5, fw: 0.1, fh: 0.1, from: { id: 'b-1' }, to: { id: 'not-on-this-screen' } }
+    ]
+    const bundle = await captureScreenBundle(fx.dashboard, await getAllLinks())
+    const build = buildScreenBundle(readBundleFiles(await throughZip(writeBundleFiles(bundle!))), counter('n'))
+
+    const els = build.dashboard.boardElements!
+    const note = els.find((e) => e.kind === 'note')!
+    const chart = build.dashboard.widgets.find((w) => w.title === 'BTC chart')!
+    const [joined, dangling] = els.filter((e) => e.kind === 'arrow')
+    expect(joined).toMatchObject({ from: { id: note.id, side: 'l' }, to: { id: chart.id }, route: 'elbow', head: 'both' })
+    // An end whose target never travelled leaves a plain line where the arrow was drawn.
+    expect(dangling!.from).toBeUndefined()
+    expect(dangling!.to).toBeUndefined()
+  })
+
   it('clamps a canvas zoom a file names but the app could never hold', async () => {
     const bundle = await captureScreenBundle(fx.dashboard, await getAllLinks())
     const files = writeBundleFiles(bundle!)

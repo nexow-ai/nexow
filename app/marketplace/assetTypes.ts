@@ -32,7 +32,7 @@ import type { WidgetArtifact } from '~/types/profileFeed'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import { normalizeFiles, type WidgetFile } from '~/widgets/files'
-import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, parseNoteMedia, type BoardElement, type BoardElementKind, type BoardElementDir } from '~/utils/dashboard/boardElement'
+import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, BOARD_HEADS, BOARD_ROUTES, isBoardLinearKind, parseEndpoint, parseNoteMedia, type BoardElement, type BoardElementKind, type BoardElementDir, type BoardHead, type BoardRoute } from '~/utils/dashboard/boardElement'
 
 export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot' | 'agent' | 'theme'
 
@@ -684,7 +684,14 @@ export function parseBoardElements(value: unknown): BoardElement[] {
       ...(typeof raw.filled === 'boolean' ? { filled: raw.filled } : {}),
       ...(BOARD_ELEMENT_DIRS.includes(raw.dir as BoardElementDir) ? { dir: raw.dir as BoardElementDir } : {}),
       ...(raw.reverse === true ? { reverse: true } : {}),
-      ...(raw.kind === 'note' && parseNoteMedia(raw.media) ? { media: parseNoteMedia(raw.media) } : {})
+      ...(raw.kind === 'note' && parseNoteMedia(raw.media) ? { media: parseNoteMedia(raw.media) } : {}),
+      // A connector's ends travel as ids within the payload (elements) or refs (widgets,
+      // groups); the installer rebinds them to the ids it mints.
+      ...(isBoardLinearKind(raw.kind as string) && parseEndpoint(raw.from) && parseEndpoint(raw.to)
+        ? { from: parseEndpoint(raw.from)!, to: parseEndpoint(raw.to)! }
+        : {}),
+      ...(BOARD_ROUTES.includes(raw.route as BoardRoute) ? { route: raw.route as BoardRoute } : {}),
+      ...(BOARD_HEADS.includes(raw.head as BoardHead) ? { head: raw.head as BoardHead } : {})
     })
   }
   return out

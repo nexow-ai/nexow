@@ -297,3 +297,33 @@ export function cleanBoardElement(raw: unknown): Omit<BoardElement, 'id'> | null
   if (from && to && isBoardLinearKind(kind)) { out.from = from; out.to = to }
   return out
 }
+
+/**
+ * `el` with each bound end's id passed through `map`. When an end's target has no
+ * mapping (it didn't travel), both bindings are dropped and the line is drawn from its
+ * stored box, which the live canvas keeps where the arrow was.
+ */
+export function remapBoardEnds(el: BoardElement, map: (id: string) => string | undefined): BoardElement {
+  if (!el.from && !el.to) return el
+  const fix = (e: BoardEndpoint | undefined): BoardEndpoint | undefined | null => {
+    if (!e) return undefined
+    const id = endpointId(e)
+    if (!id) return e
+    const next = map(id)
+    return next ? { ...(e as { id: string; side?: BoardSide }), id: next } : null
+  }
+  const from = fix(el.from)
+  const to = fix(el.to)
+  if (from === null || to === null || !from || !to) {
+    const { from: _from, to: _to, ...rest } = el
+    return rest
+  }
+  return { ...el, from, to }
+}
+
+/** A screen's elements with fresh ids (an install), arrows rebound to the new ids of the
+ *  elements they join and, through `outside`, of the widgets/groups they attach to. */
+export function reidBoardElements(els: readonly BoardElement[], newId: () => string, outside: (id: string) => string | undefined): BoardElement[] {
+  const ids = new Map(els.map((e) => [e.id, newId()]))
+  return els.map((e) => remapBoardEnds({ ...e, id: ids.get(e.id)! }, (id) => ids.get(id) ?? outside(id)))
+}

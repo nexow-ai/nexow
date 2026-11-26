@@ -117,7 +117,13 @@ export async function captureScreenPayload(
     ...(typeof e.fontSize === 'number' ? { fontSize: e.fontSize } : {}),
     ...(typeof e.thickness === 'number' ? { thickness: e.thickness } : {}),
     ...(typeof e.filled === 'boolean' ? { filled: e.filled } : {}),
-    ...(e.dir ? { dir: e.dir } : {})
+    ...(e.dir ? { dir: e.dir } : {}),
+    ...(e.reverse ? { reverse: true } : {}),
+    // Widget refs here ARE widget ids, so a connector's ends travel unchanged.
+    ...(e.from && e.to ? { from: e.from, to: e.to } : {}),
+    ...(e.route ? { route: e.route } : {}),
+    ...(e.head ? { head: e.head } : {}),
+    ...(e.kind === 'note' && e.media ? { media: e.media } : {})
   }))
 
   if (!widgets.length && !boardElements.length) return null

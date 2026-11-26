@@ -423,3 +423,16 @@ describe('parseScreenPayload — widget file trees', () => {
     expect(payload([{ path: 'index.js' }])!.widgets[0]).not.toHaveProperty('files')
   })
 })
+
+describe('parseBoardElements — connectors', () => {
+  it('keeps a connector\'s ends, route and heads, and only on lines', async () => {
+    const { parseBoardElements } = await import('~/marketplace/assetTypes')
+    const [arrow, rect] = parseBoardElements([
+      { id: 'c', kind: 'arrow', fx: 0, fy: 0, fw: 0.1, fh: 0.1, from: { id: 'w1', side: 'r' }, to: 'n1', route: 'elbow', head: 'both' },
+      { id: 'r', kind: 'rect', fx: 0, fy: 0, fw: 0.1, fh: 0.1, from: 'a', to: 'b', route: 'zigzag' }
+    ])
+    expect(arrow).toMatchObject({ from: { id: 'w1', side: 'r' }, to: { id: 'n1' }, route: 'elbow', head: 'both' })
+    expect(rect!.from).toBeUndefined()
+    expect(rect!.route).toBeUndefined()
+  })
+})

@@ -28,6 +28,7 @@ import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import { copiedLineage, newLineage, type LineageInstall } from '~/widgets/lineage'
 import type { Dashboard, Group, Widget } from '~/composables/widgets/useDashboards'
 import type { ScreenBundle, BundleWidget } from '~/screens/bundle'
+import { reidBoardElements } from '~/utils/dashboard/boardElement'
 
 /** Everything one imported widget needs written, in the shape the stores take it. */
 export interface WidgetInstall {
@@ -273,8 +274,9 @@ export function buildScreenBundle(
     })
   }
 
-  // Whiteboard annotations: pure data, fresh ids.
-  const boardElements = (bundle.screen.boardElements ?? []).map((e) => ({ ...e, id: newId() }))
+  // Whiteboard annotations: pure data, fresh ids — connectors rebound to the new ids of
+  // the elements, widgets and groups they join.
+  const boardElements = reidBoardElements(bundle.screen.boardElements ?? [], newId, (ref) => idByRef.get(ref))
 
   // The phone stack order came out as refs; put it back as the ids they became, keeping
   // only entries whose box actually landed.

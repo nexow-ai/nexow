@@ -10,11 +10,14 @@ import {
   cleanBoardElement,
   parseChecklist,
   parseEndpoint,
+  reidBoardElements,
+  remapBoardEnds,
   safeLinkHref,
   sanitizeBoardElements,
   toggleChecklistItem
 } from '~/utils/dashboard/boardElement'
 import { shapePath } from '~/utils/dashboard/boardShapes'
+import type { BoardElement } from '~/utils/dashboard/boardElement'
 
 describe('boardElement', () => {
   it('has a positive default size for every kind', () => {
@@ -143,5 +146,30 @@ describe('cleanBoardElement', () => {
     expect(cleanBoardElement(null)).toBeNull()
     expect(cleanBoardElement({ kind: 'hologram', fx: 0, fy: 0, fw: 1, fh: 1 })).toBeNull()
     expect(cleanBoardElement({ kind: 'rect', fx: NaN, fy: 0, fw: 1, fh: 1 })).toBeNull()
+  })
+})
+
+describe('remapping connector ends', () => {
+  const arrow: BoardElement = { id: 'a', kind: 'arrow', fx: 0, fy: 0, fw: 0.1, fh: 0.1, from: { id: 'x', side: 't' }, to: { x: 0.5, y: 0.5 } }
+
+  it('rewrites bound ends, keeps free points and sides', () => {
+    expect(remapBoardEnds(arrow, (id) => (id === 'x' ? 'X' : undefined))).toMatchObject({ from: { id: 'X', side: 't' }, to: { x: 0.5, y: 0.5 } })
+  })
+
+  it('drops both bindings when an end has nowhere to go', () => {
+    const out = remapBoardEnds(arrow, () => undefined)
+    expect(out.from).toBeUndefined()
+    expect(out.to).toBeUndefined()
+    expect(out.fx).toBe(0)
+  })
+
+  it('re-ids a whole screen, rebinding to new element ids and mapped widgets', () => {
+    let n = 0
+    const out = reidBoardElements([
+      { id: 'n1', kind: 'note', fx: 0, fy: 0, fw: 0.1, fh: 0.1 },
+      { id: 'c1', kind: 'arrow', fx: 0, fy: 0, fw: 0.1, fh: 0.1, from: { id: 'n1' }, to: { id: 'w-ref' } }
+    ], () => `new${++n}`, (ref) => (ref === 'w-ref' ? 'W' : undefined))
+    expect(out[0]!.id).toBe('new1')
+    expect(out[1]).toMatchObject({ id: 'new2', from: { id: 'new1' }, to: { id: 'W' } })
   })
 })

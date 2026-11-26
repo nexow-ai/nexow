@@ -22,6 +22,12 @@ const freeWidgets = computed(() =>
 // boxes (DOM order = paint order here), `over` after them.
 const boardUnder = computed(() => (props.payload.boardElements ?? []).filter((e) => !e.above))
 const boardOver = computed(() => (props.payload.boardElements ?? []).filter((e) => e.above))
+// What a connector can be attached to, by the ids/refs its ends name in the payload.
+const boardBoxes = computed(() => new Map<string, { fx: number; fy: number; fw: number; fh: number }>([
+  ...props.payload.widgets.filter((w) => !w.groupRef).map((w) => [w.ref, w] as const),
+  ...props.payload.groups.map((g) => [g.ref, g] as const),
+  ...(props.payload.boardElements ?? []).map((e) => [e.id, e] as const)
+]))
 
 interface GroupEntry {
   group: AssetGroup
@@ -85,7 +91,7 @@ function activeMemberOf(entry: GroupEntry): AssetWidget {
         class="absolute"
         :style="boxStyle(e)"
       >
-        <ShareSharedBoardElement :element="e" />
+        <ShareSharedBoardElement :element="e" :boxes="boardBoxes" />
       </div>
 
       <!-- Free widgets -->
@@ -174,7 +180,7 @@ function activeMemberOf(entry: GroupEntry): AssetWidget {
         class="absolute"
         :style="boxStyle(e)"
       >
-        <ShareSharedBoardElement :element="e" />
+        <ShareSharedBoardElement :element="e" :boxes="boardBoxes" />
       </div>
     </div>
   </div>

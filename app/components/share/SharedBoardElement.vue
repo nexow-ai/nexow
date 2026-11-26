@@ -5,8 +5,13 @@
 // needs no live pixel measurements (the shared canvas is %-positioned).
 import { boardHeads, isBoardLinearKind, isBoardMediaKind, isBoardShapeKind, type BoardElement } from '~/utils/dashboard/boardElement'
 import { shapePath } from '~/utils/dashboard/boardShapes'
+import { connectorEnds, connectorRoute, DEFAULT_ROUTE, type FracBox } from '~/utils/dashboard/connectorPath'
 
-const props = defineProps<{ element: BoardElement }>()
+const props = defineProps<{
+  element: BoardElement
+  /** The screen's boxes by id/ref, so an attached connector can be routed. */
+  boxes?: ReadonlyMap<string, FracBox>
+}>()
 
 const isText = computed(() => props.element.kind === 'text' || props.element.kind === 'note')
 const isMedia = computed(() => isBoardMediaKind(props.element.kind))
@@ -18,6 +23,24 @@ const shapeD = computed(() => (isShape.value ? shapePath(props.element.kind, 100
 // A bound connector's stored box and dir are kept current by the live canvas, so the
 // legacy corner-to-corner line points the right way here too.
 const heads = computed(() => boardHeads(props.element))
+
+// An attached connector, routed between its boxes the way the live canvas does it — in
+// a nominal pixel space, drawn through a viewBox of this element's own (stored) box and
+// stretched onto it, so nothing is measured. Strokes keep their width.
+const NOMINAL = { w: 1440, h: 860 }
+const routed = computed(() => {
+  if (!isLinear.value || !props.boxes) return null
+  const ends = connectorEnds(props.element, props.boxes, NOMINAL)
+  if (!ends) return null
+  const r = connectorRoute(ends[0], ends[1], props.element.route ?? DEFAULT_ROUTE)
+  const e = props.element
+  const box = { x: e.fx * NOMINAL.w, y: e.fy * NOMINAL.h, w: Math.max(1, e.fw * NOMINAL.w), h: Math.max(1, e.fh * NOMINAL.h) }
+  return {
+    d: r.d,
+    viewBox: `${box.x} ${box.y} ${box.w} ${box.h}`,
+    label: { left: `${((r.mid.x - box.x) / box.w) * 100}%`, top: `${((r.mid.y - box.y) / box.h) * 100}%` }
+  }
+})
 
 const ink = computed(() =>
   props.element.kind === 'note' ? '#1f2937' : props.element.color || 'var(--ui-text, #334155)'
@@ -102,6 +125,23 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
         :style="{ stroke: ink, fill: ink, fillOpacity: element.filled ? 0.18 : 0, strokeWidth: thickness }"
       />
     </svg>
+    <svg v-else-if="routed" class="absolute inset-0 h-full w-full overflow-visible" :viewBox="routed.viewBox" preserveAspectRatio="none" aria-hidden="true">
+      <defs v-if="heads.start || heads.end">
+        <marker :id="markerId" markerWidth="7" markerHeight="6" refX="5.5" refY="3" orient="auto-start-reverse">
+          <path d="M0,0 L6,3 L0,6 z" :style="{ fill: ink }" />
+        </marker>
+      </defs>
+      <path
+        :d="routed.d"
+        fill="none"
+        vector-effect="non-scaling-stroke"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        :marker-start="heads.start ? `url(#${markerId})` : undefined"
+        :marker-end="heads.end ? `url(#${markerId})` : undefined"
+        :style="{ stroke: ink, strokeWidth: thickness }"
+      />
+    </svg>
     <svg v-else-if="isLinear" class="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
       <defs v-if="heads.start || heads.end">
         <marker :id="markerId" markerWidth="7" markerHeight="6" refX="5.5" refY="3" orient="auto-start-reverse">
@@ -135,6 +175,11 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
       class="absolute inset-0 overflow-hidden whitespace-pre-wrap break-words"
       :class="element.kind === 'note' ? 'p-3' : 'p-2.5'"
       :style="{ fontSize: `${fontSize}px`, lineHeight: 1.35, color: ink }"
+    >{{ element.content }}</div>
+    <div
+      v-else-if="routed && hasContent"
+      class="absolute -translate-x-1/2 -translate-y-1/2 whitespace-pre-wrap break-words rounded-md px-2 py-0.5 text-center"
+      :style="{ ...routed.label, fontSize: `${fontSize}px`, lineHeight: 1.35, color: ink, background: 'var(--ui-bg, #ffffff)' }"
     >{{ element.content }}</div>
     <div
       v-else-if="(isShape || isLinear) && hasContent"
