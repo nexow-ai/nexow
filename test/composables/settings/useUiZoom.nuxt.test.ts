@@ -40,11 +40,13 @@ describe('useUiZoom', () => {
     expect(zoom.value).toBe(1.1)
     expect(wrapper.text()).toBe('110%')
     expect(document.documentElement.style.zoom).toBe('1.1')
+    expect(document.documentElement.style.getPropertyValue('--nexow-ui-zoom')).toBe('1.1')
 
     zoomOut()
     await nextTick()
     expect(zoom.value).toBe(1)
     expect(document.documentElement.style.zoom).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--nexow-ui-zoom')).toBe('')
 
     zoomOut()
     await nextTick()

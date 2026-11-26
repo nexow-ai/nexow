@@ -840,6 +840,19 @@ html.dark .shiki span,
   to { background-position: 0 var(--nexow-panel-beam-to), 0 0; }
 }
 
+/* UI zoom is CSS `zoom` on <html> (useUiZoom). Floating UI measures the anchor in
+   visual px but writes its translate() inside the zoomed root, so every popover,
+   tooltip and dropdown landed x·(zoom−1) px off its trigger. Cancel the zoom on
+   the positioned wrapper (its translate is then exact) and give it back to the
+   content so it still renders at the app's scale. */
+[data-reka-popper-content-wrapper] {
+  zoom: calc(1 / var(--nexow-ui-zoom, 1));
+}
+
+[data-reka-popper-content-wrapper] > * {
+  zoom: var(--nexow-ui-zoom, 1);
+}
+
 .chrome-tab-screen {
   position: relative;
   display: flex;

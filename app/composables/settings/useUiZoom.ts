@@ -29,8 +29,14 @@ export function clampUiZoom(value: number): number {
 function applyUiZoom(zoom: number): void {
   if (typeof document === 'undefined') return
   const el = document.documentElement
-  if (zoom === UI_ZOOM_DEFAULT) el.style.removeProperty('zoom')
-  else el.style.zoom = String(zoom)
+  if (zoom === UI_ZOOM_DEFAULT) {
+    el.style.removeProperty('zoom')
+    el.style.removeProperty('--nexow-ui-zoom')
+  } else {
+    el.style.zoom = String(zoom)
+    // Read by the popper-wrapper rule in main.css (Floating UI is zoom-blind).
+    el.style.setProperty('--nexow-ui-zoom', String(zoom))
+  }
 }
 
 let _applyBound = false
