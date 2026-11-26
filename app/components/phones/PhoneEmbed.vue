@@ -71,8 +71,9 @@ let resizeObserver: ResizeObserver | null = null
 function measure(): void {
   const el = rootEl.value
   if (!el) return
-  const rect = el.getBoundingClientRect()
-  layout.value = fitHandset({ w: rect.width, h: rect.height }, aspect.value)
+  // Layout px, not getBoundingClientRect: the canvas zoom scales the rect, and the
+  // frame is positioned inside that scale — a zoomed-in board would overflow the box.
+  layout.value = fitHandset({ w: el.clientWidth, h: el.clientHeight }, aspect.value)
 }
 watch(aspect, measure)
 
@@ -698,10 +699,10 @@ defineExpose({ view, player })
   inset: -4px -10px;
 }
 .phone-side-key--right {
-  right: -3px;
+  right: 1px;
 }
 .phone-side-key--left {
-  left: -3px;
+  left: 1px;
 }
 .phone-side-key:hover:not(:disabled) {
   background: #5b626c;

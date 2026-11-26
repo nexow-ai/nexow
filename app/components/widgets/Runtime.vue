@@ -848,7 +848,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootEl" class="relative h-full w-full overflow-hidden bg-default">
+  <div ref="rootEl" class="relative h-full w-full overflow-hidden" :class="embeddedMedia?.kind === 'phone' ? '' : 'bg-default'">
     <CollabWidgetDataNotice :widget-id="widgetId" />
     <div v-if="!nativePersistence && (persistenceState.status === 'error' || persistenceState.status === 'conflict')" class="absolute inset-x-2 top-2 z-50 rounded-lg border border-default bg-default p-3 text-sm shadow-lg" role="alert" data-testid="widget-persistence-notice">
       <p>{{ persistenceI18n.t(persistenceState.status === 'conflict' ? 'widget.persistence.conflict' : 'widget.persistence.loadFailed') }}</p>
