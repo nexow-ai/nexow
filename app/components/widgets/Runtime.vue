@@ -6,6 +6,7 @@ import type { MobilePersistenceSeed } from '~/widgets/mobilePersistence/client'
 import type { PersistenceSnapshot } from '~/widgets/mobilePersistence/journal'
 import { hasNativePersistence } from '~/widgets/mobilePersistence/capability'
 import { widgetColorsFor, type WidgetTheme } from '~/widgets/theme'
+import { RADII, SANS_FONTS } from '~/composables/settings/useAppearance'
 import { sandboxSrcdoc, frameKey as buildFrameKey } from '~/widgets/sandbox'
 import { ENTRY_PATH, versionFiles, type WidgetFile } from '~/widgets/files'
 import { cdnPreloadUrls } from '~/widgets/preload'
@@ -147,11 +148,20 @@ const dark = computed(() => diagnosticDark.value ?? colorMode.value === 'dark')
 // Tint the widget palette from the active appearance theme. The precedence rules
 // live in widgetColorsFor (~/widgets/theme) so the running widget and the theme
 // editor's preview stage can't drift apart.
-const { activeTheme } = useAppearance()
-const theme = computed<WidgetTheme>(() => ({
-  dark: dark.value,
-  colors: widgetColorsFor(activeTheme.value, dark.value)
-}))
+const { activeTheme, effectivePrefs } = useAppearance()
+const theme = computed<WidgetTheme>(() => {
+  const p = effectivePrefs.value
+  const font = SANS_FONTS[p.fonts.sans]
+  return {
+    dark: dark.value,
+    colors: widgetColorsFor(activeTheme.value, dark.value),
+    // ponytail: by family NAME only — the app's webfont files are served from an origin the
+    // sandbox's font-src refuses, so this applies when the font is installed locally and
+    // falls back to the system stack otherwise. Inline @font-face from gstatic if it matters.
+    font: font && p.fonts.sans !== 'default' ? `'${font.label}', ui-sans-serif, system-ui, sans-serif` : undefined,
+    radius: RADII[p.radius]
+  }
+})
 
 const iframeEl = ref<HTMLIFrameElement | null>(null)
 const embeddedMedia = ref<EmbeddedMedia | null>(null)
@@ -642,7 +652,7 @@ watch(
 // rather than rebuilding it. A picker drag streams intermediate values, so
 // debounce to the settled color.
 let themeTimer: ReturnType<typeof setTimeout> | null = null
-watch(() => theme.value.colors, () => {
+watch(theme, () => {
   if (themeTimer) clearTimeout(themeTimer)
   themeTimer = setTimeout(() => { themeTimer = null; bridge.postTheme() }, 150)
 })

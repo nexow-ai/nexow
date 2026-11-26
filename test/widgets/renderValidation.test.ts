@@ -21,4 +21,13 @@ describe('render evidence', () => {
     expect(issues.every(i => i.detail.startsWith('dark:'))).toBe(true)
     expect(renderIssues({ rendered: true, horizontalOverflow: false, smallTargets: 0 }, 'light')).toEqual([])
   })
+  it('reports off-theme colours measured in the frame', () => {
+    const issues = renderIssues({ rendered: true, lowContrast: 4, offThemeBg: true }, 'compact-dark')
+    expect(issues.map(i => i.detail)).toEqual([
+      expect.stringContaining('4 text elements below 3:1 contrast'),
+      expect.stringContaining('full-bleed background')
+    ])
+    expect(SANDBOX_SRCDOC).toContain('s.lowContrast =')
+    expect(SANDBOX_SRCDOC).toContain('s.offThemeBg =')
+  })
 })

@@ -178,7 +178,18 @@ let screenPaused = false;
 // clears the list, so the flag has to clear with it and be set again when the
 // fresh callbacks are actually invoked (replayPause, or a later data:pause).
 let pauseNotified = false;
-function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (t && typeof t === 'object') Object.assign(currentTheme, t); }
+function setTheme(t){ for (const k in currentTheme) delete currentTheme[k]; if (t && typeof t === 'object') Object.assign(currentTheme, t); applyThemeVars(currentTheme); }
+// Mirror ctx.theme into the --nexow-* CSS variables the base stylesheet (bridgePrologue)
+// styles every element with, so a widget that just uses var(--nexow-*) — or styles
+// nothing at all — re-skins live on 'theme:update' without an onThemeChange handler.
+function applyThemeVars(t){
+  const s = document.documentElement.style; const c = (t && t.colors) || {};
+  const map = { background: '--nexow-bg', text: '--nexow-text', grid: '--nexow-border', accent: '--nexow-accent', up: '--nexow-up', down: '--nexow-down' };
+  for (const k in map) { if (typeof c[k] === 'string' && c[k]) s.setProperty(map[k], c[k]); else s.removeProperty(map[k]); }
+  s.colorScheme = t && t.dark ? 'dark' : 'light';
+  if (t && typeof t.font === 'string' && t.font) s.setProperty('--nexow-font', t.font); else s.removeProperty('--nexow-font');
+  if (t && typeof t.radius === 'string' && t.radius) s.setProperty('--nexow-radius', t.radius); else s.removeProperty('--nexow-radius');
+}
 // The host's own origin, seeded from the init message. Static for the iframe's
 // whole lifetime (does not change on a code regeneration), so it lives outside
 // boot() rather than being re-threaded through it every time.

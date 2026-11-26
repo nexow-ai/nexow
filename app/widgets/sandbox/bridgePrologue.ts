@@ -18,6 +18,71 @@ export const BRIDGE_PROLOGUE_SRC = `<!doctype html><html><head><meta charset="ut
   ::-webkit-scrollbar-thumb{background:rgba(128,128,128,0.35);border-radius:9999px}
   ::-webkit-scrollbar-thumb:hover{background:rgba(128,128,128,0.55)}
   ::-webkit-scrollbar-corner{background:transparent}
+  :where(:root){
+    --nexow-bg:#ffffff;--nexow-text:#171717;--nexow-border:#e5e5e5;--nexow-accent:#2563eb;--nexow-up:#16a34a;--nexow-down:#dc2626;
+    --nexow-muted:color-mix(in srgb,var(--nexow-text) 60%,transparent);
+    --nexow-surface:color-mix(in srgb,var(--nexow-text) 5%,transparent);
+    --nexow-surface-hover:color-mix(in srgb,var(--nexow-text) 10%,transparent);
+    --nexow-accent-soft:color-mix(in srgb,var(--nexow-accent) 15%,transparent);
+    --nexow-accent-fg:#ffffff;
+    --nexow-radius:8px;
+    --nexow-font:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',sans-serif;
+    --nexow-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    accent-color:var(--nexow-accent);
+  }
+  :where(body){font:14px/1.45 var(--nexow-font);color:var(--nexow-text);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+  :where(*,*::before,*::after){box-sizing:border-box}
+  :where(h1,h2,h3,h4){margin:0 0 .5em;line-height:1.25;font-weight:600}
+  :where(h1){font-size:1.35em} :where(h2){font-size:1.15em} :where(h3,h4){font-size:1em}
+  :where(p){margin:0 0 .5em}
+  :where(a){color:var(--nexow-accent);text-decoration:none} :where(a:hover){text-decoration:underline}
+  :where(code,pre,kbd){font-family:var(--nexow-mono);font-size:.92em}
+  :where(button,input,select,textarea){font:inherit;color:inherit;margin:0}
+  :where(button,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),select,textarea){
+    border:1px solid var(--nexow-border);border-radius:var(--nexow-radius);background:var(--nexow-surface);
+    padding:6px 10px;min-height:32px;outline:none;transition:background-color .15s,border-color .15s,box-shadow .15s}
+  :where(button){cursor:pointer;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+  :where(button:hover:not(:disabled)){background:var(--nexow-surface-hover)}
+  :where(button[data-variant=primary]){background:var(--nexow-accent);border-color:var(--nexow-accent);color:var(--nexow-accent-fg)}
+  :where(button[data-variant=primary]:hover:not(:disabled)){background:color-mix(in srgb,var(--nexow-accent) 85%,#000)}
+  :where(button:disabled,input:disabled,select:disabled,textarea:disabled){opacity:.5;cursor:not-allowed}
+  :where(button,input,select,textarea):focus-visible{border-color:var(--nexow-accent);box-shadow:0 0 0 3px var(--nexow-accent-soft)}
+  :where(select){-webkit-appearance:none;appearance:none;padding-right:28px;cursor:pointer;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 10px center}
+  :where(select option){background:var(--nexow-bg);color:var(--nexow-text)}
+  :where(input,textarea)::placeholder{color:var(--nexow-muted)}
+  :where(table){border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+  :where(th,td){padding:6px 8px;text-align:left;border-bottom:1px solid var(--nexow-border)}
+  :where(th){font-weight:500;font-size:.85em;color:var(--nexow-muted)}
+  :where(hr){border:0;border-top:1px solid var(--nexow-border);margin:8px 0}
+  /* nx-* building blocks (documented in the codegen VISUAL STYLE prompt). Zero specificity too. */
+  :where(.nx-stack){display:flex;flex-direction:column;gap:8px;min-width:0}
+  :where(.nx-row){display:flex;align-items:center;gap:8px;min-width:0}
+  :where(.nx-between){justify-content:space-between}
+  :where(.nx-wrap){flex-wrap:wrap}
+  :where(.nx-grow){flex:1 1 auto;min-width:0;min-height:0}
+  :where(.nx-scroll){overflow:auto;min-height:0}
+  :where(.nx-pad){padding:12px}
+  :where(.nx-card){background:var(--nexow-surface);border:1px solid var(--nexow-border);border-radius:var(--nexow-radius);padding:12px}
+  :where(.nx-label){font-size:12px;font-weight:500;color:var(--nexow-muted)}
+  :where(.nx-muted){color:var(--nexow-muted)}
+  :where(.nx-small){font-size:12px}
+  :where(.nx-num){font-variant-numeric:tabular-nums}
+  :where(.nx-truncate){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  :where(.nx-stat){font-size:28px;line-height:1.1;font-weight:600;letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
+  :where(.nx-delta){display:inline-flex;align-items:center;gap:2px;padding:2px 6px;border-radius:999px;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;background:var(--nexow-surface)}
+  :where(.nx-delta.up){color:var(--nexow-up);background:color-mix(in srgb,var(--nexow-up) 14%,transparent)}
+  :where(.nx-delta.down){color:var(--nexow-down);background:color-mix(in srgb,var(--nexow-down) 14%,transparent)}
+  :where(.nx-chip){display:inline-flex;align-items:center;gap:4px;padding:2px 10px;min-height:24px;border-radius:999px;font-size:12px;font-weight:500;border:1px solid var(--nexow-border);background:transparent;color:inherit}
+  :where(.nx-chip[aria-pressed=true],.nx-chip.active){background:var(--nexow-accent-soft);border-color:transparent;color:var(--nexow-accent)}
+  :where(.nx-list){display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+  :where(.nx-list>*){display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid var(--nexow-border);min-width:0}
+  :where(.nx-list>*:last-child){border-bottom:0}
+  :where(.nx-empty){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:100%;padding:16px;text-align:center;color:var(--nexow-muted)}
+  :where(.nx-skeleton){border-radius:var(--nexow-radius);min-height:12px;background:linear-gradient(90deg,var(--nexow-surface) 25%,var(--nexow-surface-hover) 50%,var(--nexow-surface) 75%);background-size:200% 100%;animation:nx-shimmer 1.2s ease-in-out infinite}
+  @keyframes nx-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+  @media (prefers-reduced-motion:reduce){:where(.nx-skeleton){animation:none}}
 </style></head><body><div id="root"></div>
 <script>
 /* A CLASSIC script, deliberately — not type="module".
@@ -321,6 +386,25 @@ try {
     for (var i = 0; i < entries.length; i++){ resStats.count++; resStats.ms += entries[i].duration || 0; }
   }).observe({ entryTypes: ['resource'] });
 } catch(e){}
+// [r,g,b,a] (0-255, alpha 0-1) from a computed colour: rgb()/rgba(), color(srgb …)
+// (what color-mix() computes to) or #hex. Anything else (oklch, lab…) → null, skipped.
+function parseColor(v){
+  if (!v) return null;
+  if (v.charAt(0) === '#'){
+    var h = v.slice(1); if (h.length === 3) h = h.replace(/./g, '$&$&');
+    if (!/^[0-9a-f]{6}$/i.test(h)) return null;
+    return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16), 1];
+  }
+  var m = v.match(/-?[\\d.]+/g); if (!m || m.length < 3) return null;
+  var srgb = v.indexOf('color(srgb') === 0, k = srgb ? 255 : 1;
+  if (!srgb && v.indexOf('rgb') !== 0) return null;
+  return [m[0]*k, m[1]*k, m[2]*k, m[3] === undefined ? 1 : +m[3]];
+}
+function luminance(c){
+  var f = function(x){ x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+}
+function contrast(a, b){ var x = luminance(a), y = luminance(b); return (Math.max(x,y) + 0.05) / (Math.min(x,y) + 0.05); }
 function perfReply(reqId, audit){
   var s = perfSnapshot() || {};
   s.loopLagMs = loopLag.n ? loopLag.total / loopLag.n : 0; loopLag.total = 0; loopLag.n = 0;
@@ -345,6 +429,33 @@ function perfReply(reqId, audit){
     var r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && (r.width < 24 || r.height < 24);
   }).length;
+  // Off-theme evidence, measured rather than guessed from source: text the user can
+  // barely read against what is actually behind it, and a full-bleed page painted the
+  // opposite brightness of the theme (a white sheet in dark mode).
+  var themeBg = parseColor(getComputedStyle(document.documentElement).getPropertyValue('--nexow-bg').trim()) || [255,255,255,1];
+  var behind = function(el){
+    for (var n = el; n && n !== document.documentElement; n = n.parentElement){
+      var b = parseColor(getComputedStyle(n).backgroundColor);
+      if (b && b[3] >= 0.5) return b;
+    }
+    return themeBg;
+  };
+  s.lowContrast = healthCandidates.filter(function(el){
+    var hasText = false;
+    for (var k = 0; k < el.childNodes.length; k++){ var t = el.childNodes[k]; if (t.nodeType === 3 && t.textContent.trim()) { hasText = true; break; } }
+    if (!hasText) return false;
+    var r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false;
+    var c = getComputedStyle(el); if (c.visibility === 'hidden' || +c.opacity < 0.3) return false;
+    var fg = parseColor(c.color); if (!fg || fg[3] < 0.3) return false;
+    return contrast(fg, behind(el)) < 3;
+  }).length;
+  var rootRect = healthRoot ? healthRoot.getBoundingClientRect() : null;
+  var rootArea = rootRect ? rootRect.width * rootRect.height : 0;
+  s.offThemeBg = !!(rootArea && [healthRoot].concat(healthCandidates.slice(0, 50)).some(function(el){
+    var r = el.getBoundingClientRect(); if (r.width * r.height < rootArea * 0.8) return false;
+    var b = parseColor(getComputedStyle(el).backgroundColor);
+    return !!b && b[3] >= 0.9 && Math.abs(luminance(b) - luminance(themeBg)) > 0.5;
+  }));
 
   }
   try { s.stateBytes = JSON.stringify(widgetState).length; } catch(err){ s.stateBytes = 0; }

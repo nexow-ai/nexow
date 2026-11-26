@@ -53,7 +53,7 @@ export function phoneWidgetCode(input: PhoneWidgetInput): string {
 
   return `export async function render(ctx) {
   const phone = ${JSON.stringify(phone)};
-  ctx.mount.innerHTML = '<div style="padding:8px;font:12px ui-sans-serif,system-ui;color:var(--nexow-text,#a1a1aa)">Loading phone…</div>';
+  ctx.mount.innerHTML = '<div style="padding:8px;font:12px var(--nexow-font,system-ui);color:var(--nexow-muted,#a1a1aa)">Loading phone…</div>';
   try {
     await ctx.embed.phone({ id: phone.phoneId, title: 'Phone' });
   } catch (err) {
