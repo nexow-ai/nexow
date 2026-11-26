@@ -1102,8 +1102,10 @@
       "data": "Data"
     },
     "livePreview": {
-      "empty": "Your widget appears here as it's built.",
-      "building": "Building…"
+      "empty": "Your widget appears here when the first build lands.",
+      "building": "Building…",
+      "buildingFrom": "Building… (showing {version})",
+      "viewing": "Viewing {version}"
     },
     "stats": {
       "preview": "Live preview",

@@ -1899,6 +1899,12 @@
       "moved": "{title} verschoben nach {x}, {y}",
       "resized": "{title} auf {w} × {h} geändert",
       "pickHint": "Drücke Enter, um mit {title} zu verbinden"
+    },
+    "livePreview": {
+      "empty": "Dein Widget erscheint hier, sobald der erste Build fertig ist.",
+      "building": "Wird gebaut…",
+      "buildingFrom": "Wird gebaut… (zeigt {version})",
+      "viewing": "Ansicht: {version}"
     }
   }
 }

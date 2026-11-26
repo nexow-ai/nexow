@@ -655,7 +655,8 @@ watch(
     await loadCode()
     // A prompt queued behind this build runs next: keep the conversation on screen until
     // the last one lands, as a terminal session would.
-    if (!followUp) view.set(props.widget.id, 'ui')
+    // With the live preview beside the chat the new build is already on screen: stay put.
+    if (!followUp && !editorTabs.isPreviewing(props.widget.id)) view.set(props.widget.id, 'ui')
     // A finished codegen: refresh the library snapshot + rendered preview.
     void refreshLibraryAndPreview()
     void offerRepublish()

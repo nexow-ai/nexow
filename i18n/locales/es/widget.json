@@ -2052,6 +2052,12 @@
       "openFailed": "No se pudo abrir este widget",
       "external": "Una biblioteca necesaria no está disponible sin conexión. Tu información guardada se conserva.",
       "openInApp": "Abre este widget en la app móvil de Nexow."
+    },
+    "livePreview": {
+      "empty": "Tu widget aparecerá aquí cuando termine la primera compilación.",
+      "building": "Compilando…",
+      "buildingFrom": "Compilando… (mostrando {version})",
+      "viewing": "Viendo {version}"
     }
   }
 }

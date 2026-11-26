@@ -114,7 +114,9 @@ const codeDraft = ref('')
 // Live preview beside the chat, only when the panel is wide enough to afford it. Width is
 // read from the observer (a hidden box reads 0 on mount); mount/unmount rather than hide
 // so the iframe costs nothing when narrow.
+// The version rail (~7.5rem) shares the row, so it raises the bar when it is shown.
 const PREVIEW_MIN_WIDTH = 900
+const PREVIEW_MIN_WIDTH_WITH_RAIL = 1020
 const { isPhone } = usePanelBehavior()
 const panelRoot = ref<HTMLElement | null>(null)
 const panelWidth = ref(0)
@@ -127,7 +129,10 @@ onMounted(() => {
   panelObserver.observe(panelRoot.value)
 })
 onBeforeUnmount(() => panelObserver?.disconnect())
-const showPreview = computed(() => tab.value === 'prompt' && !isPhone.value && panelWidth.value >= PREVIEW_MIN_WIDTH)
+const showPreview = computed(() =>
+  tab.value === 'prompt'
+  && !isPhone.value
+  && panelWidth.value >= (showRail.value ? PREVIEW_MIN_WIDTH_WITH_RAIL : PREVIEW_MIN_WIDTH))
 const previewCode = computed(() => selectedVersion.value?.code ?? '')
 
 // Jump straight to the Links tab when the canvas requests a link to a target.
@@ -261,6 +266,18 @@ const railProps = computed(() => ({
 
 /** Nothing committed and nothing inherited: no line to draw. */
 const showRail = computed(() => railProps.value.history.length > 0 || railProps.value.ancestry.length > 0)
+
+// Tell View the preview is on screen: a build that lands then stays here (the preview
+// shows it) rather than flipping the box back to the running widget.
+watch(showPreview, (on) => editorTabs.setPreviewing(props.widgetId, on), { immediate: true })
+onBeforeUnmount(() => editorTabs.setPreviewing(props.widgetId, false))
+
+/** "v3" for the version the preview runs — its badges say which build you are looking at. */
+const previewOrdinal = computed(() => {
+  const id = selectedVersion.value?.id
+  const n = id ? ordinals.value[id] : undefined
+  return n ? `v${n}` : ''
+})
 
 /** A rail click held back by "discard your unsaved edits?". */
 const pendingVersionId = ref<string | null>(null)
@@ -617,7 +634,9 @@ async function onUploadFiles(uploads: UploadedFile[]) {
             </div>
           </Transition>
         </div>
-        <div v-if="showPreview" class="preview-pane relative min-h-0 w-[45%] shrink-0 overflow-hidden rounded-lg border border-default bg-default">
+        <div v-if="showPreview" class="preview-pane relative min-h-0 w-[clamp(320px,45%,640px)] shrink-0 overflow-hidden rounded-lg border border-default bg-default">
+          <!-- Runs the version the rail points at; a landing build moves the rail to the new
+               head and the key remounts it. Never the half-streamed code: partial JS throws. -->
           <WidgetsRuntime
             v-if="previewCode"
             :key="selectedVersion?.id"
@@ -631,9 +650,14 @@ async function onUploadFiles(uploads: UploadedFile[]) {
             {{ t('widget.livePreview.empty') }}
           </div>
           <div v-if="generating" class="pointer-events-none absolute right-2 top-2 rounded-full bg-default/80 px-2 py-0.5 text-[10px] font-medium text-muted backdrop-blur">
-            {{ t('widget.livePreview.building') }}
+            {{ previewCode && previewOrdinal ? t('widget.livePreview.buildingFrom', { version: previewOrdinal }) : t('widget.livePreview.building') }}
+          </div>
+          <div v-else-if="readingOlder && previewOrdinal" class="pointer-events-none absolute right-2 top-2 rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-medium text-warning backdrop-blur">
+            {{ t('widget.livePreview.viewing', { version: previewOrdinal }) }}
           </div>
         </div>
+            class="transition-opacity"
+            :class="generating ? 'opacity-60' : ''"
 
         <WidgetsVersionRail
           v-if="showRail"

@@ -644,6 +644,19 @@ describe('WidgetPromptPanel live preview', () => {
   })
 
   it('hides it when narrow', async () => {
+  it('flags the widget as previewing, so a landing build stays in the chat', async () => {
+    activeVersion.value = { id: 'v9', prompt: 'p', code: 'x', createdAt: 9 }
+    const fire = withWidth(1200)
+    const wrapper = await mount()
+    await selectTab(wrapper, 'prompt')
+    fire()
+    await nextTick()
+    const { useWidgetEditorTab } = await import('~/composables/widgets/useWidgetEditorTab')
+    expect(useWidgetEditorTab().isPreviewing('w1')).toBe(true)
+    wrapper.unmount()
+    expect(useWidgetEditorTab().isPreviewing('w1')).toBe(false)
+  })
+
     activeVersion.value = { id: 'v9', prompt: 'p', code: 'x', createdAt: 9 }
     const fire = withWidth(600)
     const wrapper = await mount()

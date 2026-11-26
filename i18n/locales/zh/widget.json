@@ -1899,6 +1899,12 @@
       "moved": "{title} 已移动到 {x}, {y}",
       "resized": "{title} 已调整为 {w} × {h}",
       "pickHint": "按 Enter 连接到 {title}"
+    },
+    "livePreview": {
+      "empty": "首次构建完成后，你的小组件会显示在这里。",
+      "building": "构建中…",
+      "buildingFrom": "构建中…（显示 {version}）",
+      "viewing": "正在查看 {version}"
     }
   }
 }

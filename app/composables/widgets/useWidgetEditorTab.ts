@@ -72,6 +72,9 @@ export function useWidgetEditorTab() {
   // Keyed by widget id; absent = default 'prompt'. Reactive object (not a Map)
   // so Vue tracks per-id reads/writes through useState's deep reactivity.
   const tabs = useState<Record<string, WidgetEditorTab>>('nexow-widget-editor-tabs', () => ({}))
+  // Widgets whose editor is currently showing the live preview beside the chat. A build
+  // that lands then stays in the editor (the preview shows it) instead of flipping back.
+  const previewing = useState<Record<string, true>>('nexow-widget-editor-previewing', () => ({}))
   const view = useWidgetView()
 
   function get(widgetId: string): WidgetEditorTab {
@@ -101,5 +104,17 @@ export function useWidgetEditorTab() {
     tabs.value = next
   }
 
-  return { tabs, get, set, open, clear }
+  function isPreviewing(widgetId: string): boolean {
+    return !!previewing.value[widgetId]
+  }
+
+  function setPreviewing(widgetId: string, on: boolean) {
+    if (on === isPreviewing(widgetId)) return
+    const next = { ...previewing.value }
+    if (on) next[widgetId] = true
+    else delete next[widgetId]
+    previewing.value = next
+  }
+
+  return { tabs, get, set, open, clear, isPreviewing, setPreviewing }
 }

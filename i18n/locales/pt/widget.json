@@ -1899,6 +1899,12 @@
       "moved": "{title} movido para {x}, {y}",
       "resized": "{title} redimensionado para {w} por {h}",
       "pickHint": "Pressione Enter para conectar a {title}"
+    },
+    "livePreview": {
+      "empty": "Seu widget aparece aqui quando a primeira versão for gerada.",
+      "building": "Gerando…",
+      "buildingFrom": "Gerando… (mostrando {version})",
+      "viewing": "Vendo {version}"
     }
   }
 }

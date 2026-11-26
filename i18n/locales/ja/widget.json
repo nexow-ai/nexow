@@ -1899,6 +1899,12 @@
       "moved": "{title} を {x}, {y} に移動しました",
       "resized": "{title} を {w} × {h} に変更しました",
       "pickHint": "Enter キーで {title} に接続"
+    },
+    "livePreview": {
+      "empty": "最初のビルドが完了すると、ここにウィジェットが表示されます。",
+      "building": "ビルド中…",
+      "buildingFrom": "ビルド中…（{version} を表示中）",
+      "viewing": "{version} を表示中"
     }
   }
 }
