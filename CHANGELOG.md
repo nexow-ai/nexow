@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.82.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.5...v0.82.1-dev.6) (2026-11-26)
+
+
+### Features
+
+* **canvas:** paste or drop an HTML page to add it as a widget ([8d0d8da](https://github.com/nexow-ai/nexow/commit/8d0d8dabcaddcb46f0de62ec79d20d194265a192))
+* **widgets:** turn an HTML page or Claude artifact into a widget ([a2b5ff9](https://github.com/nexow-ai/nexow/commit/a2b5ff96c6441b04e0ba6109e3c02ac032883e6d))
+
 ## [0.82.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.4...v0.82.1-dev.5) (2026-11-25)
 
 
