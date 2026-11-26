@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchorPoint, connectorCache, connectorRoute, facingSide, routeBounds, shiftEnd } from '~/utils/dashboard/connectorPath'
+import { anchorPoint, connectorCache, connectorRoute, DEFAULT_ROUTE, facingSide, routeBounds, shiftEnd } from '~/utils/dashboard/connectorPath'
 
 const A = { x: 0, y: 0, w: 100, h: 50 }
 const B = { x: 300, y: 200, w: 100, h: 50 }
@@ -20,19 +20,19 @@ describe('connectorPath', () => {
 
   it('runs straight between facing sides and puts the label halfway', () => {
     const right = { x: 300, y: 10, w: 100, h: 50 }
-    const r = connectorRoute({ rect: A }, { rect: right })
+    const r = connectorRoute({ rect: A }, { rect: right }, 'straight')
     expect(r.pts).toHaveLength(2)
     expect(r.pts[0]).toEqual(anchorPoint(A, 'r'))
     expect(r.pts[1]).toEqual(anchorPoint(right, 'l'))
     expect(r.mid.x).toBeCloseTo((100 + 300) / 2)
     // B is further below A than beside it, relative to the boxes' size.
-    const down = connectorRoute({ rect: A }, { rect: B })
+    const down = connectorRoute({ rect: A }, { rect: B }, 'straight')
     expect(down.pts[0]).toEqual(anchorPoint(A, 'b'))
     expect(down.pts[1]).toEqual(anchorPoint(B, 't'))
   })
 
   it('honours an explicit side and a free point', () => {
-    const r = connectorRoute({ rect: A, side: 'b' }, { pt: { x: 50, y: 400 } })
+    const r = connectorRoute({ rect: A, side: 'b' }, { pt: { x: 50, y: 400 } }, 'straight')
     expect(r.pts[0]).toEqual({ x: 50, y: 50 })
     expect(r.pts[1]).toEqual({ x: 50, y: 400 })
   })
@@ -85,5 +85,58 @@ describe('connectorCache', () => {
     expect(connectorCache({}, boxes, size)).toBeNull()
     expect(connectorCache({ from: { id: 'a' }, to: { id: 'gone' } }, boxes, size)).toBeNull()
     expect(connectorCache({ from: { id: 'a' }, to: { x: 0.5, y: 0.9 } }, boxes, size)).not.toBeNull()
+  })
+})
+
+describe('orthogonal routing (the default)', () => {
+  const axisAligned = (pts: Array<{ x: number, y: number }>) => {
+    for (let i = 1; i < pts.length; i++) expect(pts[i - 1]!.x === pts[i]!.x || pts[i - 1]!.y === pts[i]!.y).toBe(true)
+  }
+  const inside = (p: { x: number, y: number }, r: { x: number, y: number, w: number, h: number }) =>
+    p.x > r.x + 0.5 && p.x < r.x + r.w - 0.5 && p.y > r.y + 0.5 && p.y < r.y + r.h - 0.5
+
+  it('is the default, with rounded bends', () => {
+    expect(DEFAULT_ROUTE).toBe('elbow')
+    const r = connectorRoute({ rect: A }, { rect: B })
+    axisAligned(r.pts)
+    expect(r.d).toMatch(/ Q/)
+  })
+
+  it('goes round both boxes when the sides face away from each other', () => {
+    // A's right side → B's left side, but B sits to A's LEFT and lower down.
+    const left = { x: -300, y: 200, w: 100, h: 50 }
+    const r = connectorRoute({ rect: A, side: 'r' }, { rect: left, side: 'l' }, 'elbow')
+    axisAligned(r.pts)
+    // It leaves A rightwards and enters B from its left…
+    expect(r.pts[1]!.x).toBeGreaterThan(100)
+    expect(r.pts[r.pts.length - 2]!.x).toBeLessThan(-300)
+    // …and no bend sits inside either box.
+    for (const p of r.pts.slice(1, -1)) {
+      expect(inside(p, A)).toBe(false)
+      expect(inside(p, left)).toBe(false)
+    }
+  })
+
+  it('makes a C round the outer box when both sides face the same way', () => {
+    const below = { x: 50, y: 200, w: 300, h: 50 }
+    const r = connectorRoute({ rect: A, side: 'r' }, { rect: below, side: 'r' }, 'elbow')
+    expect(r.pts).toHaveLength(4)
+    expect(r.pts[1]!.x).toBeGreaterThanOrEqual(350 + 20)
+  })
+
+  it('uses an L only when its corner is ahead of both ends', () => {
+    const ok = connectorRoute({ rect: A, side: 'r' }, { rect: B, side: 't' }, 'elbow')
+    expect(ok.pts).toHaveLength(3)
+    // B is up-left of where A's right side points: the corner would be behind A.
+    const upLeft = { x: -300, y: -300, w: 100, h: 50 }
+    const r = connectorRoute({ rect: A, side: 'r' }, { rect: upLeft, side: 'b' }, 'elbow')
+    axisAligned(r.pts)
+    expect(r.pts.length).toBeGreaterThan(3)
+    expect(r.pts[1]!.x).toBeGreaterThan(100)
+  })
+
+  it('never keeps a point that is not a bend', () => {
+    const r = connectorRoute({ rect: A, side: 'r' }, { rect: { x: 300, y: 0, w: 100, h: 50 }, side: 'l' }, 'elbow')
+    expect(r.pts).toHaveLength(2)
   })
 })

@@ -63,16 +63,108 @@ export interface ConnectorRoute {
   mid: Pt
 }
 
-function resolveEnd(end: ConnectorEnd, toward: Pt): { p: Pt; side?: Side } {
+/** How a connector runs when it doesn't say: horizontal and vertical legs with rounded
+ *  90° corners — the board's house style. */
+export const DEFAULT_ROUTE: BoardRoute = 'elbow'
+/** How far an elbow leaves its box before it may turn (px). */
+const STUB = 20
+/** Corner radius of an elbow's bends (px), shrunk on short legs. */
+const CORNER = 14
+
+function resolveEnd(end: ConnectorEnd, toward: Pt): { p: Pt; side?: Side; rect?: PxRect } {
   if ('pt' in end) return { p: end.pt }
   const side = end.side && end.side !== 'auto' ? end.side : facingSide(end.rect, toward)
-  return { p: anchorPoint(end.rect, side), side }
+  return { p: anchorPoint(end.rect, side), side, rect: end.rect }
+}
+
+/** Is `q` ahead of `p` when travelling along `n`? */
+const ahead = (p: Pt, n: Pt, q: Pt) => (q.x - p.x) * n.x + (q.y - p.y) * n.y > 0.5
+
+/** A free coordinate on one axis between (or past) two boxes, for the cross leg of a
+ *  route that has to go round them. `lo`/`hi` read a box's extent on that axis. */
+function clearLine(a: number, b: number, ra: PxRect | undefined, rb: PxRect | undefined, lo: (r: PxRect) => number, hi: (r: PxRect) => number): number {
+  if (ra && rb) {
+    if (hi(ra) + 2 * STUB <= lo(rb)) return (hi(ra) + lo(rb)) / 2
+    if (hi(rb) + 2 * STUB <= lo(ra)) return (hi(rb) + lo(ra)) / 2
+    return Math.max(hi(ra), hi(rb)) + STUB
+  }
+  return Math.abs(a - b) > 2 * STUB ? (a + b) / 2 : Math.max(a, b) + 2 * STUB
+}
+
+/**
+ * The bends of an orthogonal route from p0 (leaving side sa) to p1 (entering side sb).
+ * Facing sides meet in one Z through the middle; same-facing sides make a C round the
+ * outer one; back-to-back sides step out, go round both boxes, and come back in. An L
+ * is used only when its corner lies ahead of both ends — never doubling back into a box.
+ */
+function elbowPoints(p0: Pt, sa: Side, ra: PxRect | undefined, p1: Pt, sb: Side, rb: PxRect | undefined): Pt[] {
+  const n0 = NORMAL[sa]
+  const n1 = NORMAL[sb]
+  const s0 = { x: p0.x + n0.x * STUB, y: p0.y + n0.y * STUB }
+  const s1 = { x: p1.x + n1.x * STUB, y: p1.y + n1.y * STUB }
+  const ha = horizontal(sa)
+  const hb = horizontal(sb)
+  if (ha === hb) {
+    // Both legs on the same axis: horizontal (x leads) or vertical (y leads).
+    const X = ha ? 'x' : 'y'
+    const Y = ha ? 'y' : 'x'
+    const at = (main: number, cross: number): Pt => (ha ? { x: main, y: cross } : { x: cross, y: main })
+    if (ahead(s0, n0, s1) && ahead(s1, n1, s0)) {
+      const m = (p0[X] + p1[X]) / 2
+      return [p0, at(m, p0[Y]), at(m, p1[Y]), p1]
+    }
+    if (sa === sb) {
+      const m = n0[X] > 0 ? Math.max(s0[X], s1[X]) : Math.min(s0[X], s1[X])
+      return [p0, at(m, p0[Y]), at(m, p1[Y]), p1]
+    }
+    const lo = (r: PxRect) => (ha ? r.y : r.x)
+    const hi = (r: PxRect) => (ha ? r.y + r.h : r.x + r.w)
+    const c = clearLine(p0[Y], p1[Y], ra, rb, lo, hi)
+    return [p0, s0, at(s0[X], c), at(s1[X], c), s1, p1]
+  }
+  // One horizontal leg, one vertical: an L when it can, else via both stubs.
+  const corner = ha ? { x: p1.x, y: p0.y } : { x: p0.x, y: p1.y }
+  if (ahead(p0, n0, corner) && ahead(p1, n1, corner)) return [p0, corner, p1]
+  return ha ? [p0, s0, { x: s0.x, y: s1.y }, s1, p1] : [p0, s0, { x: s1.x, y: s0.y }, s1, p1]
+}
+
+/** Drop repeated points and the middle of straight runs, so every point left is a bend. */
+function simplify(pts: Pt[]): Pt[] {
+  const out: Pt[] = []
+  for (const p of pts) {
+    const last = out[out.length - 1]
+    if (last && Math.abs(last.x - p.x) < 0.5 && Math.abs(last.y - p.y) < 0.5) continue
+    const prev = out[out.length - 2]
+    if (prev && last && ((Math.abs(prev.x - last.x) < 0.5 && Math.abs(last.x - p.x) < 0.5) || (Math.abs(prev.y - last.y) < 0.5 && Math.abs(last.y - p.y) < 0.5))) {
+      out[out.length - 1] = p
+      continue
+    }
+    out.push(p)
+  }
+  return out
+}
+
+/** A polyline with each bend rounded by up to `r` px (never past half a leg). */
+function roundedPath(pts: Pt[], r: number): string {
+  const P = (p: Pt) => `${f(p.x)},${f(p.y)}`
+  let d = `M${P(pts[0]!)}`
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1]!
+    const p = pts[i]!
+    const b = pts[i + 1]!
+    const lin = Math.hypot(p.x - a.x, p.y - a.y) || 1
+    const lout = Math.hypot(b.x - p.x, b.y - p.y) || 1
+    const k = Math.min(r, lin / 2, lout / 2)
+    d += ` L${P({ x: p.x - ((p.x - a.x) / lin) * k, y: p.y - ((p.y - a.y) / lin) * k })}`
+    d += ` Q${P(p)} ${P({ x: p.x + ((b.x - p.x) / lout) * k, y: p.y + ((b.y - p.y) / lout) * k })}`
+  }
+  return `${d} L${P(pts[pts.length - 1]!)}`
 }
 
 const ref = (end: ConnectorEnd): Pt => ('pt' in end ? end.pt : center(end.rect))
 const f = (n: number) => Math.round(n * 10) / 10
 
-export function connectorRoute(a: ConnectorEnd, b: ConnectorEnd, route: BoardRoute = 'straight'): ConnectorRoute {
+export function connectorRoute(a: ConnectorEnd, b: ConnectorEnd, route: BoardRoute = DEFAULT_ROUTE): ConnectorRoute {
   const A = resolveEnd(a, ref(b))
   const B = resolveEnd(b, ref(a))
   const p0 = A.p
@@ -100,23 +192,12 @@ export function connectorRoute(a: ConnectorEnd, b: ConnectorEnd, route: BoardRou
     }
   }
 
-  let pts: Pt[]
   if (route === 'elbow') {
-    if (horizontal(sa) && horizontal(sb)) {
-      const mx = (p0.x + p1.x) / 2
-      pts = [p0, { x: mx, y: p0.y }, { x: mx, y: p1.y }, p1]
-    } else if (!horizontal(sa) && !horizontal(sb)) {
-      const my = (p0.y + p1.y) / 2
-      pts = [p0, { x: p0.x, y: my }, { x: p1.x, y: my }, p1]
-    } else if (horizontal(sa)) {
-      pts = [p0, { x: p1.x, y: p0.y }, p1]
-    } else {
-      pts = [p0, { x: p0.x, y: p1.y }, p1]
-    }
-  } else {
-    pts = [p0, p1]
+    const pts = simplify(elbowPoints(p0, sa, A.rect, p1, sb, B.rect))
+    return { pts, d: roundedPath(pts, CORNER), mid: along(pts, 0.5) }
   }
-  return { pts, d: pts.map((p, i) => `${i ? 'L' : 'M'}${f(p.x)},${f(p.y)}`).join(' '), mid: along(pts, 0.5) }
+  const pts = [p0, p1]
+  return { pts, d: `M${f(p0.x)},${f(p0.y)} L${f(p1.x)},${f(p1.y)}`, mid: along(pts, 0.5) }
 }
 
 /** The box around a route, `pad` px each side (room for the stroke and the head). */
@@ -175,7 +256,7 @@ export function connectorCache(
 ): (FracBox & { dir: BoardElementDir; reverse: boolean }) | null {
   const ends = connectorEnds(el, boxes, size)
   if (!ends) return null
-  const r = connectorRoute(ends[0], ends[1], el.route ?? 'straight')
+  const r = connectorRoute(ends[0], ends[1], el.route ?? DEFAULT_ROUTE)
   const b = routeBounds(r.pts, connectorPad(el.thickness))
   const p0 = r.pts[0]!
   const p1 = r.pts[r.pts.length - 1]!

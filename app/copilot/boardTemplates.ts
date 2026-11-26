@@ -53,7 +53,6 @@ export function expandTemplate(input: Record<string, unknown>, origin: { x: numb
           op: 'diagram', nodes, edges,
           layout: name === 'mindmap' ? 'radial' : 'tree',
           direction: 'down',
-          route: name === 'org_chart' ? 'elbow' : 'curve',
           origin: { x, y }
         }]
       }
@@ -95,7 +94,7 @@ export function expandTemplate(input: Record<string, unknown>, origin: { x: numb
           x: x + i * step, y: up ? lineY - h - 0.04 : lineY + 0.04, w, h
         })
       })
-      for (let i = 1; i < items.length; i++) ops.push({ op: 'connect', from: `t${i - 1}`, to: `t${i}`, route: 'curve' })
+      for (let i = 1; i < items.length; i++) ops.push({ op: 'connect', from: `t${i - 1}`, to: `t${i}` })
       return { ops }
     }
 
