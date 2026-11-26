@@ -9,20 +9,25 @@ import type { BoardElement } from '~/utils/dashboard/boardElement'
 const el = (over: Partial<BoardElement> = {}): BoardElement => ({ id: 'e1', kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.2, ...over })
 
 describe('planElementOps', () => {
-  it('adds with defaults, clamps geometry and cascades unplaced elements', () => {
+  it('adds with defaults, keeps geometry reachable and cascades unplaced elements', () => {
     const plan = planElementOps([
       { op: 'add', kind: 'note', content: 'hi', color: '#bbf7d0' },
       { op: 'add', kind: 'note', content: 'again' },
-      { op: 'add', kind: 'rect', x: 5, y: -2, w: 9, h: 0 }
+      { op: 'add', kind: 'rect', x: 5, y: -2, w: 9, h: 0 },
+      { op: 'add', kind: 'rect', x: 1e9, y: 0, w: 1e9, h: 1 }
     ], [])
-    expect(plan.adds).toHaveLength(3)
-    const [a, b, c] = plan.adds.map((x) => x.element)
+    expect(plan.adds).toHaveLength(4)
+    const [a, b, c, d] = plan.adds.map((x) => x.element)
     expect(a!.color).toBe('#bbf7d0')
     expect(b!.fx).toBeGreaterThan(a!.fx)
-    expect(c!.fw).toBe(1)
-    expect(c!.fx).toBeGreaterThanOrEqual(0)
-    expect(c!.fx + c!.fw).toBeLessThanOrEqual(1)
+    // Past one viewport is legal now (the canvas scrolls to it); negative space is not.
+    expect(c!.fx).toBe(5)
+    expect(c!.fw).toBe(9)
+    expect(c!.fy).toBe(0)
     expect(c!.fh).toBeGreaterThan(0)
+    // A runaway number still lands somewhere reachable.
+    expect(d!.fx).toBeLessThanOrEqual(50)
+    expect(d!.fw).toBeLessThanOrEqual(20)
   })
 
   it('drops bad colors, non-https src and media on non-notes, with warnings', () => {
@@ -116,11 +121,15 @@ describe('planElementOps', () => {
 })
 
 describe('connector labels', () => {
-  it('widens a narrow (vertical) connector so its label does not wrap per letter, keeping it centred and on canvas', () => {
+  it('widens a narrow (vertical) connector so its label does not wrap per letter, keeping it centred and reachable', () => {
     const r = widenForLabel({ fx: 0.5, fy: 0.2, fw: 0.02, fh: 0.2 }, 'ok')
     expect(r.fw).toBeGreaterThanOrEqual(0.08)
     expect(r.fx + r.fw / 2).toBeCloseTo(0.51)
-    expect(widenForLabel({ fx: 0.99, fy: 0, fw: 0.01, fh: 0.2 }, 'ok').fx + 0.08).toBeLessThanOrEqual(1.0001)
+    // Near the right edge it stays centred on its line (the canvas grows past 1)…
+    const edge = widenForLabel({ fx: 0.99, fy: 0, fw: 0.01, fh: 0.2 }, 'ok')
+    expect(edge.fx + edge.fw / 2).toBeCloseTo(0.995)
+    // …and near the left edge it is floored at the origin.
+    expect(widenForLabel({ fx: 0, fy: 0, fw: 0.01, fh: 0.2 }, 'ok').fx).toBe(0)
     expect(widenForLabel({ fx: 0.1, fy: 0, fw: 0.5, fh: 0.2 }, 'long enough already')).toMatchObject({ fw: 0.5 })
     expect(widenForLabel({ fx: 0.1, fy: 0, fw: 0.02, fh: 0.2 }, undefined).fw).toBe(0.02)
   })

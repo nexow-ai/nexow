@@ -11,6 +11,11 @@ import { layoutDiagram, MAX_DIAGRAM_NODES, type DiagramEdge, type DiagramNode, t
 export const MAX_ELEMENT_OPS = 60
 const MAX_CONTENT = 2000
 const MIN_FRAC = 0.02
+// The canvas scrolls (and zooms out) well past one viewport, so geometry is only
+// floored at the origin — the scroll extent can't reach negative space — and kept
+// inside a sanity bound that stops a runaway number from making an unreachable box.
+const MAX_POS = 50
+const MAX_SIZE = 20
 
 export type ElementDraft = Omit<BoardElement, 'id'>
 export interface PlannedAdd { ref?: string, element: ElementDraft }
@@ -24,7 +29,8 @@ export interface ElementsPlan {
 
 interface Rect { fx: number, fy: number, fw: number, fh: number }
 
-const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
+const clampPos = (n: number) => Math.min(MAX_POS, Math.max(0, n))
+const clampSize = (n: number) => Math.min(MAX_SIZE, Math.max(MIN_FRAC, n))
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
@@ -64,18 +70,17 @@ function readFields(raw: Record<string, unknown>, kind: BoardElementKind | undef
 
 function readGeom(raw: Record<string, unknown>): Partial<Rect> {
   const g: Partial<Rect> = {}
-  if (finite(raw.x)) g.fx = clamp01(raw.x)
-  if (finite(raw.y)) g.fy = clamp01(raw.y)
-  if (finite(raw.w)) g.fw = Math.min(1, Math.max(MIN_FRAC, raw.w))
-  if (finite(raw.h)) g.fh = Math.min(1, Math.max(MIN_FRAC, raw.h))
+  if (finite(raw.x)) g.fx = clampPos(raw.x)
+  if (finite(raw.y)) g.fy = clampPos(raw.y)
+  if (finite(raw.w)) g.fw = clampSize(raw.w)
+  if (finite(raw.h)) g.fh = clampSize(raw.h)
   return g
 }
 
-/** Keep a box on the canvas after its size is known. */
+/** Keep a box reachable once its size is known: on the scrollable canvas, i.e. at or
+ *  right/below the origin. Past one viewport is fine — the canvas grows to it. */
 function fit(r: Rect): Rect {
-  const fw = Math.min(1, Math.max(MIN_FRAC, r.fw))
-  const fh = Math.min(1, Math.max(MIN_FRAC, r.fh))
-  return { fw, fh, fx: Math.min(Math.max(0, r.fx), 1 - fw), fy: Math.min(Math.max(0, r.fy), 1 - fh) }
+  return { fw: clampSize(r.fw), fh: clampSize(r.fh), fx: clampPos(r.fx), fy: clampPos(r.fy) }
 }
 
 /**
@@ -125,7 +130,7 @@ export function widenForLabel<T extends Rect>(r: T, label: string | undefined): 
   const want = Math.min(0.2, Math.max(0.08, label.length * 0.012))
   if (r.fw >= want) return r
   const fw = want
-  return { ...r, fw, fx: Math.min(Math.max(0, r.fx + r.fw / 2 - fw / 2), 1 - fw) }
+  return { ...r, fw, fx: Math.max(0, r.fx + r.fw / 2 - fw / 2) }
 }
 
 /**
