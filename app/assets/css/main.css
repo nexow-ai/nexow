@@ -1542,20 +1542,26 @@ button.phone-badge:hover {
   padding: var(--page-inset);
 }
 
-/* Long forms (Settings, Account) on a wide page: their sections flow into two
- * columns, each kept whole. Multi-column rather than a grid, so the tabs keep their
- * markup and a tall section never stretches its neighbour. */
+/* Long forms (Settings, Account) on a wide page: their sections wrap side by side,
+ * each kept whole (align-items: start, so a tall section never stretches its
+ * neighbour). A lone paragraph (an intro line) keeps the full row. */
 @media (min-width: 1280px) {
-  /* Block, not flex: a flex container ignores `columns`; the gap becomes margins. */
   .panel-page-column .panel-page-sections {
-    display: block;
-    columns: 2;
-    column-gap: 1.5rem;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1rem 1.5rem;
   }
 
   .panel-page-column .panel-page-sections > * {
-    break-inside: avoid;
-    margin-bottom: 1rem;
+    flex: 1 1 28rem;
+    min-width: 0;
+    margin-block: 0;
+  }
+
+  .panel-page-column .panel-page-sections > p {
+    flex-basis: 100%;
   }
 }
 
