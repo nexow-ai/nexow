@@ -280,13 +280,13 @@ describe('the JSON-RPC surface', () => {
     const tools = (res.result as { tools: { name: string, inputSchema: { type: string }, annotations: Record<string, boolean> }[] }).tools
     expect(tools.map(t => t.name)).toEqual([
       'whoami', 'list_workspaces', 'list_dashboards', 'list_widgets', 'get_widget', 'get_widget_state', 'list_my_posts',
-      'get_credit_balance', 'get_widget_authoring_guide', 'get_widget_example', 'create_widget_from_code', 'update_widget_code',
+      'get_credit_balance', 'get_widget_authoring_guide', 'get_widget_example', 'create_widget_from_code', 'create_widget_from_html', 'update_widget_code',
       'create_widget_from_prompt', 'get_build_job', 'rename_widget', 'update_widget_state', 'publish_post'
     ])
     for (const t of tools) expect(t.inputSchema.type).toBe('object')
     const byName = Object.fromEntries(tools.map(t => [t.name, t.annotations]))
     for (const name of ['whoami', 'list_widgets', 'get_widget', 'get_credit_balance', 'get_build_job']) expect(byName[name]!.readOnlyHint).toBe(true)
-    for (const name of ['create_widget_from_prompt', 'create_widget_from_code', 'update_widget_code', 'rename_widget', 'update_widget_state', 'publish_post']) expect(byName[name]!.readOnlyHint).toBe(false)
+    for (const name of ['create_widget_from_prompt', 'create_widget_from_code', 'create_widget_from_html', 'update_widget_code', 'rename_widget', 'update_widget_state', 'publish_post']) expect(byName[name]!.readOnlyHint).toBe(false)
     expect(byName.get_widget_authoring_guide!.readOnlyHint).toBe(true)
     expect(byName.get_widget_example!.readOnlyHint).toBe(true)
     // Claude reads tool descriptions, not always the server instructions: the free path
@@ -393,6 +393,24 @@ describe('tools, scoped to the caller', () => {
     expect(examples.every(e => e.approxTokens > 1000)).toBe(true)
     expect((await call('get_widget_example', { slug: 'water' })).text).toContain('nexow:mobile-ready')
     expect((await call('get_widget_example', { slug: 'nope' })).isError).toBe(true)
+  })
+
+  it('puts a Claude artifact (a whole HTML page) on the dashboard as a widget that replays it', async () => {
+    const page = '<!DOCTYPE html><html><head><title>Pomodoro</title><style>body{margin:0}</style></head><body><main id="m"></main><script>document.getElementById("m").textContent="ok"</script></body></html>'
+    const r = await call('create_widget_from_html', { html: page })
+    expect(r.isError).toBeFalsy()
+    expect(state.addWidget).toHaveBeenCalledWith(expect.anything(), USER, 'd-1', { title: 'Pomodoro' })
+    const [, input] = state.persist.mock.calls[0]!
+    expect(input.code).toMatch(/^\/\/ nexow:mobile-ready/)
+    expect(input.code).toContain('export async function render(ctx)')
+    expect(input.code).toContain(JSON.stringify(page).replace(/</g, '\\u003c'))
+    expect((await call('create_widget_from_html', { html: 'export async function render(ctx) {}' })).isError).toBe(true)
+  })
+
+  it('wraps an HTML page sent to create_widget_from_code instead of storing an unparseable entry', async () => {
+    await call('create_widget_from_code', { title: 'Page', code: '<!doctype html><body><p>hi</p></body>' })
+    const [, input] = state.persist.mock.calls[0]!
+    expect(input.code).toContain('nexow:html-artifact')
   })
 
   it('creates a widget from code without spending credits or queueing a build', async () => {

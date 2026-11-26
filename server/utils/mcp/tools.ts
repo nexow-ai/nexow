@@ -21,6 +21,7 @@ import { ENTRY_PATH, MAX_FILES, MAX_TREE_CHARS, isValidPath, normalizeFiles, typ
 import { PHONE_FIRST_BAR, widgetQualityIssues } from './quality'
 import { WIDGET_EXAMPLES, loadWidgetExample } from './examples'
 import { isAppWidget } from '~/widgets/apps/tree'
+import { htmlTitle, htmlToWidgetCode, looksLikeHtml } from '~/widgets/htmlArtifact'
 import { deployWidgetApp } from '../widgetApps/deployService'
 import { chooseEngine } from '../widgetApps/engine'
 import { jobsNeedApproval, type HeldManifest } from '../widgetApps/holds'
@@ -119,7 +120,9 @@ function widgetSource(args: Record<string, unknown>): { code: string, files: Wid
       return { path: file.path, code: file.code }
     })
   } else if (typeof args.code === 'string' && args.code.trim()) {
-    files = [{ path: ENTRY_PATH, code: args.code }]
+    // A whole HTML page (a Claude artifact pasted as-is) becomes a widget that replays
+    // it, rather than an entry module that fails to parse. See ~/widgets/htmlArtifact.
+    files = [{ path: ENTRY_PATH, code: looksLikeHtml(args.code) ? htmlToWidgetCode(args.code) : args.code }]
   } else {
     throw new ToolError(`Send the widget source as "code" (the ${ENTRY_PATH} entry) or as "files"`)
   }
@@ -405,6 +408,24 @@ export const MCP_TOOLS: McpTool<McpToolContext>[] = [
         await removeWidgetFromScreen(ctx.db, ctx.userId, screenId, widget.id).catch(() => {})
         throw err
       }
+    }
+  },
+  {
+    name: 'create_widget_from_html',
+    title: 'Put an HTML page or Claude artifact on Nexow',
+    description: 'Turn a self-contained HTML page into a Nexow widget, unchanged — the fastest way to put a Claude artifact (or any single-file HTML app: inline <style>, markup, inline <script>) on the user\'s dashboard when they say "put this on Nexow", "add it to my dashboard" or similar. Send the artifact\'s COMPLETE HTML as it is: no rewriting into the widget API is needed. Scripts run, localStorage is kept per widget, external scripts load from esm.sh, jsdelivr, unpkg and cdnjs only, and the page has no network of its own (rewrite with create_widget_from_code and ctx.data.http when it fetches live data). No Nexow credits are spent. Without dashboard_id the widget goes on the dashboard the user last opened.',
+    inputSchema: obj({
+      html: { type: 'string', description: 'The complete HTML document (e.g. the artifact source).', maxLength: MAX_TREE_CHARS },
+      title: { type: 'string', description: 'The widget title. Defaults to the page <title>.', maxLength: MAX_TITLE_CHARS },
+      dashboard_id: ID('dashboard')
+    }, ['html']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    async run(ctx, args) {
+      const html = typeof args.html === 'string' ? args.html : ''
+      if (!html.trim() || !looksLikeHtml(html)) throw new ToolError('"html" must be an HTML document or fragment (it should start with <!DOCTYPE html>, <html>, <body>, <div>…)')
+      const title = str(args, 'title', { max: MAX_TITLE_CHARS }) ?? htmlTitle(html) ?? 'HTML widget'
+      const create = MCP_TOOLS.find((t) => t.name === 'create_widget_from_code')!
+      return create.run(ctx, { title, code: html, dashboard_id: args.dashboard_id })
     }
   },
   {
