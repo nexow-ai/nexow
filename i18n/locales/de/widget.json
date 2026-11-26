@@ -163,7 +163,10 @@
       "view": "Ansicht",
       "zoom": "Zoom",
       "zoomAt": "Zoom ({pct} %)",
-      "share": "Teilen"
+      "share": "Teilen",
+      "duplicate": "Duplizieren",
+      "rename": "Umbenennen",
+      "export": "Exportieren (.zip)"
     },
     "toPanel": {
       "menu": "In Panel umwandeln",

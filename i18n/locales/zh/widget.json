@@ -163,7 +163,10 @@
       "view": "视图",
       "zoom": "缩放",
       "zoomAt": "缩放（{pct}%）",
-      "share": "分享"
+      "share": "分享",
+      "duplicate": "复制",
+      "rename": "重命名",
+      "export": "导出 (.zip)"
     },
     "toPanel": {
       "menu": "转为面板",

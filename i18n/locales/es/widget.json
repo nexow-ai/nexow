@@ -168,7 +168,10 @@
       "view": "Vista",
       "zoom": "Zoom",
       "zoomAt": "Zoom ({pct}%)",
-      "share": "Compartir"
+      "share": "Compartir",
+      "duplicate": "Duplicar",
+      "rename": "Renombrar",
+      "export": "Exportar (.zip)"
     },
     "toPanel": {
       "menu": "Convertir en panel",

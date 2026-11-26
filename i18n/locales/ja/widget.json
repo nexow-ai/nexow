@@ -163,7 +163,10 @@
       "view": "表示",
       "zoom": "ズーム",
       "zoomAt": "ズーム({pct}%)",
-      "share": "共有"
+      "share": "共有",
+      "duplicate": "複製",
+      "rename": "名前を変更",
+      "export": "エクスポート (.zip)"
     },
     "toPanel": {
       "menu": "パネルにする",

@@ -29,6 +29,9 @@ import { notify } from '~/utils/notify'
 import { boxKeyAction, gripKeyAction, type WidgetKeyAction } from '~/utils/dashboard/widgetKeyboard'
 import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import { announce } from '~/utils/ui/announce'
+import { useWidgetDownload } from '~/composables/widgets/useWidgetDownload'
+import { getWidgetRecord } from '~/widgets/db'
+import { versionFiles } from '~/widgets/files'
 
 const { t } = useI18n({ useScope: 'global' })
 const { show: showReportBugModal } = useReportBugModal()
@@ -95,6 +98,7 @@ const {
   focusWidget,
   reshapeWidgetToPreset,
   dashboardIdOf,
+  deployFromWidget,
   removeWidget: removeWidgetFromStore
 } = useDashboards()
 const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
@@ -1225,6 +1229,16 @@ const shareSection = computed<ContextMenuItem>(() => ({
   ]
 }))
 
+// Duplicate / Rename / Export — the widget-as-a-thing actions in the context menu.
+const headerRef = ref<{ startRename: () => void } | null>(null)
+const { download: downloadWidget } = useWidgetDownload()
+async function exportWidget() {
+  const rec = await getWidgetRecord(props.widget.id)
+  const active = rec?.versions.find((v) => v.id === rec.activeVersionId)
+  if (!active) return
+  await downloadWidget(versionFiles(active), props.widget.title)
+}
+
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = []
   if (lockMenuItem.value) main.push(lockMenuItem.value)
@@ -1247,6 +1261,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       })
     }
     if (combineSection.value) main.push(combineSection.value)
+    main.push({ label: t('widget.menu.duplicate'), icon: 'i-lucide-copy', onSelect: () => { void deployFromWidget(props.widget.id) } })
+    // Rename edits the header title in place, so it needs the header on screen.
+    if (!isTiled.value && (props.widget.collapsed || !props.widget.headerHidden)) {
+      main.push({ label: t('widget.menu.rename'), icon: 'i-lucide-pencil', onSelect: () => headerRef.value?.startRename() })
+    }
+  }
+  if (contentKinds.isCode(props.widget.id)) {
+    main.push({ label: t('widget.menu.export'), icon: 'i-lucide-folder-down', onSelect: () => { void exportWidget() } })
   }
 
   // No "Collapse to title" in the menu any more — the View section's "Collapse to
@@ -1448,6 +1470,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <!-- Drag handle / header bar (title + hover controls). -->
     <DashboardWidgetBoxHeader
       v-else
+      ref="headerRef"
       :widget-id="widget.id"
       :title="widget.title"
       :header-hidden="widget.collapsed ? false : widget.headerHidden"
