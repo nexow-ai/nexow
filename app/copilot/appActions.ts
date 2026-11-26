@@ -76,6 +76,7 @@ export const APP_TOOL_NAMES = [
   'canvas_elements',
   'add_content',
   'web_widget',
+  'phone',
   'screen_recording',
   'arrange_canvas',
   'revert_last_change',
@@ -132,6 +133,8 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
   canvas_elements: 'server',
   add_content: 'browser',
   web_widget: 'browser',
+  // The device is reached through the player in the user's tab (phoneControlRegistry).
+  phone: 'browser',
   screen_recording: 'browser',
   arrange_canvas: 'server',
   revert_last_change: 'server',
@@ -189,6 +192,8 @@ export function needsConfirm(name: string, input: Record<string, unknown>): bool
     // May ask the user's yes mid-call (a button that pays/sends, typing with submit), and
     // acts on a live page — so it is claimed, not replayed, and waits as long as a confirm.
     case 'web_widget': return op === 'click' || op === 'type'
+    // Spawning / powering on is billed; device actions may ask the control grant mid-call.
+    case 'phone': return op === 'create' || (op === 'power' && input.on === true) || ['tap', 'long_press', 'swipe', 'type', 'key', 'rotate'].includes(op)
     // Raises the click-only "Start recording" card: claimed, not replayed, and it waits for a tap.
     case 'screen_recording': return op === 'start'
     case 'marketplace': return op === 'install'
@@ -210,6 +215,7 @@ export function isNonIdempotent(name: string, input: Record<string, unknown>): b
     // Every op makes a new file/widget or edits one; a replayed round must not do it twice.
     case 'add_content': return true
     case 'web_widget': return op === 'open'
+    case 'phone': return op === 'power'
     case 'canvas_elements': return Array.isArray(input.ops) && input.ops.some((o) => ['add', 'connect', 'diagram', 'template'].includes((o as { op?: string })?.op ?? ''))
     case 'insert_canvas_element': return true
     case 'manage_workspace': return op === 'create'
@@ -222,6 +228,8 @@ export function isNonIdempotent(name: string, input: Record<string, unknown>): b
 
 /** How long a server run waits for the browser to answer a call. */
 export function browserCallTimeoutMs(name: string, input: Record<string, unknown>): number {
+  // The user's yes (up to 3 min), then the device: a new phone boots for minutes.
+  if (name === 'phone') return input.op === 'create' ? 420_000 : needsConfirm(name, input) ? 240_000 : 90_000
   if (name === '__confirm' || needsConfirm(name, input)) return 180_000
   if (name === 'widget_invoke') return 180_000
   if (name === 'look') return 45_000

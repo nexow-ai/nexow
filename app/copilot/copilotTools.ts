@@ -1148,6 +1148,7 @@ export function copilotToolTitle(name: string): string {
     case 'canvas_elements': return 'canvas.elements'
     case 'add_content': return 'content.add'
     case 'web_widget': return 'web.drive'
+    case 'phone': return 'phone'
     case 'screen_recording': return 'screen.record'
     case 'arrange_canvas': return 'canvas.arrange'
     case 'revert_last_change': return 'layout.revert'
@@ -1204,6 +1205,7 @@ export function copilotToolKind(name: string): string {
     case 'canvas_elements':
     case 'add_content':
     case 'web_widget':
+    case 'phone':
     case 'screen_recording':
     case 'arrange_canvas':
     case 'app_settings':

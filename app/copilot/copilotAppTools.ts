@@ -21,6 +21,7 @@ import type { CopilotSizePreset, CopilotToolDeps } from './copilotTools'
 import { describeElements, planElementOps, type ElementsPlan } from './canvasElements'
 import { contentToolDef, makeContentExecutor, type ContentDeps } from './copilotContent'
 import { makeWebExecutor, webToolDef, type WebDeps } from './copilotWeb'
+import { makePhoneExecutor, phoneToolDef, type PhoneDeps } from './copilotPhone'
 import { makeRecordingExecutor, recordingToolDef } from './copilotRecording'
 import type { RecorderControl } from '~/capture/recorderControl'
 import { ALIGN_EDGES, ARRANGE_OPS, planArrange, type ArrangeBox, type ArrangePlan } from './canvasArrange'
@@ -101,6 +102,10 @@ export type AppConfirmAction =
   | 'installAsset'
   | 'widgetAction'
   | 'webAct'
+  | 'phoneControl'
+  | 'phonePower'
+  | 'phoneCreate'
+  | 'phoneCreateNumber'
   | 'recordStart'
   | 'mailReply'
   | 'whatsappSend'
@@ -201,6 +206,9 @@ export interface CopilotAppDeps {
 
   /** Drive a web widget's cloud browser for web_widget (see copilotWeb). */
   web: WebDeps
+
+  /** Operate the user's cloud Android phones for the phone tool (see copilotPhone). */
+  phone: PhoneDeps
 
   /** The screen recorder, or null when it is not mounted (screen_recording). */
   recorder: () => RecorderControl | null
@@ -502,6 +510,7 @@ export function copilotAppToolDefs(): ToolDef[] {
     },
     contentToolDef(),
     webToolDef(),
+    phoneToolDef(),
     recordingToolDef(),
     {
       name: 'arrange_canvas',
@@ -1020,6 +1029,9 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
 
       case 'web_widget':
         return makeWebExecutor({ web: deps.web, tree: deps.tree, confirm: deps.confirm })(input)
+
+      case 'phone':
+        return makePhoneExecutor({ phone: deps.phone, confirm: deps.confirm })(input)
 
       case 'arrange_canvas': {
         const plan = planArrange(deps.canvas.boxes(), input)
