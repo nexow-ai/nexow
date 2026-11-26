@@ -4,6 +4,7 @@
 import { WINDOW_VIEW_KEY } from '~/utils/persistence/windowScope'
 import { createDashboard, createWorkspace, DEFAULT_SCREEN_COUNT, uid } from '~/utils/dashboard/tree'
 import type { Dashboard, Workspace } from '~/widgets/dashboards/types'
+import { sanitizeBoardElements } from '~/utils/dashboard/boardElement'
 
 // v1 of the workspace-shaped payload. The previous flat-dashboards payload
 // (LEGACY_DASHBOARDS_KEY) is migrated into a single workspace on first load.
@@ -103,6 +104,10 @@ export function migrate(state: PersistedState): PersistedState {
 /** Guarantee every workspace has ≥1 screen and a valid active screen/workspace. */
 export function normalize(state: PersistedState): PersistedState {
   for (const ws of state.workspaces) {
+    for (const d of ws.dashboards ?? []) {
+      const board = sanitizeBoardElements(d.boardElements)
+      if (board && board.length !== d.boardElements?.length) d.boardElements = board
+    }
     if (!ws.dashboards?.length) {
       const d = createDashboard('Screen 1')
       ws.dashboards = [d]

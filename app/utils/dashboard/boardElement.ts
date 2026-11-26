@@ -7,8 +7,33 @@
 // load unchanged, and ride the same whole-tree persistence / undo / sync as
 // the rest of the layout.
 
-export const BOARD_ELEMENT_KINDS = ['text', 'note', 'rect', 'ellipse', 'line', 'arrow', 'image', 'video'] as const
+export const BOARD_ELEMENT_KINDS = [
+  'text', 'note', 'rect', 'ellipse', 'line', 'arrow', 'image', 'video',
+  // Flowchart shapes: drawn like rect/ellipse, a centred label inside.
+  'diamond', 'triangle', 'hexagon', 'parallelogram', 'cylinder',
+  // Content cards: a titled section, a link, a markdown doc, a checklist, a mermaid
+  // diagram or chart. Their text lives in `content` like every other kind.
+  'frame', 'link', 'doc', 'checklist', 'mermaid'
+] as const
 export type BoardElementKind = (typeof BOARD_ELEMENT_KINDS)[number]
+
+/** Kinds drawn as a closed outline with a centred label (fill toggle, thickness). */
+export const BOARD_SHAPE_KINDS: readonly BoardElementKind[] = ['rect', 'ellipse', 'diamond', 'triangle', 'hexagon', 'parallelogram', 'cylinder']
+export const isBoardShapeKind = (k: string): boolean => BOARD_SHAPE_KINDS.includes(k as BoardElementKind)
+export const isBoardLinearKind = (k: string): k is 'line' | 'arrow' => k === 'line' || k === 'arrow'
+
+/** A side of a box a connector attaches to; 'auto' (or absent) picks the facing side. */
+export type BoardSide = 'auto' | 't' | 'r' | 'b' | 'l'
+export const BOARD_SIDES: readonly BoardSide[] = ['auto', 't', 'r', 'b', 'l']
+/**
+ * One end of a connector: bound to a box (a board element, a widget or a group, by id)
+ * so it follows it around, or a free point in canvas fractions.
+ */
+export type BoardEndpoint = { id: string; side?: BoardSide } | { x: number; y: number }
+export type BoardRoute = 'straight' | 'elbow' | 'curve'
+export const BOARD_ROUTES: readonly BoardRoute[] = ['straight', 'elbow', 'curve']
+export type BoardHead = 'end' | 'start' | 'both' | 'none'
+export const BOARD_HEADS: readonly BoardHead[] = ['end', 'start', 'both', 'none']
 
 /** Orientation of a line/arrow inside its box. */
 export type BoardElementDir = 'h' | 'v' | 'dd' | 'du'
@@ -59,6 +84,65 @@ export interface BoardElement {
   media?: BoardNoteMedia
   /** Read-only: blocks drag/resize/edit of just this element. */
   locked?: boolean
+  /** Lines/arrows: what each end attaches to. With both set the connector is drawn
+   *  between them at render time and fx…fh is only the box it had when made. */
+  from?: BoardEndpoint
+  to?: BoardEndpoint
+  /** Lines/arrows: how a bound connector runs. Absent = straight. */
+  route?: BoardRoute
+  /** Lines/arrows: which ends get an arrowhead. Absent = the kind decides (arrow → end). */
+  head?: BoardHead
+}
+
+/** A bound end, or undefined for a free point / nothing. */
+export function endpointId(e: BoardEndpoint | undefined): string | undefined {
+  return e && 'id' in e && typeof e.id === 'string' ? e.id : undefined
+}
+
+/** Parse one endpoint from untrusted input (a tool call, a synced doc). */
+export function parseEndpoint(v: unknown): BoardEndpoint | undefined {
+  if (typeof v === 'string' && v) return { id: v.slice(0, 80) }
+  if (!v || typeof v !== 'object') return undefined
+  const o = v as Record<string, unknown>
+  if (typeof o.id === 'string' && o.id) {
+    const side = BOARD_SIDES.includes(o.side as BoardSide) ? (o.side as BoardSide) : undefined
+    return side && side !== 'auto' ? { id: o.id.slice(0, 80), side } : { id: o.id.slice(0, 80) }
+  }
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
+  if (ok(o.x) && ok(o.y)) return { x: Math.max(0, o.x), y: Math.max(0, o.y) }
+  return undefined
+}
+
+/** Which ends of a line/arrow carry a head. */
+export function boardHeads(el: Pick<BoardElement, 'kind' | 'head'>): { start: boolean; end: boolean } {
+  const head = el.head ?? (el.kind === 'arrow' ? 'end' : 'none')
+  return { start: head === 'start' || head === 'both', end: head === 'end' || head === 'both' }
+}
+
+/** Checklist content: one item per line, `- [ ] todo` / `- [x] done` (a bare line is open). */
+export function parseChecklist(content: string | undefined): Array<{ done: boolean; text: string }> {
+  return (content ?? '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const m = /^(?:[-*]\s*)?\[( |x|X)\]\s*(.*)$/.exec(l)
+    return m ? { done: m[1] !== ' ', text: m[2] ?? '' } : { done: false, text: l.replace(/^[-*]\s+/, '') }
+  })
+}
+
+/** Flip item `index` of a checklist's content, keeping every other line as written. */
+export function toggleChecklistItem(content: string | undefined, index: number): string {
+  let i = -1
+  return (content ?? '').split('\n').map((line) => {
+    if (!line.trim()) return line
+    if (++i !== index) return line
+    const item = parseChecklist(line)[0]!
+    return `- [${item.done ? ' ' : 'x'}] ${item.text}`
+  }).join('\n')
+}
+
+/** A link card's target, only when it is a plain http(s) URL — never javascript:/data:. */
+export function safeLinkHref(src: string | undefined): string | null {
+  const v = (src ?? '').trim()
+  if (!/^https?:\/\//i.test(v) || v.length > 2048) return null
+  try { return new URL(v).href } catch { return null }
 }
 
 /** Default pixel footprint per kind (drop-centred, clamped to the canvas). */
@@ -70,7 +154,17 @@ export const BOARD_ELEMENT_SIZES: Record<BoardElementKind, { w: number; h: numbe
   line: { w: 280, h: 100 },
   arrow: { w: 280, h: 100 },
   image: { w: 320, h: 240 },
-  video: { w: 360, h: 240 }
+  video: { w: 360, h: 240 },
+  diamond: { w: 220, h: 180 },
+  triangle: { w: 220, h: 190 },
+  hexagon: { w: 240, h: 180 },
+  parallelogram: { w: 260, h: 150 },
+  cylinder: { w: 200, h: 220 },
+  frame: { w: 640, h: 420 },
+  link: { w: 300, h: 110 },
+  doc: { w: 380, h: 340 },
+  checklist: { w: 260, h: 220 },
+  mermaid: { w: 480, h: 340 }
 }
 
 /** Ink swatches ('' = follow the theme's text color). */
@@ -93,7 +187,17 @@ export const BOARD_INSERT_MENU: { kind: BoardElementKind; icon: string }[] = [
   { kind: 'rect', icon: 'i-lucide-square' },
   { kind: 'ellipse', icon: 'i-lucide-circle' },
   { kind: 'line', icon: 'i-lucide-minus' },
-  { kind: 'arrow', icon: 'i-lucide-move-up-right' }
+  { kind: 'arrow', icon: 'i-lucide-move-up-right' },
+  { kind: 'diamond', icon: 'i-lucide-diamond' },
+  { kind: 'triangle', icon: 'i-lucide-triangle' },
+  { kind: 'hexagon', icon: 'i-lucide-hexagon' },
+  { kind: 'parallelogram', icon: 'i-lucide-rectangle-horizontal' },
+  { kind: 'cylinder', icon: 'i-lucide-database' },
+  { kind: 'frame', icon: 'i-lucide-frame' },
+  { kind: 'link', icon: 'i-lucide-link' },
+  { kind: 'doc', icon: 'i-lucide-file-text' },
+  { kind: 'checklist', icon: 'i-lucide-list-checks' },
+  { kind: 'mermaid', icon: 'i-lucide-chart-network' }
 ]
 
 /** Fresh element of `kind` with per-kind defaults (geometry filled by caller). */
@@ -127,5 +231,28 @@ export function isBoardMediaKind(kind: BoardElementKind): kind is 'image' | 'vid
  */
 export function boardElementHasContent(el: Pick<BoardElement, 'kind' | 'src' | 'content'>): boolean {
   if (isBoardMediaKind(el.kind)) return !!(el.src ?? '').trim()
+  // A frame's title names a region of the canvas — meaningless as a row in a column.
+  if (el.kind === 'frame') return false
+  if (el.kind === 'link') return !!safeLinkHref(el.src)
   return !!(el.content ?? '').trim()
+}
+
+/**
+ * The screen's board elements, minus any that cannot render: not an object, no id,
+ * or geometry that isn't a finite number (a NaN fx turns every derived px into NaN).
+ *
+ * Unknown KINDS are deliberately kept. The layout is one whole-tree, last-writer-wins
+ * document: an older client that dropped a kind a newer client added would save the
+ * tree back without it, deleting it for everyone.
+ */
+export function sanitizeBoardElements(list: unknown): BoardElement[] | undefined {
+  if (list === undefined) return undefined
+  if (!Array.isArray(list)) return []
+  const ok = (n: unknown) => typeof n === 'number' && Number.isFinite(n)
+  return list.filter((e): e is BoardElement =>
+    !!e && typeof e === 'object'
+    && typeof (e as BoardElement).id === 'string' && !!(e as BoardElement).id
+    && typeof (e as BoardElement).kind === 'string'
+    && ok((e as BoardElement).fx) && ok((e as BoardElement).fy)
+    && ok((e as BoardElement).fw) && ok((e as BoardElement).fh))
 }

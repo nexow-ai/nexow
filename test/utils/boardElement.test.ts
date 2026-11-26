@@ -5,7 +5,8 @@ import {
   BOARD_NOTE_COLORS,
   boardElementDefaults,
   boardElementHasContent,
-  isBoardMediaKind
+  isBoardMediaKind,
+  sanitizeBoardElements
 } from '~/utils/dashboard/boardElement'
 
 describe('boardElement', () => {
@@ -55,3 +56,20 @@ describe('boardElement', () => {
   })
 })
 
+
+describe('sanitizeBoardElements', () => {
+  it('drops entries that cannot render, keeps unknown kinds a newer client wrote', () => {
+    const good = { id: 'a', kind: 'rect', fx: 0, fy: 0, fw: 0.1, fh: 0.1 }
+    const future = { id: 'b', kind: 'hologram', fx: 1.5, fy: 2, fw: 0.1, fh: 0.1 }
+    const out = sanitizeBoardElements([
+      good, future, null, 'x', { id: '', kind: 'rect', fx: 0, fy: 0, fw: 1, fh: 1 },
+      { id: 'c', kind: 'rect', fx: NaN, fy: 0, fw: 1, fh: 1 }, { id: 'd', fx: 0, fy: 0, fw: 1, fh: 1 }
+    ])
+    expect(out).toEqual([good, future])
+  })
+
+  it('leaves a missing list missing and repairs a non-array', () => {
+    expect(sanitizeBoardElements(undefined)).toBeUndefined()
+    expect(sanitizeBoardElements({})).toEqual([])
+  })
+})
