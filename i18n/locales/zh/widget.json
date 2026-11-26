@@ -193,6 +193,7 @@
     "zoomIn": "放大",
     "zoomOut": "缩小",
     "resetZoom": "重置缩放（{pct}%）",
+    "zoomToFit": "缩放以适应",
     "downloadImage": "下载图片",
     "downloadImageError": "无法创建图片",
     "sendImageToCopilot": "将图片发送给 Copilot",

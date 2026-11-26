@@ -202,6 +202,7 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom ({pct}%)",
+    "zoomToFit": "Zoom to fit",
     "downloadImage": "Download image",
     "downloadImageError": "Couldn't create the image",
     "sendImageToCopilot": "Send image to Copilot",

@@ -33,7 +33,7 @@ import {
   type PxRect,
   type SizePreset
 } from '~/utils/dashboard/layout'
-import { clampCanvasZoom } from '~/utils/dashboard/zoom'
+import { CANVAS_ZOOM_MAX, clampCanvasZoom } from '~/utils/dashboard/zoom'
 import { createCanvasElement, type CanvasElementInput } from '~/copilot/canvasElement'
 import type { BoardElement } from '~/utils/dashboard/boardElement'
 import {
@@ -397,7 +397,7 @@ export async function setLayoutScreenZoom(
   zoom: number,
   opts?: LayoutOpOptions
 ): Promise<LayoutOpResult & { name: string, zoom: number }> {
-  const z = clampCanvasZoom(Number.isFinite(zoom) && zoom > 3 ? zoom / 100 : zoom)
+  const z = clampCanvasZoom(Number.isFinite(zoom) && zoom > CANVAS_ZOOM_MAX ? zoom / 100 : zoom)
   let name = ''
   const out = await transact(db, userId, (layout) => {
     const { screen } = findScreen(layout, screenId)

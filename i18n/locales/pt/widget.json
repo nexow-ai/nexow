@@ -193,6 +193,7 @@
     "zoomIn": "Aumentar zoom",
     "zoomOut": "Diminuir zoom",
     "resetZoom": "Redefinir zoom ({pct}%)",
+    "zoomToFit": "Ajustar à tela",
     "downloadImage": "Baixar imagem",
     "downloadImageError": "Não foi possível criar a imagem",
     "sendImageToCopilot": "Enviar imagem ao Copilot",

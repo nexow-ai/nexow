@@ -18,6 +18,7 @@ import { useCanvasFocus } from '~/widgets/dashboards/canvas/useCanvasFocus'
 import { createCanvasBoardInsert } from '~/widgets/dashboards/canvas/canvasBoardInsert'
 import { useCanvasRemoval } from '~/widgets/dashboards/canvas/useCanvasRemoval'
 import { createCanvasMenuItems } from '~/widgets/dashboards/canvas/canvasMenu'
+import { useCanvasViewport } from '~/widgets/dashboards/canvas/useCanvasViewport'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
@@ -87,6 +88,7 @@ const {
   toggleAllowXScroll,
   toggleAllowYScroll,
   zoomCanvas,
+  setCanvasZoom,
   resetCanvasZoom,
   toggleWidgetLock,
   toggleWidgetHeader,
@@ -241,6 +243,13 @@ const {
 
 const { canvasPoint, pointFrac, edgeAutoScroll, visibleCanvasCenter } = createCanvasGeometry({ canvasEl, size, zoom })
 
+// Pinch / Ctrl+wheel toward the pointer, and zoom to fit (also the agents' `focus`).
+const { fit: zoomToFit } = useCanvasViewport({
+  dashboardId: () => props.dashboard.id, canvasEl, size, zoom, reflow,
+  boxes: () => [...topLevelItems.value, ...boardElements.value],
+  setZoom: (z) => setCanvasZoom(z, props.dashboard.id)
+})
+
 const { picking, linkDragging, onPickMove, onSelectionClick, onPickUp } = createCanvasPicking({
   linkPick, selection, visibleFreeWidgets, reflow, reflowRects, canvasPoint, pointFrac
 })
@@ -370,7 +379,7 @@ const menuItems = createCanvasMenuItems({
   toggleTray, showReportBugModal, exportingScreen, importingScreen, exportScreen, importScreen,
   isCollabGuest, collabSession, collabInviteOpen, shareHost, confirmClearOpen, confirmRemoveOpen,
   dashboards, activeWorkspace, addWidget, showHiddenWidgets, focusWidget, setGroupActiveTab, toggleLock, zoomCanvas, resetCanvasZoom, toggleAllowXScroll,
-  toggleAllowYScroll, onInsertBoardKind, openHiggsfield
+  toggleAllowYScroll, onInsertBoardKind, openHiggsfield, zoomToFit
 })
 
 // Right-click context menu for empty canvas areas (widgets handle their own).
@@ -483,6 +492,7 @@ function onSwapBoxes(sourceId: string, targetId: string) {
     data-nexow-dashboard-canvas
     :data-dashboard-id="dashboard.id"
     :data-active="screenVisible ? 'true' : undefined"
+    :data-no-ui-zoom="reflow ? undefined : ''"
     tabindex="-1"
     class="canvas-grid absolute inset-0 outline-none"
     :class="[canvasOverflowClass, spaceHeld ? 'cursor-grab' : '']"

@@ -193,6 +193,7 @@
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
     "resetZoom": "Réinitialiser le zoom ({pct} %)",
+    "zoomToFit": "Ajuster à l’écran",
     "downloadImage": "Télécharger l'image",
     "downloadImageError": "Impossible de créer l'image",
     "sendImageToCopilot": "Envoyer l'image au Copilot",

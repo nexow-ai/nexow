@@ -193,6 +193,7 @@
     "zoomIn": "拡大",
     "zoomOut": "縮小",
     "resetZoom": "ズームをリセット({pct}%)",
+    "zoomToFit": "全体を表示",
     "downloadImage": "画像をダウンロード",
     "downloadImageError": "画像を作成できませんでした",
     "sendImageToCopilot": "画像をCopilotに送る",

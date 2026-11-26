@@ -55,6 +55,7 @@ export interface CanvasMenuDeps {
   toggleLock: Dashboards['toggleLock']
   zoomCanvas: Dashboards['zoomCanvas']
   resetCanvasZoom: Dashboards['resetCanvasZoom']
+  zoomToFit: () => boolean
   toggleAllowXScroll: Dashboards['toggleAllowXScroll']
   toggleAllowYScroll: Dashboards['toggleAllowYScroll']
   onInsertBoardKind: (kind: BoardElementKind) => void
@@ -100,6 +101,7 @@ export function createCanvasMenuItems({
   toggleLock,
   zoomCanvas,
   resetCanvasZoom,
+  zoomToFit,
   toggleAllowXScroll,
   toggleAllowYScroll,
   onInsertBoardKind,
@@ -188,6 +190,12 @@ export function createCanvasMenuItems({
         kbds: kbdsFor('canvas-zoom-reset'),
         disabled: reflow.value || zoom.value === CANVAS_ZOOM_DEFAULT,
         onSelect: () => resetCanvasZoom(dashboard().id)
+      },
+      {
+        label: t('widget.zoomToFit'),
+        icon: 'i-lucide-maximize',
+        disabled: reflow.value,
+        onSelect: () => { zoomToFit() }
       }
     ],
     [

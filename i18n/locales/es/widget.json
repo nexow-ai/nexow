@@ -202,6 +202,7 @@
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom ({pct}%)",
+    "zoomToFit": "Ajustar a la pantalla",
     "downloadImage": "Descargar imagen",
     "downloadImageError": "No se pudo crear la imagen",
     "sendImageToCopilot": "Enviar imagen a Copilot",

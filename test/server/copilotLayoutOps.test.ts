@@ -298,8 +298,10 @@ describe('copilotLayoutOps — screens', () => {
     expect((await setLayoutScreenZoom(fake.db, USER, 's4', 150)).zoom).toBe(1.5)
     expect(screen(fake.state.row.layout, 's4').zoom).toBe(1.5)
     expect((await setLayoutScreenZoom(fake.db, USER, 's4', Number.NaN)).zoom).toBe(1)
-    expect((await setLayoutScreenZoom(fake.db, USER, 's1', 0.04)).zoom).toBe(0.3)
-    expect((await setLayoutScreenZoom(fake.db, USER, 's1', 9)).zoom).toBe(0.3)
+    expect((await setLayoutScreenZoom(fake.db, USER, 's1', 0.04)).zoom).toBe(0.1)
+    // Past the max reads as a percentage; the max itself is 400%, not 4%.
+    expect((await setLayoutScreenZoom(fake.db, USER, 's1', 250)).zoom).toBe(2.5)
+    expect((await setLayoutScreenZoom(fake.db, USER, 's1', 4)).zoom).toBe(4)
   })
 })
 
