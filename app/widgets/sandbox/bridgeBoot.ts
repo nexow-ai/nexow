@@ -187,6 +187,10 @@ function applyThemeVars(t){
   const map = { background: '--nexow-bg', text: '--nexow-text', grid: '--nexow-border', accent: '--nexow-accent', up: '--nexow-up', down: '--nexow-down' };
   for (const k in map) { if (typeof c[k] === 'string' && c[k]) s.setProperty(map[k], c[k]); else s.removeProperty(map[k]); }
   s.colorScheme = t && t.dark ? 'dark' : 'light';
+  // Text on a filled accent (primary buttons): whichever of near-black/white contrasts more
+  // (0.18 is the luminance where the two contrast ratios cross).
+  const acc = parseColor(c.accent);
+  if (acc && luminance(acc) > 0.18) s.setProperty('--nexow-accent-fg', '#0a0a0a'); else s.removeProperty('--nexow-accent-fg');
   if (t && typeof t.font === 'string' && t.font) s.setProperty('--nexow-font', t.font); else s.removeProperty('--nexow-font');
   if (t && typeof t.radius === 'string' && t.radius) s.setProperty('--nexow-radius', t.radius); else s.removeProperty('--nexow-radius');
 }
