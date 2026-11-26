@@ -355,7 +355,7 @@
       "cylinder": "Cylinder",
       "frame": "Frame",
       "link": "Link",
-      "doc": "Document",
+      "doc": "Markdown doc",
       "checklist": "Checklist",
       "mermaid": "Diagram / chart",
       "route": "Route: straight, elbow, curve",

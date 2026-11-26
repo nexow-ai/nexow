@@ -343,7 +343,7 @@
       "cylinder": "Cylindre",
       "frame": "Cadre",
       "link": "Lien",
-      "doc": "Document",
+      "doc": "Document Markdown",
       "checklist": "Liste de tâches",
       "mermaid": "Diagramme / graphique",
       "route": "Tracé : droit, coudé, courbe",

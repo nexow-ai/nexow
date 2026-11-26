@@ -21,7 +21,7 @@ import {
   isBoardShapeKind,
   toggleChecklistItem
 } from '~/utils/dashboard/boardElement'
-import { connectorEnds, connectorPad, connectorRoute, routeBounds, shiftEnd } from '~/utils/dashboard/connectorPath'
+import { connectorEnds, connectorPad, connectorRoute, DEFAULT_ROUTE, routeBounds, shiftEnd } from '~/utils/dashboard/connectorPath'
 import { shapePath } from '~/utils/dashboard/boardShapes'
 import { snapBox } from '~/utils/dashboard/boardSnap'
 import type { BoardSide } from '~/utils/dashboard/boardElement'
@@ -33,7 +33,7 @@ import {
 } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   element: BoardElement
   dashboardId: string
   /** Dashboard-wide lock (screen is read-only). */
@@ -43,12 +43,12 @@ const props = defineProps<{
   autoEdit?: boolean
   /** The only element selected (false while several are): its own toolbar and grips show. */
   solo?: boolean
-}>()
+}>(), { solo: true })
 
 /** replace = select just this; toggle = shift/⌘-click in or out; keep = leave a
  *  multi-selection this element belongs to alone (so the group can be dragged). */
 const emit = defineEmits<{ select: [mode?: 'replace' | 'toggle' | 'keep'] }>()
-const solo = computed(() => props.solo !== false)
+const solo = computed(() => props.solo)
 
 const { t } = useI18n({ useScope: 'global' })
 const canvas = useCanvasContext()
@@ -187,11 +187,11 @@ const connector = computed(() => {
   if (!isLinear.value || flowRect.value) return null
   const ends = connectorEnds(props.element, canvas.boardBoxes?.value ?? new Map(), canvas.size.value)
   if (!ends) return null
-  const route = props.element.route ?? 'straight'
+  const route = props.element.route ?? DEFAULT_ROUTE
   const abs = connectorRoute(ends[0], ends[1], route)
   const b = routeBounds(abs.pts, connectorPad(props.element.thickness))
   const local = connectorRoute(shiftEnd(ends[0], b.x, b.y), shiftEnd(ends[1], b.x, b.y), route)
-  return { box: b, d: local.d, mid: local.mid }
+  return { box: b, d: local.d, mid: local.mid, start: local.pts[0]!, end: local.pts[local.pts.length - 1]! }
 })
 
 const box = computed(() => {
@@ -250,6 +250,8 @@ interface Gesture {
   edge: BoardResizeEdge
   startX: number
   startY: number
+  /** Gesture start in canvas content px (null where the canvas can't convert). */
+  content: { x: number; y: number } | null
   fx: number
   fy: number
   fw: number
@@ -355,6 +357,7 @@ function startGesture(e: PointerEvent, mode: Gesture['mode'], edge: BoardResizeE
     edge,
     startX: e.clientX,
     startY: e.clientY,
+    content: canvas.toContentPoint(e.clientX, e.clientY),
     fx: props.element.fx,
     fy: props.element.fy,
     fw: props.element.fw,
@@ -420,11 +423,13 @@ function onPointerMove(e: PointerEvent) {
     dragMoved = true
     beginGesture()
   }
-  // Pointer deltas are screen px; the zoom scales the canvas, so a 100px drag at 50%
-  // covers 200 content px.
+  // Measured in canvas content px, like a widget drag: that is the canvas zoom, the
+  // app's UI zoom and any scrolling at once. Screen px over the canvas zoom where the
+  // canvas can't convert (a 100px drag at 50% covers 200 content px).
   const z = canvas.zoom.value || 1
-  const dx = dxPx / z / s.w
-  const dy = dyPx / z / s.h
+  const pt = gesture.content ? canvas.toContentPoint(e.clientX, e.clientY) : null
+  const dx = pt ? (pt.x - gesture.content!.x) / s.w : dxPx / z / s.w
+  const dy = pt ? (pt.y - gesture.content!.y) / s.h : dyPx / z / s.h
   if (gesture.mode === 'move') {
     let mx = dx
     let my = dy
@@ -502,16 +507,31 @@ function startEdit() {
   // One undo point before the typing burst (content writes skip snapshots).
   patch({}, true)
   editing.value = true
-  nextTick(() => {
-    const n = textEl.value
-    if (!n) return
-    n.focus()
-    const sel = window.getSelection()
-    if (sel) {
-      sel.selectAllChildren(n)
-      sel.collapseToEnd()
-    }
+  void nextTick(() => {
+    focusText()
+    // Whatever opened this edit (the insert menu) may hand focus back to the canvas
+    // as it closes, a tick after we took it — and typing would then go to the app's
+    // keyboard shortcuts instead of the text. Take it back once, only from the canvas
+    // or the page itself, never from somewhere the user moved it.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const a = document.activeElement
+      if (!textEl.value || a === textEl.value || frozen.value) return
+      if (a && a !== document.body && !(a as HTMLElement).matches('[data-nexow-dashboard-canvas]')) return
+      editing.value = true
+      void nextTick(focusText)
+    }))
   })
+}
+
+function focusText() {
+  const n = textEl.value
+  if (!n) return
+  n.focus()
+  const sel = window.getSelection()
+  if (sel) {
+    sel.selectAllChildren(n)
+    sel.collapseToEnd()
+  }
 }
 
 async function replaceMedia() {
@@ -592,9 +612,9 @@ function rotateDir() {
   const dir = props.element.dir ?? 'h'
   patch({ dir: BOARD_ELEMENT_DIRS[(BOARD_ELEMENT_DIRS.indexOf(dir) + 1) % BOARD_ELEMENT_DIRS.length] })
 }
-const ROUTE_ICONS = { straight: 'i-lucide-minus', elbow: 'i-lucide-corner-down-right', curve: 'i-lucide-spline' } as const
+const ROUTE_ICONS = { straight: 'i-lucide-slash', elbow: 'i-lucide-corner-down-right', curve: 'i-lucide-spline' } as const
 function cycleRoute() {
-  const route = props.element.route ?? 'straight'
+  const route = props.element.route ?? DEFAULT_ROUTE
   patch({ route: BOARD_ROUTES[(BOARD_ROUTES.indexOf(route) + 1) % BOARD_ROUTES.length] })
 }
 function cycleHead() {
@@ -661,6 +681,52 @@ function onConnectUp(e: PointerEvent) {
   if (target) updateBoardElement(props.dashboardId, c.arrowId, { to: { id: target } }, { withSnapshot: false })
 }
 
+// ---- Re-attaching a line's ends -----------------------------------------------------
+// A selected line shows a handle on each end. Dragging one turns that end into a free
+// point that follows the pointer; released over a box it binds there (and follows it
+// from then on), over empty canvas it stays where it was dropped. An unbound legacy
+// line becomes a bound-model one on the first such drag (its other end is pinned where
+// it is drawn). One undo step per drag.
+const lineEnds = computed(() => {
+  if (connector.value) return { from: connector.value.start, to: connector.value.end }
+  const p = linePts.value
+  return { from: { x: p.x1, y: p.y1 }, to: { x: p.x2, y: p.y2 } }
+})
+let endDrag: { which: 'from' | 'to'; x: number; y: number; moved: boolean } | null = null
+function startEndDrag(e: PointerEvent, which: 'from' | 'to') {
+  if (e.button !== 0 || frozen.value || stacked.value) return
+  endDrag = { which, x: e.clientX, y: e.clientY, moved: false }
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+}
+function onEndMove(e: PointerEvent) {
+  const d = endDrag
+  if (!d) return
+  if (!d.moved) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_THRESHOLD_PX) return
+    d.moved = true
+    beginGesture()
+    interacting.value = true
+    // Pin both ends in the bound model before moving one.
+    if (!props.element.from || !props.element.to) {
+      const s = canvas.size.value
+      const abs = (p: { x: number; y: number }) => ({ x: Math.max(0, (box.value.x + p.x) / s.w), y: Math.max(0, (box.value.y + p.y) / s.h) })
+      patch({ from: props.element.from ?? abs(lineEnds.value.from), to: props.element.to ?? abs(lineEnds.value.to), reverse: undefined }, false)
+    }
+  }
+  const pt = framePoint(e)
+  if (pt) patch({ [d.which]: pt }, false)
+}
+function onEndUp(e: PointerEvent) {
+  const d = endDrag
+  endDrag = null
+  if (!d?.moved) return
+  const p = framePoint(e)
+  const target = p && boxAt(p.x, p.y, new Set([props.element.id]))
+  if (target) patch({ [d.which]: { id: target } }, false)
+  interacting.value = false
+  endGesture()
+}
+
 function toggleChecklist(index: number) {
   if (frozen.value) return
   patch({ content: toggleChecklistItem(props.element.content, index) })
@@ -681,10 +747,16 @@ const lineD = computed(() => {
   const p = linePts.value
   return `M${p.x1},${p.y1} L${p.x2},${p.y2}`
 })
-// The toolbar keeps its size on screen whatever the zoom (unreadable at 10% otherwise).
+// The toolbar keeps its size on screen whatever the zoom (unreadable at 10% otherwise),
+// and hangs from the element's right edge when it would run off the visible canvas.
+const TOOLBAR_W = 460
+const toolbarFlip = computed(() => {
+  const v = canvas.view.value
+  return !!v.w && box.value.x + TOOLBAR_W / (canvas.zoom.value || 1) > v.x + v.w
+})
 const toolbarScale = computed(() => {
   const z = canvas.zoom.value || 1
-  return z === 1 ? undefined : { transform: `scale(${1 / z})`, transformOrigin: box.value.y < 48 ? 'top left' : 'bottom left' }
+  return z === 1 ? undefined : { transform: `scale(${1 / z})`, transformOrigin: `${box.value.y < 48 ? 'top' : 'bottom'} ${toolbarFlip.value ? 'right' : 'left'}` }
 })
 const labelAt = computed(() => connector.value?.mid ?? { x: box.value.w / 2, y: box.value.h / 2 })
 const linePts = computed(() => {
@@ -1059,8 +1131,8 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
     <div
       v-if="selected && solo && !locked"
       data-board-tool
-      class="pointer-events-auto absolute left-0 z-10 flex items-center gap-0.5 rounded-lg border border-default bg-elevated/90 px-1 py-0.5 shadow-sm backdrop-blur"
-      :class="box.y < 48 ? 'top-full mt-1' : 'bottom-full mb-1'"
+      class="pointer-events-auto absolute z-10 flex items-center gap-0.5 rounded-lg border border-default bg-elevated/90 px-1 py-0.5 shadow-sm backdrop-blur"
+      :class="[box.y < 48 ? 'top-full mt-1' : 'bottom-full mb-1', toolbarFlip ? 'right-0' : 'left-0']"
       :style="toolbarScale"
       @pointerdown.stop
       @click.stop
@@ -1094,7 +1166,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
             <UButton icon="i-lucide-rotate-cw" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.rotate')" @click="rotateDir()" />
           </UTooltip>
           <UTooltip v-if="connector" :text="t('widget.board.route')">
-            <UButton :icon="ROUTE_ICONS[element.route ?? 'straight']" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.route')" @click="cycleRoute()" />
+            <UButton :icon="ROUTE_ICONS[element.route ?? DEFAULT_ROUTE]" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.route')" @click="cycleRoute()" />
           </UTooltip>
           <UTooltip v-if="isLinear" :text="t('widget.board.head')">
             <UButton icon="i-lucide-arrow-right-left" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.head')" @click="cycleHead()" />
@@ -1288,16 +1360,23 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </div>
     </template>
 
-    <!-- An unbound line: compact SE grip -->
-    <div
-      v-else-if="isLinear && selected && solo && !frozen && !stacked && !connector"
-      data-board-grip
-      class="pointer-events-auto absolute -bottom-1.5 -right-1.5 z-10 size-3.5 cursor-nwse-resize touch-none rounded-full border border-primary bg-elevated"
-      @pointerdown.stop="onResizePointerDown($event, 'bottom-right')"
-      @pointermove="onPointerMove"
-      @pointerup="onPointerUp"
-      @pointercancel="onPointerUp"
-    />
+    <!-- A selected line's end handles: drag one onto a box to re-attach it. -->
+    <template v-if="isLinear && selected && solo && !frozen && !stacked && !editing">
+      <span
+        v-for="which in (['from', 'to'] as const)"
+        :key="which"
+        data-board-grip
+        role="button"
+        :aria-label="t('widget.board.connect')"
+        class="pointer-events-auto absolute z-30 size-3.5 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-full border-2 border-primary bg-elevated shadow-sm"
+        :style="{ left: `${lineEnds[which].x}px`, top: `${lineEnds[which].y}px` }"
+        @pointerdown.stop="startEndDrag($event, which)"
+        @click.stop
+        @pointermove="onEndMove"
+        @pointerup="onEndUp"
+        @pointercancel="onEndUp"
+      />
+    </template>
 
     <!-- Anchor dots: drag one out to draw a connector bound to this box. -->
     <template v-if="!isLinear && !frozen && !stacked && !editing && !locked">

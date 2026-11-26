@@ -14,7 +14,7 @@ function photo(): BoardElement {
   return { id: 'photo', kind: 'image', fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.25, src: 'https://x/y.png' }
 }
 
-async function mount(opts: { element?: BoardElement; reflowRect?: Rect; zoom?: number; others?: BoardElement[] } = {}) {
+async function mount(opts: { element?: BoardElement; reflowRect?: Rect; zoom?: number; others?: BoardElement[]; identityPoint?: boolean } = {}) {
   const { addDashboard } = useDashboards()
   const dashboard: Dashboard = addDashboard()
   const element = opts.element ?? photo()
@@ -36,9 +36,11 @@ async function mount(opts: { element?: BoardElement; reflowRect?: Rect; zoom?: n
           reflow: ref(!!opts.reflowRect),
           reflowRects: ref(new Map(opts.reflowRect ? [[element.id, opts.reflowRect]] : [])),
           zoom: ref(opts.zoom ?? 1),
+          view: ref({ x: 0, y: 0, w: 1000, h: 800 }),
           boardElements: board,
           boardBoxes: boxes,
-          toContentPoint: () => null,
+          // Client px = content px when asked (no scroll, no zoom), else unconvertible.
+          toContentPoint: opts.identityPoint ? (x: number, y: number) => ({ x, y }) : () => null,
           edgeAutoScroll: () => {}
         }
       }
@@ -176,5 +178,34 @@ describe('BoardElementBox', () => {
   it('draws the new shapes as a path', async () => {
     const { wrapper } = await mount({ element: { id: 'd', kind: 'diamond', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.2 } })
     expect(wrapper.find('svg path').attributes('d')).toMatch(/^M/)
+  })
+
+  it('re-attaches a line end dragged onto another box', async () => {
+    const a: BoardElement = { id: 'a', kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.1, fh: 0.1 }
+    const b: BoardElement = { id: 'b', kind: 'rect', fx: 0.6, fy: 0.1, fw: 0.1, fh: 0.1 }
+    const c: BoardElement = { id: 'c', kind: 'rect', fx: 0.6, fy: 0.6, fw: 0.1, fh: 0.1 }
+    const arrow: BoardElement = { id: 'ar', kind: 'arrow', fx: 0, fy: 0, fw: 0.05, fh: 0.05, from: { id: 'a' }, to: { id: 'b' } }
+    const { wrapper, element } = await mount({ element: arrow, others: [a, b, c], identityPoint: true })
+    const handles = wrapper.findAll('[data-board-grip][role="button"]')
+    const to = handles[1]!
+    // c spans 600–700 × 480–560 px on the 1000×800 canvas.
+    await to.trigger('pointerdown', { button: 0, clientX: 600, clientY: 100, pointerId: 1 })
+    await to.trigger('pointermove', { clientX: 640, clientY: 300, pointerId: 1 })
+    await to.trigger('pointermove', { clientX: 650, clientY: 520, pointerId: 1 })
+    await to.trigger('pointerup', { clientX: 650, clientY: 520, pointerId: 1 })
+    expect(element.to).toEqual({ id: 'c' })
+    expect(element.from).toEqual({ id: 'a' })
+  })
+
+  it('turns a legacy line into a bound one on the first end drag, keeping its other end', async () => {
+    const line: BoardElement = { id: 'l', kind: 'line', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.1, dir: 'h' }
+    const { wrapper, element } = await mount({ element: line, identityPoint: true })
+    const from = wrapper.findAll('[data-board-grip][role="button"]')[0]!
+    await from.trigger('pointerdown', { button: 0, clientX: 110, clientY: 120, pointerId: 1 })
+    await from.trigger('pointermove', { clientX: 50, clientY: 400, pointerId: 1 })
+    await from.trigger('pointerup', { clientX: 50, clientY: 400, pointerId: 1 })
+    expect(element.from).toEqual({ x: 0.05, y: 0.5 })
+    expect(element.to).toMatchObject({ x: expect.any(Number), y: expect.any(Number) })
+    expect((element.to as { x: number }).x).toBeGreaterThan(0.25)
   })
 })

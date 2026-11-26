@@ -343,7 +343,7 @@
       "cylinder": "圆柱",
       "frame": "框架",
       "link": "链接",
-      "doc": "文档",
+      "doc": "Markdown 文档",
       "checklist": "清单",
       "mermaid": "图表 / 图形",
       "route": "路径：直线、折线、曲线",

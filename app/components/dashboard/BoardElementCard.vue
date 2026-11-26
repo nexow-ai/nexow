@@ -60,7 +60,7 @@ const mermaidSource = computed(() => `\`\`\`mermaid\n${content.value}\n\`\`\``)
           type="button"
           :data-board-tool="interactive ? '' : undefined"
           class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border"
-          :class="[item.done ? 'border-primary bg-primary text-inverted' : 'border-default', interactive ? 'pointer-events-auto' : 'pointer-events-none']"
+          :class="[item.done ? 'border-primary bg-primary text-inverted' : 'border-[color:var(--ui-text-dimmed)]', interactive ? 'pointer-events-auto' : 'pointer-events-none']"
           :aria-pressed="item.done"
           :aria-label="item.text"
           @pointerdown.stop
@@ -75,9 +75,26 @@ const mermaidSource = computed(() => `\`\`\`mermaid\n${content.value}\n\`\`\``)
 
   <div
     v-else-if="element.kind === 'doc' || element.kind === 'mermaid'"
-    class="board-card-scroll h-full w-full overflow-auto rounded-lg border border-default bg-elevated p-3 shadow-sm"
+    class="board-card-scroll h-full w-full rounded-lg border border-default bg-elevated p-3 shadow-sm"
+    :class="element.kind === 'mermaid' ? 'board-card-fit overflow-hidden' : 'overflow-auto'"
   >
     <p v-if="!content.trim()" class="text-sm text-muted">{{ t('widget.board.placeholder') }}</p>
-    <MarkdownBody v-else :source="element.kind === 'doc' ? content : mermaidSource" :files="NO_FILES" />
+    <CodeMarkdownBody v-else :source="element.kind === 'doc' ? content : mermaidSource" :files="NO_FILES" />
   </div>
 </template>
+
+<style scoped>
+/* A diagram card shows the whole diagram, scaled to the card (its svg keeps its
+   aspect ratio through the viewBox); a doc scrolls instead. */
+.board-card-fit :deep(.md-body),
+.board-card-fit :deep(.md-body > div),
+.board-card-fit :deep(.md-mermaid) {
+  height: 100%;
+  margin: 0;
+}
+.board-card-fit :deep(.md-mermaid svg) {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+}
+</style>

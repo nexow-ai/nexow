@@ -343,7 +343,7 @@
       "cylinder": "Zylinder",
       "frame": "Rahmen",
       "link": "Link",
-      "doc": "Dokument",
+      "doc": "Markdown-Dokument",
       "checklist": "Checkliste",
       "mermaid": "Diagramm / Chart",
       "route": "Verlauf: gerade, gewinkelt, gebogen",

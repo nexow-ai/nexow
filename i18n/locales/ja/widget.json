@@ -343,7 +343,7 @@
       "cylinder": "円柱",
       "frame": "フレーム",
       "link": "リンク",
-      "doc": "ドキュメント",
+      "doc": "Markdown ドキュメント",
       "checklist": "チェックリスト",
       "mermaid": "図 / グラフ",
       "route": "経路：直線・折れ線・曲線",

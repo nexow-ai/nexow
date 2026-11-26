@@ -355,7 +355,7 @@
       "cylinder": "Cilindro",
       "frame": "Marco",
       "link": "Enlace",
-      "doc": "Documento",
+      "doc": "Documento Markdown",
       "checklist": "Lista de tareas",
       "mermaid": "Diagrama / gráfico",
       "route": "Trazado: recto, en ángulo, curvo",
