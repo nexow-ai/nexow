@@ -403,7 +403,10 @@
         "notEmbeddable": "Es lässt sich nicht außerhalb von YouTube abspielen – meist ein beendeter Livestream oder ein Video, das sein Besitzer von anderen Seiten fernhält.",
         "unknown": "YouTube hat die Wiedergabe verweigert, ohne einen Grund zu nennen.",
         "openOnYoutube": "Auf YouTube öffnen"
-      }
+      },
+      "cloudBusy": "Alle Cloud-Browser sind belegt",
+      "cloudBusyHint": "{host} wird automatisch erneut geöffnet – oder versuche es jetzt erneut.",
+      "cloudFailedHint": "{host} wurde weder im Cloud-Browser noch als Kopie geladen."
     },
     "site": {
       "lockedTitle": "Websites gehören zu {tier}",
@@ -1899,6 +1902,14 @@
       "moved": "{title} verschoben nach {x}, {y}",
       "resized": "{title} auf {w} × {h} geändert",
       "pickHint": "Drücke Enter, um mit {title} zu verbinden"
+    },
+    "htmlImport": {
+      "added": "„{title}“ aus der HTML-Seite hinzugefügt",
+      "failed": "Diese HTML-Seite konnte nicht als Widget hinzugefügt werden"
+    },
+    "livePreview": {
+      "building": "Wird gebaut…",
+      "empty": "Dein Widget erscheint hier, während es gebaut wird."
     }
   }
 }
