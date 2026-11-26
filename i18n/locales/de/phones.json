@@ -130,7 +130,8 @@
         "device_lost": "Das Gerät wurde vom Anbieter verloren.",
         "save_failed": "Das Gerät konnte nicht gespeichert werden.",
         "generic": "Beim Telefon ist ein Problem aufgetreten."
-      }
+      },
+      "copilotDriving": "Copilot bedient dieses Telefon"
     },
     "player": {
       "errors": {

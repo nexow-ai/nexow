@@ -149,7 +149,8 @@
         "device_lost_before_online": "El dispositivo no terminó de arrancar. No se perdió nada.",
         "save_timeout": "Guardar tardó demasiado, así que se detuvo el dispositivo.",
         "provider_capacity": "El proveedor de dispositivos no acepta nuevos dispositivos ahora mismo (su cuenta no tiene capacidad libre). El equipo ya está avisado — inténtalo más tarde."
-      }
+      },
+      "copilotDriving": "Copilot está usando este teléfono"
     },
     "player": {
       "errors": {

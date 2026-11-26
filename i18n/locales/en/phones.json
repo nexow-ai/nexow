@@ -149,7 +149,8 @@
         "device_lost_before_online": "The device didn't finish starting. Nothing was lost.",
         "save_timeout": "Saving took too long, so the device was stopped.",
         "provider_capacity": "The device provider isn't accepting new devices right now (its account has no free capacity). The team has been alerted — try again later."
-      }
+      },
+      "copilotDriving": "Copilot is using this phone"
     },
     "player": {
       "errors": {
