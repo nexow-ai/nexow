@@ -426,7 +426,10 @@
         "notEmbeddable": "No puede reproducirse fuera de YouTube: suele ser una transmisión en vivo que ya terminó, o un vídeo que su autor no permite en otros sitios.",
         "unknown": "YouTube se negó a reproducirlo sin decir por qué.",
         "openOnYoutube": "Abrir en YouTube"
-      }
+      },
+      "cloudBusy": "Todos los navegadores en la nube están ocupados",
+      "cloudBusyHint": "Se volverá a intentar abrir {host} automáticamente, o inténtalo ahora.",
+      "cloudFailedHint": "{host} no se cargó en el navegador en la nube ni como copia."
     },
     "site": {
       "lockedTitle": "Los sitios web forman parte de {tier}",
@@ -2052,6 +2055,14 @@
       "openFailed": "No se pudo abrir este widget",
       "external": "Una biblioteca necesaria no está disponible sin conexión. Tu información guardada se conserva.",
       "openInApp": "Abre este widget en la app móvil de Nexow."
+    },
+    "htmlImport": {
+      "added": "«{title}» añadido desde su HTML",
+      "failed": "No se pudo añadir esa página HTML como widget"
+    },
+    "livePreview": {
+      "building": "Construyendo…",
+      "empty": "Tu widget aparece aquí mientras se construye."
     }
   }
 }
