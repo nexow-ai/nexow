@@ -72,7 +72,7 @@ watch(connectionsSearch, (q) => {
 
       <!-- Connected venues across every tab, as logo squares — the same disclosure
            the Account panel keeps its on-device accounts under. Hidden while empty. -->
-      <ConnectionsConnectedShelf />
+      <ConnectionsConnectedShelf class="panel-page-aside" />
 
       <div :class="pagePanel ? 'px-[var(--page-inset)] pb-1 pt-3' : 'px-2 pb-1 pt-2'">
         <UInput
@@ -102,7 +102,7 @@ watch(connectionsSearch, (q) => {
            the row keeps a rule of its own rather than hanging off the chrome's. -->
       <UiPanelTabs v-model="connectionsTab" :items="tabItems" :flush="false" />
 
-      <div class="relative min-h-0 flex-1 overflow-hidden">
+      <div class="panel-page-main relative min-h-0 flex-1 overflow-hidden">
         <div
           class="h-full overflow-hidden"
           :class="selectedVenue ? 'pointer-events-none' : undefined"

@@ -150,7 +150,7 @@ function onCatalogueScroll(event: Event) {
            forks, streaming in. Mounted only while the panel is open, like the
            catalogue, so it costs nothing on boot. Browse only — it is about the
            shop, not your ledger. -->
-      <section v-if="marketplaceOpenShown && view === 'browse'" class="flex shrink-0 flex-col">
+      <section v-if="marketplaceOpenShown && view === 'browse'" class="panel-page-aside flex shrink-0 flex-col">
         <!-- Same disclosure as the Account panel's switcher and the Connectors panel's
              connected shelf: a subheader row, a small uppercase title with a turning
              chevron, and the live dot where those put their count. -->
@@ -181,7 +181,7 @@ function onCatalogueScroll(event: Event) {
         >
           <div class="marketplace-live-slot-inner">
             <div class="marketplace-live-body border-b border-default px-1 py-1.5">
-              <div class="max-h-48 overflow-y-auto">
+              <div class="marketplace-live-scroll max-h-48 overflow-y-auto">
                 <MarketplaceActivityFeed dense asset-kind="widget" :limit="12" @open="openMarketItem" />
               </div>
             </div>
@@ -189,7 +189,7 @@ function onCatalogueScroll(event: Event) {
         </div>
       </section>
 
-      <div class="panel-page-body min-h-0 flex-1 overflow-hidden">
+      <div class="panel-page-body panel-page-main min-h-0 flex-1 overflow-hidden">
         <template v-if="marketplaceOpenShown">
           <MarketplaceCatalogue v-if="view === 'browse'" @scroll="onCatalogueScroll" />
           <MarketplaceTemplatesShelf v-else-if="view === 'templates'" />

@@ -230,7 +230,7 @@ const tabItems = computed(() => [
       </header>
 
       <!-- Account switcher (the panel lives behind the auth wall — always signed in) -->
-      <AccountSwitcher embedded />
+      <AccountSwitcher class="panel-page-aside" embedded />
 
       <!-- Not flush: the account switcher above holds these tabs off the title bar,
            so the row stands on a rule of its own. -->
@@ -239,7 +239,7 @@ const tabItems = computed(() => [
       <!-- Active tab body. Profile and Reputation own their own scroll/padding
            (Reputation pins its score header over one scroller); the rest share a pad. -->
       <div
-        class="panel-page-body min-h-0 flex-1"
+        class="panel-page-body panel-page-main min-h-0 flex-1"
         :class="tab === 'profile' || tab === 'reputation' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
       >
         <AccountProfileTab v-if="tab === 'profile'" />
