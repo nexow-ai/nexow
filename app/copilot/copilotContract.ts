@@ -127,6 +127,10 @@ export const COPILOT_MAX_TOKENS = 16000
 /** Hard cap on assistant turns (tool round-trips + resumes) before the loop stops. */
 export const COPILOT_MAX_ROUNDS = 12
 
+/** The cap once a turn starts operating a phone: a task on a phone is many small
+ *  look-and-tap steps (open the store, search, install, open, use). */
+export const COPILOT_PHONE_MAX_ROUNDS = 60
+
 // No `temperature`: the adaptive-thinking models removed the sampling parameters (a
 // non-default temperature is rejected, and with thinking on only 1 is legal). The
 // reasoning dial below replaces it — it steers depth through `thinking` + `effort`.

@@ -44,6 +44,7 @@ import {
   buildCopilotSummaryPrompt,
   buildCopilotSystemPrompt,
   COPILOT_MAX_ROUNDS,
+  COPILOT_PHONE_MAX_ROUNDS,
   COPILOT_MAX_TOKENS,
   COPILOT_SUMMARY_MAX_TOKENS,
   COPILOT_SUMMARY_REQUEST,
@@ -1304,6 +1305,7 @@ export function useCopilot() {
             onEvent,
             onUsage: (u) => onUsage(u),
             maxRounds: COPILOT_MAX_ROUNDS,
+            phoneMaxRounds: COPILOT_PHONE_MAX_ROUNDS,
             signal: controller.signal
           })
         } finally {

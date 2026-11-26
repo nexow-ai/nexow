@@ -29,6 +29,7 @@ import {
   buildCopilotSystemPrompt,
   buildCrewLanePrompt,
   COPILOT_MAX_ROUNDS,
+  COPILOT_PHONE_MAX_ROUNDS,
   COPILOT_MAX_TOKENS,
   copilotTuningFor,
   CREW_LANE_MAX_ROUNDS,
@@ -824,6 +825,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
         })
       },
       maxRounds: Math.max(1, COPILOT_MAX_ROUNDS - roundsAtStart),
+      phoneMaxRounds: Math.max(1, COPILOT_PHONE_MAX_ROUNDS - roundsAtStart),
       signal: ac.signal
     })
 
