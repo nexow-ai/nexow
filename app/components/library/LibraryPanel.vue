@@ -87,7 +87,7 @@ if (pagePanel) onMounted(() => onLibraryShown(true))
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       libraryOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -128,7 +128,7 @@ if (pagePanel) onMounted(() => onLibraryShown(true))
 
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->
       <div
-        class="min-h-0 flex-1"
+        class="panel-page-body min-h-0 flex-1"
         :class="tab === 'library' ? 'overflow-hidden p-2' : 'overflow-y-auto p-2'"
       >
         <LibraryOnCanvasTab v-if="tab === 'on-canvas'" />

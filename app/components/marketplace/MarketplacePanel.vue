@@ -65,7 +65,7 @@ function onCatalogueScroll(event: Event) {
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       marketplaceOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -192,7 +192,7 @@ function onCatalogueScroll(event: Event) {
         </div>
       </section>
 
-      <div class="min-h-0 flex-1 overflow-hidden">
+      <div class="panel-page-body min-h-0 flex-1 overflow-hidden">
         <template v-if="marketplaceOpenShown">
           <MarketplaceCatalogue v-if="view === 'browse'" @scroll="onCatalogueScroll" />
           <MarketplaceTemplatesShelf v-else-if="view === 'templates'" />

@@ -37,7 +37,7 @@ watch(connectionsSearch, (q) => {
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       connectionsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -77,12 +77,13 @@ watch(connectionsSearch, (q) => {
            the Account panel keeps its on-device accounts under. Hidden while empty. -->
       <ConnectionsConnectedShelf />
 
-      <div class="px-2 pb-1 pt-2">
+      <div :class="pagePanel ? 'px-[var(--page-inset)] pb-1 pt-3' : 'px-2 pb-1 pt-2'">
         <UInput
           v-model="connectionsSearch"
           icon="i-lucide-search"
-          size="xs"
+          :size="pagePanel ? 'md' : 'xs'"
           class="w-full"
+          :class="pagePanel ? 'max-w-xl' : ''"
           :placeholder="connectionsTab === 'apis' ? $t('connections.apis.search') : $t('connections.catalog.search')"
           :ui="{ trailing: 'pe-1' }"
         >
@@ -110,7 +111,7 @@ watch(connectionsSearch, (q) => {
           :class="selectedVenue ? 'pointer-events-none' : undefined"
         >
           <Transition name="connections-tab" mode="out-in">
-            <div :key="connectionsTab" class="h-full overflow-y-auto p-2">
+            <div :key="connectionsTab" class="panel-page-body h-full overflow-y-auto p-2">
               <ConnectionsCatalog v-if="connectionsTab === 'finance'" tab="finance" />
               <ConnectionsCatalog v-else-if="connectionsTab === 'wallets'" tab="wallets" />
               <ConnectionsCatalog v-else-if="connectionsTab === 'data'" tab="data" />

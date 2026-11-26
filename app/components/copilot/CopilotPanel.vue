@@ -35,7 +35,7 @@ const tabItems = computed(() => [
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       copilotOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -91,7 +91,7 @@ const tabItems = computed(() => [
 
       <UiPanelTabs v-model="copilotTab" :items="tabItems" />
 
-      <div class="relative min-h-0 flex-1 overflow-hidden">
+      <div class="relative min-h-0 flex-1 overflow-hidden" :class="pagePanel && copilotTab !== 'chat' && copilotTab !== 'kwami' ? 'panel-page-body' : ''">
         <Transition name="copilot-tab" mode="out-in">
           <div :key="copilotTab" class="h-full min-h-0 overflow-hidden">
             <CopilotChatTab v-if="copilotTab === 'chat'" />

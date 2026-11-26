@@ -117,7 +117,7 @@ const tabItems = computed(() => [
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       accountOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -147,31 +147,33 @@ const tabItems = computed(() => [
               :to="myProfilePath"
               target="_blank"
               rel="noopener noreferrer"
-              class="flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1 text-left transition-colors hover:bg-elevated"
+              class="flex min-w-0 max-w-full items-center rounded-md px-1 text-left transition-colors hover:bg-elevated"
+              :class="pagePanel ? 'h-12 gap-3 pr-2' : 'h-6 gap-1.5'"
               :aria-label="$t('account.profile.viewPublic')"
             >
               <UAvatar
                 :src="auth.profile.value?.avatar_url ?? undefined"
                 :alt="displayName"
-                size="2xs"
+                :size="pagePanel ? 'lg' : '2xs'"
                 class="shrink-0"
               />
-              <span class="truncate text-xs font-semibold text-highlighted">
+              <span class="truncate font-semibold text-highlighted" :class="pagePanel ? 'text-lg xl:text-xl' : 'text-xs'">
                 {{ displayName }}
               </span>
               <UIcon name="i-lucide-external-link" class="size-3 shrink-0 text-dimmed" />
             </NuxtLink>
             <span
               v-else
-              class="flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1"
+              class="flex min-w-0 max-w-full items-center rounded-md px-1"
+              :class="pagePanel ? 'h-12 gap-3' : 'h-6 gap-1.5'"
             >
               <UAvatar
                 :src="auth.profile.value?.avatar_url ?? undefined"
                 :alt="displayName"
-                size="2xs"
+                :size="pagePanel ? 'lg' : '2xs'"
                 class="shrink-0"
               />
-              <span class="truncate text-xs font-semibold text-highlighted">
+              <span class="truncate font-semibold text-highlighted" :class="pagePanel ? 'text-lg xl:text-xl' : 'text-xs'">
                 {{ displayName }}
               </span>
             </span>
@@ -237,7 +239,7 @@ const tabItems = computed(() => [
       <!-- Active tab body. Profile and Reputation own their own scroll/padding
            (Reputation pins its score header over one scroller); the rest share a pad. -->
       <div
-        class="min-h-0 flex-1"
+        class="panel-page-body min-h-0 flex-1"
         :class="tab === 'profile' || tab === 'reputation' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
       >
         <AccountProfileTab v-if="tab === 'profile'" />

@@ -1480,21 +1480,76 @@ button.phone-badge:hover {
 /* A panel rendered as a page of the app shell (usePanelPage, ShellPanelPage): the
  * same column, laid out for a page. The title bar breathes, the tab row sits on
  * its own rule, and a long-form panel (Settings, Account) puts its tabs in a list
- * beside the content. */
-.panel-page-column .chrome-panel-header {
-  height: 3.5rem;
-  padding-inline: 1.25rem;
+ * beside the content. One inset (--page-inset) lines up the header, the tabs and
+ * the body; the header holds the page title (UiPanelTitle: icon tile, name, line). */
+.panel-page-column {
+  --page-header-h: 3.5rem;
+  --page-inset: 0.75rem;
+  --page-sidenav-w: 14rem;
+  width: 100%;
 }
 
-/* ...and its title reads as a page title: the size ShellPageHeader gives the pages
- * the shell draws itself, so Settings and the community feed share one head. */
-.panel-page-column .chrome-panel-header > :first-child .text-sm.font-semibold {
-  font-size: 1rem;
-  line-height: 1.5rem;
+@media (min-width: 768px) {
+  .panel-page-column {
+    --page-header-h: 4.5rem;
+    --page-inset: 1.5rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .panel-page-column {
+    --page-sidenav-w: 16rem;
+  }
+}
+
+@media (min-width: 1536px) {
+  .panel-page-column {
+    --page-inset: 2rem;
+  }
+}
+
+/* The page behind the panel: a faint wash of the theme's primary at the top, so a
+ * full-width page has depth rather than a flat sheet (the panels go transparent). */
+.panel-page-backdrop {
+  background:
+    radial-gradient(60rem 22rem at 50% -6rem, color-mix(in oklab, var(--ui-primary) 9%, transparent), transparent 70%),
+    var(--ui-bg);
+}
+
+.panel-page-column .chrome-panel-header {
+  height: var(--page-header-h);
+  padding-inline: var(--page-inset);
 }
 
 .panel-page-column .panel-page-tabs {
-  padding-inline: 1rem;
+  padding-inline: var(--page-inset);
+}
+
+.panel-page-column .panel-page-body {
+  padding: var(--page-inset);
+}
+
+/* Long forms (Settings, Account) on a wide page: their sections flow into two
+ * columns, each kept whole. Multi-column rather than a grid, so the tabs keep their
+ * markup and a tall section never stretches its neighbour. */
+@media (min-width: 1280px) {
+  /* Block, not flex: a flex container ignores `columns`; the gap becomes margins. */
+  .panel-page-column .panel-page-sections {
+    display: block;
+    columns: 2;
+    column-gap: 1.5rem;
+  }
+
+  .panel-page-column .panel-page-sections > * {
+    break-inside: avoid;
+    margin-bottom: 1rem;
+  }
+}
+
+/* The /copilot chat spans the page but reads at a chat's measure: the inline
+ * padding centres a 48rem column, so the scrollbar stays at the page's edge. */
+.copilot-page-measure {
+  padding-inline: max(0.75rem, calc((100% - 48rem) / 2));
 }
 
 .panel-page-column--sidenav {
@@ -1502,19 +1557,19 @@ button.phone-badge:hover {
    * stacks (an accounts strip, a sub-header, the content) keeps its own flow in the
    * remaining width — the panel's column is unchanged, only offset. */
   position: relative;
-  padding-left: 14rem;
+  padding-left: var(--page-sidenav-w);
 }
 
 .panel-page-column--sidenav > .chrome-panel-header {
-  margin-left: -14rem;
+  margin-left: calc(-1 * var(--page-sidenav-w));
 }
 
 .panel-page-column--sidenav > .panel-page-sidenav {
   position: absolute;
-  top: 3.5rem;
+  top: var(--page-header-h);
   bottom: 0;
   left: 0;
-  width: 14rem;
+  width: var(--page-sidenav-w);
   border-right: 1px solid var(--ui-border);
   overflow-y: auto;
 }

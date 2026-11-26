@@ -197,7 +197,7 @@ const securitySeen = seenFlag('security')
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       settingsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -248,7 +248,7 @@ const securitySeen = seenFlag('security')
       <!-- Tab content. Themes owns its own scroller (its Save / Revert bar is
            pinned under it) and so does Performance (its sub-tabs, then one
            scroller per body), so they get the height instead of the shared scroll. -->
-      <div class="min-h-0 flex-1" :class="tab === 'themes' || tab === 'performance' ? 'overflow-hidden' : 'overflow-y-auto'">
+      <div class="panel-page-body min-h-0 flex-1" :class="tab === 'themes' || tab === 'performance' ? 'overflow-hidden' : 'overflow-y-auto'">
         <!-- Tabs stay mounted and toggle with v-show: tab bodies host UModals
              (Teleport) whose unmount mid-switch crashes Vue, and keeping them
              mounted also preserves scroll position. -->
