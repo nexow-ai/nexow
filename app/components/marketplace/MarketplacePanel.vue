@@ -97,10 +97,7 @@ function onCatalogueScroll(event: Event) {
           <UIcon name="i-lucide-shopping-bag" class="size-4 shrink-0 text-muted" />
           <span class="truncate text-sm font-semibold text-highlighted">{{ t('marketplace.views.store') }}</span>
         </div>
-        <div v-else class="flex items-center gap-2">
-          <UIcon name="i-lucide-store" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('marketplace.title') }}</span>
-        </div>
+        <UiPanelTitle v-else icon="i-lucide-store" :title="$t('marketplace.title')" panel-id="marketplace" />
         <div class="flex items-center gap-1">
           <UTooltip v-if="view !== 'store'" :text="t('marketplace.views.openStore')">
             <UButton

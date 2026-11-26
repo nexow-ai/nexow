@@ -1405,7 +1405,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       style="border-radius: var(--nexow-widget-radius, 0.75rem)"
       class="widget-shell relative flex h-full w-full flex-col overflow-hidden border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
       :class="
-        teleporting
+        phoneId && !isTiled
+          ? 'widget-shell--phone'
+          : teleporting
           ? 'widget-box--leaving border-primary ring-2 ring-primary'
           : swapTarget
           ? 'border-primary ring-2 ring-primary'
@@ -1471,6 +1473,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <DashboardWidgetBoxHeader
       v-else
       ref="headerRef"
+      :class="phoneId && !widget.collapsed ? 'absolute inset-x-0 top-0 z-10 rounded-t-xl !bg-default/85 backdrop-blur opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100' : ''"
       :widget-id="widget.id"
       :title="widget.title"
       :header-hidden="widget.collapsed ? false : widget.headerHidden"
@@ -1786,6 +1789,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   opacity: 1;
   background: var(--ui-primary);
   transform: scale(1.15);
+}
+
+/* A phone widget IS the handset: no box behind it, the header only on hover. */
+.widget-shell--phone {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
 /* A keyboard-focused grip reads like a hovered one (grips are invisible at rest). */

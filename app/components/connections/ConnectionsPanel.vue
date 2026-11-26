@@ -54,10 +54,7 @@ watch(connectionsSearch, (q) => {
       :style="expanded || pagePanel ? undefined : { width: widthFor('connectors') + 'px' }"
     >
       <header class="chrome-panel-header">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-plug" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('connections.title') }}</span>
-        </div>
+        <UiPanelTitle icon="i-lucide-plug" :title="$t('connections.title')" panel-id="connectors" />
         <div class="flex items-center gap-1">
           <UiPanelExpandButton :panel-id="'connectors'" />
           <UButton

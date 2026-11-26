@@ -104,10 +104,7 @@ if (pagePanel) onMounted(() => onLibraryShown(true))
       :style="expanded || pagePanel ? undefined : { width: widthFor('library') + 'px' }"
     >
       <header class="chrome-panel-header">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-box" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('library.title') }}</span>
-        </div>
+        <UiPanelTitle icon="i-lucide-box" :title="$t('library.title')" panel-id="library" />
         <div class="flex items-center gap-1">
           <UiPanelExpandButton :panel-id="'library'" />
           <UButton

@@ -214,10 +214,7 @@ const securitySeen = seenFlag('security')
       :style="expanded || pagePanel ? undefined : { width: widthFor('settings') + 'px' }"
     >
       <header class="chrome-panel-header">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-settings" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('settings.title') }}</span>
-        </div>
+        <UiPanelTitle icon="i-lucide-settings" :title="$t('settings.title')" panel-id="settings" />
         <div class="flex items-center gap-1">
           <UButton
             v-if="canReset"

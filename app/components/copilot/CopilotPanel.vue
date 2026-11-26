@@ -52,15 +52,13 @@ const tabItems = computed(() => [
       :style="expanded || pagePanel ? undefined : { width: widthFor('copilot') + 'px' }"
     >
       <header class="chrome-panel-header">
-        <div class="flex items-center gap-2">
-          <UIcon :name="COPILOT_ICON" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('copilot.title') }}</span>
+        <UiPanelTitle :icon="COPILOT_ICON" :title="$t('copilot.title')" panel-id="copilot">
           <!-- Live "AI active" pulse while any run is streaming (visible or backgrounded). -->
-          <span v-if="anyStreaming" class="relative flex size-2" :aria-label="$t('copilot.active')">
+          <span v-if="anyStreaming" class="relative flex size-2 shrink-0" :aria-label="$t('copilot.active')">
             <span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
             <span class="relative inline-flex size-2 rounded-full bg-primary" />
           </span>
-        </div>
+        </UiPanelTitle>
         <div class="flex items-center gap-0.5">
           <UTooltip v-if="copilotTab === 'chat'" :text="$t('copilot.newChat')" :kbds="newChatKbds">
             <UButton
