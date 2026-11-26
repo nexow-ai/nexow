@@ -65,8 +65,7 @@
     "locked": {
       "title": "Los teléfonos forman parte de {tier}",
       "body": "Un dispositivo Android en la nube, con un número de teléfono real si lo quieres, en tu lienzo.",
-      "seePlans": "Ver planes",
-      "cap": "Tu plan incluye {count} teléfonos: elimina uno para añadir otro."
+      "seePlans": "Ver planes"
     },
     "terms": {
       "title": "Condiciones del teléfono",

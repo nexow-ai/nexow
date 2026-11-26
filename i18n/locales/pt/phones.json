@@ -52,8 +52,7 @@
     "locked": {
       "title": "Telefones fazem parte do {tier}",
       "body": "Um dispositivo Android na nuvem — com um número de telefone real, se quiser — direto no seu canvas.",
-      "seePlans": "Ver planos",
-      "cap": "Seu plano inclui {count} telefones — exclua um para adicionar outro."
+      "seePlans": "Ver planos"
     },
     "terms": {
       "title": "Termos do telefone",
