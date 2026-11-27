@@ -176,6 +176,28 @@ const failureDetail = computed(() => {
   return cloud.error.value || serverError.value || ''
 })
 
+/** The provider is full (a wait fixes it), as opposed to the site refusing us. */
+const failureBusy = computed(() => /capacity/i.test(failureDetail.value))
+const RETRY_AFTER_S = 15
+const retryIn = ref(0)
+let retryTimer: ReturnType<typeof setInterval> | null = null
+function stopRetryCountdown(): void {
+  if (retryTimer) clearInterval(retryTimer)
+  retryTimer = null
+  retryIn.value = 0
+}
+// At capacity: one automatic retry after a short countdown, cancelled by any press.
+watch(() => webPhase.value === 'failed' && failureBusy.value, (busy) => {
+  stopRetryCountdown()
+  if (!busy) return
+  retryIn.value = RETRY_AFTER_S
+  retryTimer = setInterval(() => {
+    if (--retryIn.value > 0) return
+    stopRetryCountdown()
+    void retryCloudBrowser()
+  }, 1000)
+})
+
 const webZoomLabel = computed(() => `${Math.round(webZoom.value * 100)}%`)
 const webZoomStyle = computed(() => ({
   '--web-embed-zoom': webZoom.value,
@@ -653,6 +675,7 @@ async function retryCloudBrowser(): Promise<void> {
     openBrowserbaseConnector()
     return
   }
+  stopRetryCountdown()
   cloud.reset()
   serverError.value = null
   accessError.value = null
@@ -799,6 +822,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopRetryCountdown()
   window.removeEventListener('message', onFrameMessage)
   window.removeEventListener('blur', onWindowBlur)
   if (autoOpenTimer) clearTimeout(autoOpenTimer)
@@ -908,27 +932,30 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- The cloud browser and the server copy both failed. -->
-      <div v-else-if="webPhase === 'failed'" class="web-embed-state max-w-[22rem] space-y-3" data-state="failed">
-        <span class="web-embed-state-icon mx-auto">
-          <UIcon name="i-lucide-globe-x" class="size-5" />
+      <div v-else-if="webPhase === 'failed'" class="web-embed-failed" data-state="failed" role="alert">
+        <span class="web-embed-failed-icon" :class="{ 'web-embed-failed-icon--busy': failureBusy }">
+          <UIcon :name="failureBusy ? 'i-lucide-hourglass' : 'i-lucide-globe-x'" class="size-6" />
         </span>
-        <div class="space-y-1">
-          <p class="text-sm font-semibold text-highlighted">{{ t('widget.web.cloudFailed') }}</p>
-          <p v-if="failureDetail" class="text-xs leading-5 text-muted">{{ failureDetail }}</p>
+        <div class="space-y-1.5">
+          <p class="text-base font-semibold text-highlighted">
+            {{ failureBusy ? t('widget.web.cloudBusy') : t('widget.web.cloudFailed') }}
+          </p>
+          <p class="mx-auto max-w-[19rem] text-xs leading-5 text-muted">
+            {{ failureBusy ? t('widget.web.cloudBusyHint', { host: webHost }) : (failureDetail || t('widget.web.cloudFailedHint', { host: webHost })) }}
+          </p>
         </div>
-        <div class="flex flex-wrap justify-center gap-1.5">
-          <button
-            type="button"
-            class="web-embed-action-btn web-embed-action-btn--primary"
-            @click="retryCloudBrowser"
-          >
+        <div class="flex w-full max-w-[16rem] flex-col gap-2">
+          <button type="button" class="web-embed-action-btn web-embed-action-btn--primary web-embed-action-btn--wide" @click="retryCloudBrowser">
             <UIcon
               :name="needsOwnKey && !hasBrowserbaseConnection ? 'i-lucide-plug' : 'i-lucide-refresh-cw'"
               class="size-3.5 shrink-0"
             />
-            <span>{{ needsOwnKey && !hasBrowserbaseConnection ? t('widget.web.addBrowserbaseKey') : t('widget.web.retry') }}</span>
+            <span>
+              {{ needsOwnKey && !hasBrowserbaseConnection ? t('widget.web.addBrowserbaseKey') : t('widget.web.retry') }}
+              <template v-if="retryIn > 0"> · {{ retryIn }}s</template>
+            </span>
           </button>
-          <a class="web-embed-action-btn" :href="media.url" target="_blank" rel="noopener noreferrer">
+          <a class="web-embed-action-btn web-embed-action-btn--wide" :href="media.url" target="_blank" rel="noopener noreferrer" @click="stopRetryCountdown">
             <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" />
             <span>{{ t('widget.web.openOriginal') }}</span>
           </a>
@@ -1023,7 +1050,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      v-if="media.kind === 'iframe' && media.provider === 'web'"
+      v-if="media.kind === 'iframe' && media.provider === 'web' && webPhase !== 'failed'"
       class="web-embed-toolbar absolute bottom-2 right-2 z-10 flex items-center gap-1"
     >
       <div
@@ -1264,6 +1291,40 @@ onBeforeUnmount(() => {
   border: 1px solid var(--ui-border);
   background: var(--ui-bg-elevated);
   color: var(--ui-text-muted);
+}
+
+.web-embed-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  max-width: 24rem;
+  padding: 1.75rem 1.25rem;
+  text-align: center;
+  border: 1px solid var(--ui-border);
+  border-radius: 1rem;
+  background: radial-gradient(120% 80% at 50% 0%, color-mix(in oklch, var(--ui-error) 10%, transparent), transparent 70%), var(--ui-bg-elevated);
+}
+
+.web-embed-failed-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 9999px;
+  color: var(--ui-error);
+  background: color-mix(in oklch, var(--ui-error) 14%, transparent);
+}
+
+.web-embed-failed-icon--busy {
+  color: var(--ui-warning);
+  background: color-mix(in oklch, var(--ui-warning) 14%, transparent);
+}
+
+.web-embed-action-btn--wide {
+  width: 100%;
 }
 
 .web-embed-toolbar {

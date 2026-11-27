@@ -57,11 +57,11 @@
     }
   ],
   "asset": {
-    "id": "3b6b6c54-94d0-4e4a-89d7-4aea957af29b",
+    "id": "6f2b6663-d1bd-4853-9d25-29202b542bb8",
     "rootId": "3b6b6c54-94d0-4e4a-89d7-4aea957af29b",
-    "version": 1,
-    "authorUsername": "nexow",
-    "originAuthorUsername": "nexow",
-    "publishedAt": "2026-10-24T15:03:18.139916+00:00"
+    "version": 2,
+    "authorUsername": "nexowstudio",
+    "originAuthorUsername": "nexowstudio",
+    "publishedAt": "2026-11-25T13:09:49.548078+00:00"
   }
 }

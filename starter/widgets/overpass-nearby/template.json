@@ -17,8 +17,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v6",
-  "codeHash": "dc3aafd96f9e51e9",
+  "activeVersionId": "v7",
+  "codeHash": "580184f5c40e1dfe",
   "lineage": {
     "id": "cb4d7f04-1872-4c93-9049-e1eeeac7779d",
     "createdAt": 1786826527033,
@@ -71,6 +71,13 @@
       "codeHash": "dc3aafd96f9e51e9",
       "authorUsername": "nexow",
       "n": 5
+    },
+    {
+      "createdAt": 1795608201873,
+      "origin": "manual",
+      "codeHash": "580184f5c40e1dfe",
+      "authorUsername": "nexow",
+      "n": 6
     }
   ],
   "versions": [
@@ -144,14 +151,25 @@
         "authorUsername": "nexow",
         "codeHash": "dc3aafd96f9e51e9"
       }
+    },
+    {
+      "id": "v7",
+      "file": "v7.js",
+      "createdAt": 1795608201873,
+      "prompt": "Overpass is not answering: the main server returns 521 and the backup times out.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "580184f5c40e1dfe"
+      }
     }
   ],
   "asset": {
-    "id": "630f23f1-d4ba-491b-94d2-193781ec6588",
+    "id": "489d28f7-92bf-401a-bc9d-5ad19c74acbf",
     "rootId": "504db46b-4083-4b7c-984e-b65bda5a2415",
-    "version": 2,
+    "version": 3,
     "authorUsername": "nexowstudio",
     "originAuthorUsername": "nexowstudio",
-    "publishedAt": "2026-11-18T14:13:26.029275+00:00"
+    "publishedAt": "2026-11-25T12:06:33.686846+00:00"
   }
 }

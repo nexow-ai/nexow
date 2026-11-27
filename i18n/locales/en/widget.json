@@ -404,6 +404,9 @@
       "cloudOpeningHint": "This widget keeps its own sign-ins, so next time it picks up where you left off.",
       "cloudFallback": "The cloud browser couldn't get in. Loading a copy of the page instead…",
       "cloudFailed": "This site couldn't be opened",
+      "cloudFailedHint": "{host} didn't load in the cloud browser or as a copy.",
+      "cloudBusy": "All cloud browsers are busy",
+      "cloudBusyHint": "Opening {host} will be retried automatically — or try again now.",
       "retry": "Try again",
       "cloudBrowser": "Cloud browser",
       "cloudBrowserHint": "Open this site in a real browser in the cloud. Sign-ins are kept for this widget.",
@@ -1097,6 +1100,10 @@
       "stats": "Stats",
       "backend": "Backend",
       "data": "Data"
+    },
+    "livePreview": {
+      "empty": "Your widget appears here as it's built.",
+      "building": "Building…"
     },
     "stats": {
       "preview": "Live preview",
@@ -2052,6 +2059,10 @@
       "openFailed": "Could not open this widget",
       "external": "A required library is not available offline. Your saved information is retained.",
       "openInApp": "Open this widget in the Nexow mobile app."
+    },
+    "htmlImport": {
+      "added": "“{title}” added from its HTML",
+      "failed": "That HTML page could not be added as a widget"
     }
   }
 }

@@ -29,7 +29,7 @@ const emit = defineEmits<{ (e: 'posted'): void }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const {
-  body, files, artifact, visibility, posting, canPost,
+  body, files, artifact, visibility, posting, canPost, uploadProgress,
   addFiles, removeFile, attachWidget, updateArtifactMeta, setArtifactThumbnail, metaPending, suggestedCategory, clearArtifact,
   linkPreview, refreshLinkPreview, dismissLinkPreview, submit
 } = useCommunityCompose()
@@ -398,7 +398,8 @@ defineExpose({ expand: expandComposer })
         @click="onPost"
       >
         <span class="flex items-center gap-1.5">
-          {{ $t('community.compose.post') }}
+          <!-- While the media goes up, the button says how far it is. -->
+          {{ posting && uploadProgress != null ? `${Math.round(uploadProgress * 100)}%` : $t('community.compose.post') }}
           <!-- Same Cmd/Ctrl+Enter the vanish input listens for. Hidden on the
                narrowest composer so Post keeps its full size (the audience
                label already yields that space). -->

@@ -14,7 +14,7 @@ import { countryFlagEmoji, countryName } from '~/utils/profile/country'
 import { profileAccentRingStyle } from '~/utils/profile/accent'
 import { profileBannerPlaceholderStyle } from '~/utils/profile/bannerPlaceholder'
 import { publicProfileUrl } from '~/utils/profile/publicUrl'
-import type { PublicProfile } from '~/types/profileFeed'
+import type { ProfileFeedMedia, PublicProfile } from '~/types/profileFeed'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
 
 const props = defineProps<{
@@ -66,6 +66,17 @@ const accentStyle = computed(() => profileAccentRingStyle(props.profile.accent_c
 const bannerStyle = computed(() => {
   if (props.profile.banner_url) return { backgroundImage: `url(${props.profile.banner_url})` }
   return profileBannerPlaceholderStyle(props.profile.id)
+})
+
+// Tap the banner or the avatar to see the picture whole, in the same lightbox a
+// post's photos open in. Only when there IS a picture: the generated banner and the
+// initials avatar have nothing more to show.
+const photoViewer = ref<'avatar' | 'banner' | null>(null)
+const photoMedia = computed<ProfileFeedMedia[]>(() => {
+  const url = photoViewer.value === 'avatar' ? props.profile.avatar_url : photoViewer.value === 'banner' ? props.profile.banner_url : null
+  return url
+    ? [{ id: `profile-${photoViewer.value}`, post_id: '', profile_id: props.profile.id, url, storage_path: '', media_type: 'image', position: 0, created_at: '' }]
+    : []
 })
 
 // Signed-out visitors get no Connect button at all: a request needs an account
@@ -177,10 +188,16 @@ const overflowMenu = computed(() => [[
   <section ref="heroEl">
     <div
       class="relative w-full bg-cover bg-center"
-      :class="dense ? 'h-48' : 'h-56 sm:h-72'"
+      :class="[dense ? 'h-48' : 'h-56 sm:h-72', profile.banner_url ? 'cursor-zoom-in' : '']"
       :style="bannerStyle"
+      :role="profile.banner_url ? 'button' : undefined"
+      :tabindex="profile.banner_url ? 0 : undefined"
+      :aria-label="profile.banner_url ? t('community.profilePhotos.viewBanner') : undefined"
+      data-testid="profile-banner"
+      @click="profile.banner_url && (photoViewer = 'banner')"
+      @keydown.enter.space.prevent="profile.banner_url && (photoViewer = 'banner')"
     >
-      <div class="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
+      <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
     </div>
 
     <div :class="dense ? 'px-3' : 'px-4 sm:px-6'">
@@ -190,8 +207,24 @@ const overflowMenu = computed(() => [[
           :class="dense ? '-mt-10' : '-mt-12 sm:-mt-14'"
           :style="accentStyle"
         >
+          <button
+            v-if="profile.avatar_url"
+            type="button"
+            class="block cursor-zoom-in rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            :aria-label="t('community.profilePhotos.viewAvatar')"
+            data-testid="profile-avatar"
+            @click="photoViewer = 'avatar'"
+          >
+            <UAvatar
+              :src="profile.avatar_url"
+              :alt="displayName"
+              size="3xl"
+              class="text-2xl"
+              :class="dense ? 'size-20' : 'size-24 sm:size-28'"
+            />
+          </button>
           <UAvatar
-            :src="profile.avatar_url ?? undefined"
+            v-else
             :alt="displayName"
             size="3xl"
             class="text-2xl"
@@ -349,5 +382,11 @@ const overflowMenu = computed(() => [[
         </button>
       </div>
     </div>
+    <CommunityMediaLightbox
+      v-if="photoMedia.length"
+      :media="photoMedia"
+      :model-value="0"
+      @close="photoViewer = null"
+    />
   </section>
 </template>

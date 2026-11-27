@@ -35,7 +35,11 @@ export const MODULE_CDN_ORIGINS = [
   'https://unpkg.com',
   'https://cdn.skypack.dev',
   'https://ga.jspm.io',
-  'https://esm.run'
+  'https://esm.run',
+  // Static library builds only (no user-addressable endpoints), and the CDN Claude
+  // artifacts load Chart.js, three.js, Tone.js… from: without it a pasted artifact
+  // (see ~/widgets/htmlArtifact) loses its libraries.
+  'https://cdnjs.cloudflare.com'
 ] as const
 
 const ASSET_ORIGINS = [

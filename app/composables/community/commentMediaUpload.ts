@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
+import { uploadWithProgress } from '~/utils/storageUploadProgress'
 import { probeImage, probeVideo } from './useChatMediaUpload'
 import { COMMENT_MEDIA_BUCKET, COMMENT_MEDIA_MAX_VIDEO_SECONDS, commentMediaKind, validateCommentMediaFiles, type CommentMediaAttachment, type CommentMediaError } from '~/utils/community/commentMedia'
 
@@ -69,8 +70,11 @@ export function createCommentMediaUpload(db: Db) {
         if (!slot.uploaded) {
           if (!slot.attachment.width) await metadata(slot)
           assertCurrent()
-          const { error } = await db.storage.from(COMMENT_MEDIA_BUCKET).upload(slot.attachment.storage_path, slot.file,
-            { upsert: false, cacheControl: '3600', contentType: slot.file.type })
+          // Byte-level progress within the file: one video used to sit at 0% until done.
+          const { error } = await uploadWithProgress(db, COMMENT_MEDIA_BUCKET, slot.attachment.storage_path, slot.file, {
+            contentType: slot.file.type,
+            onProgress: progress ? (f) => progress((index + f) / slots.length) : undefined
+          })
           assertCurrent()
           if (error) {
             // The upload itself may have committed before its reply was lost.
