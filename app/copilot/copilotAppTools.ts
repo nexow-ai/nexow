@@ -19,6 +19,7 @@
 import type { ToolDef, ToolResult } from './copilotAgentLoop'
 import type { CopilotSizePreset, CopilotToolDeps } from './copilotTools'
 import { describeElements, planElementOps, type ElementsPlan } from './canvasElements'
+import { BOARD_TEMPLATES } from './boardTemplates'
 import { contentToolDef, makeContentExecutor, type ContentDeps } from './copilotContent'
 import { makeWebExecutor, webToolDef, type WebDeps } from './copilotWeb'
 import { makePhoneExecutor, phoneToolDef, type PhoneDeps } from './copilotPhone'
@@ -191,6 +192,8 @@ export interface CopilotAppDeps {
     others?: () => Array<{ id: string, fx: number, fy: number, fw: number, fh: number }>
     /** Zoom and scroll the user's view to frame these ids (all when omitted). */
     focus?: (ids?: string[]) => boolean
+    /** Walk the user through these frames one by one (every frame when omitted). */
+    present?: (ids?: string[]) => boolean
   }
 
   /** Move/resize boxes of the screen the user is looking at (widgets, groups, board
@@ -397,7 +400,7 @@ export function copilotAppToolDefs(): ToolDef[] {
     },
     {
       name: 'look',
-      description: 'See widgets as they are on screen right now: a picture of each plus its readout (title, prompt, state). Omit `widget` for the whole visible screen (up to 4 widgets). Use before describing, analyzing or reviewing what a widget shows.',
+      description: 'See what is on screen right now. Omit `widget` for the whole screen: a picture of the entire board (notes, shapes, arrows, cards, framed at once) with its element ids and any boxes covering each other, plus a picture and readout of up to 4 widgets. Name one `widget` for just that one. Use it before describing or reviewing what is there — and after building a board, to check it reads well (fix overlaps and tangles with canvas_elements).',
       input_schema: {
         type: 'object',
         properties: {
@@ -452,7 +455,7 @@ export function copilotAppToolDefs(): ToolDef[] {
     },
     {
       name: 'canvas_elements',
-      description: 'Draw on the screen\'s board — an infinite, zoomable whiteboard layer — WITHOUT building a widget. Kinds: note (sticky; optional picture/clip in `media`), text, shapes (rect, ellipse, diamond, triangle, hexagon, parallelogram, cylinder), line, arrow, frame (a titled section; dragging it moves what is inside), link (a card: `src` http(s) URL, `content` "Title\\nshort description"), doc (markdown write-up; ```mermaid blocks render), checklist (content "- [ ] item" lines), mermaid (content = mermaid source: flowchart, sequence, gantt, mindmap, timeline, pie, xychart-beta bar/line charts, quadrant, sankey), image and video (https `src`). Use this — never create_widget — for notes, boards, diagrams, research, charts of fixed numbers and annotations (live/refreshing data is a widget). Geometry: x,y,w,h in fractions of one viewport (1 = a full screen width/height); positions past 1 are fine — the board grows, and new diagrams/templates are placed in free space automatically. One call = one undo step; batch everything for a request. Ops: add {kind, ref?, x,y,w,h, content, color "#rrggbb", fontSize, thickness, filled, above, src, media; lines also from/to/route/head}; update {id, …fields}; remove {id} (its connectors go too); connect {from, to, fromSide?, toSide?, kind?: arrow|line, content? (label), route?: elbow (default: horizontal/vertical legs, rounded corners)|straight|curve, head?: end|start|both|none} — a BOUND connector between element/widget ids or refs added earlier in the call; it follows the boxes when they move; diagram {nodes:[{ref,label,shape?,color?}], edges:[{from,to,label?}], layout?: flow|tree|radial|grid, direction?: down|right, route?, frame? (title of a frame drawn round it), region?:{x,y,w,h}}; template {name: mindmap|org_chart (items: ["idea", {label, children:[…]}], title) | kanban (columns:[{title, cards:[…]}]) | timeline (items:[{label, date?}]) | swot (strengths, weaknesses, opportunities, threats: […]) | matrix2x2 (quadrants:[4 labels], x_axis?:[low,high], y_axis?:[low,high], items?:[{label,x,y}]) | research_board (title, summary markdown with sources cited, sources:[{title,url,note?}], findings:[…], questions?:[…], chart? mermaid source), at?:{x,y}}; focus {ids?} zooms the user\'s view to the ids (or "all"), or to everything this call added when ids is omitted — end a build with it; list {offset?, limit?} returns elements and ids (call it before editing existing ones).',
+      description: 'Draw on the screen\'s board — an infinite, zoomable whiteboard layer — WITHOUT building a widget. Kinds: note (sticky; optional picture/clip in `media`), text, draw (a freehand pen stroke: `points`), shapes (rect, ellipse, diamond, triangle, hexagon, parallelogram, cylinder), line, arrow, frame (a titled section; dragging it moves what is inside), link (a card: `src` http(s) URL, `content` "Title\\nshort description"), doc (markdown write-up; ```mermaid blocks render), checklist (content "- [ ] item" lines), mermaid (content = mermaid source: flowchart, sequence, gantt, mindmap, timeline, pie, xychart-beta bar/line charts, quadrant, sankey), image and video (https `src`). Use this — never create_widget — for notes, boards, diagrams, research, charts of fixed numbers and annotations (live/refreshing data is a widget). Geometry: x,y,w,h in fractions of one viewport (1 = a full screen width/height); positions past 1 are fine — the board grows, and new diagrams/templates are placed in free space automatically. One call = one undo step; batch everything for a request. Ops: add {kind, ref?, x,y,w,h, content, color "#rrggbb", fontSize, thickness, filled, above, src, media, rotation (degrees); lines also from/to/route/head}; update {id, …fields}; remove {id} (its connectors go too); connect {from, to, fromSide?, toSide?, kind?: arrow|line, content? (label), route?: elbow (default: horizontal/vertical legs, rounded corners)|straight|curve, head?: end|start|both|none} — a BOUND connector between element/widget ids or refs added earlier in the call; it follows the boxes when they move; diagram {nodes:[{ref,label,shape?,color?}], edges:[{from,to,label?}], layout?: flow|tree|radial|grid, direction?: down|right, route?, frame? (title of a frame drawn round it), region?:{x,y,w,h}}; template {name: mindmap|org_chart (items: ["idea", {label, children:[…]}], title) | kanban (columns:[{title, cards:[…]}]) | timeline (items:[{label, date?}]) | swot (strengths, weaknesses, opportunities, threats: […]) | matrix2x2 (quadrants:[4 labels], x_axis?:[low,high], y_axis?:[low,high], items?:[{label,x,y}]) | research_board (title, summary markdown with sources cited, sources:[{title,url,note?}], findings:[…], questions?:[…], chart? mermaid source) | flowchart (steps:["Start", "Do X", {id?, label:"OK?", shape?, next:[{to: id|label, label:"yes"}, …]}, …, "End"] — steps run in order unless one gives next ([] stops); first/last are terminators, "…?" a decision; direction?) | swimlane (lanes:["Customer", …], steps:[{lane, label}, …] in order) | retro (went_well, to_improve, actions: […]) | fishbone (problem, causes:[{category, items:[…]}]) | customer_journey (stages:[{name, actions?, thoughts?, pains?, opportunities?: […]}]), at?:{x,y}}; focus {ids?} zooms the user\'s view to the ids (or "all"), or to everything this call added when ids is omitted — end a build with it; present {ids?} walks the user through frames one at a time (ids = frames or frame refs in order; default every frame in reading order) — use it when asked to present, walk through or explain a board; list {offset?, limit?} returns elements and ids (call it before editing existing ones).',
       input_schema: {
         type: 'object',
         properties: {
@@ -464,7 +467,7 @@ export function copilotAppToolDefs(): ToolDef[] {
             items: {
               type: 'object',
               properties: {
-                op: { type: 'string', enum: ['add', 'update', 'remove', 'connect', 'diagram', 'template', 'focus', 'list'] },
+                op: { type: 'string', enum: ['add', 'update', 'remove', 'connect', 'diagram', 'template', 'focus', 'present', 'list'] },
                 kind: { type: 'string', enum: [...BOARD_ELEMENT_KINDS] },
                 id: { type: 'string', description: 'update / remove: an element id.' },
                 ref: { type: 'string', description: 'add: a name later ops in this call can use (connect, focus).' },
@@ -487,6 +490,8 @@ export function copilotAppToolDefs(): ToolDef[] {
                 toSide: { type: 'string', enum: ['auto', 't', 'r', 'b', 'l'] },
                 route: { type: 'string', enum: ['elbow', 'straight', 'curve'], description: 'Default elbow: horizontal/vertical legs with rounded 90° corners.' },
                 head: { type: 'string', enum: ['end', 'start', 'both', 'none'] },
+                rotation: { type: 'number', description: 'Degrees clockwise (not lines/arrows/frames); 0 straightens.' },
+                points: { type: 'array', items: { type: 'number' }, description: 'kind draw (a pen stroke): flat [x,y, x,y, …] as fractions 0..1 of its box.' },
                 dir: { type: 'string', enum: [...BOARD_ELEMENT_DIRS], description: 'Unbound line/arrow orientation (prefer connect).' },
                 reverse: { type: 'boolean' },
                 nodes: { type: 'array', description: 'diagram: [{ref, label, shape?, color?}].', items: { type: 'object' } },
@@ -495,7 +500,7 @@ export function copilotAppToolDefs(): ToolDef[] {
                 direction: { type: 'string', enum: ['down', 'right'] },
                 frame: { type: 'string', description: 'diagram: title of a frame drawn round it.' },
                 region: { type: 'object', description: 'diagram: {x,y,w,h} to fit it into.' },
-                name: { type: 'string', enum: ['mindmap', 'kanban', 'timeline', 'swot', 'matrix2x2', 'org_chart', 'research_board'] },
+                name: { type: 'string', enum: [...BOARD_TEMPLATES] },
                 title: { type: 'string' },
                 at: { type: 'object', description: 'template: {x,y} top-left (default: free space).' },
                 offset: { type: 'number' },
@@ -514,7 +519,7 @@ export function copilotAppToolDefs(): ToolDef[] {
     recordingToolDef(),
     {
       name: 'arrange_canvas',
-      description: 'Reorganize the screen live, moving ONLY the boxes you name — widgets, groups and board elements (notes, shapes…) — and leaving the rest where the user put it. Coordinates are fractions of the canvas (0..1; x,y = top-left). Ops: set {items:[{id,x?,y?,w?,h?}]} exact placement; align {ids, edge: left|right|top|bottom|center_x|center_y}; distribute {ids, axis: x|y} equal gaps; row / column {ids, region?:{x,y,w,h}, gap?} in the order given; grid {ids, cols?, region?, gap?, resize?}; swap {ids:[a,b]}; scale {ids, factor} (1.5 = bigger, 0.7 = smaller, around the centre); shift {ids, dx, dy} nudge (+dx right, +dy down; "move it a bit left" = dx -0.05). `ids` may include "all", "widgets" or "elements". Several small calls are fine and expected while the user is talking — act on each request at once with the smallest op that does it. For a full re-composition of widgets use manage_screen op "tidy" instead. Boxes are animated to their new place.',
+      description: 'Reorganize the screen live, moving ONLY the boxes you name — widgets, groups and board elements (notes, shapes…) — and leaving the rest where the user put it. Coordinates are fractions of the canvas (0..1; x,y = top-left). Ops: set {items:[{id,x?,y?,w?,h?}]} exact placement; align {ids, edge: left|right|top|bottom|center_x|center_y}; distribute {ids, axis: x|y} equal gaps; row / column {ids, region?:{x,y,w,h}, gap?} in the order given; grid {ids, cols?, region?, gap?, resize?}; swap {ids:[a,b]}; scale {ids, factor} (1.5 = bigger, 0.7 = smaller, around the centre); shift {ids, dx, dy} nudge (+dx right, +dy down; "move it a bit left" = dx -0.05). `ids` may include "all" (= every widget and group — never the board), "widgets" or "elements". Board elements (a diagram, notes, shapes) move only when named or with "elements": re-gridding a diagram destroys it, so to make widgets readable on a screen with a board, arrange the widgets only and keep them clear of the board. Several small calls are fine and expected while the user is talking — act on each request at once with the smallest op that does it. For a full re-composition of widgets use manage_screen op "tidy" instead. Boxes are animated to their new place.',
       input_schema: {
         type: 'object',
         properties: {
@@ -1006,13 +1011,18 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
           const ok = deps.elements.focus?.(ids?.length ? ids : undefined) ?? false
           focused = ok ? 'Zoomed the view to it.' : 'Could not move the view (the screen is not on display, or it is a phone layout).'
         }
+        if (plan.present) {
+          const ids = [...plan.present.ids, ...plan.present.refs.map((r) => refIds.get(r)!).filter(Boolean)]
+          const ok = deps.elements.present?.(ids.length ? ids : undefined) ?? false
+          focused = [focused, ok ? 'Presenting the frames: the user steps with ←/→ (Esc ends).' : 'Could not present (no frames on the board, or the screen is not on display).'].filter(Boolean).join(' ')
+        }
         const parts = [
           done.ids.length ? `added ${done.ids.length}` : '',
           done.updated ? `updated ${done.updated}` : '',
           done.removed ? `removed ${done.removed}` : ''
         ].filter(Boolean)
         const lines = [
-          parts.length ? `Board: ${parts.join(', ')}.` : writes || !plan.focus ? 'Nothing changed.' : '',
+          parts.length ? `Board: ${parts.join(', ')}.` : writes || !(plan.focus || plan.present) ? 'Nothing changed.' : '',
           refs.length ? `Ids: ${refs.slice(0, 40).join(' ')}` : '',
           focused,
           ...plan.warnings.slice(0, 8).map((w) => `Warning: ${w}`),

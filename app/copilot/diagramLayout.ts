@@ -111,6 +111,7 @@ export function layoutDiagram(
 
   if (layout === 'grid') return { placed: gridLayout(refs, region), warnings, region }
   if (layout === 'radial') return { placed: radialLayout(rows, edges, region), warnings, region }
+  untangle(rows, edges)
 
   // The layer axis and the cross axis, then back to x/y.
   const layerSpan = (down ? region.h : region.w) / depth
@@ -133,6 +134,37 @@ export function layoutDiagram(
     })
   })
   return { placed, warnings, region }
+}
+
+/**
+ * Order each layer so edges cross less: a few sweeps that sort a layer by the mean
+ * position of its neighbours (the barycentre heuristic), down then up. Nodes with no
+ * neighbours keep their place. In place.
+ */
+export function untangle(rows: string[][], edges: Array<{ from: string, to: string }>, sweeps = 4) {
+  // A node's cross position: rows are centred, one slot per node, so slot i of a row of
+  // n sits at i − (n − 1)/2.
+  const pos = new Map<string, number>()
+  const place = (row: string[]) => row.forEach((ref, i) => pos.set(ref, i - (row.length - 1) / 2))
+  rows.forEach(place)
+  const nbrs = new Map<string, string[]>()
+  for (const e of edges) {
+    if (!pos.has(e.from) || !pos.has(e.to) || e.from === e.to) continue
+    ;(nbrs.get(e.from) ?? nbrs.set(e.from, []).get(e.from)!).push(e.to)
+    ;(nbrs.get(e.to) ?? nbrs.set(e.to, []).get(e.to)!).push(e.from)
+  }
+  const sortRow = (row: string[]) => {
+    const bary = new Map(row.map((ref, i) => {
+      const ns = nbrs.get(ref) ?? []
+      return [ref, ns.length ? ns.reduce((s, n) => s + pos.get(n)!, 0) / ns.length : pos.get(ref)!] as const
+    }))
+    row.sort((a, b) => bary.get(a)! - bary.get(b)!)
+    place(row)
+  }
+  for (let s = 0; s < sweeps; s++) {
+    for (let i = 1; i < rows.length; i++) sortRow(rows[i]!)
+    for (let i = rows.length - 2; i >= 0; i--) sortRow(rows[i]!)
+  }
 }
 
 function gridLayout(refs: string[], region: Region): PlacedNode[] {

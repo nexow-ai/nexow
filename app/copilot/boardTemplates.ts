@@ -4,7 +4,10 @@
 // an origin the planner picks (empty space right of what's on the board). Geometry is
 // canvas fractions; a template may run past one viewport — the board scrolls and zooms.
 
-export const BOARD_TEMPLATES = ['mindmap', 'kanban', 'timeline', 'swot', 'matrix2x2', 'org_chart', 'research_board'] as const
+export const BOARD_TEMPLATES = [
+  'mindmap', 'kanban', 'timeline', 'swot', 'matrix2x2', 'org_chart', 'research_board',
+  'flowchart', 'swimlane', 'retro', 'fishbone', 'customer_journey'
+] as const
 export type BoardTemplate = (typeof BOARD_TEMPLATES)[number]
 
 type Op = Record<string, unknown>
@@ -61,17 +64,116 @@ export function expandTemplate(input: Record<string, unknown>, origin: { x: numb
     case 'kanban': {
       const cols = (Array.isArray(input.columns) ? input.columns : []).filter(isObj).slice(0, 8)
       if (!cols.length) return { error: 'kanban needs columns: [{title, cards:["…"]}].' }
-      const cw = 0.22, gap = 0.02, cardH = 0.12
-      const tallest = Math.max(1, ...cols.map((c) => strs(c.cards, 20).length))
-      const h = FRAME.title + 0.02 + tallest * (cardH + 0.015) + 0.02
-      const ops: Op[] = []
-      if (title) ops.push({ op: 'add', kind: 'text', content: title, x, y, w: cols.length * (cw + gap), h: 0.06, fontSize: 24 })
+      return { ops: columns(x, y, title, cols.map((c, i) => ({ title: str(c.title, 80) || `Column ${i + 1}`, cards: strs(c.cards, 20), color: NOTE[i % NOTE.length]! }))) }
+    }
+
+    case 'retro': {
+      const cols = [
+        { title: 'Went well', cards: strs(input.went_well, 20), color: '#bbf7d0' },
+        { title: 'To improve', cards: strs(input.to_improve, 20), color: '#fbcfe8' },
+        { title: 'Actions', cards: strs(input.actions, 20), color: '#bfdbfe' }
+      ]
+      return { ops: columns(x, y, title || 'Retrospective', cols) }
+    }
+
+    case 'flowchart': {
+      // Steps run in order; a step with `next` goes where it says instead ([] = stops).
+      const steps: Array<{ ref: string, label: string, shape?: string, next?: unknown }> = []
+      ;(Array.isArray(input.steps) ? input.steps : []).slice(0, 60).forEach((it, i) => {
+        const s = typeof it === 'string' ? { ref: `s${i}`, label: str(it, 200) } : isObj(it) ? { ref: str(it.id, 40) || `s${i}`, label: str(it.label, 200), shape: str(it.shape, 20), next: it.next } : null
+        if (s?.label) steps.push(s)
+      })
+      if (steps.length < 2) return { error: 'flowchart needs steps: ["Start", "Do X", {label:"OK?", next:[{to:"…", label:"yes"}, …]}, …, "End"] (two or more).' }
+      const find = (k: string) => steps.find((s) => s.ref === k) ?? steps.find((s) => s.label.toLowerCase() === k.toLowerCase())
+      const nodes = steps.map((s, i) => ({
+        ref: s.ref,
+        label: s.label,
+        shape: s.shape || (i === 0 || i === steps.length - 1 ? 'ellipse' : s.label.endsWith('?') ? 'diamond' : 'rect')
+      }))
+      const edges: Array<{ from: string, to: string, label?: string }> = []
+      steps.forEach((s, i) => {
+        if (s.next === undefined) {
+          if (steps[i + 1]) edges.push({ from: s.ref, to: steps[i + 1]!.ref })
+          return
+        }
+        for (const n of Array.isArray(s.next) ? s.next : [s.next]) {
+          const to = find(typeof n === 'string' ? n : isObj(n) ? str(n.to, 200) : '')
+          const label = isObj(n) ? str(n.label, 60) : ''
+          if (to) edges.push({ from: s.ref, to: to.ref, ...(label ? { label } : {}) })
+        }
+      })
+      return { ops: [{ op: 'diagram', nodes, edges, layout: 'flow', direction: input.direction === 'right' ? 'right' : 'down', ...(title ? { frame: title } : {}), origin: { x, y } }] }
+    }
+
+    case 'swimlane': {
+      const lanes = strs(input.lanes, 8)
+      const steps = (Array.isArray(input.steps) ? input.steps : []).filter(isObj).slice(0, 24)
+        .map((s) => ({ lane: lanes.indexOf(str(s.lane, 80)), label: str(s.label, 160) }))
+        .filter((s) => s.lane >= 0 && s.label)
+      if (!lanes.length || !steps.length) return { error: 'swimlane needs lanes:["Customer", …] and steps:[{lane, label}, …] in order.' }
+      const laneH = 0.22, sw = 0.15, gap = 0.035
       const top = title ? y + 0.08 : y
-      cols.forEach((c, i) => {
-        const fx = x + i * (cw + gap)
-        ops.push({ op: 'add', kind: 'frame', content: str(c.title, 80) || `Column ${i + 1}`, x: fx, y: top, w: cw, h })
-        strs(c.cards, 20).forEach((card, k) => {
-          ops.push({ op: 'add', kind: 'note', content: card, color: NOTE[i % NOTE.length], x: fx + 0.01, y: top + FRAME.title + 0.02 + k * (cardH + 0.015), w: cw - 0.02, h: cardH, fontSize: 14 })
+      const w = 0.03 + steps.length * (sw + gap)
+      const ops: Op[] = []
+      if (title) ops.push({ op: 'add', kind: 'text', content: title, x, y, w, h: 0.06, fontSize: 24 })
+      lanes.forEach((lane, i) => ops.push({ op: 'add', kind: 'frame', content: lane, x, y: top + i * laneH, w, h: laneH }))
+      steps.forEach((s, i) => ops.push({
+        op: 'add', kind: 'rect', ref: `w${i}`, content: s.label, fontSize: 13, filled: true,
+        x: x + 0.03 + i * (sw + gap), y: top + s.lane * laneH + FRAME.title + 0.03, w: sw, h: 0.11
+      }))
+      for (let i = 1; i < steps.length; i++) ops.push({ op: 'connect', from: `w${i - 1}`, to: `w${i}` })
+      return { ops }
+    }
+
+    case 'fishbone': {
+      const problem = str(input.problem, 200) || title
+      const causes = (Array.isArray(input.causes) ? input.causes : []).filter(isObj).slice(0, 8)
+        .map((c) => ({ category: str(c.category, 80), items: strs(c.items, 8) }))
+        .filter((c) => c.category)
+      if (!problem || !causes.length) return { error: 'fishbone needs problem and causes:[{category, items:[…]}].' }
+      const cs = 0.24, top = title ? y + 0.08 : y
+      const spineY = top + 0.34
+      const cols = Math.ceil(causes.length / 2)
+      const ops: Op[] = []
+      if (title) ops.push({ op: 'add', kind: 'text', content: title, x, y, w: cols * cs + 0.2, h: 0.06, fontSize: 24 })
+      const headX = x + 0.02 + cols * cs
+      ops.push({ op: 'add', kind: 'rect', ref: 'head', content: problem, color: '#ef4444', filled: true, fontSize: 15, x: headX, y: spineY - 0.07, w: 0.18, h: 0.14 })
+      ops.push({ op: 'connect', from: { x, y: spineY }, to: 'head', toSide: 'l', route: 'straight', thickness: 3 })
+      causes.forEach((c, i) => {
+        const above = i % 2 === 0
+        const cx = x + 0.02 + Math.floor(i / 2) * cs
+        const by = above ? spineY - 0.32 : spineY + 0.25
+        ops.push({ op: 'add', kind: 'rect', ref: `c${i}`, content: c.category, filled: true, fontSize: 14, x: cx, y: by, w: 0.17, h: 0.07 })
+        ops.push({ op: 'connect', kind: 'line', from: `c${i}`, fromSide: above ? 'b' : 't', to: { x: cx + 0.085, y: spineY }, route: 'straight', thickness: 2 })
+        if (c.items.length) {
+          ops.push({ op: 'add', kind: 'text', content: c.items.map((s) => `• ${s}`).join('\n'), fontSize: 12, x: cx + 0.095, y: above ? by + 0.08 : spineY + 0.02, w: 0.14, h: 0.22 })
+        }
+      })
+      return { ops }
+    }
+
+    case 'customer_journey': {
+      const stages = (Array.isArray(input.stages) ? input.stages : []).filter(isObj).slice(0, 8)
+      if (!stages.length) return { error: 'customer_journey needs stages:[{name, actions?, thoughts?, pains?, opportunities?}].' }
+      const ROWS = [
+        ['actions', 'Actions', '#bfdbfe'],
+        ['thoughts', 'Thinking', '#fef08a'],
+        ['pains', 'Pain points', '#fbcfe8'],
+        ['opportunities', 'Opportunities', '#bbf7d0']
+      ] as const
+      const rows = ROWS.filter(([k]) => stages.some((s) => strs(s[k], 10).length))
+      const labelW = 0.13, sw = 0.2, gap = 0.015, rowH = 0.17
+      const top = title ? y + 0.08 : y
+      const ops: Op[] = []
+      if (title) ops.push({ op: 'add', kind: 'text', content: title, x, y, w: labelW + stages.length * (sw + gap), h: 0.06, fontSize: 24 })
+      const frameH = FRAME.title + 0.02 + rows.length * (rowH + gap)
+      rows.forEach(([, label], r) => ops.push({ op: 'add', kind: 'text', content: label, fontSize: 14, x, y: top + FRAME.title + 0.02 + r * (rowH + gap), w: labelW - 0.01, h: 0.05 }))
+      stages.forEach((st, i) => {
+        const fx = x + labelW + i * (sw + gap)
+        ops.push({ op: 'add', kind: 'frame', ref: `j${i}`, content: str(st.name, 80) || `Stage ${i + 1}`, x: fx, y: top, w: sw, h: frameH })
+        rows.forEach(([k, , color], r) => {
+          const items = strs(st[k], 10)
+          if (items.length) ops.push({ op: 'add', kind: 'note', color, fontSize: 12, content: items.map((s) => `• ${s}`).join('\n'), x: fx + 0.008, y: top + FRAME.title + 0.02 + r * (rowH + gap), w: sw - 0.016, h: rowH })
         })
       })
       return { ops }
@@ -173,6 +275,24 @@ export function expandTemplate(input: Record<string, unknown>, origin: { x: numb
     default:
       return { error: `Unknown template "${String(input.name)}". Templates: ${BOARD_TEMPLATES.join(', ')}.` }
   }
+}
+
+/** Titled frames side by side, each with its cards as notes stacked down it. */
+function columns(x: number, y: number, title: string, cols: Array<{ title: string, cards: string[], color: string }>): Op[] {
+  const cw = 0.22, gap = 0.02, cardH = 0.12
+  const tallest = Math.max(1, ...cols.map((c) => c.cards.length))
+  const h = FRAME.title + 0.02 + tallest * (cardH + 0.015) + 0.02
+  const ops: Op[] = []
+  if (title) ops.push({ op: 'add', kind: 'text', content: title, x, y, w: cols.length * (cw + gap), h: 0.06, fontSize: 24 })
+  const top = title ? y + 0.08 : y
+  cols.forEach((c, i) => {
+    const fx = x + i * (cw + gap)
+    ops.push({ op: 'add', kind: 'frame', content: c.title, x: fx, y: top, w: cw, h })
+    c.cards.forEach((card, k) => {
+      ops.push({ op: 'add', kind: 'note', content: card, color: c.color, x: fx + 0.01, y: top + FRAME.title + 0.02 + k * (cardH + 0.015), w: cw - 0.02, h: cardH, fontSize: 14 })
+    })
+  })
+  return ops
 }
 
 /** Four titled frames in a 2×2, each with its items as a bullet list. */

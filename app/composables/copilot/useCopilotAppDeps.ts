@@ -13,6 +13,8 @@
 // Everything here is client-only by nature (DOM captures, the user's realtime session).
 
 import { focusCanvas } from '~/widgets/dashboards/canvas/useCanvasViewport'
+import { captureBoard, presentCanvas } from '~/widgets/dashboards/canvas/useBoardTools'
+import { describeElements, overlappingElements } from '~/copilot/canvasElements'
 import { getCurrentScope, nextTick, watch } from 'vue'
 import { useAuth } from '~/composables/account/useAuth'
 import { useCollabScreens } from '~/composables/collab/useCollabScreens'
@@ -1043,6 +1045,10 @@ export function useCopilotAppDeps() {
         focus: (ids) => {
           const d = dashboards.activeDashboard.value
           return d ? focusCanvas(d.id, ids) : false
+        },
+        present: (ids) => {
+          const d = dashboards.activeDashboard.value
+          return d ? presentCanvas(d.id, ids) : false
         }
       },
 
@@ -1067,13 +1073,35 @@ export function useCopilotAppDeps() {
             .slice(0, LOOK_MAX_WIDGETS)
           targets = ws && s ? visible.map((w) => ({ workspace: ws, screen: s, index: ws.screens.indexOf(s) + 1, widget: { id: w.id, title: w.title } })) : []
         }
-        if (!targets.length) return { text: 'There is nothing on this screen to look at.', images: [] }
-        targets = targets.slice(0, LOOK_MAX_WIDGETS)
-
         const hidden = typeof document !== 'undefined' && document.visibilityState !== 'visible'
-        if (widgetIds?.length && !hidden) await showWidget(targets[0]!)
         const images: AppToolImage[] = []
         const parts: string[] = []
+        // The whole screen asked for and it has a board: one picture of everything on it
+        // (notes, shapes, arrows, cards — and the widgets among them), framed at once, plus
+        // the element list and whatever sits on top of something else.
+        const board = !widgetIds?.length ? dashboards.activeDashboard.value : undefined
+        const els = board?.boardElements ?? []
+        if (board && els.length) {
+          let seen = ''
+          if (hidden) seen = '(The app tab is in the background, so no picture of the board could be taken.)'
+          else {
+            const shot = await captureBoard(board.id)
+            const img = shot ? await toModelImage(shot.toDataURL('image/jpeg', 0.85)) : null
+            if (img) {
+              images.push(img)
+              seen = `(Picture ${images.length} shows the whole board.)`
+            } else seen = '(The board could not be photographed — the screen is not on display, or it is a phone layout.)'
+          }
+          const clash = overlappingElements(els)
+          const overlaps = clash.length
+            ? `\nOverlapping boxes (move one of each pair with canvas_elements update x/y): ${clash.slice(0, 20).map(([a, b]) => `${a}↔${b}`).join(', ')}${clash.length > 20 ? ` … ${clash.length - 20} more` : ''}`
+            : ''
+          parts.push(`## Board — ${board.name}\n${seen}${overlaps}\n${describeElements(els)}`)
+        }
+        if (!targets.length && !parts.length) return { text: 'There is nothing on this screen to look at.', images: [] }
+        targets = targets.slice(0, LOOK_MAX_WIDGETS)
+
+        if (widgetIds?.length && !hidden) await showWidget(targets[0]!)
         for (const hit of targets) {
           const [state, record] = await Promise.all([
             getWidgetState(hit.widget.id).catch(() => undefined),

@@ -356,6 +356,14 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
             focused = r.isError ? `The view was not moved: ${r.content}` : 'Zoomed the user\'s view to it.'
           }
         }
+        if (plan.present) {
+          const ids = [...plan.present.ids, ...plan.present.refs.map((r) => refIds.get(r)!).filter(Boolean)]
+          if (!ctx.browser?.available()) focused = [focused, 'The app is not open, so nothing was presented.'].filter(Boolean).join(' ')
+          else {
+            const r = await ctx.browser.ask(toolUseId, 'canvas_elements', { ops: [{ op: 'present', ...(ids.length ? { ids } : {}) }] }, { afterRev: res.rev })
+            focused = [focused, r.isError ? `Not presented: ${r.content}` : r.content].filter(Boolean).join(' ')
+          }
+        }
         const lines = [
           res.summary,
           refIds.size ? `Ids: ${[...refIds].slice(0, 40).map(([r, id]) => `${r}=${id}`).join(' ')}` : '',

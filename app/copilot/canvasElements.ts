@@ -40,11 +40,14 @@ export interface ElementsPlan {
   /** op:"focus" asked to show the user: existing ids and refs added in the batch
    *  (`added` = everything this batch added; `all` = the whole board). */
   focus?: { ids: string[], refs: string[], added: boolean, all: boolean }
+  /** op:"present" walks the user through these frames (existing ids and refs added in
+   *  the batch, in order) — every frame on the board when both are empty. */
+  present?: { ids: string[], refs: string[] }
   /** op:"list" paging. */
   list?: { offset: number, limit: number }
 }
 
-interface Rect { fx: number, fy: number, fw: number, fh: number }
+interface Rect { fx: number, fy: number, fw: number, fh: number, kind?: string }
 
 const clampPos = (n: number) => Math.min(MAX_POS, Math.max(-MAX_POS, n))
 const clampSize = (n: number) => Math.min(MAX_SIZE, Math.max(MIN_FRAC, n))
@@ -124,9 +127,64 @@ function readGeom(raw: Record<string, unknown>): Partial<Rect> {
   return g
 }
 
-/** Keep a box reachable once its size is known: on the scrollable canvas, i.e. at or
- *  right/below the origin. Past one viewport is fine — the canvas grows to it. */
-function fit(r: Rect): Rect {
+/** Kinds a box may sit on top of without it being a mess: frames hold things, lines run
+ *  over, free text and pen strokes annotate. Everything else is a solid box. */
+const OVERLAY_KINDS = new Set(['frame', 'line', 'arrow', 'text', 'draw'])
+const isSolid = (kind: string | undefined) => !kind || !OVERLAY_KINDS.has(kind)
+/** Room kept between a nudged box and its neighbours. */
+const NUDGE_GAP = 0.015
+const NUDGE_STEP = 0.02
+const NUDGE_RINGS = 40
+
+const overlap = (a: Rect, b: Rect, gap = 0) =>
+  a.fx < b.fx + b.fw + gap && b.fx < a.fx + a.fw + gap && a.fy < b.fy + b.fh + gap && b.fy < a.fy + a.fh + gap
+
+/**
+ * The nearest spot to `r` (same size) that doesn't touch any of `taken`, searched ring
+ * by ring around it; `r` itself when it's already clear. Stays off negative space
+ * unless it started there.
+ */
+export function nearestClearSpot<T extends Rect>(r: T, taken: readonly Rect[]): T {
+  // Only a real overlap moves it (a layout's own tight spacing is left alone); where it
+  // goes, it keeps a little room.
+  if (!taken.some((t) => overlap(r, t))) return r
+  const clear = (q: Rect) => !taken.some((t) => overlap(q, t, NUDGE_GAP))
+  for (let k = 1; k <= NUDGE_RINGS; k++) {
+    let best: T | null = null
+    let bestD = Infinity
+    for (let i = -k; i <= k; i++) {
+      for (let j = -k; j <= k; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== k) continue
+        const q = { ...r, fx: r.fx + i * NUDGE_STEP, fy: r.fy + j * NUDGE_STEP }
+        if ((q.fx < 0 && r.fx >= 0) || (q.fy < 0 && r.fy >= 0)) continue
+        const dist = Math.hypot(i, j)
+        if (dist < bestD && clear(q)) { best = q; bestD = dist }
+      }
+    }
+    if (best) return best
+  }
+  return r
+}
+
+/** Solid boxes that sit on one another (more than a sliver), as id pairs — what makes a
+ *  board unreadable. Frames, lines, text and strokes may overlap anything. */
+export function overlappingElements(els: readonly BoardElement[]): Array<[string, string]> {
+  const solid = els.filter((e) => isSolid(e.kind) && !(e.from && e.to))
+  const out: Array<[string, string]> = []
+  for (let i = 0; i < solid.length; i++) {
+    for (let j = i + 1; j < solid.length; j++) {
+      const a = solid[i]!, b = solid[j]!
+      const w = Math.min(a.fx + a.fw, b.fx + b.fw) - Math.max(a.fx, b.fx)
+      const h = Math.min(a.fy + a.fh, b.fy + b.fh) - Math.max(a.fy, b.fy)
+      if (w > 0 && h > 0 && w * h > 0.1 * Math.min(a.fw * a.fh, b.fw * b.fh)) out.push([a.id, b.id])
+    }
+  }
+  return out
+}
+
+/** Keep a box inside the sanity bounds once its size is known. Past one viewport, or
+ *  left of the origin, is fine — the board grows to it. */
+function fit(r: Rect): Omit<Rect, 'kind'> {
   return { fw: clampSize(r.fw), fh: clampSize(r.fh), fx: clampPos(r.fx), fy: clampPos(r.fy) }
 }
 
@@ -219,17 +277,24 @@ export function planElementOps(
     return right > 0 ? { x: Math.min(MAX_POS, right + FREE_GAP), y: 0.08 } : { x: 0.05, y: 0.08 }
   }
 
-  const addDraft = (kind: BoardElementKind, ref: string | undefined, geom: Partial<Rect>, fields: ElementPatch) => {
+  let nudged = 0
+  const addDraft = (kind: BoardElementKind, ref: string | undefined, geom: Partial<Rect>, fields: ElementPatch, allowOverlap = false) => {
     const size = BOARD_ELEMENT_SIZES[kind] ?? BOARD_ELEMENT_SIZES.rect
     const fw = geom.fw ?? size.w / canvas.w
     const fh = geom.fh ?? size.h / canvas.h
     // No position: cascade from the middle so a batch doesn't stack on one spot.
     const step = cascade++ * 0.03
-    const rect = fit({ fw, fh, fx: geom.fx ?? 0.5 - fw / 2 + step, fy: geom.fy ?? 0.5 - fh / 2 + step })
+    let rect = fit({ fw, fh, fx: geom.fx ?? 0.5 - fw / 2 + step, fy: geom.fy ?? 0.5 - fh / 2 + step })
+    // A solid box never lands on another one: it moves to the nearest clear spot.
+    if (isSolid(kind) && !allowOverlap) {
+      const taken = [...rects].filter(([key, r]) => !removed.has(key) && isSolid(r.kind)).map(([, r]) => r)
+      const spot = nearestClearSpot(rect, taken)
+      if (spot !== rect) { rect = spot; nudged++ }
+    }
     const element: ElementDraft = { ...boardElementDefaults(kind), ...rect, ...fields }
     if (kind === 'note' && fields.media === undefined) delete element.media
     plan.adds.push({ ...(ref ? { ref } : {}), element })
-    rects.set(ref ? `ref:${ref}` : `add:${plan.adds.length}`, rect)
+    rects.set(ref ? `ref:${ref}` : `add:${plan.adds.length}`, { ...rect, kind })
     return rect
   }
 
@@ -274,7 +339,7 @@ export function planElementOps(
         const ref = typeof raw.ref === 'string' && raw.ref ? raw.ref.slice(0, 40) : undefined
         const fields = readFields(raw, kind, warn, endpoint)
         if (fields.from && fields.to) bound(kind, fields.from, fields.to, fields, ref)
-        else addDraft(kind, ref, readGeom(raw), fields)
+        else addDraft(kind, ref, readGeom(raw), fields, raw.overlap === true)
         break
       }
       case 'update': {
@@ -286,7 +351,7 @@ export function planElementOps(
           const cur = rects.get(id)!
           const next = fit({ ...cur, ...g })
           Object.assign(patch, next)
-          rects.set(id, next)
+          rects.set(id, { ...next, kind: cur.kind })
         }
         if (Object.keys(patch).length) plan.updates.push({ id, patch })
         break
@@ -323,6 +388,15 @@ export function planElementOps(
         queue.splice(qi + 1, 0, ...ops)
         break
       }
+      case 'present': {
+        const p = (plan.present ??= { ids: [], refs: [] })
+        for (const k of Array.isArray(raw.ids) ? raw.ids.filter((x): x is string => typeof x === 'string') : []) {
+          if (rects.has(`ref:${k}`)) p.refs.push(k)
+          else if (rects.has(k)) p.ids.push(k)
+          else warn(`present: no frame "${k}".`)
+        }
+        break
+      }
       case 'focus': {
         const list = Array.isArray(raw.ids) ? raw.ids.filter((x): x is string => typeof x === 'string') : []
         const f = (plan.focus ??= { ids: [], refs: [], added: false, all: false })
@@ -342,9 +416,10 @@ export function planElementOps(
         break
       }
       default:
-        warn(`Unknown op "${String(raw.op)}". Ops: add, update, remove, connect, diagram, template, focus, list.`)
+        warn(`Unknown op "${String(raw.op)}". Ops: add, update, remove, connect, diagram, template, focus, present, list.`)
     }
   }
+  if (nudged) warn(`Moved ${nudged} new box${nudged === 1 ? '' : 'es'} to the nearest clear spot — ${nudged === 1 ? 'it' : 'they'} would have covered another box (add overlap:true to allow it). For connected ideas, op "diagram" lays everything out for you.`)
   return plan
 }
 

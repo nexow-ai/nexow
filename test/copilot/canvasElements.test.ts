@@ -20,10 +20,11 @@ describe('planElementOps', () => {
     const [a, b, c, d] = plan.adds.map((x) => x.element)
     expect(a!.color).toBe('#bbf7d0')
     expect(b!.fx).toBeGreaterThan(a!.fx)
-    // Past one viewport is legal now (the canvas scrolls to it); negative space is not.
+    // Past one viewport is legal (the canvas scrolls to it), and so is left of / above
+    // the origin: the host moves the whole board back onto it (normalizeBoardOrigin).
     expect(c!.fx).toBe(5)
     expect(c!.fw).toBe(9)
-    expect(c!.fy).toBe(0)
+    expect(c!.fy).toBe(-2)
     expect(c!.fh).toBeGreaterThan(0)
     // A runaway number still lands somewhere reachable.
     expect(d!.fx).toBeLessThanOrEqual(50)
@@ -128,8 +129,9 @@ describe('connector labels', () => {
     // Near the right edge it stays centred on its line (the canvas grows past 1)…
     const edge = widenForLabel({ fx: 0.99, fy: 0, fw: 0.01, fh: 0.2 }, 'ok')
     expect(edge.fx + edge.fw / 2).toBeCloseTo(0.995)
-    // …and near the left edge it is floored at the origin.
-    expect(widenForLabel({ fx: 0, fy: 0, fw: 0.01, fh: 0.2 }, 'ok').fx).toBe(0)
+    // …and near the left edge too (the board is moved back onto the origin as a whole).
+    const left = widenForLabel({ fx: 0, fy: 0, fw: 0.01, fh: 0.2 }, 'ok')
+    expect(left.fx + left.fw / 2).toBeCloseTo(0.005)
     expect(widenForLabel({ fx: 0.1, fy: 0, fw: 0.5, fh: 0.2 }, 'long enough already')).toMatchObject({ fw: 0.5 })
     expect(widenForLabel({ fx: 0.1, fy: 0, fw: 0.02, fh: 0.2 }, undefined).fw).toBe(0.02)
   })
@@ -337,6 +339,64 @@ describe('board templates', () => {
     expect(bad.adds).toHaveLength(0)
     expect(bad.warnings.join()).toMatch(/Unknown template/)
   })
+
+  it('builds a flowchart: terminators, decisions, branches by label, and a stop', () => {
+    const plan = planElementOps([{
+      op: 'template', name: 'flowchart', title: 'Orders',
+      steps: ['Start', 'Receive order', { label: 'In stock?', next: [{ to: 'Ship', label: 'yes' }, { to: 'backorder', label: 'no' }] }, { label: 'Ship', next: 'End' }, { id: 'backorder', label: 'Backorder', next: [] }, 'End']
+    }], [])
+    expect(plan.warnings).toEqual([])
+    const shape = (label: string) => plan.adds.find((a) => a.element.content === label)!.element.kind
+    expect(shape('Start')).toBe('ellipse')
+    expect(shape('End')).toBe('ellipse')
+    expect(shape('In stock?')).toBe('diamond')
+    expect(shape('Receive order')).toBe('rect')
+    const arrows = plan.adds.filter((a) => a.element.kind === 'arrow').map((a) => a.element.content ?? '')
+    // start→receive, receive→decision, yes, no, ship→end; nothing out of Backorder.
+    expect(arrows).toHaveLength(5)
+    expect(arrows).toEqual(expect.arrayContaining(['yes', 'no']))
+    expect(plan.adds.some((a) => a.element.kind === 'frame' && a.element.content === 'Orders')).toBe(true)
+  })
+
+  it('builds swimlanes with each step in its lane, joined in order', () => {
+    const plan = planElementOps([{ op: 'template', name: 'swimlane', lanes: ['Customer', 'Shop'], steps: [{ lane: 'Customer', label: 'Order' }, { lane: 'Shop', label: 'Pack' }, { lane: 'Nobody', label: 'x' }, { lane: 'Customer', label: 'Receive' }] }], [])
+    const lanes = plan.adds.filter((a) => a.element.kind === 'frame').map((a) => a.element)
+    expect(lanes.map((l) => l.content)).toEqual(['Customer', 'Shop'])
+    const step = (label: string) => plan.adds.find((a) => a.element.content === label)!.element
+    const inLane = (e: { fy: number, fh: number }, l: { fy: number, fh: number }) => e.fy >= l.fy && e.fy + e.fh <= l.fy + l.fh + 1e-9
+    expect(inLane(step('Order'), lanes[0]!)).toBe(true)
+    expect(inLane(step('Pack'), lanes[1]!)).toBe(true)
+    expect(plan.adds.filter((a) => a.element.kind === 'arrow')).toHaveLength(2)
+  })
+
+  it('builds a retro, a fishbone and a customer journey', () => {
+    const retro = planElementOps([{ op: 'template', name: 'retro', went_well: ['a'], to_improve: ['b', 'c'], actions: [] }], [])
+    expect(retro.adds.filter((a) => a.element.kind === 'frame').map((a) => a.element.content)).toEqual(['Went well', 'To improve', 'Actions'])
+    expect(retro.adds.filter((a) => a.element.kind === 'note')).toHaveLength(3)
+
+    const fish = planElementOps([{ op: 'template', name: 'fishbone', problem: 'Churn', causes: [{ category: 'Price', items: ['too high'] }, { category: 'Support', items: [] }, { category: 'Product' }] }], [])
+    expect(fish.warnings).toEqual([])
+    const head = fish.adds.find((a) => a.element.content === 'Churn')!.element
+    const lines = fish.adds.filter((a) => a.element.kind === 'line' || a.element.kind === 'arrow')
+    // A spine into the head plus one bone per cause.
+    expect(lines).toHaveLength(4)
+    const spine = lines.find((a) => a.element.kind === 'arrow')!.element
+    expect(spine.to).toMatchObject({ side: 'l' })
+    const bones = fish.adds.filter((a) => a.element.kind === 'rect' && a.element !== head).map((a) => a.element)
+    // Causes alternate above and below the spine.
+    expect(bones[0]!.fy).toBeLessThan(head.fy)
+    expect(bones[1]!.fy).toBeGreaterThan(head.fy + head.fh)
+
+    const journey = planElementOps([{ op: 'template', name: 'customer_journey', stages: [{ name: 'Discover', actions: ['search'], pains: ['ads'] }, { name: 'Buy', actions: ['pay'] }] }], [])
+    expect(journey.adds.filter((a) => a.element.kind === 'frame').map((a) => a.element.content)).toEqual(['Discover', 'Buy'])
+    // Only the rows some stage fills.
+    expect(journey.adds.filter((a) => a.element.kind === 'text').map((a) => a.element.content)).toEqual(['Actions', 'Pain points'])
+    expect(journey.adds.filter((a) => a.element.kind === 'note')).toHaveLength(3)
+
+    for (const [name, want] of [['flowchart', /steps/], ['swimlane', /lanes/], ['fishbone', /problem/], ['customer_journey', /stages/]] as const) {
+      expect(planElementOps([{ op: 'template', name }], []).warnings.join()).toMatch(want)
+    }
+  })
 })
 
 describe('canvas_elements tool — focus', () => {
@@ -362,5 +422,50 @@ describe('canvas_elements tool — focus', () => {
     await makeAppToolExecutor(d)('canvas_elements', { ops: [{ op: 'focus', ids: ['e1'] }] })
     expect(apply).not.toHaveBeenCalled()
     expect(focus).toHaveBeenCalledWith(['e1'])
+  })
+})
+
+describe('canvas_elements — present', () => {
+  it('collects frames to walk through, by id and by ref, in the order given', () => {
+    const frame = { id: 'f1', kind: 'frame' as const, fx: 0, fy: 0, fw: 0.5, fh: 0.5 }
+    const plan = planElementOps([{ op: 'add', kind: 'frame', ref: 'b', content: 'B' }, { op: 'present', ids: ['b', 'f1', 'nope'] }], [frame])
+    expect(plan.present).toEqual({ ids: ['f1'], refs: ['b'] })
+    expect(plan.warnings.join()).toMatch(/nope/)
+    expect(planElementOps([{ op: 'present' }], []).present).toEqual({ ids: [], refs: [] })
+  })
+})
+
+describe('diagram untangling', () => {
+  it('orders layers so edges stop crossing', async () => {
+    const { untangle } = await import('~/copilot/diagramLayout')
+    // a→y, b→x drawn in input order crosses; untangled, it doesn't.
+    const rows = [['a', 'b'], ['x', 'y']]
+    untangle(rows, [{ from: 'a', to: 'y' }, { from: 'b', to: 'x' }])
+    const crossing = rows[0]!.indexOf('a') < rows[0]!.indexOf('b') !== rows[1]!.indexOf('y') < rows[1]!.indexOf('x')
+    expect(crossing).toBe(false)
+  })
+})
+
+describe('keeping boxes apart', () => {
+  it('moves a new box off one it would cover, and says so', () => {
+    const plan = planElementOps([
+      { op: 'add', kind: 'rect', ref: 'a', x: 0.1, y: 0.1, w: 0.2, h: 0.1 },
+      { op: 'add', kind: 'rect', ref: 'b', x: 0.15, y: 0.12, w: 0.2, h: 0.1 },
+      { op: 'add', kind: 'text', content: 'caption', x: 0.1, y: 0.1, w: 0.2, h: 0.1 },
+      { op: 'add', kind: 'note', x: 0.1, y: 0.1, w: 0.1, h: 0.1, overlap: true }
+    ], [])
+    const [a, b, text, note] = plan.adds.map((x) => x.element)
+    const clear = b!.fx >= a!.fx + a!.fw || b!.fx + b!.fw <= a!.fx || b!.fy >= a!.fy + a!.fh || b!.fy + b!.fh <= a!.fy
+    expect(clear).toBe(true)
+    // Text may sit on things; overlap:true opts out.
+    expect(text!.fx).toBe(0.1)
+    expect(note!.fx).toBe(0.1)
+    expect(plan.warnings.join()).toMatch(/Moved 1 new box/)
+  })
+
+  it('lists boxes that cover each other', async () => {
+    const { overlappingElements } = await import('~/copilot/canvasElements')
+    const box = (id: string, fx: number, kind = 'rect') => ({ id, kind, fx, fy: 0, fw: 0.2, fh: 0.2 }) as BoardElement
+    expect(overlappingElements([box('a', 0), box('b', 0.1), box('c', 0.5), box('f', 0, 'frame')])).toEqual([['a', 'b']])
   })
 })
