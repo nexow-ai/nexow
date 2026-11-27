@@ -5,7 +5,7 @@
 
 import {
   BOARD_ELEMENT_DIRS, BOARD_ELEMENT_KINDS, BOARD_ELEMENT_SIZES, BOARD_HEADS, BOARD_ROUTES, BOARD_SIDES,
-  boardElementDefaults, isBoardLinearKind, isBoardMediaKind, isBoardShapeKind, parseNoteMedia, safeLinkHref,
+  boardElementDefaults, isBoardLinearKind, isBoardMediaKind, isBoardRotatableKind, isBoardShapeKind, normalizeRotation, parseNoteMedia, parseStrokePoints, safeLinkHref,
   type BoardElement, type BoardElementDir, type BoardElementKind, type BoardEndpoint, type BoardHead, type BoardRoute, type BoardSide
 } from '~/utils/dashboard/boardElement'
 import { connectorCache, type FracBox } from '~/utils/dashboard/connectorPath'
@@ -80,6 +80,16 @@ function readFields(
   if (BOARD_ELEMENT_DIRS.includes(raw.dir as BoardElementDir)) out.dir = raw.dir as BoardElementDir
   if (BOARD_ROUTES.includes(raw.route as BoardRoute)) out.route = raw.route as BoardRoute
   if (BOARD_HEADS.includes(raw.head as BoardHead)) out.head = raw.head as BoardHead
+  if (finite(raw.rotation)) {
+    if (kind && !isBoardRotatableKind(kind)) warn('rotation does not apply to lines, arrows or frames.')
+    // 0 clears it (an update straightening an element).
+    else out.rotation = normalizeRotation(raw.rotation)
+  }
+  if (raw.points !== undefined && kind === 'draw') {
+    const p = parseStrokePoints(raw.points)
+    if (p) out.points = p
+    else warn('Ignored points: a flat [x,y, x,y, …] list of fractions (0..1) of the box.')
+  }
   if (typeof raw.src === 'string') {
     if (kind === 'link') {
       if (safeLinkHref(raw.src)) out.src = raw.src.trim()
@@ -405,7 +415,7 @@ export function describeElements(els: BoardElement[], limit = 60, offset = 0): s
     const text = (e.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)
     const link = e.from && e.to ? ` ${ep(e.from)}→${ep(e.to)}${e.route ? ` ${e.route}` : ''}` : ''
     const src = e.kind === 'link' && e.src ? ` <${e.src.slice(0, 80)}>` : isBoardMediaKind(e.kind) && e.src ? ' +src' : ''
-    return `- ${e.id} ${e.kind} at (${f(e.fx)},${f(e.fy)}) ${f(e.fw)}×${f(e.fh)}${link}${text ? ` "${text}"` : ''}${src}${e.media ? ` +${e.media.kind}` : ''}${e.locked ? ' [locked]' : ''}`
+    return `- ${e.id} ${e.kind} at (${f(e.fx)},${f(e.fy)}) ${f(e.fw)}×${f(e.fh)}${link}${text ? ` "${text}"` : ''}${src}${e.media ? ` +${e.media.kind}` : ''}${e.rotation ? ` rotated ${e.rotation}°` : ''}${e.locked ? ' [locked]' : ''}`
   })
   const more = els.length - offset - page.length
   return `${els.length} board element(s)${offset ? `, from #${offset + 1}` : ''}:\n${rows.join('\n')}${more > 0 ? `\n… ${more} more (op:"list", offset:${offset + page.length})` : ''}`

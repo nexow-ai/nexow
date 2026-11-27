@@ -175,6 +175,33 @@ describe('BoardElementBox', () => {
     expect(element.content).toBe('- [ ] one\n- [x] two')
   })
 
+  it('turns a rotated element and offers the rotate handle', async () => {
+    const { wrapper } = await mount({ element: { ...photo(), rotation: 30 } })
+    expect(wrapper.find('div.group\\/board').attributes('style')).toContain('rotate(30deg)')
+    expect(wrapper.find('[data-board-grip][role="slider"]').exists()).toBe(true)
+  })
+
+  it('resizes a turned box along its own axes, keeping the opposite edge in place', async () => {
+    // Turned 90°: its own x axis points down the screen.
+    const { wrapper, element } = await mount({ element: { ...photo(), rotation: 90 }, identityPoint: true })
+    const right = wrapper.findAll('[data-board-grip][aria-orientation="vertical"]')[0]!
+    await right.trigger('pointerdown', { button: 0, clientX: 500, clientY: 500 })
+    await right.trigger('pointermove', { clientX: 500, clientY: 580 })
+    await nextFrames()
+    expect(element.fw).toBeCloseTo(0.38, 5) // +80px along its own x = down the screen
+    expect(element.fh).toBeCloseTo(0.25, 5)
+    // The centre moved 40px down the screen, so the left (top on screen) edge stayed put.
+    expect((element.fx + element.fw / 2) * 1000).toBeCloseTo(250, 3)
+    expect((element.fy + element.fh / 2) * 800).toBeCloseTo(260 + 40, 3)
+  })
+
+  it('draws a pen stroke from its points, hit on the stroke only', async () => {
+    const { wrapper } = await mount({ element: { id: 'ink', kind: 'draw', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.1, points: [0, 0, 0.5, 1, 1, 0], thickness: 3 } })
+    expect(wrapper.find('div.group\\/board').classes()).toContain('pointer-events-none')
+    const paths = wrapper.findAll('svg path')
+    expect(paths.some((p) => p.attributes('d') === 'M0,0 Q100,80 150,40 L200,0')).toBe(true)
+  })
+
   it('draws the new shapes as a path', async () => {
     const { wrapper } = await mount({ element: { id: 'd', kind: 'diamond', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.2 } })
     expect(wrapper.find('svg path').attributes('d')).toMatch(/^M/)

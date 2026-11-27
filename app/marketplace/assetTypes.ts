@@ -32,7 +32,7 @@ import type { WidgetArtifact } from '~/types/profileFeed'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import { normalizeFiles, type WidgetFile } from '~/widgets/files'
-import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, BOARD_HEADS, BOARD_ROUTES, isBoardLinearKind, parseEndpoint, parseNoteMedia, type BoardElement, type BoardElementKind, type BoardElementDir, type BoardHead, type BoardRoute } from '~/utils/dashboard/boardElement'
+import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, BOARD_HEADS, BOARD_ROUTES, isBoardLinearKind, isBoardRotatableKind, normalizeRotation, parseEndpoint, parseNoteMedia, parseStrokePoints, type BoardElement, type BoardElementKind, type BoardElementDir, type BoardHead, type BoardRoute } from '~/utils/dashboard/boardElement'
 
 export type AssetKind = 'widget' | 'screen' | 'workspace' | 'bot' | 'agent' | 'theme'
 
@@ -691,7 +691,9 @@ export function parseBoardElements(value: unknown): BoardElement[] {
         ? { from: parseEndpoint(raw.from)!, to: parseEndpoint(raw.to)! }
         : {}),
       ...(BOARD_ROUTES.includes(raw.route as BoardRoute) ? { route: raw.route as BoardRoute } : {}),
-      ...(BOARD_HEADS.includes(raw.head as BoardHead) ? { head: raw.head as BoardHead } : {})
+      ...(BOARD_HEADS.includes(raw.head as BoardHead) ? { head: raw.head as BoardHead } : {}),
+      ...(typeof raw.rotation === 'number' && isBoardRotatableKind(raw.kind as string) && normalizeRotation(raw.rotation) !== undefined ? { rotation: normalizeRotation(raw.rotation)! } : {}),
+      ...(raw.kind === 'draw' && parseStrokePoints(raw.points) ? { points: parseStrokePoints(raw.points)! } : {})
     })
   }
   return out

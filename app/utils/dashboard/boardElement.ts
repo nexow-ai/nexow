@@ -13,7 +13,9 @@ export const BOARD_ELEMENT_KINDS = [
   'diamond', 'triangle', 'hexagon', 'parallelogram', 'cylinder',
   // Content cards: a titled section, a link, a markdown doc, a checklist, a mermaid
   // diagram or chart. Their text lives in `content` like every other kind.
-  'frame', 'link', 'doc', 'checklist', 'mermaid'
+  'frame', 'link', 'doc', 'checklist', 'mermaid',
+  // A freehand pen stroke: `points` inside its box, drawn like a line (color, thickness).
+  'draw'
 ] as const
 export type BoardElementKind = (typeof BOARD_ELEMENT_KINDS)[number]
 
@@ -92,6 +94,40 @@ export interface BoardElement {
   route?: BoardRoute
   /** Lines/arrows: which ends get an arrowhead. Absent = the kind decides (arrow → end). */
   head?: BoardHead
+  /** Degrees clockwise about the box's centre. Absent = upright. Lines and frames don't turn. */
+  rotation?: number
+  /** Pen strokes: x,y pairs as fractions (0..1) of the element's own box, so moving or
+   *  resizing the box moves and stretches the stroke. */
+  points?: number[]
+}
+
+/** Can this kind be turned? A connector's angle is its ends'; a frame holds an upright region. */
+export const isBoardRotatableKind = (k: string): boolean => !isBoardLinearKind(k) && k !== 'frame'
+
+/** An angle in degrees as stored: (-180, 180], a tenth of a degree, upright = undefined. */
+export function normalizeRotation(deg: number): number | undefined {
+  if (!Number.isFinite(deg)) return undefined
+  let a = ((deg % 360) + 360) % 360
+  if (a > 180) a -= 360
+  a = Math.round(a * 10) / 10
+  // `=== 0` matches -0 too.
+  return a === 0 ? undefined : a
+}
+
+/** The most points one stroke keeps (x,y pairs); a longer one is thinned. */
+export const MAX_STROKE_POINTS = 1000
+
+/** A pen stroke's points from untrusted input: finite x,y pairs clamped to the box. */
+export function parseStrokePoints(v: unknown): number[] | undefined {
+  if (!Array.isArray(v) || v.length < 4) return undefined
+  const nums = v.filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+  if (nums.length !== v.length || nums.length % 2) return undefined
+  const step = Math.max(1, Math.ceil(nums.length / 2 / MAX_STROKE_POINTS))
+  const out: number[] = []
+  for (let i = 0; i < nums.length; i += 2 * step) {
+    out.push(Math.round(Math.min(1, Math.max(0, nums[i]!)) * 1e4) / 1e4, Math.round(Math.min(1, Math.max(0, nums[i + 1]!)) * 1e4) / 1e4)
+  }
+  return out.length >= 4 ? out : undefined
 }
 
 /** A bound end, or undefined for a free point / nothing. */
@@ -164,7 +200,8 @@ export const BOARD_ELEMENT_SIZES: Record<BoardElementKind, { w: number; h: numbe
   link: { w: 300, h: 110 },
   doc: { w: 380, h: 340 },
   checklist: { w: 260, h: 220 },
-  mermaid: { w: 480, h: 340 }
+  mermaid: { w: 480, h: 340 },
+  draw: { w: 200, h: 120 }
 }
 
 /** Ink swatches ('' = follow the theme's text color). */
@@ -209,7 +246,7 @@ export function boardElementDefaults(kind: BoardElementKind): Pick<BoardElement,
     src: '',
     color: kind === 'note' ? BOARD_NOTE_COLORS[0] : '',
     fontSize: kind === 'doc' || kind === 'checklist' || kind === 'link' ? 14 : 16,
-    thickness: 2,
+    thickness: kind === 'draw' ? 3 : 2,
     filled: kind !== 'frame',
     dir: 'h'
   }
@@ -235,6 +272,8 @@ export function boardElementHasContent(el: Pick<BoardElement, 'kind' | 'src' | '
   // A frame's title names a region of the canvas — meaningless as a row in a column.
   if (el.kind === 'frame') return false
   if (el.kind === 'link') return !!safeLinkHref(el.src)
+  // A scribble's meaning is where it was drawn.
+  if (el.kind === 'draw') return false
   return !!(el.content ?? '').trim()
 }
 
@@ -292,6 +331,12 @@ export function cleanBoardElement(raw: unknown): Omit<BoardElement, 'id'> | null
   if (BOARD_HEADS.includes(r.head as BoardHead)) out.head = r.head as BoardHead
   const media = parseNoteMedia(r.media)
   if (media && kind === 'note') out.media = media
+  if (num(r.rotation) && isBoardRotatableKind(kind)) {
+    const rot = normalizeRotation(r.rotation)
+    if (rot !== undefined) out.rotation = rot
+  }
+  const points = kind === 'draw' ? parseStrokePoints(r.points) : undefined
+  if (points) out.points = points
   const from = parseEndpoint(r.from)
   const to = parseEndpoint(r.to)
   if (from && to && isBoardLinearKind(kind)) { out.from = from; out.to = to }

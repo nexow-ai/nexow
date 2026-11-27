@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Dashboard, Widget } from '~/composables/widgets/useDashboards'
 import { DEFAULT_PX } from '~/utils/dashboard/layout'
-import type { FracBox } from '~/utils/dashboard/connectorPath'
+import { connectorPorts, type FracBox } from '~/utils/dashboard/connectorPath'
 import { useAppearance } from '~/composables/settings/useAppearance'
 import { isRecordingScreen } from '~/composables/ui-chrome/useScreenRecorder'
 // The canvas's logic, one concern per module (~/widgets/dashboards/canvas). This
@@ -22,6 +22,7 @@ import { createCanvasMenuItems } from '~/widgets/dashboards/canvas/canvasMenu'
 import { useCanvasViewport } from '~/widgets/dashboards/canvas/useCanvasViewport'
 import { useConnectorCache } from '~/widgets/dashboards/canvas/useConnectorCache'
 import { useBoardClipboard } from '~/widgets/dashboards/canvas/useBoardClipboard'
+import { useBoardTools } from '~/widgets/dashboards/canvas/useBoardTools'
 
 // `active` = this is the visible screen of its workspace. Defaults true so a
 // standalone canvas (tests / non-workspace hosts) stays fully live.
@@ -191,6 +192,8 @@ const boardBoxes = computed<ReadonlyMap<string, FracBox>>(() => {
   for (const e of boardElements.value) m.set(e.id, e)
   return m
 })
+// Arrows sharing a side of a box fan out along it (see connectorPorts).
+const boardPorts = computed(() => connectorPorts(boardElements.value, boardBoxes.value, size.value))
 
 // id -> widget index for this dashboard, rebuilt only when the widget list
 // changes. Shared by membersByGroup and the link anchors so neither re-scans the
@@ -305,7 +308,8 @@ const groupSelection = useCanvasSelection({
   size, point: canvasPoint, selection, zoom: () => zoom.value, beginGesture, endGesture, edgeAutoScroll,
   update: (id, patch) => updateWidget(props.dashboard.id, id, patch),
   updateGroup: (id, patch) => { const g = props.dashboard.groups?.find(g => g.id === id); if (g && !g.locked) Object.assign(g, patch) },
-  boardSelection: selectedBoardIds
+  boardSelection: selectedBoardIds,
+  updateBoard: (id, patch) => updateBoardElement(props.dashboard.id, id, patch, { withSnapshot: false })
 })
 
 // Boxes read the canvas size + sibling set + reflow state from here by inject,
@@ -326,6 +330,7 @@ provideCanvasContext({
   groupDragIds: groupSelection.movingIds,
   boardElements,
   boardBoxes,
+  boardPorts,
   boardSelection: selectedBoardIds,
   selectBoard,
   boardGuides
@@ -406,6 +411,23 @@ const {
   dashboard: getDashboard, toast, isPhone, widgetHasContent, removeWidget, clearWidgets, undo, t
 })
 
+// Pen, find, minimap, presenting the frames, export (see useBoardTools).
+const boardTools = useBoardTools({
+  dashboardId: () => props.dashboard.id,
+  dashboardName: () => props.dashboard.name,
+  elements: boardElements,
+  widgets: () => props.dashboard.widgets,
+  canvasEl, size, zoom,
+  point: canvasPoint,
+  setZoom: (z) => setCanvasZoom(z, props.dashboard.id),
+  locked: () => locked.value,
+  active: () => screenVisible.value,
+  applyBoardPlan,
+  selectBoard: (id) => selectBoard(id),
+  clearSelection: () => { selectedBoardIds.value = []; selection.clear() }
+})
+const { penOn, penPreview, penColor, penWidth, penDown } = boardTools
+
 // Right-click context menu for the canvas.
 const menuItems = createCanvasMenuItems({
   dashboard: getDashboard, t, kbdsFor, locked, reflow, zoom, allowXScroll, allowYScroll, boardElements,
@@ -413,7 +435,7 @@ const menuItems = createCanvasMenuItems({
   toggleTray, showReportBugModal, exportingScreen, importingScreen, exportScreen, importScreen,
   isCollabGuest, collabSession, collabInviteOpen, shareHost, confirmClearOpen, confirmRemoveOpen,
   dashboards, activeWorkspace, addWidget, showHiddenWidgets, focusWidget, setGroupActiveTab, toggleLock, zoomCanvas, resetCanvasZoom, toggleAllowXScroll,
-  toggleAllowYScroll, onInsertBoardKind, openHiggsfield, zoomToFit
+  toggleAllowYScroll, onInsertBoardKind, openHiggsfield, zoomToFit, boardTools
 })
 
 // Right-click context menu for empty canvas areas (widgets handle their own).
@@ -663,6 +685,25 @@ function onSwapBoxes(sourceId: string, targetId: string) {
         @cleared="selectedBoardIds = []"
       />
 
+      <!-- The pen: over everything while it's on, so a stroke can start anywhere; draws
+           in content px, like the element it becomes. -->
+      <div
+        v-if="penOn && !reflow"
+        class="absolute inset-0 z-[55] cursor-crosshair touch-none"
+        @pointerdown="penDown"
+      >
+        <svg class="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+          <path
+            v-if="penPreview"
+            :d="penPreview"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            :style="{ stroke: penColor || 'var(--ui-text, #334155)', strokeWidth: penWidth }"
+          />
+        </svg>
+      </div>
+
       <!-- Snap guides (one per axis) while a board element is dragged. -->
       <template v-if="boardGuides">
         <div
@@ -766,6 +807,17 @@ function onSwapBoxes(sourceId: string, targetId: string) {
     @insert="insertFromPalette"
     @start="startFromPalette"
     @generate="generateFromPalette"
+  />
+
+  <!-- Find, the presenter's bar, the pen's palette, the minimap — over the screen on display. -->
+  <DashboardBoardTools
+    v-if="active && workspaceActive && !reflow"
+    :tools="boardTools"
+    :elements="boardElements"
+    :boxes="topLevelItems"
+    :size="size"
+    :zoom="zoom"
+    :canvas-el="canvasEl"
   />
 
   <!-- Mounted only while open: closing unmounts it, which stops its poll. -->

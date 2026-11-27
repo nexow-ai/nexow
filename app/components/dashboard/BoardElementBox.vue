@@ -18,11 +18,14 @@ import {
   boardHeads,
   isBoardLinearKind,
   isBoardMediaKind,
+  isBoardRotatableKind,
   isBoardShapeKind,
+  normalizeRotation,
+  safeLinkHref,
   toggleChecklistItem
 } from '~/utils/dashboard/boardElement'
-import { connectorEnds, connectorPad, connectorRoute, DEFAULT_ROUTE, routeBounds, shiftEnd } from '~/utils/dashboard/connectorPath'
-import { shapePath } from '~/utils/dashboard/boardShapes'
+import { connectorPad, DEFAULT_ROUTE, routeBounds, routeConnector, shiftRoute } from '~/utils/dashboard/connectorPath'
+import { shapePath, strokePath } from '~/utils/dashboard/boardShapes'
 import { snapBox } from '~/utils/dashboard/boardSnap'
 import type { BoardSide } from '~/utils/dashboard/boardElement'
 import {
@@ -52,7 +55,7 @@ const solo = computed(() => props.solo)
 
 const { t } = useI18n({ useScope: 'global' })
 const canvas = useCanvasContext()
-const { updateBoardElement, removeBoardElement, applyBoardPlan, reorderBoardElements, beginGesture, endGesture } = useDashboards()
+const { updateBoardElement, removeBoardElement, applyBoardPlan, reorderBoardElements, settleBoardOrigin, beginGesture, endGesture } = useDashboards()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 const { uploadDashboardImage } = useDashboardImageUpload()
@@ -63,6 +66,8 @@ const isMedia = computed(() => isBoardMediaKind(props.element.kind))
 const isShape = computed(() => isBoardShapeKind(props.element.kind))
 const isLinear = computed(() => isBoardLinearKind(props.element.kind))
 const isFrame = computed(() => props.element.kind === 'frame')
+/** A freehand pen stroke. */
+const isDraw = computed(() => props.element.kind === 'draw')
 /** Content cards: rendered by BoardElementCard, edited as raw text. */
 const isCard = computed(() => ['link', 'doc', 'checklist', 'mermaid'].includes(props.element.kind))
 const hasSrc = computed(() => !!(props.element.src ?? '').trim())
@@ -179,18 +184,18 @@ const flowRect = computed(() => (canvas.reflow.value ? canvas.reflowRects.value.
  *  they write canvas fractions, which would move it on a DESKTOP while it sat
  *  still here. Rearranging on a phone goes through the stack (mobileOrder). */
 const stacked = computed(() => !!flowRect.value)
+/** Degrees this element is turned (never in the phone stack, never a line or frame). */
+const rotation = computed(() => (!stacked.value && isBoardRotatableKind(props.element.kind) ? props.element.rotation ?? 0 : 0))
 
 // A bound connector (from/to set) is drawn between its two boxes, wherever they are
 // now: its own box is the route's bounds, and the path is re-routed inside it. When an
 // end's box is gone it falls back to the stored box, drawn the legacy way.
 const connector = computed(() => {
   if (!isLinear.value || flowRect.value) return null
-  const ends = connectorEnds(props.element, canvas.boardBoxes?.value ?? new Map(), canvas.size.value)
-  if (!ends) return null
-  const route = props.element.route ?? DEFAULT_ROUTE
-  const abs = connectorRoute(ends[0], ends[1], route)
+  const abs = routeConnector(props.element, canvas.boardBoxes?.value ?? new Map(), canvas.size.value, canvas.boardPorts?.value.get(props.element.id))
+  if (!abs) return null
   const b = routeBounds(abs.pts, connectorPad(props.element.thickness))
-  const local = connectorRoute(shiftEnd(ends[0], b.x, b.y), shiftEnd(ends[1], b.x, b.y), route)
+  const local = shiftRoute(abs, props.element.route ?? DEFAULT_ROUTE, -b.x, -b.y)
   return { box: b, d: local.d, mid: local.mid, start: local.pts[0]!, end: local.pts[local.pts.length - 1]! }
 })
 
@@ -222,6 +227,9 @@ const zIndex = computed(() => {
 const ink = computed(() =>
   props.element.kind === 'note' ? '#1f2937' : props.element.color || 'var(--ui-text, #334155)'
 )
+/** A shape's colour is its outline and tint; its words stay in the reading colour —
+ *  red text on a red-tinted box on a dark board is unreadable. */
+const labelInk = computed(() => (isShape.value ? 'var(--ui-text-highlighted, #0f172a)' : ink.value))
 const fontSize = computed(() => props.element.fontSize ?? 16)
 const thickness = computed(() => props.element.thickness ?? 2)
 const hasContent = computed(() => !!(props.element.content ?? '').trim())
@@ -285,6 +293,10 @@ function clamp(v: number, lo: number, hi: number): number {
 // which grows the canvas, so the board never runs out of room. Otherwise the canvas
 // edge is the wall.
 const GROW_SLACK = 0.5
+// And as far past the left / top edge: let go there and the whole board moves right /
+// down to make room (settleBoardOrigin), so it grows that way too.
+const minFx = () => (canvas.allowXScroll.value ? -GROW_SLACK : 0)
+const minFy = () => (canvas.allowYScroll.value ? -GROW_SLACK : 0)
 function maxFx(): number {
   const s = canvas.size.value
   if (!canvas.allowXScroll.value || !s.w) return 1
@@ -390,6 +402,8 @@ function onRootPointerDown(e: PointerEvent) {
     e.preventDefault()
     window.getSelection()?.removeAllRanges()
   }
+  // Part of a selection that has widgets in it too: the canvas drags the whole set.
+  if (props.selected && !frozen.value && !stacked.value && canvas.startGroupDrag?.(e, props.element.id)) return
   startGesture(e, 'move')
 }
 
@@ -441,11 +455,11 @@ function onPointerMove(e: PointerEvent) {
       my += snap.dy
       canvas.boardGuides.value = snap.gx !== undefined || snap.gy !== undefined ? { x: snap.gx, y: snap.gy } : null
     }
-    // The whole set stops at the origin together, so nothing in it gets squashed.
-    mx = Math.max(mx, -groupMin.x)
-    my = Math.max(my, -groupMin.y)
-    const fx = clamp(gesture.fx + mx, 0, Math.max(0, maxFx() - props.element.fw))
-    const fy = clamp(gesture.fy + my, 0, Math.max(0, maxFy() - props.element.fh))
+    // The whole set stops at the same wall together, so nothing in it gets squashed.
+    mx = Math.max(mx, minFx() - groupMin.x)
+    my = Math.max(my, minFy() - groupMin.y)
+    const fx = clamp(gesture.fx + mx, minFx(), Math.max(0, maxFx() - props.element.fw))
+    const fy = clamp(gesture.fy + my, minFy(), Math.max(0, maxFy() - props.element.fh))
     pendingPatch = { fx, fy }
     if (coMovers.length) {
       const ddx = fx - gesture.fx
@@ -453,6 +467,13 @@ function onPointerMove(e: PointerEvent) {
       pendingMembers = coMovers.map((m) => ({ id: m.id, fx: m.fx + ddx, fy: m.fy + ddy }))
     }
   } else {
+    // A turned box resizes along its own axes: the pointer's travel is turned back into
+    // them, and afterwards the box is re-centred so the opposite edge stays put on screen.
+    const th = (rotation.value * Math.PI) / 180
+    const cos = Math.cos(th)
+    const sin = Math.sin(th)
+    const ldx = th ? (dx * s.w * cos + dy * s.h * sin) / s.w : dx
+    const ldy = th ? (-dx * s.w * sin + dy * s.h * cos) / s.h : dy
     const minFw = (isMedia.value ? MIN_MEDIA_W_PX : MIN_W_PX) / s.w
     const minFh = (isMedia.value ? MIN_MEDIA_H_PX : MIN_H_PX) / s.h
     const edge = gesture.edge
@@ -466,16 +487,21 @@ function onPointerMove(e: PointerEvent) {
     let right = gesture.fx + gesture.fw
     let bottom = gesture.fy + gesture.fh
 
-    if (movesLeft) left = clamp(gesture.fx + dx, 0, right - minFw)
-    if (movesRight) right = clamp(gesture.fx + gesture.fw + dx, left + minFw, maxFx())
-    if (movesTop) top = clamp(gesture.fy + dy, 0, bottom - minFh)
-    if (movesBottom) bottom = clamp(gesture.fy + gesture.fh + dy, top + minFh, maxFy())
+    if (movesLeft) left = clamp(gesture.fx + ldx, minFx(), right - minFw)
+    if (movesRight) right = clamp(gesture.fx + gesture.fw + ldx, left + minFw, maxFx())
+    if (movesTop) top = clamp(gesture.fy + ldy, minFy(), bottom - minFh)
+    if (movesBottom) bottom = clamp(gesture.fy + gesture.fh + ldy, top + minFh, maxFy())
 
-    pendingPatch = {
-      fx: left,
-      fy: top,
-      fw: Math.max(minFw, right - left),
-      fh: Math.max(minFh, bottom - top)
+    const fw = Math.max(minFw, right - left)
+    const fh = Math.max(minFh, bottom - top)
+    pendingPatch = { fx: left, fy: top, fw, fh }
+    if (th) {
+      // Where the new box's centre lands once turned about the old one's.
+      const ox = ((left + right) / 2 - (gesture.fx + gesture.fw / 2)) * s.w
+      const oy = ((top + bottom) / 2 - (gesture.fy + gesture.fh / 2)) * s.h
+      const cx = (gesture.fx + gesture.fw / 2) * s.w + ox * cos - oy * sin
+      const cy = (gesture.fy + gesture.fh / 2) * s.h + ox * sin + oy * cos
+      pendingPatch = { fx: cx / s.w - fw / 2, fy: cy / s.h - fh / 2, fw, fh }
     }
   }
   if (moveRaf == null) moveRaf = requestAnimationFrame(flushMove)
@@ -488,11 +514,51 @@ function onPointerUp() {
     cancelAnimationFrame(moveRaf)
     flushMove()
   }
-  if (gesture?.moved) endGesture()
+  if (gesture?.moved) {
+    settleBoardOrigin(props.dashboardId)
+    endGesture()
+  }
   gesture = null
   coMovers = []
   if (canvas.boardGuides) canvas.boardGuides.value = null
   interacting.value = false
+}
+
+// ---- Rotation -----------------------------------------------------------------
+// The handle above the box turns it about its centre: the angle from the centre to the
+// pointer (screen space — every zoom scales both alike). It settles on 0/90/180/270
+// within a few degrees, and Shift steps by 15°. One undo step; double-click straightens.
+const rootEl = ref<HTMLElement | null>(null)
+const ROTATE_SNAP = 4
+function startRotate(e: PointerEvent) {
+  if (frozen.value || stacked.value || e.button !== 0 || !rootEl.value) return
+  e.preventDefault()
+  const r = rootEl.value.getBoundingClientRect()
+  const cx = r.left + r.width / 2
+  const cy = r.top + r.height / 2
+  beginGesture()
+  interacting.value = true
+  const move = (ev: PointerEvent) => {
+    if (ev.pointerId !== e.pointerId) return
+    let a = (Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180) / Math.PI + 90
+    if (ev.shiftKey) a = Math.round(a / 15) * 15
+    else {
+      const q = Math.round(a / 90) * 90
+      if (Math.abs(a - q) < ROTATE_SNAP) a = q
+    }
+    patch({ rotation: normalizeRotation(a) }, false)
+  }
+  const up = (ev: PointerEvent) => {
+    if (ev.pointerId !== e.pointerId) return
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    interacting.value = false
+    endGesture()
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 
 // ---- Text editing -----------------------------------------------------------
@@ -503,7 +569,7 @@ const editing = ref(false)
 const textEl = ref<HTMLElement | null>(null)
 
 function startEdit() {
-  if (frozen.value || editing.value || isMedia.value) return
+  if (frozen.value || editing.value || isMedia.value || isDraw.value) return
   // One undo point before the typing burst (content writes skip snapshots).
   patch({}, true)
   editing.value = true
@@ -731,15 +797,27 @@ function toggleChecklist(index: number) {
   if (frozen.value) return
   patch({ content: toggleChecklistItem(props.element.content, index) })
 }
+const { resolveSite } = useSitePreview()
 function setLinkUrl(e: Event) {
   const v = (e.target as HTMLInputElement).value.trim()
-  if (v !== (props.element.src ?? '')) patch({ src: v })
+  if (v === (props.element.src ?? '')) return
+  patch({ src: v })
+  // A blank card takes the page's own title and summary, so it reads (and the copilot
+  // sees it) as more than a URL. Never over what someone wrote.
+  const url = safeLinkHref(v)
+  if (url && !(props.element.content ?? '').trim()) {
+    void resolveSite(url).then((s) => {
+      const text = [s?.title, s?.description].filter(Boolean).join('\n').slice(0, 600)
+      if (text && !(props.element.content ?? '').trim() && props.element.src === v) patch({ content: text }, false)
+    })
+  }
 }
 const swatches = computed(() => (props.element.kind === 'note' ? BOARD_NOTE_COLORS : BOARD_PALETTE))
 
 // ---- SVG geometry -----------------------------------------------------------
 const shapePad = computed(() => Math.max(8, thickness.value))
 const shapeD = computed(() => (isShape.value ? shapePath(props.element.kind, box.value.w, box.value.h, shapePad.value) : null))
+const strokeD = computed(() => (isDraw.value ? strokePath(props.element.points, box.value.w, box.value.h) : ''))
 const heads = computed(() => boardHeads(props.element))
 // One path for every line: the routed one when bound, else the box's legacy diagonal.
 const lineD = computed(() => {
@@ -756,7 +834,9 @@ const toolbarFlip = computed(() => {
 })
 const toolbarScale = computed(() => {
   const z = canvas.zoom.value || 1
-  return z === 1 ? undefined : { transform: `scale(${1 / z})`, transformOrigin: `${box.value.y < 48 ? 'top' : 'bottom'} ${toolbarFlip.value ? 'right' : 'left'}` }
+  // A turned element's toolbar is turned back, so it always reads level.
+  const parts = [rotation.value ? `rotate(${-rotation.value}deg)` : '', z === 1 ? '' : `scale(${1 / z})`].filter(Boolean)
+  return parts.length ? { transform: parts.join(' '), transformOrigin: `${box.value.y < 48 ? 'top' : 'bottom'} ${toolbarFlip.value ? 'right' : 'left'}` } : undefined
 })
 const labelAt = computed(() => connector.value?.mid ?? { x: box.value.w / 2, y: box.value.h / 2 })
 const linePts = computed(() => {
@@ -789,15 +869,17 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       isArranging ? 'board-element--arranging' : '',
       // Lines and frames are hit on their stroke / title only, so what sits beneath
       // or inside them stays clickable (and a marquee can start inside a frame).
-      isLinear || isFrame ? 'pointer-events-none' : ''
+      isLinear || isFrame || isDraw ? 'pointer-events-none' : ''
     ]"
     :style="{
       left: `${box.x}px`,
       top: `${box.y}px`,
       width: `${box.w}px`,
       height: `${box.h}px`,
-      zIndex
+      zIndex,
+      transform: rotation ? `rotate(${rotation}deg)` : undefined
     }"
+    ref="rootEl"
     @pointerdown="onRootPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
@@ -960,6 +1042,21 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
       </template>
     </svg>
 
+    <!-- Pen stroke: hit on the stroke only, like a line -->
+    <svg v-else-if="isDraw" class="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+      <path v-if="selected" :d="strokeD" fill="none" stroke-linecap="round" stroke-linejoin="round" class="stroke-primary/40" :style="{ strokeWidth: thickness + 6 }" />
+      <path :d="strokeD" fill="none" stroke-linecap="round" stroke-linejoin="round" :style="{ stroke: ink, strokeWidth: thickness }" />
+      <path
+        :d="strokeD"
+        fill="none"
+        stroke="transparent"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        :class="frozen || stacked ? '' : 'cursor-move'"
+        :style="{ strokeWidth: Math.max(16, thickness + 12), pointerEvents: 'stroke' }"
+      />
+    </svg>
+
     <!-- Frame: a titled region; its stroke and title are the handles -->
     <svg v-else-if="isFrame" class="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
       <rect
@@ -1097,7 +1194,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
     </div>
 
     <div
-      v-else-if="!isMedia"
+      v-else-if="!isMedia && !isDraw"
       class="pointer-events-none absolute inset-0 flex items-center justify-center"
     >
       <div
@@ -1112,7 +1209,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
         :style="{
           fontSize: `${fontSize}px`,
           lineHeight: 1.35,
-          color: ink,
+          color: labelInk,
           background: isLinear && (hasContent || editing) ? 'var(--ui-bg, #ffffff)' : 'transparent'
         }"
         @input="onTextInput"
@@ -1123,7 +1220,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
         v-if="!hasContent && !editing"
         class="pointer-events-none absolute opacity-0 transition-opacity group-hover/board:opacity-40"
         :class="selected ? 'opacity-40' : ''"
-        :style="{ fontSize: `${fontSize}px`, color: ink }"
+        :style="{ fontSize: `${fontSize}px`, color: labelInk }"
       >{{ t('widget.board.placeholder') }}</span>
     </div>
 
@@ -1183,7 +1280,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
             @keydown.stop
             @change="setLinkUrl"
           >
-          <template v-if="isShape || isLinear">
+          <template v-if="isShape || isLinear || isDraw">
             <UTooltip :text="t('widget.board.thinner')">
               <UButton icon="i-lucide-minus" color="neutral" variant="ghost" size="xs" square :aria-label="t('widget.board.thinner')" @click="stepThickness(-1)" />
             </UTooltip>
@@ -1266,6 +1363,22 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
     <!-- Widget-style edge + corner grips (wide hit strips, visible pills) on every box.
          Hidden while stacked — the flow sizes the box, like WidgetBox's grips. -->
     <template v-if="!isLinear && selected && solo && !frozen && !stacked">
+      <div
+        v-if="!isFrame && !editing"
+        data-board-grip
+        role="slider"
+        :aria-label="t('widget.board.rotateHandle')"
+        :aria-valuenow="rotation"
+        aria-valuemin="-180"
+        aria-valuemax="180"
+        class="pointer-events-auto absolute left-1/2 top-0 z-20 flex cursor-grab touch-none flex-col items-center"
+        :style="{ transform: `translate(-50%, calc(-100% - 6px)) scale(${1 / (canvas.zoom.value || 1)})`, transformOrigin: 'bottom center' }"
+        @pointerdown.stop="startRotate"
+        @dblclick.stop="patch({ rotation: undefined })"
+      >
+        <span class="size-3.5 rounded-full border-2 border-primary bg-default shadow-sm" />
+        <span class="h-3 w-px bg-primary/60" />
+      </div>
       <div
         data-board-grip
         class="pointer-events-auto grip grip-h grip-always absolute inset-x-0 top-0 z-20 flex h-4 -translate-y-1/2 cursor-row-resize touch-none items-center justify-center"
@@ -1379,7 +1492,7 @@ const markerId = computed(() => `bd-ah-${props.element.id}`)
     </template>
 
     <!-- Anchor dots: drag one out to draw a connector bound to this box. -->
-    <template v-if="!isLinear && !frozen && !stacked && !editing && !locked">
+    <template v-if="!isLinear && !isDraw && !frozen && !stacked && !editing && !locked">
       <span
         v-for="side in ANCHORS"
         :key="side"

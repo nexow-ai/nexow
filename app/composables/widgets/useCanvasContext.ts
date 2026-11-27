@@ -9,7 +9,7 @@ import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { Rect } from '~/utils/dashboard/layout'
 import type { BoardElement } from '~/utils/dashboard/boardElement'
-import type { FracBox } from '~/utils/dashboard/connectorPath'
+import type { ConnectorPorts, FracBox } from '~/utils/dashboard/connectorPath'
 
 /** The part of the canvas on screen, in canvas CONTENT pixels (the unzoomed space
  *  fractions × `size` live in). At 100% it is the viewport at the scroll offset;
@@ -58,6 +58,8 @@ export interface CanvasContext {
   /** Every box a connector can attach to — board elements, free widgets and groups —
    *  by id, in fractions. Bound arrows are routed against this. */
   boardBoxes?: Ref<ReadonlyMap<string, FracBox>>
+  /** Where along their sides connector ends attach when several share one, by connector id. */
+  boardPorts?: Ref<ReadonlyMap<string, ConnectorPorts>>
   /** The selected board elements; a drag of one of them carries all of them. */
   boardSelection?: Ref<string[]>
   /** Select a board element (a connector drawn from an anchor selects itself). */

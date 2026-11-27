@@ -48,3 +48,15 @@ export function shapePath(kind: BoardElementKind, w: number, h: number, pad: num
       return null
   }
 }
+
+/** A pen stroke through `points` (x,y fractions of the box) scaled to w×h, smoothed
+ *  with a quadratic through each point's midpoint to the next. Empty with < 2 points. */
+export function strokePath(points: readonly number[] | undefined, w: number, h: number): string {
+  if (!points || points.length < 4) return ''
+  const x = (i: number) => points[2 * i]! * w
+  const y = (i: number) => points[2 * i + 1]! * h
+  const n = points.length / 2
+  let d = `M${f(x(0))},${f(y(0))}`
+  for (let i = 1; i < n - 1; i++) d += ` Q${f(x(i))},${f(y(i))} ${f((x(i) + x(i + 1)) / 2)},${f((y(i) + y(i + 1)) / 2)}`
+  return `${d} L${f(x(n - 1))},${f(y(n - 1))}`
+}

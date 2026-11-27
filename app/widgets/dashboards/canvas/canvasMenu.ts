@@ -8,6 +8,7 @@ import { FULLSCREEN_KBDS, type useShortcutConfig } from '~/composables/shortcuts
 import type { useScreenCollab } from '~/composables/collab/useScreenCollab'
 import type { useShareHost } from '~/composables/marketplace/useShareHost'
 import type { useScreenBundle } from '~/composables/widgets/useScreenBundle'
+import type { BoardTools } from '~/widgets/dashboards/canvas/useBoardTools'
 
 type Dashboards = ReturnType<typeof useDashboards>
 type ScreenBundle = ReturnType<typeof useScreenBundle>
@@ -60,6 +61,7 @@ export interface CanvasMenuDeps {
   toggleAllowYScroll: Dashboards['toggleAllowYScroll']
   onInsertBoardKind: (kind: BoardElementKind) => void
   openHiggsfield: () => void
+  boardTools: BoardTools
 }
 
 // Right-click context menu for the canvas.
@@ -105,7 +107,8 @@ export function createCanvasMenuItems({
   toggleAllowXScroll,
   toggleAllowYScroll,
   onInsertBoardKind,
-  openHiggsfield
+  openHiggsfield,
+  boardTools
 }: CanvasMenuDeps) {
   return computed<ContextMenuItem[][]>(() => [
     [
@@ -196,6 +199,47 @@ export function createCanvasMenuItems({
         icon: 'i-lucide-maximize',
         disabled: reflow.value,
         onSelect: () => { zoomToFit() }
+      }
+    ],
+    [
+      // The board's own tools (see useBoardTools).
+      {
+        label: t('widget.board.find'),
+        icon: 'i-lucide-search',
+        kbds: ['meta', 'f'],
+        disabled: reflow.value,
+        onSelect: () => boardTools.openSearch()
+      },
+      {
+        label: t('widget.board.pen'),
+        icon: 'i-lucide-pen-line',
+        type: 'checkbox' as const,
+        checked: boardTools.penOn.value,
+        disabled: locked.value || reflow.value,
+        onSelect: () => boardTools.togglePen()
+      },
+      {
+        label: t('widget.board.present'),
+        icon: 'i-lucide-presentation',
+        disabled: reflow.value || !boardElements.value.some((e) => e.kind === 'frame'),
+        onSelect: () => { boardTools.startPresenting() }
+      },
+      {
+        label: t('widget.board.minimap'),
+        icon: 'i-lucide-map',
+        type: 'checkbox' as const,
+        checked: boardTools.minimapOn.value,
+        disabled: reflow.value,
+        onSelect: () => boardTools.toggleMinimap()
+      },
+      {
+        label: t('widget.board.export'),
+        icon: 'i-lucide-image-down',
+        disabled: reflow.value || boardTools.exporting.value || (!dashboard().widgets.length && !boardElements.value.length),
+        children: [
+          { label: t('widget.board.exportPng'), icon: 'i-lucide-image', onSelect: () => { void boardTools.exportBoard('png') } },
+          { label: t('widget.board.exportPdf'), icon: 'i-lucide-file-text', onSelect: () => { void boardTools.exportBoard('pdf') } }
+        ]
       }
     ],
     [

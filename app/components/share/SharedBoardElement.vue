@@ -3,14 +3,16 @@
 // interactive twin is dashboard/BoardElementBox.vue; this one only paints —
 // no drag, no resize, no editing — and sizes its SVG in percentages so it
 // needs no live pixel measurements (the shared canvas is %-positioned).
-import { boardHeads, isBoardLinearKind, isBoardMediaKind, isBoardShapeKind, type BoardElement } from '~/utils/dashboard/boardElement'
-import { shapePath } from '~/utils/dashboard/boardShapes'
-import { connectorEnds, connectorRoute, DEFAULT_ROUTE, type FracBox } from '~/utils/dashboard/connectorPath'
+import { boardHeads, isBoardLinearKind, isBoardMediaKind, isBoardRotatableKind, isBoardShapeKind, type BoardElement } from '~/utils/dashboard/boardElement'
+import { shapePath, strokePath } from '~/utils/dashboard/boardShapes'
+import { routeConnector, type ConnectorPorts, type FracBox } from '~/utils/dashboard/connectorPath'
 
 const props = defineProps<{
   element: BoardElement
   /** The screen's boxes by id/ref, so an attached connector can be routed. */
   boxes?: ReadonlyMap<string, FracBox>
+  /** Where this connector's ends sit along shared sides (see connectorPorts). */
+  ports?: ConnectorPorts
 }>()
 
 const isText = computed(() => props.element.kind === 'text' || props.element.kind === 'note')
@@ -20,6 +22,8 @@ const isShape = computed(() => isBoardShapeKind(props.element.kind))
 const isCard = computed(() => ['link', 'doc', 'checklist', 'mermaid'].includes(props.element.kind))
 // Drawn in a 100×100 viewBox stretched over the box; strokes stay their real width.
 const shapeD = computed(() => (isShape.value ? shapePath(props.element.kind, 100, 100, 2) : null))
+const strokeD = computed(() => (props.element.kind === 'draw' ? strokePath(props.element.points, 100, 100) : ''))
+const turned = computed(() => (props.element.rotation && isBoardRotatableKind(props.element.kind) ? { transform: `rotate(${props.element.rotation}deg)` } : undefined))
 // A bound connector's stored box and dir are kept current by the live canvas, so the
 // legacy corner-to-corner line points the right way here too.
 const heads = computed(() => boardHeads(props.element))
@@ -30,9 +34,8 @@ const heads = computed(() => boardHeads(props.element))
 const NOMINAL = { w: 1440, h: 860 }
 const routed = computed(() => {
   if (!isLinear.value || !props.boxes) return null
-  const ends = connectorEnds(props.element, props.boxes, NOMINAL)
-  if (!ends) return null
-  const r = connectorRoute(ends[0], ends[1], props.element.route ?? DEFAULT_ROUTE)
+  const r = routeConnector(props.element, props.boxes, NOMINAL, props.ports)
+  if (!r) return null
   const e = props.element
   const box = { x: e.fx * NOMINAL.w, y: e.fy * NOMINAL.h, w: Math.max(1, e.fw * NOMINAL.w), h: Math.max(1, e.fh * NOMINAL.h) }
   return {
@@ -67,7 +70,7 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
 </script>
 
 <template>
-  <div class="relative h-full w-full">
+  <div class="relative h-full w-full" :style="turned">
     <!-- Note paper -->
     <div
       v-if="element.kind === 'note'"
@@ -124,6 +127,9 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
         stroke-linejoin="round"
         :style="{ stroke: ink, fill: ink, fillOpacity: element.filled ? 0.18 : 0, strokeWidth: thickness }"
       />
+    </svg>
+    <svg v-else-if="strokeD" class="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path :d="strokeD" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" :style="{ stroke: ink, strokeWidth: thickness }" />
     </svg>
     <svg v-else-if="routed" class="absolute inset-0 h-full w-full overflow-visible" :viewBox="routed.viewBox" preserveAspectRatio="none" aria-hidden="true">
       <defs v-if="heads.start || heads.end">
@@ -191,7 +197,7 @@ const markerId = computed(() => `sb-ah-${props.element.id}`)
         :style="{
           fontSize: `${fontSize}px`,
           lineHeight: 1.35,
-          color: ink,
+          color: isShape ? 'var(--ui-text-highlighted, #0f172a)' : ink,
           background: isLinear ? 'var(--ui-bg, #ffffff)' : 'transparent'
         }"
       >{{ element.content }}</div>

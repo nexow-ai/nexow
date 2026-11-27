@@ -29,6 +29,8 @@ export function useCanvasSelection(d: {
   zoom?: () => number; beginGesture: () => void; endGesture: () => void; edgeAutoScroll: (x: number, y: number) => boolean;
   /** The board-element selection the marquee also fills. */
   boardSelection?: Ref<string[]>;
+  /** Move a board element (a mixed selection drags board elements with its widgets). */
+  updateBoard?: (id: string, patch: { fx: number; fy: number }) => void;
 }) {
   const marquee = ref<Marquee | null>(null)
   const moving = ref(false)
@@ -70,12 +72,19 @@ export function useCanvasSelection(d: {
     }
     return true
   }
+  /** Drag a selection of several widgets — or of widgets AND board elements, started
+   *  from either — as one rigid set. A board-only selection is the elements' own drag. */
   function startGroupDrag(e: PointerEvent, id: string): boolean {
-    if (!d.enabled() || e.button !== 0 || !d.selection.has(id) || !d.selection.isMulti.value) return false
+    if (!d.enabled() || e.button !== 0) return false
+    const boardIds = new Set(d.boardSelection?.value ?? [])
+    if (!d.selection.has(id) && !boardIds.has(id)) return false
     const selected = d.dashboard().widgets.filter(w => d.selection.has(w.id) && !w.groupId && !w.hidden)
-    if (selected.length < 2) return false
+    // A bound connector follows its boxes; it isn't moved itself.
+    const boards = d.updateBoard ? (d.dashboard().boardElements ?? []).filter(b => boardIds.has(b.id) && !b.locked && !(b.from && b.to)) : []
+    if (!selected.length || selected.length + boards.length < 2) return false
     e.preventDefault(); e.stopPropagation()
     if (selected.some(w => w.locked)) return true
+    const boardsBefore = boards.map(b => ({ id: b.id, fx: b.fx, fy: b.fy }))
     cleanup()
     const origin = d.point(e.clientX, e.clientY)
     if (!origin) return true
@@ -83,8 +92,13 @@ export function useCanvasSelection(d: {
     const { w: cw, h: ch } = d.size.value
     if (!cw || !ch) return true
     const cohort = new Set(before.map(w => w.id))
-    const left = Math.min(...before.map(w => w.fx)), right = Math.max(...before.map(w => w.fx + w.fw))
-    const top = Math.min(...before.map(w => w.fy)), bottom = Math.max(...before.map(w => w.fy + w.fh))
+    // Board elements count toward the walls (nothing in the set is pushed off the origin)
+    // but not toward the envelope the neighbours make room for: they overlap freely.
+    const all = [...before, ...boards]
+    const left = Math.min(...all.map(w => w.fx)), right = Math.max(...all.map(w => w.fx + w.fw))
+    const top = Math.min(...all.map(w => w.fy)), bottom = Math.max(...all.map(w => w.fy + w.fh))
+    const wl = Math.min(...before.map(w => w.fx)), wr = Math.max(...before.map(w => w.fx + w.fw))
+    const wt = Math.min(...before.map(w => w.fy)), wb = Math.max(...before.map(w => w.fy + w.fh))
     let dx = 0, dy = 0
     let frame: number | null = null
     let latest = { x: e.clientX, y: e.clientY }
@@ -96,6 +110,7 @@ export function useCanvasSelection(d: {
         const fx = w.fx + x, fy = w.fy + y
         if (current && (Math.abs(current.fx - fx) > 1e-8 || Math.abs(current.fy - fy) > 1e-8)) d.update(w.id, { fx, fy })
       }
+      for (const b of boardsBefore) d.updateBoard!(b.id, { fx: b.fx + x, fy: b.fy + y })
     }
     function track(x: number, y: number, pan: boolean): boolean {
       const panned = pan && d.edgeAutoScroll(x, y)
@@ -107,11 +122,11 @@ export function useCanvasSelection(d: {
       const others = d.dashboard().widgets.filter(w => !w.groupId && !w.hidden && !cohort.has(w.id))
       let bestX = threshold, bestY = threshold
       for (const w of others) {
-        for (const edge of [w.fx, w.fx + w.fw]) for (const own of [left, right]) {
+        for (const edge of [w.fx, w.fx + w.fw]) for (const own of [wl, wr]) {
           const distance = Math.abs((edge - own - dx) * cw)
           if (distance < bestX) { bestX = distance; dx = edge - own }
         }
-        for (const edge of [w.fy, w.fy + w.fh]) for (const own of [top, bottom]) {
+        for (const edge of [w.fy, w.fy + w.fh]) for (const own of [wt, wb]) {
           const distance = Math.abs((edge - own - dy) * ch)
           if (distance < bestY) { bestY = distance; dy = edge - own }
         }
@@ -149,7 +164,7 @@ export function useCanvasSelection(d: {
         track(ev.clientX, ev.clientY, false)
         if (dx || dy) {
           // Move neighbours around one rigid envelope, never around each selected member.
-          const envelope = { id: '__selection', x: (left + dx) * cw, y: (top + dy) * ch, w: (right - left) * cw, h: (bottom - top) * ch }
+          const envelope = { id: '__selection', x: (wl + dx) * cw, y: (wt + dy) * ch, w: (wr - wl) * cw, h: (wb - wt) * ch }
           const others = [...d.dashboard().widgets.filter(w => !w.groupId && !cohort.has(w.id) && !w.floating), ...(d.dashboard().groups ?? [])]
           const rects = [envelope, ...others.map(w => ({ id: w.id, x: w.fx * cw, y: w.fy * ch, w: w.fw * cw, h: w.fh * ch }))]
           const bounds = { w: (d.dashboard().allowXScroll ? SCROLL_AXIS_MAX : cw), h: (d.dashboard().allowYScroll ? SCROLL_AXIS_MAX : ch) }
@@ -164,7 +179,7 @@ export function useCanvasSelection(d: {
             }
           } else {
             const free = nearestFreeRect(rects, envelope.id, bounds)
-            apply(free ? free.x / cw - left : 0, free ? free.y / ch - top : 0)
+            apply(free ? free.x / cw - wl : 0, free ? free.y / ch - wt : 0)
           }
         }
       }

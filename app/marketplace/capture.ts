@@ -123,7 +123,9 @@ export async function captureScreenPayload(
     ...(e.from && e.to ? { from: e.from, to: e.to } : {}),
     ...(e.route ? { route: e.route } : {}),
     ...(e.head ? { head: e.head } : {}),
-    ...(e.kind === 'note' && e.media ? { media: e.media } : {})
+    ...(e.kind === 'note' && e.media ? { media: e.media } : {}),
+    ...(e.rotation ? { rotation: e.rotation } : {}),
+    ...(e.points?.length ? { points: e.points } : {})
   }))
 
   if (!widgets.length && !boardElements.length) return null

@@ -10,7 +10,7 @@
 // sizes compute slightly different fractions and must not ping-pong writes.
 import { onBeforeUnmount, watch, type Ref } from 'vue'
 import type { BoardElement } from '~/utils/dashboard/boardElement'
-import { connectorCache, type FracBox } from '~/utils/dashboard/connectorPath'
+import { connectorCache, connectorPorts, type ConnectorPorts, type FracBox } from '~/utils/dashboard/connectorPath'
 
 const SETTLE_MS = 400
 const THRESHOLD = 0.02
@@ -28,10 +28,11 @@ export interface ConnectorCacheDeps {
 export function connectorCachePatch(
   el: BoardElement,
   boxes: ReadonlyMap<string, FracBox>,
-  size: { w: number; h: number }
+  size: { w: number; h: number },
+  ports?: ConnectorPorts
 ): Partial<BoardElement> | null {
   if (el.locked) return null
-  const c = connectorCache(el, boxes, size)
+  const c = connectorCache(el, boxes, size, ports)
   if (!c) return null
   const far = (a: number, b: number) => Math.abs(a - b) > THRESHOLD
   const moved = far(c.fx, el.fx) || far(c.fy, el.fy) || far(c.fw, el.fw) || far(c.fh, el.fh)
@@ -45,9 +46,10 @@ export function useConnectorCache({ boardElements, boardBoxes, size, enabled, up
     timer = undefined
     if (!enabled()) return
     const boxes = boardBoxes.value
+    const ports = connectorPorts(boardElements.value, boxes, size.value)
     for (const el of boardElements.value) {
       if (!el.from || !el.to) continue
-      const p = connectorCachePatch(el, boxes, size.value)
+      const p = connectorCachePatch(el, boxes, size.value, ports.get(el.id))
       if (p) update(el.id, p)
     }
   }

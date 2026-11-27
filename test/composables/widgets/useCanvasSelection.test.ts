@@ -38,6 +38,42 @@ async function fixture(options: { zoom?: number; scrolling?: boolean; point?: (x
   return { api, dashboard, zoom, begin, end, update }
 }
 describe('canvas rectangle selection and rigid movement', () => {
+  it('drags a mixed selection — a widget and board elements — as one set, from either', async () => {
+    const dashboard = reactive<Dashboard>({
+      id: 'd', name: 'Main', widgets: [{ ...widgets[1]! }],
+      boardElements: [
+        { id: 'n', kind: 'note', fx: .1, fy: .5, fw: .1, fh: .1 },
+        { id: 'c', kind: 'arrow', fx: 0, fy: 0, fw: .1, fh: .1, from: { id: 'n' }, to: { id: 'b' } }
+      ]
+    })
+    const board = ref(['n', 'c'])
+    const updateBoard = vi.fn((id: string, p: { fx: number; fy: number }) => Object.assign(dashboard.boardElements!.find(e => e.id === id)!, p))
+    let api!: ReturnType<typeof useCanvasSelection>
+    const wrapper = await mountSuspended(defineComponent({ setup() {
+      const selection = useWidgetSelection(); selection.clear(); selection.selectedIds.value = ['b']
+      api = useCanvasSelection({ dashboard: () => dashboard, enabled: () => true, size: ref({ w: 1000, h: 1000 }), point: (x, y) => ({ x, y }), selection,
+        update: (id, p) => Object.assign(dashboard.widgets.find(w => w.id === id)!, p), updateGroup: () => {}, beginGesture: () => {}, endGesture: () => {},
+        edgeAutoScroll: () => false, boardSelection: board, updateBoard })
+      return () => h('div')
+    } }))
+    cleanups.push(() => wrapper.unmount())
+    expect(api.startGroupDrag(pointer('pointerdown', 150, 550), 'n')).toBe(true)
+    window.dispatchEvent(pointer('pointermove', 250, 600))
+    paint()
+    expect(dashboard.widgets[0]!.fx).toBeCloseTo(.5)
+    expect(dashboard.boardElements![0]!.fx).toBeCloseTo(.2)
+    expect(dashboard.boardElements![0]!.fy).toBeCloseTo(.55)
+    // The bound connector follows its boxes on its own.
+    expect(updateBoard.mock.calls.some(([id]) => id === 'c')).toBe(false)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(dashboard.boardElements![0]!.fx).toBeCloseTo(.1)
+    // Board elements alone are the elements' own drag, not this one.
+    board.value = ['n']
+    dashboard.widgets[0]!.id = 'x'
+    expect(api.startGroupDrag(pointer('pointerdown', 150, 550), 'n')).toBe(false)
+  })
+
+
   it('uses actual collapsed geometry and excludes hidden/grouped widgets', () => {
     expect(intersectingWidgets([...widgets, { ...widgets[0]!, id: 'hidden', hidden: true }, { ...widgets[0]!, id: 'member', groupId: 'g' }], { x: 100, y: 100, w: 200, h: 45 }, { w: 1000, h: 1000 })).toEqual(['a'])
   })

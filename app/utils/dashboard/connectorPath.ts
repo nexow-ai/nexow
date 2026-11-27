@@ -7,19 +7,22 @@ import { endpointId, type BoardElement, type BoardElementDir, type BoardEndpoint
 export interface Pt { x: number; y: number }
 export interface PxRect { x: number; y: number; w: number; h: number }
 export type Side = Exclude<BoardSide, 'auto'>
-export type ConnectorEnd = { rect: PxRect; side?: BoardSide } | { pt: Pt }
+/** A connector end: a box (with an optional side, and `port` — where along that side,
+ *  -0.5..0.5 from its middle — when several connectors share it) or a free point. */
+export type ConnectorEnd = { rect: PxRect; side?: BoardSide; port?: number } | { pt: Pt }
 
 const center = (r: PxRect): Pt => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })
 const NORMAL: Record<Side, Pt> = { t: { x: 0, y: -1 }, b: { x: 0, y: 1 }, l: { x: -1, y: 0 }, r: { x: 1, y: 0 } }
 const horizontal = (s: Side) => s === 'l' || s === 'r'
+const opposite: Record<Side, Side> = { t: 'b', b: 't', l: 'r', r: 'l' }
 
-export function anchorPoint(r: PxRect, side: Side): Pt {
+export function anchorPoint(r: PxRect, side: Side, port = 0): Pt {
   const c = center(r)
   switch (side) {
-    case 't': return { x: c.x, y: r.y }
-    case 'b': return { x: c.x, y: r.y + r.h }
-    case 'l': return { x: r.x, y: c.y }
-    default: return { x: r.x + r.w, y: c.y }
+    case 't': return { x: c.x + port * r.w, y: r.y }
+    case 'b': return { x: c.x + port * r.w, y: r.y + r.h }
+    case 'l': return { x: r.x, y: c.y + port * r.h }
+    default: return { x: r.x + r.w, y: c.y + port * r.h }
   }
 }
 
@@ -71,10 +74,14 @@ const STUB = 20
 /** Corner radius of an elbow's bends (px), shrunk on short legs. */
 const CORNER = 14
 
+/** The side a box end leaves through: the one it names, else the one facing `toward`. */
+const endSide = (end: { rect: PxRect; side?: BoardSide }, toward: Pt): Side =>
+  end.side && end.side !== 'auto' ? end.side : facingSide(end.rect, toward)
+
 function resolveEnd(end: ConnectorEnd, toward: Pt): { p: Pt; side?: Side; rect?: PxRect } {
   if ('pt' in end) return { p: end.pt }
-  const side = end.side && end.side !== 'auto' ? end.side : facingSide(end.rect, toward)
-  return { p: anchorPoint(end.rect, side), side, rect: end.rect }
+  const side = endSide(end, toward)
+  return { p: anchorPoint(end.rect, side, end.port ?? 0), side, rect: end.rect }
 }
 
 /** Is `q` ahead of `p` when travelling along `n`? */
@@ -161,10 +168,173 @@ function roundedPath(pts: Pt[], r: number): string {
   return `${d} L${P(pts[pts.length - 1]!)}`
 }
 
+// ---- Routing round what's in the way -------------------------------------------------
+
+/** Clearance a detour keeps from a box it goes round (px); under STUB, so a stub never
+ *  starts inside the clearance of its own box. */
+const GAP = 14
+/** What one bend costs the search, in px of length: fewer, longer legs read better. */
+const BEND = 40
+/** The most boxes one detour considers (the nearest first). */
+const MAX_OBSTACLES = 48
+const DX = [1, 0, -1, 0]
+const DY = [0, 1, 0, -1]
+const DIR: Record<Side, number> = { r: 0, b: 1, l: 2, t: 3 }
+
+const inflate = (r: PxRect, g: number): PxRect => ({ x: r.x - g, y: r.y - g, w: r.w + 2 * g, h: r.h + 2 * g })
+const overlaps = (a: PxRect, b: PxRect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const inside = (p: Pt, r: PxRect) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h
+/** Does the axis-aligned segment a→b pass through r's interior? (Running along its edge doesn't.) */
+function cuts(a: Pt, b: Pt, r: PxRect): boolean {
+  return Math.max(a.x, b.x) > r.x && Math.min(a.x, b.x) < r.x + r.w && Math.max(a.y, b.y) > r.y && Math.min(a.y, b.y) < r.y + r.h
+}
+const cutsAny = (pts: Pt[], rs: PxRect[]) => rs.find((r) => pts.some((p, i) => i > 0 && cuts(pts[i - 1]!, p, r)))
+
+/**
+ * The cheapest orthogonal path from stub s0 (heading d0) to stub s1 (arriving heading
+ * d1) that keeps out of every block: a search over the lanes just outside each block
+ * plus the stubs' own lines, costed by length plus BEND per turn. Null when boxed in.
+ */
+function detour(s0: Pt, d0: number, s1: Pt, d1: number, blocks: PxRect[]): Pt[] | null {
+  const lanes = (a: number, b: number, lo: (r: PxRect) => number, hi: (r: PxRect) => number) => {
+    const v = new Set([a, b, (a + b) / 2])
+    for (const r of blocks) { v.add(lo(r)); v.add(hi(r)) }
+    return [...v].sort((p, q) => p - q)
+  }
+  const xs = lanes(s0.x, s1.x, (r) => r.x, (r) => r.x + r.w)
+  const ys = lanes(s0.y, s1.y, (r) => r.y, (r) => r.y + r.h)
+  const nx = xs.length
+  const ny = ys.length
+  const node = (i: number, j: number) => i * ny + j
+  const at = (n: number): Pt => ({ x: xs[Math.floor(n / ny)]!, y: ys[n % ny]! })
+  const start = node(xs.indexOf(s0.x), ys.indexOf(s0.y))
+  const goal = node(xs.indexOf(s1.x), ys.indexOf(s1.y))
+  // Whether the step from a node one lane over (dir 0 = right, 1 = down) is clear,
+  // worked out the first time the search asks: 0 unknown, 1 clear, 2 blocked.
+  const step = [new Uint8Array(nx * ny), new Uint8Array(nx * ny)]
+  const clear = (n: number, k: number): boolean => {
+    const axis = k % 2
+    const from = k < 2 ? n : n - (axis ? 1 : ny)
+    const memo = step[axis]!
+    if (!memo[from]) memo[from] = cutsAny([at(from), at(from + (axis ? 1 : ny))], blocks) ? 2 : 1
+    return memo[from] === 1
+  }
+  const dist = new Float64Array(nx * ny * 4).fill(Infinity)
+  const prev = new Int32Array(nx * ny * 4).fill(-1)
+  // A binary heap of [cost, state].
+  const heap: Array<[number, number]> = []
+  const push = (c: number, s: number) => {
+    heap.push([c, s])
+    for (let i = heap.length - 1; i > 0;) {
+      const p = (i - 1) >> 1
+      if (heap[p]![0] <= heap[i]![0]) break
+      ;[heap[p], heap[i]] = [heap[i]!, heap[p]!]
+      i = p
+    }
+  }
+  const pop = (): [number, number] => {
+    const top = heap[0]!
+    const last = heap.pop()!
+    if (heap.length) {
+      heap[0] = last
+      for (let i = 0; ;) {
+        const l = 2 * i + 1
+        const r = l + 1
+        let m = i
+        if (l < heap.length && heap[l]![0] < heap[m]![0]) m = l
+        if (r < heap.length && heap[r]![0] < heap[m]![0]) m = r
+        if (m === i) break
+        ;[heap[m], heap[i]] = [heap[i]!, heap[m]!]
+        i = m
+      }
+    }
+    return top
+  }
+  dist[start * 4 + d0] = 0
+  push(0, start * 4 + d0)
+  let best = Infinity
+  let bestState = -1
+  while (heap.length) {
+    const [c, s] = pop()
+    if (c > dist[s]! || c >= best) continue
+    const n = s >> 2
+    const d = s & 3
+    if (n === goal) {
+      const total = c + (d === d1 ? 0 : BEND)
+      if (total < best) { best = total; bestState = s }
+      continue
+    }
+    const i = Math.floor(n / ny)
+    const j = n % ny
+    for (let k = 0; k < 4; k++) {
+      if (k === (d + 2) % 4) continue
+      const ni = i + DX[k]!
+      const nj = j + DY[k]!
+      if (ni < 0 || nj < 0 || ni >= nx || nj >= ny || !clear(n, k)) continue
+      const m = node(ni, nj)
+      const cost = c + Math.abs(xs[ni]! - xs[i]!) + Math.abs(ys[nj]! - ys[j]!) + (k === d ? 0 : BEND)
+      const ms = m * 4 + k
+      if (cost < dist[ms]!) {
+        dist[ms] = cost
+        prev[ms] = s
+        push(cost, ms)
+      }
+    }
+  }
+  if (bestState < 0) return null
+  const out: Pt[] = []
+  for (let s = bestState; s >= 0; s = prev[s]!) out.push(at(s >> 2))
+  return out.reverse()
+}
+
+/**
+ * An elbow route that goes round the boxes in its way: the plain route when it's clear,
+ * else a detour searched through the lanes round every box near it (widening the set
+ * when the detour itself runs into one further out).
+ */
+function avoidingElbow(p0: Pt, sa: Side, ra: PxRect | undefined, p1: Pt, sb: Side, rb: PxRect | undefined, obstacles: PxRect[]): Pt[] {
+  const plain = simplify(elbowPoints(p0, sa, ra, p1, sb, rb))
+  if (!obstacles.length || !cutsAny(plain, obstacles)) return plain
+  const s0 = { x: p0.x + NORMAL[sa].x * STUB, y: p0.y + NORMAL[sa].y * STUB }
+  const s1 = { x: p1.x + NORMAL[sb].x * STUB, y: p1.y + NORMAL[sb].y * STUB }
+  const own = [ra, rb].filter((r): r is PxRect => !!r).map((r) => inflate(r, GAP))
+  // Nearest first, so the cap drops the far ones.
+  const mid = { x: (s0.x + s1.x) / 2, y: (s0.y + s1.y) / 2 }
+  // A box hard by an end gets less clearance (down to none) so the stub stays outside it;
+  // one the stub starts inside (overlapping boxes) is left out.
+  const pool = obstacles
+    .map((r) => [GAP, GAP / 3, 0].map((g) => inflate(r, g)).find((q) => !inside(s0, q) && !inside(s1, q)))
+    .filter((r): r is PxRect => !!r)
+    .sort((a, b) => Math.hypot(a.x + a.w / 2 - mid.x, a.y + a.h / 2 - mid.y) - Math.hypot(b.x + b.w / 2 - mid.x, b.y + b.h / 2 - mid.y))
+    .slice(0, MAX_OBSTACLES)
+  const span = inflate(routeBounds([s0, s1], 0), GAP * 3)
+  const used = pool.filter((r) => overlaps(r, span))
+  let path: Pt[] | null = null
+  for (let round = 0; round < 4; round++) {
+    path = detour(s0, DIR[sa], s1, DIR[opposite[sb]], [...own, ...used])
+    if (!path) return plain
+    const hit = pool.filter((r) => !used.includes(r) && cutsAny(path!, [r]))
+    if (!hit.length) break
+    used.push(...hit)
+  }
+  return path ? simplify([p0, ...path, p1]) : plain
+}
+
 const ref = (end: ConnectorEnd): Pt => ('pt' in end ? end.pt : center(end.rect))
 const f = (n: number) => Math.round(n * 10) / 10
 
-export function connectorRoute(a: ConnectorEnd, b: ConnectorEnd, route: BoardRoute = DEFAULT_ROUTE): ConnectorRoute {
+/** The SVG path through a route's points (a curve's are its Bézier controls). */
+function pathData(route: BoardRoute, pts: Pt[]): string {
+  const [p0, c1, c2] = pts
+  const p1 = pts[pts.length - 1]!
+  if (route === 'curve' && pts.length === 4) return `M${f(p0!.x)},${f(p0!.y)} C${f(c1!.x)},${f(c1!.y)} ${f(c2!.x)},${f(c2!.y)} ${f(p1.x)},${f(p1.y)}`
+  if (route === 'elbow') return roundedPath(pts, CORNER)
+  return `M${f(p0!.x)},${f(p0!.y)} L${f(p1.x)},${f(p1.y)}`
+}
+
+/** `obstacles` are boxes (px) an elbow goes round instead of through; a straight line
+ *  or a curve takes the path it was asked for. */
+export function connectorRoute(a: ConnectorEnd, b: ConnectorEnd, route: BoardRoute = DEFAULT_ROUTE, obstacles: PxRect[] = []): ConnectorRoute {
   const A = resolveEnd(a, ref(b))
   const B = resolveEnd(b, ref(a))
   const p0 = A.p
@@ -173,7 +343,6 @@ export function connectorRoute(a: ConnectorEnd, b: ConnectorEnd, route: BoardRou
   const dominant: Side = Math.abs(p1.x - p0.x) >= Math.abs(p1.y - p0.y)
     ? (p1.x >= p0.x ? 'r' : 'l')
     : (p1.y >= p0.y ? 'b' : 't')
-  const opposite: Record<Side, Side> = { t: 'b', b: 't', l: 'r', r: 'l' }
   const sa = A.side ?? dominant
   const sb = B.side ?? opposite[dominant]
 
@@ -181,9 +350,10 @@ export function connectorRoute(a: ConnectorEnd, b: ConnectorEnd, route: BoardRou
     const k = Math.max(30, Math.hypot(p1.x - p0.x, p1.y - p0.y) * 0.4)
     const c1 = { x: p0.x + NORMAL[sa].x * k, y: p0.y + NORMAL[sa].y * k }
     const c2 = { x: p1.x + NORMAL[sb].x * k, y: p1.y + NORMAL[sb].y * k }
+    const pts = [p0, c1, c2, p1]
     return {
-      pts: [p0, c1, c2, p1],
-      d: `M${f(p0.x)},${f(p0.y)} C${f(c1.x)},${f(c1.y)} ${f(c2.x)},${f(c2.y)} ${f(p1.x)},${f(p1.y)}`,
+      pts,
+      d: pathData(route, pts),
       // Cubic Bézier at t = 0.5.
       mid: {
         x: 0.125 * p0.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * p1.x,
@@ -193,11 +363,17 @@ export function connectorRoute(a: ConnectorEnd, b: ConnectorEnd, route: BoardRou
   }
 
   if (route === 'elbow') {
-    const pts = simplify(elbowPoints(p0, sa, A.rect, p1, sb, B.rect))
-    return { pts, d: roundedPath(pts, CORNER), mid: along(pts, 0.5) }
+    const pts = avoidingElbow(p0, sa, A.rect, p1, sb, B.rect, obstacles)
+    return { pts, d: pathData(route, pts), mid: along(pts, 0.5) }
   }
   const pts = [p0, p1]
-  return { pts, d: `M${f(p0.x)},${f(p0.y)} L${f(p1.x)},${f(p1.y)}`, mid: along(pts, 0.5) }
+  return { pts, d: pathData(route, pts), mid: along(pts, 0.5) }
+}
+
+/** The same route drawn `dx`/`dy` px over (to draw it inside its own box). */
+export function shiftRoute(r: ConnectorRoute, route: BoardRoute, dx: number, dy: number): ConnectorRoute {
+  const pts = r.pts.map((p) => ({ x: p.x + dx, y: p.y + dy }))
+  return { pts, d: pathData(route, pts), mid: { x: r.mid.x + dx, y: r.mid.y + dy } }
 }
 
 /** The box around a route, `pad` px each side (room for the stroke and the head). */
@@ -210,35 +386,110 @@ export function routeBounds(pts: Pt[], pad: number): PxRect {
   return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad }
 }
 
-/** The same end, `dx`/`dy` px over — re-route with shifted ends to draw inside a box. */
-export function shiftEnd(end: ConnectorEnd, dx: number, dy: number): ConnectorEnd {
-  if ('pt' in end) return { pt: { x: end.pt.x - dx, y: end.pt.y - dy } }
-  return { rect: { ...end.rect, x: end.rect.x - dx, y: end.rect.y - dy }, side: end.side }
-}
-
-export interface FracBox { fx: number; fy: number; fw: number; fh: number }
+/** A box a connector can reach. Board elements carry their `kind`; widgets and groups don't. */
+export interface FracBox { fx: number; fy: number; fw: number; fh: number; kind?: string }
 
 /** Both ends of a bound connector in px, or null when it isn't bound (no from/to) or
  *  one of its boxes is gone — the caller then falls back to the stored box. */
 export function connectorEnds(
   el: Pick<BoardElement, 'from' | 'to'>,
   boxes: ReadonlyMap<string, FracBox>,
-  size: { w: number; h: number }
+  size: { w: number; h: number },
+  ports?: ConnectorPorts
 ): [ConnectorEnd, ConnectorEnd] | null {
   if (!el.from || !el.to || !size.w || !size.h) return null
-  const end = (e: BoardEndpoint): ConnectorEnd | null => {
+  const end = (e: BoardEndpoint, port: number | undefined): ConnectorEnd | null => {
     const id = endpointId(e)
     if (id) {
       const b = boxes.get(id)
       if (!b) return null
-      return { rect: { x: b.fx * size.w, y: b.fy * size.h, w: b.fw * size.w, h: b.fh * size.h }, side: 'side' in e ? e.side : undefined }
+      return { rect: { x: b.fx * size.w, y: b.fy * size.h, w: b.fw * size.w, h: b.fh * size.h }, side: 'side' in e ? e.side : undefined, ...(port ? { port } : {}) }
     }
     const p = e as { x: number; y: number }
     return { pt: { x: p.x * size.w, y: p.y * size.h } }
   }
-  const a = end(el.from)
-  const b = end(el.to)
+  const a = end(el.from, ports?.from)
+  const b = end(el.to, ports?.to)
   return a && b ? [a, b] : null
+}
+
+/** Where along their sides a connector's two ends attach (see connectorPorts). */
+export interface ConnectorPorts { from?: number; to?: number }
+/** How much of a side shared ends spread over. */
+const PORT_SPREAD = 0.7
+
+/**
+ * Spread the ends that share a side of a box along it, in the order of where their
+ * other ends are — so five arrows into one box fan out instead of piling onto its
+ * midpoint (and running on top of each other from there). By connector id.
+ */
+export function connectorPorts(
+  els: readonly Pick<BoardElement, 'id' | 'from' | 'to'>[],
+  boxes: ReadonlyMap<string, FracBox>,
+  size: { w: number; h: number }
+): Map<string, ConnectorPorts> {
+  const groups = new Map<string, Array<{ id: string; which: 'from' | 'to'; along: number }>>()
+  for (const el of els) {
+    const ends = connectorEnds(el, boxes, size)
+    if (!ends) continue
+    ends.forEach((end, i) => {
+      if (!('rect' in end)) return
+      const other = ref(ends[1 - i]!)
+      const side = endSide(end, other)
+      const key = `${endpointId(i ? el.to : el.from)}:${side}`
+      const list = groups.get(key) ?? []
+      list.push({ id: el.id, which: i ? 'to' : 'from', along: side === 't' || side === 'b' ? other.x : other.y })
+      groups.set(key, list)
+    })
+  }
+  const out = new Map<string, ConnectorPorts>()
+  for (const list of groups.values()) {
+    if (list.length < 2) continue
+    list.sort((a, b) => a.along - b.along)
+    list.forEach((e, k) => {
+      const p = out.get(e.id) ?? {}
+      p[e.which] = ((k + 1) / (list.length + 1) - 0.5) * PORT_SPREAD * 2
+      out.set(e.id, p)
+    })
+  }
+  return out
+}
+
+/** Kinds an arrow runs over rather than round: other connectors, frames (they hold
+ *  things) and free text (often the arrow's own caption). */
+const SEE_THROUGH = new Set(['line', 'arrow', 'frame', 'text'])
+
+/** The boxes (px) a bound connector should go round: everything solid on the board but
+ *  its own two boxes and whatever overlaps them (a container of an end). */
+export function connectorObstacles(
+  el: Pick<BoardElement, 'from' | 'to'> & { id?: string },
+  ends: [ConnectorEnd, ConnectorEnd],
+  boxes: ReadonlyMap<string, FracBox>,
+  size: { w: number; h: number }
+): PxRect[] {
+  const skip = new Set([el.id, el.from && endpointId(el.from), el.to && endpointId(el.to)])
+  const endRects = ends.flatMap((e) => ('rect' in e ? [e.rect] : []))
+  const out: PxRect[] = []
+  for (const [id, b] of boxes) {
+    if (skip.has(id) || (b.kind && SEE_THROUGH.has(b.kind)) || !(b.fw > 0 && b.fh > 0)) continue
+    const r = { x: b.fx * size.w, y: b.fy * size.h, w: b.fw * size.w, h: b.fh * size.h }
+    if (!endRects.some((e) => overlaps(e, r))) out.push(r)
+  }
+  return out
+}
+
+/** A bound connector's route in px between its boxes, round whatever is in the way —
+ *  or null when it isn't bound or an end's box is gone. */
+export function routeConnector(
+  el: Pick<BoardElement, 'from' | 'to' | 'route'> & { id?: string },
+  boxes: ReadonlyMap<string, FracBox>,
+  size: { w: number; h: number },
+  ports?: ConnectorPorts
+): ConnectorRoute | null {
+  const ends = connectorEnds(el, boxes, size, ports)
+  if (!ends) return null
+  const route = el.route ?? DEFAULT_ROUTE
+  return connectorRoute(ends[0], ends[1], route, route === 'elbow' ? connectorObstacles(el, ends, boxes, size) : [])
 }
 
 /** Stroke room around a connector's path, so its head and a fat stroke aren't clipped. */
@@ -250,13 +501,13 @@ export const connectorPad = (thickness = 2) => Math.max(12, thickness * 4)
  * right way. Stored on the element so every reader of fx…fh sees where it really is.
  */
 export function connectorCache(
-  el: Pick<BoardElement, 'from' | 'to' | 'route' | 'thickness' | 'content'>,
+  el: Pick<BoardElement, 'from' | 'to' | 'route' | 'thickness' | 'content'> & { id?: string },
   boxes: ReadonlyMap<string, FracBox>,
-  size: { w: number; h: number }
+  size: { w: number; h: number },
+  ports?: ConnectorPorts
 ): (FracBox & { dir: BoardElementDir; reverse: boolean }) | null {
-  const ends = connectorEnds(el, boxes, size)
-  if (!ends) return null
-  const r = connectorRoute(ends[0], ends[1], el.route ?? DEFAULT_ROUTE)
+  const r = routeConnector(el, boxes, size, ports)
+  if (!r) return null
   const b = routeBounds(r.pts, connectorPad(el.thickness))
   const p0 = r.pts[0]!
   const p1 = r.pts[r.pts.length - 1]!
@@ -277,8 +528,8 @@ export function connectorCache(
     }
   }
   return {
-    fx: Math.max(0, fx),
-    fy: Math.max(0, b.y / size.h),
+    fx,
+    fy: b.y / size.h,
     fw,
     fh: b.h / size.h,
     dir,
