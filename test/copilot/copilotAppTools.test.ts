@@ -3,7 +3,6 @@ import { describe, it, expect, vi } from 'vitest'
 import { copilotAppToolDefs, makeAppToolExecutor, type AppPerson, type CopilotAppDeps } from '~/copilot/copilotAppTools'
 import type { AppTree } from '~/copilot/appActions'
 import type { CopilotToolDeps } from '~/copilot/copilotTools'
-import { createCanvasElement } from '~/copilot/canvasElement'
 
 const tree: AppTree = {
   activeWorkspaceId: 'w1',
@@ -50,7 +49,6 @@ function makeDeps(over: Partial<CopilotAppDeps> = {}) {
       setZoom: vi.fn((_id: string, z: number) => z),
       setScroll: vi.fn()
     },
-    insertCanvasElement: vi.fn((_id, input) => createCanvasElement(input, 'element-new', { w: 1200, h: 800 })),
     widget: {
       view: vi.fn(async (_hit, op) => `did ${op}`),
       rename: vi.fn(),
@@ -126,7 +124,8 @@ describe('copilotAppToolDefs', () => {
     expect(new Set(names).size).toBe(names.length)
     expect(names).toContain('open_surface')
     expect(names).toContain('build_dashboard')
-    expect(names).toContain('insert_canvas_element')
+    expect(names).toContain('canvas_elements')
+    expect(names).not.toContain('insert_canvas_element')
     // Nothing per-user may leak into the cached schema.
     expect(JSON.stringify(defs)).not.toContain('Overview')
   })
@@ -195,24 +194,6 @@ describe('makeAppToolExecutor', () => {
     const deps = makeDeps({ tree: () => t2 })
     await expect(makeAppToolExecutor(deps)('widget_action', { widget: 'chart', op: 'maximize' })).rejects.toThrow(/Several widgets/)
     expect(deps.widget.view).not.toHaveBeenCalled()
-  })
-
-  it('inserts a typed board element into a resolved screen and returns its id and content', async () => {
-    const deps = makeDeps()
-    const geometry = { fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.25 }
-    const result = await makeAppToolExecutor(deps)('insert_canvas_element', { screen: 'second', kind: 'note', content: 'Roadmap', color: '#fef08a', geometry })
-    expect(deps.insertCanvasElement).toHaveBeenCalledWith('s2', { kind: 'note', content: 'Roadmap', color: '#fef08a', geometry })
-    expect(result).toMatchObject({ content: expect.stringContaining('element-new'), meta: { screenId: 's2', element: { kind: 'note', content: 'Roadmap', ...geometry } } })
-    expect(deps.confirm).not.toHaveBeenCalled()
-  })
-
-  it('rejects invalid native insert payloads before mutating the screen', async () => {
-    const deps = makeDeps()
-    const run = makeAppToolExecutor(deps)
-    await expect(run('insert_canvas_element', { kind: 'image', src: 'javascript:alert(1)' })).rejects.toThrow(/HTTP/)
-    await expect(run('insert_canvas_element', { kind: 'note', fontSize: 1000 })).rejects.toThrow(/fontSize/)
-    await expect(run('insert_canvas_element', { kind: 'iframe', content: '<script />' })).rejects.toThrow(/kind/)
-    expect(deps.insertCanvasElement).not.toHaveBeenCalled()
   })
 
   it('uses explicit scroll settings and rejects malformed axes', async () => {

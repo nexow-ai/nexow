@@ -34,7 +34,6 @@ import type {
   NotificationSource
 } from '~/copilot/copilotAppTools'
 import type { CopilotReasoningLevel } from '~/copilot/copilotContract'
-import { canvasElementPatch } from '~/copilot/canvasElement'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useScreenClose } from '~/composables/widgets/useScreenClose'
 import { useWidgetFocus, type WidgetAction } from '~/composables/widgets/useWidgetFocus'
@@ -737,22 +736,6 @@ export function useCopilotAppDeps() {
           if (axes.x !== undefined && (d.allowXScroll !== false) !== axes.x) dashboards.toggleAllowXScroll(id)
           if (axes.y !== undefined && (d.allowYScroll !== false) !== axes.y) dashboards.toggleAllowYScroll(id)
         }
-      },
-
-      insertCanvasElement: (screenId, input) => {
-        assertCurrent()
-        const d = activateWorkspaceOf(screenId)
-        if (d.locked) throw new Error('The screen is locked — unlock it first.')
-        if (d.collabId && !c().collabScreens.canWrite(d.collabId)) throw new Error('This shared screen is read-only — ask its owner for edit access.')
-        const id = dashboards.addBoardElement({ kind: input.kind, src: input.src }, screenId)
-        if (!id) throw new Error('The element could not be inserted. Check the screen and its lock.')
-        // Like palette insertion: a new annotation must be visible above occupied
-        // canvas boxes. The style belongs to the insert's single undo snapshot.
-        const above = input.above ?? (d.widgets.some(w => !w.hidden && !w.groupId) || !!d.groups?.length)
-        dashboards.updateBoardElement(screenId, id, { ...canvasElementPatch(input), above }, { withSnapshot: false })
-        const element = d.boardElements?.find(el => el.id === id)
-        if (!element) throw new Error('The inserted element is no longer on that screen.')
-        return { ...element }
       },
 
       widget: {

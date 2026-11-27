@@ -27,7 +27,6 @@ import { makeRecordingExecutor, recordingToolDef } from './copilotRecording'
 import type { RecorderControl } from '~/capture/recorderControl'
 import { ALIGN_EDGES, ARRANGE_OPS, planArrange, type ArrangeBox, type ArrangePlan } from './canvasArrange'
 import { BOARD_ELEMENT_KINDS, BOARD_ELEMENT_DIRS, BOARD_FONT_SIZES, BOARD_THICKNESS, type BoardElement } from '~/utils/dashboard/boardElement'
-import { parseCanvasElementInput, type CanvasElementInput } from './canvasElement'
 import {
   APP_SURFACES,
   SCREEN_OPS,
@@ -164,7 +163,6 @@ export interface CopilotAppDeps {
     setZoom: (id: string, zoom: number) => number
     setScroll: (id: string, axes: { x?: boolean, y?: boolean }) => void
   }
-  insertCanvasElement: (screenId: string, input: CanvasElementInput) => BoardElement
   widget: {
     /** A view op on a widget (focus, maximize…). Returns a short outcome line. */
     view: (hit: ScreenHit & { widget: AppTreeWidget }, op: (typeof WIDGET_VIEW_OPS)[number], tab?: string) => Promise<string>
@@ -325,34 +323,6 @@ export function copilotAppToolDefs(): ToolDef[] {
           allowYScroll: { type: 'boolean', description: 'Vertical scrolling for op "scroll".' }
         },
         required: ['op']
-      }
-    },
-    {
-      name: 'insert_canvas_element',
-      description: 'Legacy single-element insert — prefer canvas_elements, which does everything this does and more (bound connectors, diagrams, templates, focus). Insert one native canvas element from Insert element: image, video, text, sticky note (note), rectangle (rect), ellipse, line or arrow. These annotations are not generated widgets and require no code. Uses the same board defaults, layout locks, persistence and undo as manual insertion. Text and shapes accept content/style; image/video require an existing public HTTP(S) src URL, never a local file path. Does not upload files, fetch media, generate paid media or publish anything. Omit geometry to use the normal centered placement; use above:true to place over widgets (default on an occupied screen).',
-      input_schema: {
-        type: 'object',
-        properties: {
-          kind: { type: 'string', enum: [...BOARD_ELEMENT_KINDS] },
-          screen: { type: 'string', description: 'Target screen name, position or id. Default: active screen.' },
-          workspace: { type: 'string', description: 'Look for the screen in this workspace only.' },
-          content: { type: 'string', maxLength: 10000, description: 'Exact text, sticky-note body or shape label.' },
-          src: { type: 'string', description: 'Existing public HTTP(S) image/video URL. Required for media.' },
-          color: { type: 'string', description: 'Hex ink color, or sticky-note paper color; empty follows the theme.' },
-          fontSize: { type: 'number', minimum: BOARD_FONT_SIZES.min, maximum: BOARD_FONT_SIZES.max },
-          thickness: { type: 'number', minimum: BOARD_THICKNESS.min, maximum: BOARD_THICKNESS.max },
-          filled: { type: 'boolean' },
-          dir: { type: 'string', enum: [...BOARD_ELEMENT_DIRS], description: 'Line/arrow direction: h horizontal, v vertical, dd diagonal down, du diagonal up.' },
-          above: { type: 'boolean', description: 'Paint above widget boxes.' },
-          geometry: {
-            type: 'object',
-            description: 'Top-left position and size as fractions of the unzoomed canvas viewport. 0.5 is half; fx/fy may exceed 1 on a scrolling canvas.',
-            properties: { fx: { type: 'number', minimum: 0, maximum: 100 }, fy: { type: 'number', minimum: 0, maximum: 100 }, fw: { type: 'number', exclusiveMinimum: 0, maximum: 10 }, fh: { type: 'number', exclusiveMinimum: 0, maximum: 10 } },
-            required: ['fx', 'fy', 'fw', 'fh'],
-            additionalProperties: false
-          }
-        },
-        required: ['kind']
       }
     },
     {
@@ -830,13 +800,6 @@ export function makeAppToolExecutor(deps: CopilotAppDeps, build?: AppBuildDeps) 
           }
         }
         return null
-      }
-
-      case 'insert_canvas_element': {
-        const element = parseCanvasElementInput(input)
-        const hit = requireScreen(deps, strArg(input, 'screen', 80), strArg(input, 'workspace', 80))
-        const inserted = deps.insertCanvasElement(hit.screen.id, element)
-        return { content: `Inserted ${inserted.kind} [${inserted.id}] on "${screenPath(hit)}".`, meta: { screenId: hit.screen.id, element: inserted } }
       }
 
       case 'widget_action': {

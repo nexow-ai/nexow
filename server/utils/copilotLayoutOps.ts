@@ -34,7 +34,6 @@ import {
   type SizePreset
 } from '~/utils/dashboard/layout'
 import { CANVAS_ZOOM_MAX, clampCanvasZoom } from '~/utils/dashboard/zoom'
-import { createCanvasElement, type CanvasElementInput } from '~/copilot/canvasElement'
 import { planElementOps, type ElementsPlan } from '~/copilot/canvasElements'
 import type { BoardElement } from '~/utils/dashboard/boardElement'
 import { applyElementsPlan, normalizeBoardOrigin } from '~/utils/dashboard/boardPlan'
@@ -432,25 +431,6 @@ export async function setLayoutScreenScroll(
     return changed ? true : null
   }, opts)
   return { rev: out.rev, changed: out.changed, summary: `Set scrolling on "${name}": ${[axes.x !== undefined ? `horizontal ${axes.x ? 'on' : 'off'}` : '', axes.y !== undefined ? `vertical ${axes.y ? 'on' : 'off'}` : ''].filter(Boolean).join(', ')}.` }
-}
-
-/** One layout transaction, with the same board factory and defaults as manual
- *  insertion. The server is the sole writer during a platform run. */
-export async function insertLayoutCanvasElement(
-  db: Db, userId: string, screenId: string, input: CanvasElementInput, opts?: LayoutOpOptions
-): Promise<LayoutOpResult & { element: BoardElement }> {
-  const id = crypto.randomUUID()
-  const out = await transact(db, userId, layout => {
-    const { screen } = findScreen(layout, screenId)
-    assertEditable(screen)
-    assertUnlocked(screen, 'insert an element')
-    const above = input.above ?? (screen.widgets.some(w => !w.hidden && !w.groupId) || !!screen.groups?.length)
-    const element = createCanvasElement({ ...input, above }, id, SERVER_BOUNDS, typeof screen.zoom === 'number' ? screen.zoom : 1)
-    ;(screen.boardElements ??= []).push(element)
-    return { element, name: screen.name }
-  }, opts)
-  const element = out.value!.element
-  return { rev: out.rev, changed: out.changed, element, summary: `Inserted ${element.kind} [${id}] on "${out.value!.name}".` }
 }
 
 /**

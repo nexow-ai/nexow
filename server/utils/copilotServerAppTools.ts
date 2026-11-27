@@ -40,7 +40,6 @@ import {
 import type { AppConfirmRequest } from '~/copilot/copilotAppTools'
 import type { CopilotSizePreset } from '~/copilot/copilotTools'
 import { applyMoves, planArrange, screenBoxes } from '~/copilot/canvasArrange'
-import { parseCanvasElementInput } from '~/copilot/canvasElement'
 import { describeElements } from '~/copilot/canvasElements'
 import type { BrowserCallBroker } from './copilotBrowserCalls'
 import { NO_APP_WINDOW } from './copilotBrowserCalls'
@@ -58,7 +57,6 @@ import {
   clearLayoutScreen,
   createLayoutWorkspace,
   deleteLayoutWorkspace,
-  insertLayoutCanvasElement,
   moveLayoutScreen,
   moveLayoutWidget,
   renameLayoutScreen,
@@ -372,15 +370,6 @@ export function makeServerAppExecutor(ctx: ServerAppToolContext) {
           plan.list || !Array.isArray(input.ops) ? describeElements(res.elements, plan.list?.limit, plan.list?.offset) : ''
         ].filter(Boolean)
         return { content: lines.join('\n'), meta: { added: res.ids.length, updated: res.updated, removed: res.removed } }
-      }
-
-      case 'insert_canvas_element': {
-        const element = parseCanvasElementInput(input)
-        const { tree: t } = await tree()
-        const r = resolveScreen({ screen: strArg(input, 'screen', 80) ?? t.activeScreenId, workspace: strArg(input, 'workspace', 80) }, t)
-        if (!r.ok) throw new Error(r.error)
-        const res = await insertLayoutCanvasElement(db, userId, r.value.screen.id, element, layoutGuard)
-        return { content: res.summary, meta: { screenId: r.value.screen.id, element: res.element } }
       }
 
       case 'build_dashboard':

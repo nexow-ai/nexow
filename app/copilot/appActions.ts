@@ -65,7 +65,6 @@ export const APP_TOOL_NAMES = [
   'close_surface',
   'manage_workspace',
   'manage_screen',
-  'insert_canvas_element',
   'widget_action',
   'build_dashboard',
   'look',
@@ -120,7 +119,6 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
   close_surface: 'browser',
   manage_workspace: 'server',
   manage_screen: 'server',
-  insert_canvas_element: 'server',
   widget_action: 'split',
   build_dashboard: 'server',
   look: 'browser',
@@ -211,13 +209,12 @@ export function isNonIdempotent(name: string, input: Record<string, unknown>): b
   if (needsConfirm(name, input)) return true
   switch (name) {
     case 'build_dashboard': return true
-    // A replayed batch would draw every note and shape twice.
     // Every op makes a new file/widget or edits one; a replayed round must not do it twice.
     case 'add_content': return true
     case 'web_widget': return op === 'open'
     case 'phone': return op === 'power'
+    // A replayed batch would draw every note and shape twice.
     case 'canvas_elements': return Array.isArray(input.ops) && input.ops.some((o) => ['add', 'connect', 'diagram', 'template'].includes((o as { op?: string })?.op ?? ''))
-    case 'insert_canvas_element': return true
     case 'manage_workspace': return op === 'create'
     case 'manage_screen': return op === 'duplicate'
     case 'widget_action': return op === 'duplicate' || op === 'save_to_library'
