@@ -52,15 +52,43 @@ export function markAiBuild(widgetId: string, versionId: string, opts?: { auto?:
  * retrying into a double spend.
  */
 export function claimAutoRepair(widgetId: string, versionId: string, at = Date.now()): boolean {
-  const mark = marks.get(widgetId)
-  if (!mark || mark.versionId !== versionId) return false
-  if (mark.auto) return false
-  if (at - mark.at > AUTO_REPAIR_WINDOW_MS) return false
+  if (!autoRepairEligible(widgetId, versionId, at)) return false
   const done = attempted.get(widgetId) ?? new Set<string>()
-  if (done.has(versionId)) return false
   done.add(versionId)
   attempted.set(widgetId, done)
   return true
+}
+
+/** The same entitlement test as claimAutoRepair, WITHOUT claiming — so a host can skip
+ *  costly diagnostics (the render audit) for versions that could never be repaired. */
+export function autoRepairEligible(widgetId: string, versionId: string, at = Date.now()): boolean {
+  const mark = marks.get(widgetId)
+  if (!mark || mark.versionId !== versionId || mark.auto) return false
+  if (at - mark.at > AUTO_REPAIR_WINDOW_MS) return false
+  return !attempted.get(widgetId)?.has(versionId)
+}
+
+/** What of a live render audit is worth an automatic turn: a full-bleed background that
+ *  fights the theme, or enough unreadable text that it is not one muted caption. Kept
+ *  stricter than the publish warnings — this one spends the user's credits. */
+export const THEME_REPAIR_MIN_LOW_CONTRAST = 3
+export function themeRepairFindings(probe: { lowContrast?: number; offThemeBg?: boolean }, dark: boolean): string[] {
+  const mode = dark ? 'dark' : 'light'
+  const out: string[] = []
+  if (probe.offThemeBg) out.push(`In the user's ${mode} theme the widget paints a full-bleed background of the opposite brightness.`)
+  if ((probe.lowContrast ?? 0) >= THEME_REPAIR_MIN_LOW_CONTRAST) out.push(`In the user's ${mode} theme ${probe.lowContrast} text elements are below 3:1 contrast against what is behind them.`)
+  return out
+}
+
+/** The auto-repair turn for an off-theme render (see themeRepairFindings). */
+export function themeRepairPrompt(findings: readonly string[]): string {
+  return (
+    'Auto-fix: the widget you just built renders off-theme:\n' +
+    findings.map((f) => '- ' + f).join('\n') + '\n' +
+    "Restyle it to follow the user's theme: colour DOM with the frame's CSS variables (var(--nexow-text), var(--nexow-muted), " +
+    'var(--nexow-surface), var(--nexow-border), var(--nexow-accent)…), keep the page background transparent, and pass ' +
+    'ctx.theme.colors to canvas/chart libraries. Change styling only: keep behaviour, data and layout.'
+  )
 }
 
 /** The message an auto-repair turn sends — worded as the app reporting a defect,

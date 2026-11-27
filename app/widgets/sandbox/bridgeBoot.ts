@@ -85,7 +85,7 @@ function showError(err){
   const root = document.getElementById('root'); root.innerHTML='';
   const pre = document.createElement('pre');
   pre.textContent = 'Widget error: ' + (err && err.message ? err.message : String(err));
-  pre.style.cssText = 'color:#f87171;font:12px/1.4 ui-monospace,monospace;padding:8px;white-space:pre-wrap;';
+  pre.style.cssText = 'color:var(--nexow-down,#dc2626);font:12px/1.4 var(--nexow-mono,ui-monospace,monospace);padding:8px;white-space:pre-wrap;';
   root.appendChild(pre);
   parent.postMessage({ __nexow:true, type:'error', message: String(err && err.message || err) }, '*');
 }

@@ -68,7 +68,7 @@ import { getVersionLogs, setWidgetApiSpec, setWidgetChat, type WidgetChatAuthor,
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { sanitizeTree } from '~/codegen/sanitize'
 import { hasLocalBuildResume, loadLocalBuildResume, type LocalBuildResume } from '~/widgets/buildResume'
-import { autoRepairPrompt } from '~/widgets/autoRepair'
+import { autoRepairPrompt, themeRepairPrompt } from '~/widgets/autoRepair'
 import { flushOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
 import { widgetCollabId } from '~/sync/collabRouting'
@@ -1702,6 +1702,10 @@ export function useWidgetChat(widgetId: () => string) {
   async function autoRepair(errorMessage: string): Promise<void> {
     await send(autoRepairPrompt(errorMessage), { auto: true })
   }
+  /** The same single automatic turn, for an off-theme render (View's live audit). */
+  async function autoRepairTheme(findings: readonly string[]): Promise<void> {
+    await send(themeRepairPrompt(findings), { auto: true })
+  }
 
   // THE QUEUE DRAINS ITSELF: whichever of the things holding the builder clears last (the
   // streamed turn, a send's setup, a background build on the server, a fold, a pause, an
@@ -1731,6 +1735,7 @@ export function useWidgetChat(widgetId: () => string) {
     send,
     prewarm,
     autoRepair,
+    autoRepairTheme,
     retry,
     editLastPrompt,
     rewindTo,
