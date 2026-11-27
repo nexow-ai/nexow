@@ -19,8 +19,16 @@ const host = computed(() => {
   if (!href.value) return ''
   try { return new URL(href.value).hostname.replace(/^www\./, '') } catch { return '' }
 })
-const title = computed(() => content.value.split('\n')[0]?.trim() || host.value)
-const description = computed(() => content.value.split('\n').slice(1).join('\n').trim())
+// What the page says about itself (title, description, picture, favicon), through the
+// app's session-cached, auth- and SSRF-gated unfurl. Signed out or blocked = nothing,
+// and the card reads from its own text alone. Its own text always wins.
+const { snapshotFor, resolveSite } = useSitePreview()
+const snap = computed(() => (props.element.kind === 'link' && href.value ? snapshotFor(href.value) ?? null : null))
+watch(href, (url) => { if (url && props.element.kind === 'link') void resolveSite(url) }, { immediate: true })
+const title = computed(() => content.value.split('\n')[0]?.trim() || snap.value?.title || host.value)
+const description = computed(() => content.value.split('\n').slice(1).join('\n').trim() || (content.value.trim() ? '' : snap.value?.description ?? ''))
+const picture = computed(() => safeLinkHref(snap.value?.thumbnailUrl))
+const icon = computed(() => safeLinkHref(snap.value?.iconUrl))
 const items = computed(() => parseChecklist(content.value))
 const mermaidSource = computed(() => `\`\`\`mermaid\n${content.value}\n\`\`\``)
 </script>
@@ -31,11 +39,13 @@ const mermaidSource = computed(() => `\`\`\`mermaid\n${content.value}\n\`\`\``)
     class="flex h-full w-full flex-col gap-1 overflow-hidden rounded-lg border border-default bg-elevated p-3 shadow-sm"
     :style="{ fontSize }"
   >
-    <div class="flex min-w-0 items-center gap-2">
-      <UIcon name="i-lucide-link" class="size-4 shrink-0 text-primary" />
+    <img v-if="picture" :src="picture" alt="" draggable="false" loading="lazy" referrerpolicy="no-referrer" class="pointer-events-none min-h-0 w-full flex-1 rounded object-cover">
+    <div class="flex min-w-0 shrink-0 items-center gap-2">
+      <img v-if="icon" :src="icon" alt="" draggable="false" referrerpolicy="no-referrer" class="pointer-events-none size-4 shrink-0 rounded-sm">
+      <UIcon v-else name="i-lucide-link" class="size-4 shrink-0 text-primary" />
       <span class="truncate font-medium text-highlighted">{{ title || t('widget.board.linkPlaceholder') }}</span>
     </div>
-    <p v-if="description" class="line-clamp-3 whitespace-pre-wrap text-muted">{{ description }}</p>
+    <p v-if="description" class="shrink-0 whitespace-pre-wrap text-muted" :class="picture ? 'line-clamp-2' : 'line-clamp-3'">{{ description }}</p>
     <a
       v-if="href"
       :href="href"
