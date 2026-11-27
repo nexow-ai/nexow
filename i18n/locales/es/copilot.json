@@ -237,6 +237,7 @@
     "draftMessage": "Mensaje",
     "editDraft": "Editar borrador",
     "reviewDraft": "Revisar mensaje modificado",
-    "stopping": "Deteniendo: esperando estado del servidor"
+    "stopping": "Deteniendo: esperando estado del servidor",
+    "stepPrompt": "Prompt enviado al widget | Prompts enviados a los widgets"
   }
 }

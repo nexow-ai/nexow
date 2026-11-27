@@ -90,6 +90,43 @@ function nextChatSeq(record: WidgetRecord): number {
 }
 
 /**
+ * Put a server-started turn's prompt into the widget's thread NOW, before the build
+ * runs — so every open device shows what was asked (and by whom) while it builds,
+ * instead of a box that just thinks. persistBuildResult recognises the turn by its id
+ * and doesn't add it again. Best effort: a failed write only means the prompt arrives
+ * with the result, as before.
+ */
+export async function recordUserTurn(
+  db: Db,
+  args: { userId: string, widgetId: string, text: string, turnId: string, via?: 'copilot' }
+): Promise<void> {
+  try {
+    const record = await readWidgetDoc(db, args.userId, args.widgetId)
+    if (!record) return
+    if ((record.chat ?? []).some((m) => m.turnId === args.turnId && m.role === 'user')) return
+    const message: WidgetChatMessage = {
+      id: newId(),
+      role: 'user',
+      content: args.text,
+      at: Date.now(),
+      author: { id: args.userId },
+      turnId: args.turnId,
+      ...(args.via ? { via: args.via } : {})
+    }
+    await db.from('user_docs').upsert({
+      user_id: args.userId,
+      collection: 'widget-chat',
+      doc_id: `${args.widgetId}${WIDGET_CHILD_SEP}${message.id}`,
+      data: pgSafe({ widgetId: args.widgetId, seq: nextChatSeq(record), message }) as unknown as Json,
+      deleted: false,
+      origin: 'server:widget-build'
+    }, { onConflict: 'user_id,collection,doc_id' })
+  } catch (err) {
+    console.warn('[widget-build] could not record the user turn up front', err)
+  }
+}
+
+/**
  * Persist a detached build outcome into the replicated widget record: append the
  * version (when the turn built one), ensure the user turn exists (the client's
  * send-time persist usually flushed it, but a fast close can outrun the outbox),

@@ -1064,7 +1064,8 @@
         "slice": "在新的工作进程中继续 · 第 {n} 部分",
         "sliceResumed": "中断后已恢复 · 第 {n} 部分",
         "sliceRetried": "已重试 — 从已保存的工作继续 · 第 {n} 部分"
-      }
+      },
+      "viaCopilot": "由 Copilot 发送"
     },
     "needKey": {
       "title": "设置 AI 以进行生成",

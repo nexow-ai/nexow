@@ -1100,7 +1100,8 @@
         "slice": "Continued in a fresh worker · part {n}",
         "sliceResumed": "Resumed after an interruption · part {n}",
         "sliceRetried": "Retried — continuing from the saved work · part {n}"
-      }
+      },
+      "viaCopilot": "Sent by Copilot"
     },
     "needKey": {
       "title": "Set up AI to generate",

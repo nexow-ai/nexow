@@ -380,6 +380,10 @@ export interface WidgetChatMessage {
    *  chip so the transcript stays honest about who said what, and versions built
    *  by such a turn are not themselves eligible for another auto-repair. */
   auto?: boolean
+  /** This user turn was written by the Copilot (or Kwami, its voice) building or
+   *  changing the widget for the user — the prompt it sent, kept and shown as such so
+   *  the thread says who asked for what. */
+  via?: 'copilot'
   /** Tokens spent on this assistant turn — absent on errors and on turns that
    *  predate usage accounting. Build turns also carry usage on the version. */
   usage?: TokenUsage

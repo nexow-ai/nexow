@@ -237,6 +237,7 @@
     "draftMessage": "Message",
     "editDraft": "Edit draft",
     "reviewDraft": "Review revised message",
-    "stopping": "Stopping — awaiting server status"
+    "stopping": "Stopping — awaiting server status",
+    "stepPrompt": "Prompt sent to the widget | Prompts sent to the widgets"
   }
 }

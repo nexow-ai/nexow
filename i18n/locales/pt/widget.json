@@ -1064,7 +1064,8 @@
         "slice": "Continuado em um novo worker · parte {n}",
         "sliceResumed": "Retomado após uma interrupção · parte {n}",
         "sliceRetried": "Tentado de novo — continuando do trabalho salvo · parte {n}"
-      }
+      },
+      "viaCopilot": "Enviado pelo Copilot"
     },
     "needKey": {
       "title": "Configure a IA para gerar",

@@ -1064,7 +1064,8 @@
         "slice": "Poursuivi dans un nouveau worker · partie {n}",
         "sliceResumed": "Repris après une interruption · partie {n}",
         "sliceRetried": "Réessayé — reprise à partir du travail enregistré · partie {n}"
-      }
+      },
+      "viaCopilot": "Envoyé par Copilot"
     },
     "needKey": {
       "title": "Configurer l'IA pour générer",

@@ -364,6 +364,8 @@ function plainChatMessage(value: unknown): WidgetChatMessage | null {
   // Durable: after a reload the transcript must still show which turns the APP sent
   // (auto-repair) rather than presenting them as something the user typed.
   if (raw.auto === true) message.auto = true
+  // Durable likewise: a prompt the Copilot sent stays labelled as the Copilot's.
+  if (raw.via === 'copilot') message.via = 'copilot'
   const usage = plainUsage(raw.usage)
   if (usage) message.usage = usage
   const durationMs = finiteNumber(raw.durationMs)

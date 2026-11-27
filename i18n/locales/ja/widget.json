@@ -1064,7 +1064,8 @@
         "slice": "新しいワーカーで続行 · パート{n}",
         "sliceResumed": "中断後に再開 · パート{n}",
         "sliceRetried": "再試行 — 保存済みの作業から続行 · パート{n}"
-      }
+      },
+      "viaCopilot": "Copilot が送信"
     },
     "needKey": {
       "title": "生成するためのAIを設定",

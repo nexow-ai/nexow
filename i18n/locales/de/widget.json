@@ -1064,7 +1064,8 @@
         "slice": "In einem frischen Worker fortgesetzt · Teil {n}",
         "sliceResumed": "Nach einer Unterbrechung fortgesetzt · Teil {n}",
         "sliceRetried": "Erneut versucht – setzt beim gespeicherten Stand fort · Teil {n}"
-      }
+      },
+      "viaCopilot": "Von Copilot gesendet"
     },
     "needKey": {
       "title": "KI zum Generieren einrichten",

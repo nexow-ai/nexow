@@ -199,6 +199,8 @@ export type { ChatNote, QueueHold, QueuedPrompt }
 /** What a turn may be sent with, beyond its text. */
 interface SendOptions {
   auto?: boolean
+  /** Sent by the Copilot on the user's behalf (stamped on the user turn). */
+  via?: 'copilot'
   plan?: boolean
   mentionedFiles?: string[]
   resume?: LocalBuildResume
@@ -1073,6 +1075,7 @@ export function useWidgetChat(widgetId: () => string) {
       // An app-sent turn (runtime auto-repair) is flagged so the transcript renders
       // it as a system chip, never as something the user typed.
       ...(opts?.auto ? { auto: true } : {}),
+      ...(opts?.via ? { via: opts.via } : {}),
       ...(staged.length ? { attachments: staged.map(toChatAttachment) } : {})
     }
     // If this reply matches a quick-reply on the last unanswered ask, stamp the
@@ -1619,7 +1622,7 @@ export function useWidgetChat(widgetId: () => string) {
       if (saved) {
         chatMessages.value = chatMessages.value.slice(0, idx)
         persist({ replace: true })
-        return send(text, { resume: saved, ...(userMsg.auto ? { auto: true } : {}) })
+        return send(text, { resume: saved, ...(userMsg.auto ? { auto: true } : {}), ...(userMsg.via ? { via: userMsg.via } : {}) })
       }
     }
     // A Failed-to-fetch (or interrupted) turn can leave the durable job "running".
@@ -1631,7 +1634,8 @@ export function useWidgetChat(widgetId: () => string) {
     // send() re-appends a clean pair.
     chatMessages.value = chatMessages.value.slice(0, idx)
     persist({ replace: true })
-    return send(text)
+    // A retried Copilot prompt is still the Copilot's.
+    return send(text, userMsg.via ? { via: userMsg.via } : undefined)
   }
 
   /** Clear the conversation thread (fresh start), including the persisted copy. */
