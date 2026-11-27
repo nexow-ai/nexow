@@ -107,6 +107,9 @@ const MAX_BROWSERBASE_SESSION_TIMEOUT_S = 21600
  *  refuses to hand it to a new session until that finishes. Two waits cover a
  *  reload or a proxy retry that follows a release straight away. */
 const CONTEXT_BUSY_BACKOFF_MS = [2000, 4000] as const
+/** A 429 is every concurrent browser taken — often by a session this user just
+ *  released (a reload, another widget) that is still winding down. Wait it out. */
+const CAPACITY_BACKOFF_MS = [1500, 3000, 5000] as const
 /** Shorter lifetimes to fall back to when a Browserbase plan refuses the one asked
  *  for (the free plan caps sessions well under an hour), so no deployment has to know
  *  its plan's cap to get a browser at all. The client renews before expiresAt either way. */
@@ -821,6 +824,7 @@ async function createBrowserbaseSession(apiKey: string, opts: BrowserbaseSession
 
   const shorter: number[] = SESSION_TIMEOUT_FALLBACKS_S.filter((t) => t < opts.timeout)
   let busyWaits = 0
+  let capacityWaits = 0
   for (;;) {
     const res = await fetch(browserbaseApiUrl('/sessions'), {
       method: 'POST',
@@ -839,6 +843,12 @@ async function createBrowserbaseSession(apiKey: string, opts: BrowserbaseSession
         continue
       }
       if (contextGone(res.status, message)) throw new BrowserbaseContextGoneError()
+    }
+    const capacityWait = res.status === 429 ? CAPACITY_BACKOFF_MS[capacityWaits] : undefined
+    if (capacityWait !== undefined) {
+      capacityWaits++
+      await sleep(capacityWait)
+      continue
     }
     const next = shorter.shift()
     if (next !== undefined && timeoutRefused(res.status)) {

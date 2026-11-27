@@ -1468,6 +1468,21 @@
     "join": {
       "title": "Rejoindre la communauté",
       "body": "Suis des gens, réagis aux posts et ajoute leurs widgets à ton tableau de bord."
+    },
+    "forward": {
+      "menuLabel": "Envoyer à un ami ou un groupe",
+      "title": "Envoyer à…",
+      "search": "Rechercher des amis et des groupes",
+      "group": "Groupe",
+      "empty": "Aucun ami ni groupe à qui l'envoyer pour l'instant",
+      "note": "Ajouter un message (facultatif)",
+      "send": "Envoyer | Envoyer à {n} | Envoyer à {n}",
+      "sent": "Envoyé | Envoyé à {n} conversation | Envoyé à {n} conversations",
+      "failed": "Échec de l'envoi | Échec de l'envoi à {n} conversation | Échec de l'envoi à {n} conversations"
+    },
+    "profilePhotos": {
+      "viewAvatar": "Voir la photo de profil",
+      "viewBanner": "Voir la photo de couverture"
     }
   }
 }

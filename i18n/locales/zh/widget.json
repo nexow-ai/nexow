@@ -403,7 +403,10 @@
         "notEmbeddable": "它无法在 YouTube 之外播放 — 通常是已结束的直播，或所有者不允许在其他网站播放的视频。",
         "unknown": "YouTube 拒绝播放，且未说明原因。",
         "openOnYoutube": "在 YouTube 上打开"
-      }
+      },
+      "cloudBusy": "所有云端浏览器都在使用中",
+      "cloudBusyHint": "将自动重试打开 {host}，也可以立即重试。",
+      "cloudFailedHint": "{host} 未能在云端浏览器中加载，也无法以副本加载。"
     },
     "site": {
       "lockedTitle": "网站属于 {tier} 的功能",
@@ -1899,6 +1902,14 @@
       "moved": "{title} 已移动到 {x}, {y}",
       "resized": "{title} 已调整为 {w} × {h}",
       "pickHint": "按 Enter 连接到 {title}"
+    },
+    "htmlImport": {
+      "added": "已从 HTML 添加“{title}”",
+      "failed": "无法将此 HTML 页面添加为小组件"
+    },
+    "livePreview": {
+      "building": "正在构建…",
+      "empty": "小组件构建时会显示在这里。"
     }
   }
 }

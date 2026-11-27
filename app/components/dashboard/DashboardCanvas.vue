@@ -394,7 +394,63 @@ function onCanvasContextMenu(e: MouseEvent) {
 // panning the stack never sprouts a menu (see useLongPress).
 const canvasLongPress = useLongPress(showCanvasMenu)
 
+// Hold Space and drag the empty canvas to grab and pan it (instead of the selection
+// rectangle). Scrolls the canvas element, so it honours zoom and axis limits.
+const spaceHeld = ref(false)
+function isTyping(t: EventTarget | null) {
+  const el = t as HTMLElement | null
+  return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+}
+function onSpaceKey(ev: KeyboardEvent) {
+  if (ev.code !== 'Space' || isTyping(ev.target)) return
+  spaceHeld.value = ev.type === 'keydown'
+  // Stop the page/canvas scrolling a screenful while Space is the pan modifier.
+  if (spaceHeld.value && ev.target === canvasEl.value) ev.preventDefault()
+}
+const releaseSpace = () => { spaceHeld.value = false }
+onMounted(() => {
+  window.addEventListener('keydown', onSpaceKey)
+  window.addEventListener('keyup', onSpaceKey)
+  window.addEventListener('blur', releaseSpace)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onSpaceKey)
+  window.removeEventListener('keyup', onSpaceKey)
+  window.removeEventListener('blur', releaseSpace)
+})
+function startGrabPan(e: PointerEvent) {
+  const el = canvasEl.value
+  if (!el) return
+  e.preventDefault()
+  el.focus({ preventScroll: true })
+  let x = e.clientX
+  let y = e.clientY
+  const prevCursor = el.style.cursor
+  el.style.cursor = 'grabbing'
+  function move(ev: PointerEvent) {
+    if (ev.pointerId !== e.pointerId || !el) return
+    el.scrollLeft -= ev.clientX - x
+    el.scrollTop -= ev.clientY - y
+    x = ev.clientX
+    y = ev.clientY
+  }
+  function end(ev: PointerEvent) {
+    if (ev.pointerId !== e.pointerId) return
+    if (el) el.style.cursor = prevCursor
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', end)
+    window.removeEventListener('pointercancel', end)
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', end)
+  window.addEventListener('pointercancel', end)
+}
+
 function onCanvasPointerDownWithPress(e: PointerEvent) {
+  if (e.button === 0 && spaceHeld.value && e.pointerType !== 'touch') {
+    startGrabPan(e)
+    return
+  }
   if (groupSelection.startRectangle(e)) {
     focusedWidgetId.value = null
     temporaryReveal.value = null
@@ -429,7 +485,7 @@ function onSwapBoxes(sourceId: string, targetId: string) {
     :data-active="screenVisible ? 'true' : undefined"
     tabindex="-1"
     class="canvas-grid absolute inset-0 outline-none"
-    :class="canvasOverflowClass"
+    :class="[canvasOverflowClass, spaceHeld ? 'cursor-grab' : '']"
     @scroll.passive="onCanvasScroll"
     @pointermove="onCollabPointerMove"
     @pointerdown.self="onCanvasPointerDownWithPress"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useConnections } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
@@ -111,6 +111,25 @@ const tab = computed({
 })
 const codeDraft = ref('')
 
+// Live preview beside the chat, only when the panel is wide enough to afford it. Width is
+// read from the observer (a hidden box reads 0 on mount); mount/unmount rather than hide
+// so the iframe costs nothing when narrow.
+const PREVIEW_MIN_WIDTH = 900
+const { isPhone } = usePanelBehavior()
+const panelRoot = ref<HTMLElement | null>(null)
+const panelWidth = ref(0)
+let panelObserver: ResizeObserver | null = null
+onMounted(() => {
+  if (!panelRoot.value || typeof ResizeObserver === 'undefined') return
+  panelObserver = new ResizeObserver((entries) => {
+    panelWidth.value = entries[0]?.contentRect.width ?? panelRoot.value?.clientWidth ?? 0
+  })
+  panelObserver.observe(panelRoot.value)
+})
+onBeforeUnmount(() => panelObserver?.disconnect())
+const showPreview = computed(() => tab.value === 'prompt' && !isPhone.value && panelWidth.value >= PREVIEW_MIN_WIDTH)
+const previewCode = computed(() => selectedVersion.value?.code ?? '')
+
 // Jump straight to the Links tab when the canvas requests a link to a target.
 watch(
   () => props.linkTargetId,
@@ -176,16 +195,22 @@ const WIDGET_TAB = '__widget__'
 // Selecting it doesn't change `tab`; it flips the widget's view mode, which
 // unmounts this panel. `tab` therefore keeps its value for the next visit.
 const tabItems = computed((): PromptTabItem[] => {
+  // While the very first version is still being built there is no running widget to go
+  // back to, so the Widget tab stays away until it lands.
+  const firstBuild = generating.value && !hasCode.value
   const items: PromptTabItem[] = [
-    { value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' },
+    ...(firstBuild ? [] : [{ value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' }]),
     { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-message-square' }
   ]
   // Docs before Code, and unconditional like Code: the README is what the widget says
   // about itself, and for an installed or forked widget it is the cheapest way to find out
   // what it does. Shown even when empty — the empty state says the next build writes it,
   // which is truer than hiding the tab and leaving the user to wonder where docs live.
-  items.push({ value: 'docs', label: t('widget.tabs.docs'), icon: 'i-lucide-book-open' })
-  items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
+  // Both wait for the first build, like the Widget tab: nothing to read until it lands.
+  if (!firstBuild) {
+    items.push({ value: 'docs', label: t('widget.tabs.docs'), icon: 'i-lucide-book-open' })
+    items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
+  }
   // Wires right before Backend (the footer's order, WIDGET_EDITOR_TABS): both are how
   // this widget meets the world around it — other widgets, then the outside. Kept
   // visible when the header (or a link gesture) already opened it, even before the first
@@ -431,7 +456,7 @@ async function onUploadFiles(uploads: UploadedFile[]) {
   <!-- Two elements on purpose: the outer one is the size CONTAINER (an element cannot
        answer its own container query, so the chrome that shrinks has to be inside
        it), the inner one is the panel. -->
-  <div class="widget-panel h-full min-h-0">
+  <div ref="panelRoot" class="widget-panel h-full min-h-0">
     <div class="widget-panel-inner flex h-full min-h-0 flex-col gap-2 overflow-y-auto p-2 text-sm">
       <!-- Widget | Builder | Code | Links | Logs — one control, so the way back
            to the running widget is always visible and never hidden behind a
@@ -620,6 +645,23 @@ async function onUploadFiles(uploads: UploadedFile[]) {
               </div>
             </div>
           </Transition>
+        </div>
+        <div v-if="showPreview" class="preview-pane relative min-h-0 w-[45%] shrink-0 overflow-hidden rounded-lg border border-default bg-default">
+          <WidgetsRuntime
+            v-if="previewCode"
+            :key="selectedVersion?.id"
+            :code="previewCode"
+            :files="selectedFiles"
+            :widget-id="widgetId"
+            :title="widgetTitle"
+            @log="emit('log', $event)"
+          />
+          <div v-else class="flex h-full items-center justify-center px-4 text-center text-xs text-dimmed">
+            {{ t('widget.livePreview.empty') }}
+          </div>
+          <div v-if="generating" class="pointer-events-none absolute right-2 top-2 rounded-full bg-default/80 px-2 py-0.5 text-[10px] font-medium text-muted backdrop-blur">
+            {{ t('widget.livePreview.building') }}
+          </div>
         </div>
 
         <WidgetsVersionRail

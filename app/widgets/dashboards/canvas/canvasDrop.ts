@@ -10,6 +10,8 @@ import { assetErrorMessage, fileWidgetSize, fileWidgetTree } from '~/files/fileW
 import { fileDropTargetAt } from '~/files/dropTargets'
 import { claimDashboardImagePasteEvent, clipboardImageFiles, isEditablePasteTarget } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
+import { htmlTitle, htmlToWidgetCode } from '~/widgets/htmlArtifact'
+import { ENTRY_PATH } from '~/widgets/files'
 import type { useAuth } from '~/composables/account/useAuth'
 import type { useAuthModal } from '~/composables/account/useAuthModal'
 import type { useWidgetDnD } from '~/composables/widgets/useWidgetDnD'
@@ -203,8 +205,37 @@ export function createCanvasDrop({
     if (failed) notify({ level: 'error', title: failed === 1 && lastError ? lastError : t('files.drop.error'), force: true })
   }
 
+  /** A whole HTML page — a Claude artifact copied with its source, an exported single-file
+   *  app — becomes a widget that replays it (~/widgets/htmlArtifact). Only a full document
+   *  counts, so pasting an ordinary snippet of text never turns into a widget. */
+  function isHtmlPage(text: string): boolean {
+    const head = text.trimStart().slice(0, 200).toLowerCase()
+    return head.startsWith('<!doctype html') || head.startsWith('<html')
+  }
+
+  async function addHtmlWidget(html: string, at: { x: number; y: number } | undefined, fallbackTitle?: string): Promise<void> {
+    const code = htmlToWidgetCode(html)
+    const title = htmlTitle(html) ?? fallbackTitle ?? 'HTML'
+    const ok = await addFileWidget({
+      tree: { code, files: [{ path: ENTRY_PATH, code }], title, prompt: 'Imported from an HTML page' },
+      at,
+      size: { w: 480, h: 560 }
+    }, dashboard().id)
+    notify(ok
+      ? { level: 'success', title: t('widget.htmlImport.added', { title }), force: true }
+      : { level: 'error', title: t('widget.htmlImport.failed'), force: true })
+  }
+
   function onGlobalPaste(e: ClipboardEvent) {
     if (!screenVisible.value || locked.value || isEditablePasteTarget(e.target)) return
+    const text = e.clipboardData?.getData('text/plain') ?? ''
+    if (!e.clipboardData?.files?.length && isHtmlPage(text)) {
+      const at = visibleCanvasCenter()
+      if (!at) return
+      e.preventDefault()
+      void addHtmlWidget(text, at)
+      return
+    }
     // A screenshot arrives as an image ITEM; a file copied in the OS file manager (a PDF,
     // a spreadsheet) arrives in `files`.
     const images = clipboardImageFiles(e.clipboardData)
@@ -258,6 +289,12 @@ export function createCanvasDrop({
     if (dropped.length || hasFileDrag(e)) {
       // A widget that takes dropped files (ctx.files.onDrop) gets them, added to ITS files;
       // anywhere else each file becomes a File widget.
+      // A dropped .html page (a downloaded Claude artifact) is a widget, not a file.
+      const page = dropped.length === 1 && /\.html?$/i.test(dropped[0]!.name) ? dropped[0]! : null
+      if (page) {
+        void page.text().then((html) => addHtmlWidget(html, at, page.name.replace(/\.html?$/i, '')))
+        return
+      }
       const target = dropped.length ? fileDropTargetAt(e.clientX, e.clientY) : null
       if (target) {
         void target(dropped).catch((err: unknown) => {

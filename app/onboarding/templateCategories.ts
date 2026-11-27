@@ -38,6 +38,24 @@ export interface TemplateCategory {
   slugs: readonly string[]
 }
 
+/**
+ * Filed (so they stay in the store and the pack test still sees every folder once) but
+ * never put on a new account's screens: their only public source refuses the widget
+ * proxy's Cloudflare egress and allows no browser fallback, so on someone's first day
+ * they render an error. Audited against production 2026-11-25:
+ *   - bitmex-funding   BitMEX's CloudFront geo-block answers 403 (Switzerland included);
+ *   - opensky-flights  OpenSky drops the proxy's ranges (504), CORS is its own origin only;
+ *   - gdelt-news-map,
+ *     world-headlines  GDELT rate-limits the shared ranges (429 every time), no CORS.
+ * Take a slug out once its source answers again (or a non-Cloudflare relay exists).
+ */
+export const NOT_SEEDED: ReadonlySet<string> = new Set(['bitmex-funding', 'opensky-flights', 'gdelt-news-map', 'world-headlines'])
+
+/** A category's examples that are actually installed, best first. */
+export function seededSlugs(category: Pick<TemplateCategory, 'slugs'>): string[] {
+  return category.slugs.filter((slug) => !NOT_SEEDED.has(slug))
+}
+
 /** More than this and the tiles stop being readable on a laptop screen. */
 export const MAX_PER_SCREEN = 9
 
@@ -253,7 +271,7 @@ export function normalizeCategoryIds(ids: readonly string[] | undefined): string
 
 /** How many examples the given picks add — the picker's running total. */
 export function countExamples(ids: readonly string[]): number {
-  return normalizeCategoryIds(ids).reduce((n, id) => n + (BY_ID.get(id)?.slugs.length ?? 0), 0)
+  return normalizeCategoryIds(ids).reduce((n, id) => n + (BY_ID.has(id) ? seededSlugs(BY_ID.get(id)!).length : 0), 0)
 }
 
 // ---- layout -----------------------------------------------------------------
@@ -297,7 +315,7 @@ export function categoryManifest(ids: readonly string[]): StarterManifest {
   const screens: StarterManifest['screens'] = []
   for (const id of normalizeCategoryIds(ids)) {
     const category = BY_ID.get(id)!
-    const slugs = category.slugs.slice(0, MAX_PER_SCREEN)
+    const slugs = seededSlugs(category).slice(0, MAX_PER_SCREEN)
     const grid = categoryGrid(slugs.length)
     screens.push({ key: id, widgets: slugs.map((slug, i) => ({ slug, ...grid[i]! })) })
   }
@@ -362,7 +380,7 @@ const weight = (slug: string) => (HEAVY_SLUGS.has(slug) ? 2 : 1)
 /** One category as 1..n balanced screens. Heavy widgets first, then dealt round-robin so
  *  each part leads with its heavy ones and no part exceeds the limits. */
 function splitCategory(category: TemplateCategory): PlannedScreen[] {
-  const ordered = [...category.slugs].sort((a, b) => weight(b) - weight(a))
+  const ordered = seededSlugs(category).sort((a, b) => weight(b) - weight(a))
   const total = ordered.reduce((n, s) => n + weight(s), 0)
   const parts = Math.max(1, Math.ceil(ordered.length / MAX_WIDGETS_PER_SCREEN), Math.ceil(total / SCREEN_BUDGET))
   const buckets: string[][] = Array.from({ length: parts }, () => [])

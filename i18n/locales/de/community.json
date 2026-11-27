@@ -1466,6 +1466,21 @@
     "join": {
       "title": "Werde Teil der Community",
       "body": "Folge Leuten, reagiere auf Beiträge und füge ihre Widgets deinem Dashboard hinzu."
+    },
+    "forward": {
+      "menuLabel": "An Freund oder Gruppe senden",
+      "title": "Senden an…",
+      "search": "Freunde und Gruppen suchen",
+      "group": "Gruppe",
+      "empty": "Noch keine Freunde oder Gruppen zum Senden",
+      "note": "Nachricht hinzufügen (optional)",
+      "send": "Senden | An {n} senden | An {n} senden",
+      "sent": "Gesendet | An {n} Unterhaltung gesendet | An {n} Unterhaltungen gesendet",
+      "failed": "Senden fehlgeschlagen | Senden an {n} Unterhaltung fehlgeschlagen | Senden an {n} Unterhaltungen fehlgeschlagen"
+    },
+    "profilePhotos": {
+      "viewAvatar": "Profilbild ansehen",
+      "viewBanner": "Titelbild ansehen"
     }
   }
 }

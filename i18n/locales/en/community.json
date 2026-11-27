@@ -1518,6 +1518,21 @@
     "join": {
       "title": "Join the community",
       "body": "Follow people, react to posts and add their widgets to your dashboard."
+    },
+    "forward": {
+      "menuLabel": "Send to a friend or group",
+      "title": "Send to…",
+      "search": "Search friends and groups",
+      "group": "Group",
+      "empty": "No friends or groups to send to yet",
+      "note": "Add a message (optional)",
+      "send": "Send | Send to {n} | Send to {n}",
+      "sent": "Sent | Sent to {n} conversation | Sent to {n} conversations",
+      "failed": "Could not send | Could not send to {n} conversation | Could not send to {n} conversations"
+    },
+    "profilePhotos": {
+      "viewAvatar": "View profile photo",
+      "viewBanner": "View cover photo"
     }
   }
 }

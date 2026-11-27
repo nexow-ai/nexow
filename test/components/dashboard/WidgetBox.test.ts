@@ -128,7 +128,7 @@ const libraryEntry = {
 }
 
 beforeEach(() => {
-  activeCode.value = ''
+  activeCode.value = 'export default function App() { return null }'
   logs.value = []
   authUserId.value = 'user-1'
   saveWidgetToLibrary.mockResolvedValue(libraryEntry)
@@ -464,32 +464,14 @@ describe('WidgetBox', () => {
     expect(host.open.value).toBe(false)
   })
 
-  it('refuses to sell a website widget, and posts it as a link from the community icon', async () => {
+  it('offers no publish doors on a website starter (only real widgets can be posted or sold)', async () => {
     const { embedWidgetCode } = await import('~/utils/dashboard/embedWidget')
-    getWidgetRecord.mockResolvedValue({
-      ...libraryEntry,
-      id: 'w1',
-      versions: [{ id: 'v1', code: embedWidgetCode({ url: 'https://example.com/' }), createdAt: 1 }]
-    })
+    activeCode.value = embedWidgetCode({ url: 'https://example.com/' })
     const wrapper = await mount({ widget: { title: 'example.com' } })
+    await flushPromises()
 
-    await wrapper.find('[aria-label="Sell on Marketplace"]').trigger('click')
-    await vi.waitFor(() => expect(getWidgetRecord).toHaveBeenCalled())
-    await nextTick()
-    const host = shareHostState()
-    expect(host.open.value).toBe(false)
-    expect(host.postOpen.value).toBe(false)
-
-    await wrapper.find('[aria-label="Post to community"]').trigger('click')
-    await vi.waitFor(() => {
-      expect(host.postOpen.value).toBe(true)
-      expect(host.postRequest.value).toMatchObject({
-        kind: 'website',
-        title: 'example.com',
-        url: 'https://example.com/',
-        widgetId: 'w1'
-      })
-    })
+    expect(wrapper.find('[aria-label="Sell on Marketplace"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Post to community"]').exists()).toBe(false)
   })
 
   it('uses the live widget title, not the stored one', async () => {

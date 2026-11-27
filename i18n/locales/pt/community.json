@@ -1466,6 +1466,21 @@
     "join": {
       "title": "Junte-se à comunidade",
       "body": "Siga pessoas, reaja a posts e adicione os widgets delas ao seu painel."
+    },
+    "forward": {
+      "menuLabel": "Enviar a um amigo ou grupo",
+      "title": "Enviar para…",
+      "search": "Procurar amigos e grupos",
+      "group": "Grupo",
+      "empty": "Ainda não há amigos ou grupos para enviar",
+      "note": "Adicionar uma mensagem (opcional)",
+      "send": "Enviar | Enviar para {n} | Enviar para {n}",
+      "sent": "Enviado | Enviado para {n} conversa | Enviado para {n} conversas",
+      "failed": "Não foi possível enviar | Não foi possível enviar para {n} conversa | Não foi possível enviar para {n} conversas"
+    },
+    "profilePhotos": {
+      "viewAvatar": "Ver foto de perfil",
+      "viewBanner": "Ver foto de capa"
     }
   }
 }

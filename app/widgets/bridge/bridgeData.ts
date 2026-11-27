@@ -41,6 +41,7 @@ import { useWidgetDataCalls } from '~/composables/widgets/useWidgetDataCalls'
 import { useWidgetDataFeed } from '~/composables/widgets/useWidgetDataFeed'
 import type { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { demoHistoryFor, recordDemoHistory } from '~/widgets/demoData'
+import { fetchHttpDirect, shouldTryDirect } from '~/widgets/bridge/httpDirect'
 import { demoTreeKey } from '~/widgets/assets'
 import type { createBridgeRpc } from '~/widgets/bridge/bridgeRpc'
 import {
@@ -616,6 +617,19 @@ export function createBridgeData(ctx: BridgeContext, deps: {
             const transient = status === 502 || status === 504 || Number.isNaN(status)
             if (!transient) throw err
             return new Promise((resolve) => setTimeout(resolve, 1200)).then(httpOnce)
+          })
+          // The proxy's IP was refused (403/429/451 from upstream): try the same read from
+          // the user's browser before handing the refusal to the widget. See httpDirect.ts.
+          .then(async (result) => (shouldTryDirect(params, result) ? (await fetchHttpDirect(params)) ?? result : result))
+          .catch(async (err) => {
+            // Still timing out after the spaced retry (some APIs drop Cloudflare's ranges
+            // silently): the browser may still be served. Otherwise the original error.
+            const status = Number(err?.statusCode ?? err?.status ?? Number.NaN)
+            if (status === 504 && shouldTryDirect(params, { status: 403 })) {
+              const direct = await fetchHttpDirect(params)
+              if (direct) return direct
+            }
+            throw err
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => post({

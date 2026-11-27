@@ -24,6 +24,19 @@ watch(activeWorkspaceIndex, (to, from) => {
   wsSlideTimer = setTimeout(() => { wsSlideTimer = null; wsSlide.value = null }, WORKSPACE_SLIDE_MS + 60)
 })
 onBeforeUnmount(() => { if (wsSlideTimer) clearTimeout(wsSlideTimer) })
+
+// Backstop: the shell never scrolls. If anything still shunts it (a node that became
+// a scroll container), put it back instead of leaving the header out of reach.
+function resetShellScroll(e: Event) {
+  const el = e.target
+  if (!(el instanceof HTMLElement)) return
+  if (el === document.body || el.id === '__nuxt' || el.classList.contains('chrome-app-column') || el === el.closest('#__nuxt > *')) {
+    el.scrollTop = 0
+    el.scrollLeft = 0
+  }
+}
+onMounted(() => window.addEventListener('scroll', resetShellScroll, true))
+onBeforeUnmount(() => window.removeEventListener('scroll', resetShellScroll, true))
 function workspaceDormant(index: number): boolean {
   if (index === activeWorkspaceIndex.value) return false
   const s = wsSlide.value
@@ -73,7 +86,7 @@ watch(
 </script>
 
 <template>
-  <div class="relative flex h-full overflow-x-hidden bg-default text-default">
+  <div class="relative flex h-full overflow-clip bg-default text-default">
     <!-- App column: header on top, then [rail | canvas] below it. In overlay
          mode the side panels float inside that row, so the header keeps full
          width; in push mode they're root-level siblings of this column (below),
