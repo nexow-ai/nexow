@@ -1494,12 +1494,12 @@ button.phone-badge:hover {
 }
 
 /* A panel rendered as a page of the app shell (usePanelPage, ShellPanelPage): the
- * same column, laid out for a page. The title bar breathes, the tab row sits on
- * its own rule, and a long-form panel (Settings, Account) puts its tabs in a list
- * beside the content. One inset (--page-inset) lines up the header, the tabs and
- * the body; the header holds the page title (UiPanelTitle: icon tile, name, line). */
+ * same column, laid out for a page. No title bar — the app's sidebar already says
+ * where you are — so the header is only the panel's actions, floating at the right
+ * end of the first row (or at the foot of the side list); the tab row sits on its
+ * own rule, and a long-form panel (Settings, Account) puts its tabs in a list beside
+ * the content. One inset (--page-inset) lines up the actions, the tabs and the body. */
 .panel-page-column {
-  --page-header-h: 3.5rem;
   --page-inset: 0.75rem;
   --page-sidenav-w: 14rem;
   width: 100%;
@@ -1507,7 +1507,6 @@ button.phone-badge:hover {
 
 @media (min-width: 768px) {
   .panel-page-column {
-    --page-header-h: 4.5rem;
     --page-inset: 1.5rem;
   }
 }
@@ -1532,9 +1531,37 @@ button.phone-badge:hover {
     var(--ui-bg);
 }
 
-.panel-page-column .chrome-panel-header {
-  height: var(--page-header-h);
+/* Narrow: the actions as a slim row of their own, at the right. */
+.panel-page-column > .chrome-panel-header {
+  justify-content: flex-end;
   padding-inline: var(--page-inset);
+  margin-bottom: 0;
+  border-bottom-width: 0;
+}
+
+/* Nothing to act on (close and maximize are side-panel only): no bar at all. */
+.panel-page-column > .chrome-panel-header:not(:has(button, a)) {
+  display: none;
+}
+
+/* Wider: out of the flow, over the empty right end of the first row (the tabs stop
+ * short of it as a page). The bar lets clicks through between its buttons. */
+@media (min-width: 768px) {
+  .panel-page-column {
+    position: relative;
+  }
+
+  .panel-page-column > .chrome-panel-header {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .panel-page-column > .chrome-panel-header > * {
+    pointer-events: auto;
+  }
 }
 
 .panel-page-column .panel-page-tabs {
@@ -1637,9 +1664,24 @@ button.phone-badge:hover {
   }
 }
 
-@media (min-width: 1536px) {
-  .panel-page-column {
-    --page-aside-w: 22rem;
+/* Side-list pages (Settings, Account): the actions sit at the foot of the side list,
+ * which keeps room for them. */
+@media (min-width: 768px) {
+  .panel-page-column--sidenav > .chrome-panel-header {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: auto;
+    width: var(--page-sidenav-w);
+    justify-content: space-between;
+    padding-inline: 0.75rem;
+    border-top: 1px solid var(--ui-border);
+    border-right: 1px solid var(--ui-border);
+    background: var(--ui-bg);
+  }
+
+  .panel-page-column--sidenav > .panel-page-sidenav {
+    padding-bottom: calc(var(--nexow-chrome-bar-size) + 0.75rem);
   }
 }
 
@@ -1657,13 +1699,9 @@ button.phone-badge:hover {
   padding-left: var(--page-sidenav-w);
 }
 
-.panel-page-column--sidenav > .chrome-panel-header {
-  margin-left: calc(-1 * var(--page-sidenav-w));
-}
-
 .panel-page-column--sidenav > .panel-page-sidenav {
   position: absolute;
-  top: var(--page-header-h);
+  top: 0;
   bottom: 0;
   left: 0;
   width: var(--page-sidenav-w);
@@ -1674,10 +1712,6 @@ button.phone-badge:hover {
 @media (max-width: 767px) {
   .panel-page-column--sidenav {
     padding-left: 0;
-  }
-
-  .panel-page-column--sidenav > .chrome-panel-header {
-    margin-left: 0;
   }
 
   .panel-page-column--sidenav > .panel-page-sidenav {

@@ -104,11 +104,11 @@ if (import.meta.client) {
 
         <!-- Booting (or the panel's code on its way): the page's own outline, so
              the layout is already where it will be when the panel lands. -->
-        <ShellPageSkeleton v-else :title="title" :icon="action.icon" :sidenav="def.sidenav" :grid="!def.sidenav" />
+        <ShellPageSkeleton v-else :sidenav="def.sidenav" :grid="!def.sidenav" />
       </div>
         <template #fallback>
           <div class="flex h-full min-h-0 w-full">
-            <ShellPageSkeleton :title="title" :icon="action.icon" :sidenav="def.sidenav" :grid="!def.sidenav" />
+            <ShellPageSkeleton :sidenav="def.sidenav" :grid="!def.sidenav" />
           </div>
         </template>
       </ClientOnly>
