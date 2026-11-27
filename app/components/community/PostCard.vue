@@ -571,6 +571,20 @@ function postSharePayload() {
   }
 }
 
+// Forward into Messages (a friend or a group): only for a signed-in reader, and only
+// for a post others can open — a private post's link would unfurl to nothing for them.
+const { openForward } = useForwardPost()
+const forwardItems = computed(() => (auth.isAuthenticated.value && postVisibility.value !== 'private')
+  ? [{
+      label: t('community.forward.menuLabel'),
+      icon: 'i-lucide-send',
+      onSelect: () => {
+        const payload = postSharePayload()
+        openForward({ url: payload.url, preview: payload.text })
+      }
+    }]
+  : [])
+
 const overflowMenu = computed(() => {
   const share = [
     // Save to board is the bookmark on the action bar; keep it here only where
@@ -579,6 +593,7 @@ const overflowMenu = computed(() => {
       ? []
       : [{ label: t('community.post.saveToBoard'), icon: 'i-lucide-bookmark-plus', onSelect: () => requestSaveToBoard(props.post.id) }]),
     { label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink },
+    ...forwardItems.value,
     { label: t('community.share.share'), icon: 'i-lucide-share-2', children: shareMenuItems(postSharePayload, { copyLink: false }) }
   ]
   if (isSelf.value) {
@@ -752,7 +767,7 @@ function forkWidget() {
 const priceUsdc = computed(() => listingStamps.value.priceUsdc)
 
 const shareItems = computed(() => [
-  [{ label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink }],
+  [{ label: t('community.post.copyLink'), icon: 'i-lucide-link', onSelect: copyPostLink }, ...forwardItems.value],
   shareMenuItems(postSharePayload, { copyLink: false })
 ])
 

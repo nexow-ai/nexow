@@ -1518,6 +1518,17 @@
     "join": {
       "title": "Únete a la comunidad",
       "body": "Sigue a otras personas, reacciona a sus posts y añade sus widgets a tu panel."
+    },
+    "forward": {
+      "menuLabel": "Enviar a un amigo o grupo",
+      "title": "Enviar a…",
+      "search": "Buscar amigos y grupos",
+      "group": "Grupo",
+      "empty": "Aún no hay amigos ni grupos a los que enviar",
+      "note": "Añadir un mensaje (opcional)",
+      "send": "Enviar | Enviar a {n} | Enviar a {n}",
+      "sent": "Enviado | Enviado a {n} conversación | Enviado a {n} conversaciones",
+      "failed": "No se pudo enviar | No se pudo enviar a {n} conversación | No se pudo enviar a {n} conversaciones"
     }
   }
 }
