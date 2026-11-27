@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.82.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.6...v0.82.1-dev.7) (2026-11-27)
+
+
+### Features
+
+* **community:** forward a post to friends or groups; fix dock badge taps ([e018834](https://github.com/nexow-ai/nexow/commit/e0188344d4b1f46468974ef063ec1e6ae8f52058))
+
 ## [0.82.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.5...v0.82.1-dev.6) (2026-11-26)
 
 
