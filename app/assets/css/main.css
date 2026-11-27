@@ -36,12 +36,15 @@ body,
    screen and its bottom row (the dock, a widget's lower edge) hides behind the
    browser chrome until you scroll, which this app never does. `dvh` tracks the
    viewport as that chrome shows and hides, and re-resolves on rotation instead of
-   holding the pre-rotate height. Kept behind @supports so it's a pure upgrade. */
+   holding the pre-rotate height. Kept behind @supports so it's a pure upgrade.
+   Divided by the app's UI zoom (useUiZoom: `zoom` on <html>): a viewport unit is
+   then scaled up by that zoom like any length, so an undivided 100dvh at 110% draws
+   10% taller than the window and the bottom of every panel falls off-screen. */
 @supports (height: 100dvh) {
   html,
   body,
   #__nuxt {
-    height: 100dvh;
+    height: calc(100dvh / var(--nexow-ui-zoom, 1));
   }
 }
 
