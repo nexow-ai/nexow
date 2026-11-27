@@ -2,6 +2,34 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.83.0](https://github.com/nexow-ai/nexow/compare/v0.82.0...v0.83.0) (2026-11-27)
+
+
+### Bug Fixes
+
+* **community:** let the community page scroll over the explore grid ([f4d5839](https://github.com/nexow-ai/nexow/commit/f4d58393b03f2519c0fece24f9f0298611e8ad93))
+* **community:** wrap tooltip so Transition has an element root ([1dce0cb](https://github.com/nexow-ai/nexow/commit/1dce0cbc1b19ac32e6e6140cd93efdc9138f31b1))
+* **onboarding:** stop installing examples whose source refuses the proxy ([eb6d937](https://github.com/nexow-ai/nexow/commit/eb6d9374a3bbd50c0bcfad556ffbee2f2d5a9e57))
+* **reputation:** unlock badges while the app is open, not at the next sign-in ([57a830d](https://github.com/nexow-ai/nexow/commit/57a830d5eb8e9e689a2ec3ae8878d09864d3c66f))
+* **shell:** clip root overflow and reset stray shell scroll ([fba4c2a](https://github.com/nexow-ai/nexow/commit/fba4c2a127327f174376249b8bf7d0828880b33f))
+* **starter:** replace the dead joke API and add a working Overpass mirror ([911a0b5](https://github.com/nexow-ai/nexow/commit/911a0b50bcee7bf8acbac45a0a815059a3bb55a4))
+* **web-embed:** retry Browserbase session creation when at capacity ([52a1675](https://github.com/nexow-ai/nexow/commit/52a1675c9d61d6f4033f56480a7a0a7605de66fb))
+* **widgets:** retry ctx.data.http from the browser when upstream refuses the proxy ([379f938](https://github.com/nexow-ai/nexow/commit/379f938019d95d92986026a4fd6658bb7a6de73b))
+
+
+### Features
+
+* **canvas:** hold space and drag to pan the canvas ([aba3ee5](https://github.com/nexow-ai/nexow/commit/aba3ee56e4562d3bc2fc0924dc2a0e57a2906db3))
+* **canvas:** paste or drop an HTML page to add it as a widget ([8d0d8da](https://github.com/nexow-ai/nexow/commit/8d0d8dabcaddcb46f0de62ec79d20d194265a192))
+* **community:** forward a post to friends or groups; fix dock badge taps ([e018834](https://github.com/nexow-ai/nexow/commit/e0188344d4b1f46468974ef063ec1e6ae8f52058))
+* **community:** show upload progress for post and comment media ([a9f5714](https://github.com/nexow-ai/nexow/commit/a9f57146e2fc509716e136eecbac41659a6b2ae7))
+* **profile:** open the profile photo and the cover whole ([7b8c78c](https://github.com/nexow-ai/nexow/commit/7b8c78cee39ef7d1b2f14d5d1fce152b880c85e0))
+* **web-embed:** redesign the failed cloud browser panel ([a4f443c](https://github.com/nexow-ai/nexow/commit/a4f443c568615b598db78de67844b5e41e68f981))
+* **widgets:** hide the widget, docs and code tabs while the first version builds ([aebe0f8](https://github.com/nexow-ai/nexow/commit/aebe0f831c15550df2a300bb93385d247f4e156a))
+* **widgets:** polish empty widget hero and hide publish actions on empty widgets ([c146c54](https://github.com/nexow-ai/nexow/commit/c146c54df3add3d8de9bd133be3f4de3cf0843a5))
+* **widgets:** show live widget preview beside the chat on wide panels ([80be1c8](https://github.com/nexow-ai/nexow/commit/80be1c89defb40ee860d4cca33cac5cde32aa58e))
+* **widgets:** turn an HTML page or Claude artifact into a widget ([a2b5ff9](https://github.com/nexow-ai/nexow/commit/a2b5ff96c6441b04e0ba6109e3c02ac032883e6d))
+
 ## [0.82.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.8...v0.82.1-dev.9) (2026-11-27)
 
 
