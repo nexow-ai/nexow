@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.82.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.7...v0.82.1-dev.8) (2026-11-27)
+
+
+### Features
+
+* **profile:** open the profile photo and the cover whole ([7b8c78c](https://github.com/nexow-ai/nexow/commit/7b8c78cee39ef7d1b2f14d5d1fce152b880c85e0))
+
 ## [0.82.1-dev.7](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.6...v0.82.1-dev.7) (2026-11-27)
 
 
