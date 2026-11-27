@@ -1529,6 +1529,10 @@
       "send": "Enviar | Enviar a {n} | Enviar a {n}",
       "sent": "Enviado | Enviado a {n} conversación | Enviado a {n} conversaciones",
       "failed": "No se pudo enviar | No se pudo enviar a {n} conversación | No se pudo enviar a {n} conversaciones"
+    },
+    "profilePhotos": {
+      "viewAvatar": "Ver foto de perfil",
+      "viewBanner": "Ver foto de portada"
     }
   }
 }

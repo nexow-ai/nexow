@@ -1477,6 +1477,10 @@
       "send": "Senden | An {n} senden | An {n} senden",
       "sent": "Gesendet | An {n} Unterhaltung gesendet | An {n} Unterhaltungen gesendet",
       "failed": "Senden fehlgeschlagen | Senden an {n} Unterhaltung fehlgeschlagen | Senden an {n} Unterhaltungen fehlgeschlagen"
+    },
+    "profilePhotos": {
+      "viewAvatar": "Profilbild ansehen",
+      "viewBanner": "Titelbild ansehen"
     }
   }
 }

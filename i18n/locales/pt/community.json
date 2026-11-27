@@ -1477,6 +1477,10 @@
       "send": "Enviar | Enviar para {n} | Enviar para {n}",
       "sent": "Enviado | Enviado para {n} conversa | Enviado para {n} conversas",
       "failed": "Não foi possível enviar | Não foi possível enviar para {n} conversa | Não foi possível enviar para {n} conversas"
+    },
+    "profilePhotos": {
+      "viewAvatar": "Ver foto de perfil",
+      "viewBanner": "Ver foto de capa"
     }
   }
 }
