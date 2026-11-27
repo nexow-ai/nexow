@@ -28,7 +28,8 @@ import { imageWidgetCode, imageWidgetTitle } from '~/utils/dashboard/imageWidget
 import { embedWidgetCode, embedWidgetTitle } from '~/utils/dashboard/embedWidget'
 import { phoneWidgetCode } from '~/utils/dashboard/phoneWidget'
 import { boardElementDefaults, BOARD_ELEMENT_SIZES, type BoardElement, type BoardElementKind } from '~/utils/dashboard/boardElement'
-import { applyElementsPlan, dropDanglingConnectors, type BoardPlanInput } from '~/utils/dashboard/boardPlan'
+import { applyElementsPlan, dropDanglingConnectors, normalizeBoardOrigin, type BoardPlanInput } from '~/utils/dashboard/boardPlan'
+import { panCanvas } from '~/widgets/dashboards/canvas/useCanvasViewport'
 import { canvasScrollEnabled, defaultWidgetTitle, uid } from '~/utils/dashboard/tree'
 import type { Dashboard, PlaceOnScreen } from '~/widgets/dashboards/types'
 
@@ -375,7 +376,21 @@ export function createContentOps(ctx: ContentOpsCtx) {
     if (!d || d.locked) return null
     if (!plan.adds.length && !plan.updates.length && !plan.removes.length) return { ids: [], updated: 0, removed: 0 }
     snapshot()
-    return applyElementsPlan((d.boardElements ??= []), plan, uid)
+    const done = applyElementsPlan((d.boardElements ??= []), plan, uid)
+    settleBoardOrigin(d.id)
+    return done
+  }
+
+  /**
+   * Put a board that reaches left of / above the origin back onto it (everything moves
+   * together — see normalizeBoardOrigin) and scroll the view by as much, so nothing
+   * jumps on screen. Part of whatever undo step is open (a plan, a drag).
+   */
+  function settleBoardOrigin(dashboardId: string) {
+    const d = getDashboard(dashboardId)
+    if (!d) return
+    const { dx, dy } = normalizeBoardOrigin(d)
+    if (dx || dy) panCanvas(d.id, dx, dy)
   }
 
   /**
@@ -399,6 +414,7 @@ export function createContentOps(ctx: ContentOpsCtx) {
   return {
     reorderBoardElements,
     applyBoardPlan,
+    settleBoardOrigin,
     addWidget,
     addImageWidget,
     addFileWidget,

@@ -20,9 +20,10 @@ const MAX_CONTENT = 2000
 const MAX_LONG_CONTENT = 20000
 const LONG_KINDS: readonly BoardElementKind[] = ['doc', 'mermaid', 'checklist']
 const MIN_FRAC = 0.02
-// The canvas scrolls (and zooms out) well past one viewport, so geometry is only
-// floored at the origin — the scroll extent can't reach negative space — and kept
-// inside a sanity bound that stops a runaway number from making an unreachable box.
+// The canvas scrolls (and zooms out) well past one viewport, and a board reaching left
+// of / above the origin is moved back onto it as a whole when the plan is applied
+// (normalizeBoardOrigin) — so "left of X" is a fine place. Geometry is only kept inside
+// a sanity bound that stops a runaway number from making an unreachable box.
 const MAX_POS = 50
 const MAX_SIZE = 20
 /** Breathing room between what's on the board and something new placed beside it. */
@@ -45,7 +46,7 @@ export interface ElementsPlan {
 
 interface Rect { fx: number, fy: number, fw: number, fh: number }
 
-const clampPos = (n: number) => Math.min(MAX_POS, Math.max(0, n))
+const clampPos = (n: number) => Math.min(MAX_POS, Math.max(-MAX_POS, n))
 const clampSize = (n: number) => Math.min(MAX_SIZE, Math.max(MIN_FRAC, n))
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -167,7 +168,7 @@ export function widenForLabel<T extends Rect>(r: T, label: string | undefined): 
   const want = Math.min(0.2, Math.max(0.08, label.length * 0.012))
   if (r.fw >= want) return r
   const fw = want
-  return { ...r, fw, fx: Math.max(0, r.fx + r.fw / 2 - fw / 2) }
+  return { ...r, fw, fx: r.fx + r.fw / 2 - fw / 2 }
 }
 
 /** The kind a diagram node asks for: any shape, a note or text; else a rectangle. */
@@ -379,7 +380,7 @@ function planDiagram(
   warnings.forEach(warn)
   if (title) {
     const fr = region ? { x: region.x - 0.02, y: region.y - 0.07, w: region.w + 0.04, h: region.h + 0.09 } : { x: at.x, y: at.y, w: used.w + 0.04, h: used.h + 0.09 }
-    addDraft('frame', undefined, { fx: Math.max(0, fr.x), fy: Math.max(0, fr.y), fw: fr.w, fh: fr.h }, { content: title })
+    addDraft('frame', undefined, { fx: fr.x, fy: fr.y, fw: fr.w, fh: fr.h }, { content: title })
   }
   const route: BoardRoute | undefined = BOARD_ROUTES.includes(raw.route as BoardRoute) ? raw.route as BoardRoute : undefined
   const placedRect = new Map(placed.map((p) => [p.ref, p]))

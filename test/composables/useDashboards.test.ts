@@ -437,6 +437,27 @@ describe('useDashboards', () => {
     expect(img).toMatchObject(pinned)
   })
 
+  it('applyAutoLayout leaves a standing board alone and composes the widgets clear of it', () => {
+    const { addDashboard, addWidget, applyAutoLayout, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    // A diagram over the first screen: boxes and a connector between them.
+    d.boardElements = [
+      { id: 'a', kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.1 },
+      { id: 'b', kind: 'rect', fx: 0.5, fy: 0.4, fw: 0.2, fh: 0.1 },
+      { id: 'c', kind: 'arrow', fx: 0.3, fy: 0.15, fw: 0.2, fh: 0.3, from: { id: 'a' }, to: { id: 'b' } }
+    ]
+    const before = JSON.stringify(d.boardElements)
+    for (const w of d.widgets) Object.assign(w, { fx: 0.2, fy: 0.2, fw: 0.2, fh: 0.2 })
+
+    expect(applyAutoLayout('auto', d.id)).toBeGreaterThan(0)
+    expect(JSON.stringify(d.boardElements)).toBe(before)
+    // The widgets now sit right of the board, not on it.
+    for (const w of d.widgets) expect(w.fx).toBeGreaterThanOrEqual(0.7)
+  })
+
   it('swapBoxes trades the full rects of two free widgets (reflow arrange)', () => {
     const { addDashboard, addWidget, arrangeWidgets, swapBoxes, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)

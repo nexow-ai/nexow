@@ -61,6 +61,34 @@ export const FULL_FRAME: Region = { fx: 0, fy: 0, fw: 1, fh: 1 }
  * Composing into FULL_FRAME regardless is what packed an arrangement into the
  * top-left quarter of a zoomed-out screen (or off the edges of a zoomed-in one).
  */
+/** Room between a board and the widgets composed beside it. */
+const BOARD_GAP = 0.04
+
+/**
+ * Is this board content a board in its own right — a diagram, a map, a research board —
+ * rather than a few annotations among the widgets? Anything with a frame or a line in
+ * it, or more than a handful of pieces. A board like that is never re-tiled: its
+ * positions ARE its meaning.
+ */
+export function isStandingBoard(els: ReadonlyArray<{ kind: string }>): boolean {
+  return els.some((e) => e.kind === 'frame' || e.kind === 'line' || e.kind === 'arrow') || els.length > 4
+}
+
+/**
+ * Where the widgets of a screen that also has a standing board are composed: the usual
+ * `frame` when it's clear of the board, else a frame the same size just right of it —
+ * so the widgets get their own area and the board keeps its own. `beside` says which.
+ */
+export function frameBesideBoard(frame: Region, board: ReadonlyArray<{ fx: number; fy: number; fw: number; fh: number }>): { frame: Region; beside: boolean } {
+  if (!board.length) return { frame, beside: false }
+  const x0 = Math.min(...board.map((e) => e.fx))
+  const y0 = Math.min(...board.map((e) => e.fy))
+  const x1 = Math.max(...board.map((e) => e.fx + e.fw))
+  const y1 = Math.max(...board.map((e) => e.fy + e.fh))
+  const clear = frame.fx >= x1 || frame.fx + frame.fw <= x0 || frame.fy >= y1 || frame.fy + frame.fh <= y0
+  return clear ? { frame, beside: false } : { frame: { ...frame, fx: x1 + BOARD_GAP, fy: Math.max(0, y0) }, beside: true }
+}
+
 export function zoomFrame(zoom: number): Region {
   const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1
   return { fx: 0, fy: 0, fw: 1 / z, fh: 1 / z }

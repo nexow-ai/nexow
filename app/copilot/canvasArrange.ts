@@ -92,7 +92,9 @@ function select(boxes: ArrangeBox[], raw: unknown, warn: (m: string) => void): A
   const take = (b: ArrangeBox) => { if (!seen.has(b.id)) { seen.add(b.id); out.push(b) } }
   for (const entry of list) {
     if (typeof entry !== 'string') continue
-    if (entry === 'all') boxes.forEach(take)
+    // "all" is the screen's boxes — widgets and groups. Board elements are a board's
+    // own layout (a diagram re-gridded is a diagram destroyed): only by name or "elements".
+    if (entry === 'all') boxes.filter((b) => b.kind !== 'element').forEach(take)
     else if (entry === 'widgets') boxes.filter((b) => b.kind === 'widget').forEach(take)
     else if (entry === 'elements') boxes.filter((b) => b.kind === 'element').forEach(take)
     else {
@@ -304,7 +306,7 @@ function planGroupOp(
 export interface ScreenLike {
   widgets: Array<{ id: string, fx: number, fy: number, fw: number, fh: number, locked?: boolean, groupId?: string, floating?: boolean, hidden?: boolean }>
   groups?: Array<{ id: string, fx: number, fy: number, fw: number, fh: number, locked?: boolean }>
-  boardElements?: Array<{ id: string, fx: number, fy: number, fw: number, fh: number, locked?: boolean }>
+  boardElements?: Array<{ id: string, fx: number, fy: number, fw: number, fh: number, locked?: boolean, from?: unknown, to?: unknown }>
 }
 
 /** Every free box on a screen. Group members live in their group's space, windows are
@@ -315,7 +317,8 @@ export function screenBoxes(s: ScreenLike): ArrangeBox[] {
   return [
     ...s.widgets.filter((w) => !w.groupId && !w.floating && !w.hidden).map(pick('widget')),
     ...(s.groups ?? []).map(pick('group')),
-    ...(s.boardElements ?? []).map(pick('element'))
+    // A bound connector is drawn between its boxes; it has no place of its own to move.
+    ...(s.boardElements ?? []).filter((e) => !(e.from && e.to)).map(pick('element'))
   ]
 }
 

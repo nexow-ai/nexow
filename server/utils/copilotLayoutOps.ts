@@ -37,7 +37,7 @@ import { CANVAS_ZOOM_MAX, clampCanvasZoom } from '~/utils/dashboard/zoom'
 import { createCanvasElement, type CanvasElementInput } from '~/copilot/canvasElement'
 import { planElementOps, type ElementsPlan } from '~/copilot/canvasElements'
 import type { BoardElement } from '~/utils/dashboard/boardElement'
-import { applyElementsPlan } from '~/utils/dashboard/boardPlan'
+import { applyElementsPlan, normalizeBoardOrigin } from '~/utils/dashboard/boardPlan'
 import {
   assertEditable,
   mutateLayout,
@@ -478,6 +478,7 @@ export async function applyLayoutBoardOps(
     if (!plan.adds.length && !plan.updates.length && !plan.removes.length) return null
     assertUnlocked(screen, 'draw on its board')
     const done = applyElementsPlan((screen.boardElements ??= list), plan, () => crypto.randomUUID())
+    normalizeBoardOrigin(screen)
     Object.assign(held, done, { elements: screen.boardElements })
     return true
   }, opts)

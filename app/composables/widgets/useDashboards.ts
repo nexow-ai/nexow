@@ -434,6 +434,7 @@ export function useDashboards() {
 
   const {
     applyBoardPlan,
+    settleBoardOrigin,
     reorderBoardElements,
     addWidget,
     addImageWidget,
@@ -782,6 +783,7 @@ export function useDashboards() {
     applyStarterCode,
     applyInstalledWidget,
     applyBoardPlan,
+    settleBoardOrigin,
     reorderBoardElements,
     addBoardElement,
     updateBoardElement,

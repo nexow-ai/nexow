@@ -11,7 +11,8 @@ import {
   type FracGeom
 } from '~/utils/dashboard/layout'
 import { clampCanvasZoom } from '~/utils/dashboard/zoom'
-import { autoLayout, zoomFrame, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
+import { autoLayout, frameBesideBoard, isStandingBoard, zoomFrame, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
+import { focusCanvas } from '~/widgets/dashboards/canvas/useCanvasViewport'
 import { boardElementHasContent, type BoardElement } from '~/utils/dashboard/boardElement'
 import { markArranging } from '~/composables/widgets/useLayoutChoreography'
 import { canvasScrollEnabled, topLevelGeom, windowIds } from '~/utils/dashboard/tree'
@@ -133,7 +134,11 @@ export function createLayoutOps(ctx: LayoutOpsCtx) {
     if (!d || d.locked) return 0
     const free = d.widgets.filter((w) => !w.groupId)
     const groups = d.groups ?? []
-    const board = d.boardElements ?? []
+    const all = d.boardElements ?? []
+    // A standing board (a diagram, a map…) is left exactly as it is; the widgets are
+    // composed in their own area clear of it. A few loose annotations still tile along.
+    const standing = isStandingBoard(all)
+    const board = standing ? [] : all
     const boxes: LayoutBox[] = [
       // A tiled widget is pinned like a locked one: it's an app-icon square, and
       // the arranger would inflate it to MIN_PX like any other box, quietly
@@ -162,7 +167,8 @@ export function createLayoutOps(ctx: LayoutOpsCtx) {
     // Composed into the canvas the screen SHOWS at its zoom — at 50% that runs to
     // twice the unzoomed viewport, at 200% to half of it — so the arrangement meets
     // all four corners the user is looking at, not the 100% frame.
-    const moved = autoLayout(boxes, bounds(), style, zoomFrame(clampCanvasZoom(d.zoom))).filter((p) => {
+    const { frame, beside } = frameBesideBoard(zoomFrame(clampCanvasZoom(d.zoom)), standing ? all : [])
+    const moved = autoLayout(boxes, bounds(), style, frame).filter((p) => {
       const target = byId.get(p.id)
       return !!target && !same(target, p)
     })
@@ -182,6 +188,8 @@ export function createLayoutOps(ctx: LayoutOpsCtx) {
     // Tell the canvas these boxes are gliding to a composed position, so they can
     // be painted as a choreographed arrangement rather than a silent jump.
     markArranging(moved.map((p) => p.id))
+    // The widgets went beside the board, out of the first screen: show both.
+    if (beside) focusCanvas(d.id)
     return moved.length
   }
 

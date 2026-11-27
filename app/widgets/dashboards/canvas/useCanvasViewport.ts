@@ -8,12 +8,26 @@ import { CANVAS_ZOOM_MAX, CANVAS_ZOOM_MIN, clampCanvasZoom, fitView } from '~/ut
 interface Box { id: string; fx: number; fy: number; fw: number; fh: number }
 
 // One fitter per mounted canvas, by dashboard id.
-const fitters = new Map<string, (ids?: string[]) => boolean>()
+export interface FitOptions {
+  /** Cap the zoom (see fitView). */
+  maxZoom?: number
+  /** Jump instead of gliding (a capture needs the view settled at once). */
+  instant?: boolean
+}
+const fitters = new Map<string, (ids?: string[], opts?: FitOptions) => boolean>()
+
+const panners = new Map<string, (dx: number, dy: number) => void>()
 
 /** Frame `ids` (or everything) on the mounted canvas of `dashboardId`. False when that
  *  screen isn't mounted, is reflowing, or has nothing to frame. */
-export function focusCanvas(dashboardId: string, ids?: string[]): boolean {
-  return fitters.get(dashboardId)?.(ids) ?? false
+export function focusCanvas(dashboardId: string, ids?: string[], opts?: FitOptions): boolean {
+  return fitters.get(dashboardId)?.(ids, opts) ?? false
+}
+
+/** Scroll the mounted canvas of `dashboardId` by `dx`/`dy` (viewport fractions) once
+ *  the layout has caught up — how a board moved back onto the origin stays put on screen. */
+export function panCanvas(dashboardId: string, dx: number, dy: number) {
+  panners.get(dashboardId)?.(dx, dy)
 }
 
 export interface CanvasViewportDeps {
@@ -64,26 +78,39 @@ export function useCanvasViewport({ dashboardId, canvasEl, size, zoom, reflow, b
     zoomAt(target, e.clientX - rect.left, e.clientY - rect.top)
   }
 
-  function fit(ids?: string[]): boolean {
+  function fit(ids?: string[], opts?: FitOptions): boolean {
     const el = canvasEl.value
     if (!el || reflow.value) return false
     const all = boxes()
     const want = ids?.length ? new Set(ids) : null
-    const v = fitView(want ? all.filter((b) => want.has(b.id)) : all, size.value)
+    const v = fitView(want ? all.filter((b) => want.has(b.id)) : all, size.value, undefined, opts?.maxZoom)
     if (!v) return false
     setZoom(v.zoom)
-    void nextTick(() => el.scrollTo({ left: v.left, top: v.top, behavior: 'smooth' }))
+    void nextTick(() => el.scrollTo({ left: v.left, top: v.top, behavior: opts?.instant ? 'instant' : 'smooth' }))
     return true
+  }
+
+  function pan(dx: number, dy: number) {
+    const el = canvasEl.value
+    if (!el || reflow.value) return
+    const z = zoom.value
+    // After the render that grew the content, or the browser clamps the scroll.
+    void nextTick(() => {
+      el.scrollLeft += dx * size.value.w * z
+      el.scrollTop += dy * size.value.h * z
+    })
   }
 
   onMounted(() => {
     canvasEl.value?.addEventListener('wheel', onWheel, { passive: false })
     fitters.set(dashboardId(), fit)
+    panners.set(dashboardId(), pan)
   })
   onBeforeUnmount(() => {
     canvasEl.value?.removeEventListener('wheel', onWheel)
     clearTimeout(idle)
     if (fitters.get(dashboardId()) === fit) fitters.delete(dashboardId())
+    if (panners.get(dashboardId()) === pan) panners.delete(dashboardId())
   })
 
   return { fit }

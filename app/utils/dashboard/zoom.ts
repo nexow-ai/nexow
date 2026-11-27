@@ -44,7 +44,9 @@ interface FracBox { fx: number; fy: number; fw: number; fh: number }
 export function fitView(
   boxes: FracBox[],
   viewport: { w: number; h: number },
-  pad = 0.06
+  pad = 0.06,
+  /** Never closer than this (framing one small box shouldn't fill the screen with it). */
+  maxZoom = CANVAS_ZOOM_MAX
 ): { zoom: number; left: number; top: number } | null {
   if (!boxes.length || !viewport.w || !viewport.h) return null
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -59,7 +61,7 @@ export function fitView(
   const room = 1 - 2 * pad
   // Floor to the grid rather than round, so the framed boxes never spill past the edge.
   const raw = Math.min((viewport.w * room) / bw, (viewport.h * room) / bh)
-  const zoom = clampCanvasZoom(Math.max(CANVAS_ZOOM_MIN, Math.floor(raw / CANVAS_ZOOM_GRID + 1e-9) * CANVAS_ZOOM_GRID))
+  const zoom = clampCanvasZoom(Math.min(maxZoom, Math.max(CANVAS_ZOOM_MIN, Math.floor(raw / CANVAS_ZOOM_GRID + 1e-9) * CANVAS_ZOOM_GRID)))
   return {
     zoom,
     left: Math.max(0, x0 * zoom - (viewport.w - bw * zoom) / 2),

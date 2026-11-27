@@ -67,3 +67,46 @@ export function applyElementsPlan(
   })
   return { ids, updated, removed }
 }
+
+/** Room left between the origin and a board that was moved back onto it. */
+const ORIGIN_MARGIN = 0.02
+
+interface OriginScreen {
+  widgets: Array<{ fx: number; fy: number; floating?: boolean }>
+  groups?: Array<{ fx: number; fy: number }>
+  boardElements?: BoardElement[]
+}
+
+/**
+ * The canvas scrolls from its top-left, so it has no negative space: a board element
+ * placed (or dragged) left of or above the origin moves the WHOLE screen right/down by
+ * as much — widgets, groups, elements and free connector ends alike — so every relative
+ * position is kept and the board has grown that way. Mutates; returns the fractions
+ * everything moved by (0, 0 when nothing reached past the origin).
+ */
+export function normalizeBoardOrigin(s: OriginScreen): { dx: number; dy: number } {
+  const els = s.boardElements ?? []
+  let minX = 0
+  let minY = 0
+  const free = (e: BoardEndpoint | undefined) => (e && !endpointId(e) ? e as { x: number; y: number } : null)
+  for (const e of els) {
+    minX = Math.min(minX, e.fx)
+    minY = Math.min(minY, e.fy)
+    for (const p of [free(e.from), free(e.to)]) if (p) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y) }
+  }
+  const dx = minX < 0 ? ORIGIN_MARGIN - minX : 0
+  const dy = minY < 0 ? ORIGIN_MARGIN - minY : 0
+  if (!dx && !dy) return { dx, dy }
+  const move = (b: { fx: number; fy: number }) => { b.fx += dx; b.fy += dy }
+  // A floating window sits over the view, not on the board.
+  for (const w of s.widgets) if (!w.floating) move(w)
+  for (const g of s.groups ?? []) move(g)
+  for (const e of els) {
+    move(e)
+    for (const k of ['from', 'to'] as const) {
+      const p = free(e[k])
+      if (p) e[k] = { x: p.x + dx, y: p.y + dy }
+    }
+  }
+  return { dx, dy }
+}
