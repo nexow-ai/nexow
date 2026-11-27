@@ -27,6 +27,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const { isPanelExpanded } = usePanelExpand()
 // A page of the app shell (/marketplace) instead of a side panel — see usePanelPage.
 const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+const { el: panelColumn, wide: panelWide } = usePanelWide()
 /** On screen: open as a side panel, or always as a page. */
 const marketplaceOpenShown = computed(() => pagePanel || marketplaceOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
@@ -78,7 +80,8 @@ function onCatalogueScroll(event: Event) {
     <UiPanelInfoMenu :panel-id="'marketplace'" />
     <div
       class="flex flex-col"
-      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      ref="panelColumn"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('marketplace') + 'px' }"
     >
       <header class="chrome-panel-header">

@@ -10,6 +10,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const { isPanelExpanded } = usePanelExpand()
 // A page of the app shell (/copilot) instead of a side panel — see usePanelPage.
 const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+const { el: panelColumn, wide: panelWide } = usePanelWide()
 /** On screen: open as a side panel, or always as a page. */
 const copilotOpenShown = computed(() => pagePanel || copilotOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
@@ -48,7 +50,8 @@ const tabItems = computed(() => [
     <UiPanelInfoMenu :panel-id="'copilot'" />
     <div
       class="flex min-h-0 flex-col overflow-hidden"
-      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      ref="panelColumn"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('copilot') + 'px' }"
     >
       <header class="chrome-panel-header">

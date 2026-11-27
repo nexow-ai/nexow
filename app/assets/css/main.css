@@ -1572,94 +1572,112 @@ button.phone-badge:hover {
   padding: var(--page-inset);
 }
 
-/* Wide pages split left/right instead of stacking:
- * - Long forms (Settings, Account): their sections wrap side by side, each kept whole
+/* A wide panel column (.panel-wide, usePanelWide: a page on a big screen, a maximized
+ * panel, or a side panel dragged wide) splits left/right instead of stacking. The same
+ * rules for every mode — a panel and its page are one component.
+ * - Long forms (Settings, Account): sections wrap side by side, each kept whole
  *   (align-items: start, so a tall section never stretches its neighbour). A lone
  *   paragraph (an intro line) keeps the full row.
- * - A page with a strip above its tabs (.panel-page-aside: Marketplace's live feed,
- *   Connectors' connected shelf, Account's switcher) moves the strip to a left
- *   column; the tabs and the body (.panel-page-main) take the right. No strip on
- *   screen (nothing connected, a non-Browse view) → the page stays stacked. */
-@media (min-width: 1280px) {
-  .panel-page-column {
-    --page-aside-w: 20rem;
-  }
+ * - A strip above the tabs (.panel-page-aside: Marketplace's live feed, Connectors'
+ *   connected shelf, Account's switcher) moves to a left column; the tabs and the body
+ *   (.panel-page-main) take the right. No strip on screen → it stays stacked.
+ * - A tab of a few blocks over a list (.panel-page-split: Copilot History, Skills,
+ *   Reputation, the Marketplace catalogue): the blocks in a left column, the list
+ *   (.panel-page-main) on the right. */
+.panel-wide {
+  --page-aside-w: clamp(16rem, 25%, 22rem);
+}
 
-  .panel-page-column .panel-page-sections {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 1rem 1.5rem;
-  }
+.panel-wide .panel-page-sections {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem 1.5rem;
+}
 
-  .panel-page-column .panel-page-sections > * {
-    flex: 1 1 28rem;
-    min-width: 0;
-    margin-block: 0;
-  }
+.panel-wide .panel-page-sections > * {
+  flex: 1 1 28rem;
+  min-width: 0;
+  margin-block: 0;
+}
 
-  .panel-page-column .panel-page-sections > p {
-    flex-basis: 100%;
-  }
+.panel-wide .panel-page-sections > p {
+  flex-basis: 100%;
+}
 
-  /* Four rows: the title, up to two bars on the right (search, tabs), the body in
-   * the last one. An unused bar row collapses to nothing. */
-  .panel-page-column:has(> .panel-page-aside) {
-    display: grid;
-    grid-template-columns: var(--page-aside-w) minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(0, 1fr);
-  }
+/* Four rows: the title, up to two bars on the right (search, tabs), the body in the
+ * last one. An unused bar row collapses to nothing. */
+.panel-wide:has(> .panel-page-aside) {
+  display: grid;
+  grid-template-columns: var(--page-aside-w) minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
 
-  .panel-page-column:has(> .panel-page-aside) > * {
-    grid-column: 2;
-  }
+.panel-wide:has(> .panel-page-aside) > :not(.chrome-panel-header) {
+  grid-column: 2;
+}
 
-  .panel-page-column:has(> .panel-page-aside) > .chrome-panel-header {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
+/* A side panel keeps its title bar across the top (a page has none in the flow). */
+.panel-wide:not(.panel-page-column):has(> .panel-page-aside) > .chrome-panel-header {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
 
-  .panel-page-column:has(> .panel-page-aside) > .panel-page-aside {
-    grid-column: 1;
-    grid-row: 2 / -1;
-    min-height: 0;
-    overflow-y: auto;
-    border-right: 1px solid var(--ui-border);
-  }
+.panel-wide:has(> .panel-page-aside) > .panel-page-aside {
+  grid-column: 1;
+  grid-row: 2 / -1;
+  min-height: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--ui-border);
+}
 
-  .panel-page-column:has(> .panel-page-aside) > .panel-page-main {
-    grid-row: -2 / -1;
-  }
+.panel-wide:has(> .panel-page-aside) > .panel-page-main {
+  grid-row: -2 / -1;
+}
 
-  /* The live feed fills its column instead of its side-panel cap. */
-  .panel-page-aside .marketplace-live-scroll {
-    max-height: none;
-  }
+/* The live feed fills its column instead of its narrow-panel cap. */
+.panel-wide .panel-page-aside .marketplace-live-scroll {
+  max-height: none;
+}
 
-  /* Side-list tabs (Account): the strip and the tabs share the left column, one
-   * above the other; the body takes the whole right. */
-  .panel-page-column--sidenav:has(> .panel-page-aside) {
+/* Up to eight blocks on the left; unused rows collapse, the last row takes the rest. */
+.panel-wide .panel-page-split {
+  display: grid;
+  grid-template-columns: var(--page-aside-w) minmax(0, 1fr);
+  grid-template-rows: repeat(8, auto) minmax(0, 1fr);
+}
+
+.panel-wide .panel-page-split > * {
+  grid-column: 1;
+}
+
+.panel-wide .panel-page-split > .panel-page-main {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  border-left: 1px solid var(--ui-border);
+}
+
+/* Side-list tabs (the Account page): the strip and the tabs share the left column, one
+ * above the other; the body takes the whole right. */
+@media (min-width: 768px) {
+  .panel-page-column--sidenav.panel-wide:has(> .panel-page-aside) {
     grid-template-columns: var(--page-sidenav-w) minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
     padding-left: 0;
   }
 
-  .panel-page-column--sidenav:has(> .panel-page-aside) > .chrome-panel-header {
-    margin-left: 0;
-  }
-
-  .panel-page-column--sidenav:has(> .panel-page-aside) > .panel-page-aside {
+  .panel-page-column--sidenav.panel-wide:has(> .panel-page-aside) > .panel-page-aside {
     grid-row: 2;
   }
 
-  .panel-page-column--sidenav:has(> .panel-page-aside) > .panel-page-sidenav {
+  .panel-page-column--sidenav.panel-wide:has(> .panel-page-aside) > .panel-page-sidenav {
     grid-column: 1;
     grid-row: 3;
     position: static;
   }
 
-  .panel-page-column--sidenav:has(> .panel-page-aside) > .panel-page-main {
+  .panel-page-column--sidenav.panel-wide:has(> .panel-page-aside) > .panel-page-main {
     grid-row: 2 / -1;
   }
 }
