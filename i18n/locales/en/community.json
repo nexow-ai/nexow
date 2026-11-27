@@ -1529,6 +1529,10 @@
       "send": "Send | Send to {n} | Send to {n}",
       "sent": "Sent | Sent to {n} conversation | Sent to {n} conversations",
       "failed": "Could not send | Could not send to {n} conversation | Could not send to {n} conversations"
+    },
+    "profilePhotos": {
+      "viewAvatar": "View profile photo",
+      "viewBanner": "View cover photo"
     }
   }
 }
