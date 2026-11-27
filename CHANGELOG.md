@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.82.1-dev.9](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.8...v0.82.1-dev.9) (2026-11-27)
+
+
+### Features
+
+* **community:** show upload progress for post and comment media ([a9f5714](https://github.com/nexow-ai/nexow/commit/a9f57146e2fc509716e136eecbac41659a6b2ae7))
+
 ## [0.82.1-dev.8](https://github.com/nexow-ai/nexow/compare/v0.82.1-dev.7...v0.82.1-dev.8) (2026-11-27)
 
 
