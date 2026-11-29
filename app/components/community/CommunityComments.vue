@@ -533,19 +533,21 @@ async function onRefreshMedia(comment: CommunityComment) {
             <span v-for="n in 3" :key="n" class="comment-incoming-dot" aria-hidden="true" />
           </span>
         </Transition>
-        <UTextarea
-          v-model="draft"
-          autoresize
-          :rows="2"
-          :maxrows="8"
-          variant="none"
-          class="w-full"
-          :ui="{ base: 'px-3 py-2.5 text-sm leading-6' }"
-          :placeholder="replyingTo ? t('community.comments.replyPlaceholder') : t('community.comments.placeholder')"
-          :disabled="posting"
-          @keydown="onDraftKeydown"
-          @paste="onPaste"
-        />
+        <CommunityMentionHighlight :value="draft">
+          <UTextarea
+            v-model="draft"
+            autoresize
+            :rows="2"
+            :maxrows="8"
+            variant="none"
+            class="w-full"
+            :ui="{ base: 'px-3 py-2.5 text-sm leading-6' }"
+            :placeholder="replyingTo ? t('community.comments.replyPlaceholder') : t('community.comments.placeholder')"
+            :disabled="posting"
+            @keydown="onDraftKeydown"
+            @paste="onPaste"
+          />
+        </CommunityMentionHighlight>
         <CommunityComposerMedia
           v-if="mediaFiles.length"
           class="mx-2.5 mb-2"
