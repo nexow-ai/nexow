@@ -306,4 +306,24 @@ describe('AccountPublicProfileHero — an action row in a thin panel', () => {
     await edit.trigger('click')
     expect(wrapper.emitted('edit')).toHaveLength(1)
   })
+
+  it('opens the cover and the profile photo whole, in the lightbox', async () => {
+    const wrapper = await mount({ profile: profile({ banner_url: 'https://cdn.test/b.jpg', avatar_url: 'https://cdn.test/a.jpg' }) })
+    await wrapper.find('[data-testid="profile-banner"]').trigger('click')
+    let box = wrapper.findComponent({ name: 'CommunityMediaLightbox' })
+    expect(box.exists()).toBe(true)
+    expect((box.props('media') as { url: string }[])[0]!.url).toBe('https://cdn.test/b.jpg')
+    box.vm.$emit('close')
+    await wrapper.vm.$nextTick()
+    await wrapper.find('[data-testid="profile-avatar"]').trigger('click')
+    box = wrapper.findComponent({ name: 'CommunityMediaLightbox' })
+    expect((box.props('media') as { url: string }[])[0]!.url).toBe('https://cdn.test/a.jpg')
+  })
+
+  it('has nothing to open without a photo', async () => {
+    const wrapper = await mount({ profile: profile({ banner_url: null, avatar_url: null }) })
+    expect(wrapper.find('[data-testid="profile-avatar"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="profile-banner"]').trigger('click')
+    expect(wrapper.findComponent({ name: 'CommunityMediaLightbox' }).exists()).toBe(false)
+  })
 })

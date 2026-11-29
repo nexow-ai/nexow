@@ -14,6 +14,7 @@
 
 import { getCurrentInstance } from 'vue'
 import type { Database, Json } from '~/types/database.types'
+import { uploadWithProgress } from '~/utils/storageUploadProgress'
 import { collectAssetPointers } from '~/widgets/assets'
 import { publishAssetCopies } from '~/widgets/assetStore'
 import type { PostArtifact } from '~/types/profileFeed'
@@ -80,6 +81,8 @@ export function useCommunityCompose() {
     set: (value) => { visibilityOverride.value = value }
   })
   const posting = ref(false)
+  /** Share of the post's media sent while publishing, 0..1 (null when nothing is uploading). */
+  const uploadProgress = ref<number | null>(null)
 
   const canPost = computed(() =>
     !posting.value && (!!body.value.trim() || files.value.length > 0 || !!artifact.value)
@@ -408,9 +411,11 @@ export function useCommunityCompose() {
         const kind = kinds[index]!
         const ext = (file.name.split('.').pop() || kind).toLowerCase().replace(/[^a-z0-9]/g, '') || kind
         const path = `${uid}/${post.id}/${index}-${Date.now()}.${ext}`
-        const { error: upErr } = await supabase.storage
-          .from('profile-posts')
-          .upload(path, file, { cacheControl: '3600', contentType: file.type || undefined })
+        uploadProgress.value = index / media.length
+        const { error: upErr } = await uploadWithProgress(supabase, 'profile-posts', path, file, {
+          contentType: file.type || undefined,
+          onProgress: (f) => { uploadProgress.value = (index + f) / media.length }
+        })
         if (upErr) return { error: 'failed' }
         const { data } = supabase.storage.from('profile-posts').getPublicUrl(path)
         sources.set(path, file)
@@ -439,6 +444,7 @@ export function useCommunityCompose() {
       }
       return { postId: post.id }
     } finally {
+      uploadProgress.value = null
       if (!held) posting.value = false
     }
   }
@@ -493,6 +499,7 @@ export function useCommunityCompose() {
   }
 
   return {
+    uploadProgress,
     body,
     files,
     artifact,

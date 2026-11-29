@@ -96,7 +96,12 @@ describe('comment media mutation and visibility contract', () => {
     expect(state.inserts[0]).toMatchObject({ id: COMMENT, body: '', parent_id: PARENT, post_id: POST, profile_id: OWNER,
       media: [{ media_type: 'image', width: 640 }, { media_type: 'video', duration: 12 }] })
     expect(state.uploads.every(path => path.startsWith(`${OWNER}/comments/${POST}/${COMMENT}/`))).toBe(true)
-    expect(progress.mock.calls.map(([fraction]) => fraction)).toEqual([0, .5, 1])
+    // Rising from 0 to 1, with the in-file reports of each upload in between.
+    const fractions = progress.mock.calls.map(([fraction]) => fraction as number)
+    expect(fractions[0]).toBe(0)
+    expect(fractions.at(-1)).toBe(1)
+    expect([...fractions].sort((a, b) => a - b)).toEqual(fractions)
+    expect(new Set(fractions)).toEqual(new Set([0, .5, 1]))
     expect(thread.comments.value[0]?.media?.map(item => item.media_type)).toEqual(['image', 'video'])
     expect(thread.comments.value[0]?.media?.every(item => item.url.startsWith('https://storage.example/signed/'))).toBe(true)
     expect(thread.comments.value[0]?.mediaAttachments).toHaveLength(2)

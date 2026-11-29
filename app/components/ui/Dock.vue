@@ -448,8 +448,11 @@ const markSize = computed(() => MARK_CLASSES[dock.size.value])
 
 // UChip size variants tie height == font-size (fine for a bare dot, useless for
 // "9+"). Override the badge so the count stays small and padded inside the pill.
+// pointer-events-none: the count disc sits over the button's corner (`inset`), and a
+// tap that landed on it hit the chip's span instead of the button — the bell or the
+// messages button "sometimes" did nothing, exactly when there was something to read.
 const dockChipUi = {
-  base: 'h-3.5 min-w-3.5 px-1 text-[8px] leading-none font-semibold ring-1'
+  base: 'pointer-events-none h-3.5 min-w-3.5 px-1 text-[8px] leading-none font-semibold ring-1'
 } as const
 
 // Panel-shortcut defs by id (icons + header.<labelKey> labels, same as the
@@ -717,6 +720,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
 
   <UiMessagesPopup />
   <UiNotificationsPopup />
+  <CommunityForwardPostModal />
 </template>
 
 <style scoped>

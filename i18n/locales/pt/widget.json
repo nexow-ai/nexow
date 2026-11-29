@@ -453,7 +453,10 @@
         "notEmbeddable": "Ele não pode ser reproduzido fora do YouTube — geralmente uma transmissão ao vivo que terminou ou um vídeo que o dono não libera em outros sites.",
         "unknown": "O YouTube se recusou a reproduzi-lo sem dizer o motivo.",
         "openOnYoutube": "Abrir no YouTube"
-      }
+      },
+      "cloudBusy": "Todos os navegadores na nuvem estão ocupados",
+      "cloudBusyHint": "A abertura de {host} será repetida automaticamente — ou tente agora.",
+      "cloudFailedHint": "{host} não carregou no navegador na nuvem nem como cópia."
     },
     "site": {
       "lockedTitle": "Sites fazem parte do {tier}",
@@ -1953,6 +1956,10 @@
       "moved": "{title} movido para {x}, {y}",
       "resized": "{title} redimensionado para {w} por {h}",
       "pickHint": "Pressione Enter para conectar a {title}"
+    },
+    "htmlImport": {
+      "added": "“{title}” adicionado a partir do HTML",
+      "failed": "Não foi possível adicionar essa página HTML como widget"
     },
     "livePreview": {
       "empty": "Seu widget aparece aqui quando a primeira versão for gerada.",

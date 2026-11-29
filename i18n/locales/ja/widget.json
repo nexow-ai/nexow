@@ -453,7 +453,10 @@
         "notEmbeddable": "YouTube以外では再生できません。通常は終了したライブ配信か、所有者が他のサイトでの再生を許可していない動画です。",
         "unknown": "YouTubeは理由を示さずに再生を拒否しました。",
         "openOnYoutube": "YouTubeで開く"
-      }
+      },
+      "cloudBusy": "クラウドブラウザはすべて使用中です",
+      "cloudBusyHint": "{host} は自動的に再試行されます。今すぐ再試行することもできます。",
+      "cloudFailedHint": "{host} はクラウドブラウザでもコピーとしても読み込めませんでした。"
     },
     "site": {
       "lockedTitle": "ウェブサイトは{tier}に含まれます",
@@ -1953,6 +1956,10 @@
       "moved": "{title} を {x}, {y} に移動しました",
       "resized": "{title} を {w} × {h} に変更しました",
       "pickHint": "Enter キーで {title} に接続"
+    },
+    "htmlImport": {
+      "added": "HTML から「{title}」を追加しました",
+      "failed": "この HTML ページをウィジェットとして追加できませんでした"
     },
     "livePreview": {
       "empty": "最初のビルドが完了すると、ここにウィジェットが表示されます。",
