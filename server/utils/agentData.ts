@@ -6,8 +6,10 @@
 // Scope is deliberately the server-safe subset: keyless market history (the bots
 // Tier-1 constraint — only venues whose fetchHistory hits the public API directly
 // work inside a scheduled task), and db/account/trading through the user's
-// encrypted bot_connections. Widget, social and vector tools are browser-only and
-// never appear in a deployed run's tool defs.
+// connections (legacy bot_connections, else the account vault — see
+// openAccountConnection). Trading runs every venue's own adapter (venueAccount.ts).
+// Widget, social and vector tools are browser-only and never appear in a deployed
+// run's tool defs.
 
 import { Client } from 'pg'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -15,10 +17,10 @@ import type { Database } from '~/types/database.types'
 import type { ToolExecutor, ToolResult } from '~/copilot/copilotAgentLoop'
 import type { AgentDeploySpec } from '~/agents/deployContract'
 import { KEYLESS_PROVIDERS } from '~/connections/keylessProviders'
-import { openCloudConnection, type OpenedConnection } from './widgetApps/ownerConnections'
+import { openAccountConnection, type OpenedConnection } from './widgetApps/ownerConnections'
 import { clickhouseBaseUrl, isReadOnlySql } from './clickhouse'
 import { PG_MAX_ROWS, isReadOnlyPgSql, mapPgResult, parsePgPort, pgSslConfig } from './postgres'
-import { fetchOpenTrades, placeCloudOrder, closeCloudPosition } from './venueAccount'
+import { fetchCloudPositions, fetchOpenTrades, placeCloudOrder, closeCloudPosition, type CloudOrderResult } from './venueAccount'
 
 /** Cap a value's JSON so a big result never blows the token budget (mirrors
  *  copilotTools.capJson). */
@@ -139,8 +141,17 @@ export async function serverQueryDatabase(conn: OpenedConnection, input: Record<
   throw new Error(`Scheduled runs can query postgres or clickhouse connections, not '${conn.providerId}'`)
 }
 
-/** Read-only broker snapshot (open trades) for the deployment's broker connection. */
+/** Read-only broker snapshot (open trades / positions) for the deployment's broker connection. */
 export async function serverAccountSnapshot(conn: OpenedConnection): Promise<ToolResult> {
+  if (conn.providerId !== 'oanda') {
+    const positions = await fetchCloudPositions(conn)
+    return {
+      content: positions.length
+        ? `${positions.length} open position(s) on ${conn.providerId}.\n${capJson(positions)}`
+        : `No open positions on ${conn.providerId}.`,
+      meta: { venueId: conn.providerId, count: positions.length }
+    }
+  }
   const trades = await fetchOpenTrades(conn)
   const pl = trades.reduce((sum, t) => sum + t.unrealizedPL, 0)
   return {
@@ -151,22 +162,41 @@ export async function serverAccountSnapshot(conn: OpenedConnection): Promise<Too
   }
 }
 
+/** One order or close a server run placed — what its caller announces (Notices + push). */
+export interface ServerTrade {
+  action: 'order' | 'close'
+  venue: string
+  symbol: string
+  side?: string
+  units?: number
+  result: CloudOrderResult
+}
+
 /**
  * Build the deployed-run delegate executor for one run. Trading is re-gated here
  * (never trust the tool defs alone): the snapshot's unattendedTrading flag must be
- * set AND the per-run order counter must be under the cap.
+ * set AND the per-run order counter must be under the cap. `onTrade` hears every
+ * order that went out; a failure there never fails the trade, which already happened.
  */
 export function makeServerDataExecutor(
   db: SupabaseClient<Database>,
   userId: string,
-  spec: AgentDeploySpec
+  spec: AgentDeploySpec,
+  opts: { onTrade?: (trade: ServerTrade) => Promise<void> } = {}
 ): ToolExecutor {
   let ordersPlaced = 0
+  const announce = async (trade: ServerTrade) => {
+    try {
+      await opts.onTrade?.(trade)
+    } catch (err) {
+      console.warn('[agents] trade announcement failed', err)
+    }
+  }
   const openById = new Map<string, Promise<OpenedConnection>>()
   const open = (connectionId: string): Promise<OpenedConnection> => {
     let p = openById.get(connectionId)
     if (!p) {
-      p = openCloudConnection(db, userId, connectionId)
+      p = openAccountConnection(db, userId, connectionId)
       openById.set(connectionId, p)
     }
     return p
@@ -207,7 +237,9 @@ export function makeServerDataExecutor(
           }
           ordersPlaced++
           const units = input.side === 'sell' ? -magnitude : magnitude
-          const result = await placeCloudOrder(await open(spec.tools.brokerConnectionId), { symbol, units })
+          const conn = await open(spec.tools.brokerConnectionId)
+          const result = await placeCloudOrder(conn, { symbol, units })
+          await announce({ action: 'order', venue: conn.providerId, symbol: result.instrument || symbol, side: units < 0 ? 'sell' : 'buy', units: magnitude, result })
           return {
             content: `Order ${result.status}: ${result.units} ${result.instrument}${result.price != null ? ` @ ${result.price}` : ''}${result.reason ? ` (${result.reason})` : ''}.`,
             meta: { result }
@@ -225,7 +257,9 @@ export function makeServerDataExecutor(
           if (!symbol) return { content: 'close_position requires a symbol.', isError: true }
           ordersPlaced++
           const side = input.side === 'long' || input.side === 'short' ? input.side : undefined
-          const result = await closeCloudPosition(await open(spec.tools.brokerConnectionId), { symbol, side })
+          const conn = await open(spec.tools.brokerConnectionId)
+          const result = await closeCloudPosition(conn, { symbol, side })
+          await announce({ action: 'close', venue: conn.providerId, symbol: result.instrument || symbol, ...(side ? { side } : {}), result })
           return {
             content: `Close ${result.status}: ${result.units} ${result.instrument}${result.reason ? ` (${result.reason})` : ''}.`,
             meta: { result }
