@@ -759,19 +759,21 @@ watch(() => chat.messages.value.length, () => {
         size="sm"
         @select="onPickCompose"
       />
-      <UTextarea
-        ref="composerEl"
-        v-model="draft"
-        :rows="1"
-        autoresize
-        :maxrows="4"
-        size="sm"
-        class="min-w-0 flex-1"
-        :disabled="chat.sending.value || composerLocked"
-        :placeholder="composerPlaceholder"
-        @paste="onPaste"
-        @keydown="onComposerKeydown"
-      />
+      <CommunityMentionHighlight :value="draft" class="min-w-0 flex-1">
+        <UTextarea
+          ref="composerEl"
+          v-model="draft"
+          :rows="1"
+          autoresize
+          :maxrows="4"
+          size="sm"
+          class="w-full"
+          :disabled="chat.sending.value || composerLocked"
+          :placeholder="composerPlaceholder"
+          @paste="onPaste"
+          @keydown="onComposerKeydown"
+        />
+      </CommunityMentionHighlight>
       <UButton
         icon="i-lucide-send"
         color="primary"

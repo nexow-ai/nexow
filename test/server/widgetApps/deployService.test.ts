@@ -264,6 +264,21 @@ describe('deployWidgetApp happy path', () => {
     expect(engine.deploys[0]!.tags).toContain('plan:sponsor')
   })
 
+  it('a scheduled declared agent gets an `agent:<key>` job row that needs no handler; an on-request one gets none', async () => {
+    docs.record = record({
+      manifest: {
+        ...MANIFEST,
+        permissions: { ai: { maxRounds: 4 } },
+        agents: { watcher: { instructions: 'Watch BTC.', tools: ['market'], schedule: '1h' }, helper: { instructions: 'Answer.' } }
+      }
+    })
+    const r = await deploy()
+    expect(r.ok).toBe(true)
+    const jobs = rowsIn(db, 'widget_app_jobs').map((j) => j.name).sort()
+    expect(jobs).toEqual(['agent:watcher', 'poll'])
+    expect(rowsIn(db, 'widget_app_jobs').find((j) => j.name === 'agent:watcher')).toMatchObject({ schedule: '1h', interval_ms: 3_600_000 })
+  })
+
   it('uses the requested version instead of the active one', async () => {
     docs.record = record()
     docs.record.versions[0] = {

@@ -41,6 +41,9 @@ export function useWidgetTeleport() {
   const dragging = useState<string | null>('nexow-widget-teleport', () => null)
   /** The zone under the pointer right now (drives the drop highlight). */
   const hovered = useState<TeleportTarget | null>('nexow-widget-teleport-over', () => null)
+  /** Last pointer position of the drag (client px) — lets a collapsed list (the
+   *  screen-tab "more" chip) spring open under a dragged widget. */
+  const pointer = useState<{ x: number; y: number } | null>('nexow-widget-teleport-pointer', () => null)
 
   // Screens/workspaces the widget is ALREADY on never light up: dropping there is a
   // no-op, and a highlight that promises nothing is worse than none.
@@ -100,11 +103,13 @@ export function useWidgetTeleport() {
   function begin(widgetId: string) {
     dragging.value = widgetId
     hovered.value = null
+    pointer.value = null
   }
 
   /** Resolve the zone under the pointer; call on every drag move. */
   function move(clientX: number, clientY: number) {
     if (!dragging.value) return
+    pointer.value = { x: clientX, y: clientY }
     const next = hitTest(clientX, clientY)
     const cur = hovered.value
     if (next?.kind === cur?.kind && next?.targetId === cur?.targetId) return
@@ -116,12 +121,14 @@ export function useWidgetTeleport() {
     const target = hovered.value
     dragging.value = null
     hovered.value = null
+    pointer.value = null
     return target
   }
 
   function cancel() {
     dragging.value = null
     hovered.value = null
+    pointer.value = null
   }
 
   /** True while the pointer is parked on any drop zone (the box stops following). */
@@ -137,6 +144,7 @@ export function useWidgetTeleport() {
   return {
     dragging,
     hovered,
+    pointer,
     registerZone,
     unregisterZone,
     zoneRef,

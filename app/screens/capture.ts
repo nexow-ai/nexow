@@ -46,6 +46,7 @@ import {
   type BundleWidget,
   type ScreenBundle
 } from '~/screens/bundle'
+import { remapBoardEnds } from '~/utils/dashboard/boardElement'
 
 /** The version that runs, with the newest as the fallback — the same rule the canvas
  *  itself applies when `activeVersionId` names something that is no longer there. */
@@ -247,7 +248,11 @@ export async function captureScreenBundle(
     if (w.box.groupRef && !groupRefs.has(w.box.groupRef)) delete w.box.groupRef
   }
 
-  const boardElements = dashboard.boardElements ?? []
+  // A connector attached to a widget or group names it by id; the file speaks refs, so
+  // the import can rebind it to whatever id the box becomes.
+  const elementIds = new Set((dashboard.boardElements ?? []).map((e) => e.id))
+  const boardElements = (dashboard.boardElements ?? []).map((e) =>
+    remapBoardEnds(e, (id) => refByWidgetId.get(id) ?? groupRefById.get(id) ?? (elementIds.has(id) ? id : undefined)))
   if (!widgets.length && !boardElements.length) return null
 
   // The phone stack order is written in canvas-level box ids; translate to refs so it

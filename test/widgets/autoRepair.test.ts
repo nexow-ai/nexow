@@ -9,10 +9,13 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import {
   AUTO_REPAIR_WINDOW_MS,
   __resetAutoRepair,
+  autoRepairEligible,
   autoRepairPrompt,
   claimAutoRepair,
   clearAutoRepair,
-  markAiBuild
+  markAiBuild,
+  themeRepairFindings,
+  themeRepairPrompt
 } from '~/widgets/autoRepair'
 
 const T0 = 1_750_000_000_000
@@ -78,5 +81,32 @@ describe('autoRepairPrompt', () => {
   it('bounds a runaway error message', () => {
     const p = autoRepairPrompt('x'.repeat(10_000))
     expect(p.length).toBeLessThan(1_200)
+  })
+})
+
+describe('theme auto-repair', () => {
+  beforeEach(() => __resetAutoRepair())
+
+  it('eligibility mirrors the claim without spending it', () => {
+    markAiBuild('w1', 'v1', { at: T0 })
+    expect(autoRepairEligible('w1', 'v1', T0 + 1_000)).toBe(true)
+    expect(autoRepairEligible('w1', 'v1', T0 + 1_000)).toBe(true) // still unclaimed
+    expect(claimAutoRepair('w1', 'v1', T0 + 1_000)).toBe(true)
+    expect(autoRepairEligible('w1', 'v1', T0 + 2_000)).toBe(false) // one turn per version, shared with crashes
+    expect(autoRepairEligible('w1', 'v1', T0 + AUTO_REPAIR_WINDOW_MS + 1)).toBe(false)
+  })
+
+  it('only a real off-theme render qualifies, not a muted caption or two', () => {
+    expect(themeRepairFindings({ lowContrast: 2, offThemeBg: false }, true)).toEqual([])
+    expect(themeRepairFindings({ lowContrast: 3 }, true)).toHaveLength(1)
+    expect(themeRepairFindings({ offThemeBg: true }, false)[0]).toContain('light theme')
+  })
+
+  it('asks for a styling-only fix built on the theme variables', () => {
+    const p = themeRepairPrompt(themeRepairFindings({ lowContrast: 5, offThemeBg: true }, true))
+    expect(p).toMatch(/^Auto-fix:/)
+    expect(p).toContain('5 text elements')
+    expect(p).toContain('var(--nexow-text)')
+    expect(p).toContain('Change styling only')
   })
 })

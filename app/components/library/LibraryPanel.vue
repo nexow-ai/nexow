@@ -16,6 +16,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const { isPanelExpanded } = usePanelExpand()
 // A page of the app shell (/widgets) instead of a side panel — see usePanelPage.
 const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+const { el: panelColumn, wide: panelWide } = usePanelWide()
 /** On screen: open as a side panel, or always as a page. */
 const libraryOpenShown = computed(() => pagePanel || libraryOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
@@ -87,7 +89,7 @@ if (pagePanel) onMounted(() => onLibraryShown(true))
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       libraryOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -100,14 +102,12 @@ if (pagePanel) onMounted(() => onLibraryShown(true))
     <UiPanelInfoMenu :panel-id="'library'" />
     <div
       class="flex flex-col"
-      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      ref="panelColumn"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('library') + 'px' }"
     >
       <header class="chrome-panel-header">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-box" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('library.title') }}</span>
-        </div>
+        <UiPanelTitle icon="i-lucide-box" :title="$t('library.title')" panel-id="library" />
         <div class="flex items-center gap-1">
           <UiPanelExpandButton :panel-id="'library'" />
           <UButton
@@ -128,7 +128,7 @@ if (pagePanel) onMounted(() => onLibraryShown(true))
 
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->
       <div
-        class="min-h-0 flex-1"
+        class="panel-page-body min-h-0 flex-1"
         :class="tab === 'library' ? 'overflow-hidden p-2' : 'overflow-y-auto p-2'"
       >
         <LibraryOnCanvasTab v-if="tab === 'on-canvas'" />

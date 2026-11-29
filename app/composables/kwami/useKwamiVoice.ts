@@ -126,6 +126,17 @@ let settingsSnapshot: KwamiVoiceSettings | null = null
 /** The conversation Kwami talks in — its OWN thread, whatever is on screen. Set at
  *  start (the thread in view) or by the first turn's bind; kept until the session ends. */
 const voiceConversation = ref<string | null>(null)
+/** The thread Kwami last talked in, kept across calls and reloads: what the Live view
+ *  shows between calls, whatever Copilot has opened since (a New chat, another thread). */
+const LAST_THREAD_KEY = 'nexow-kwami-thread'
+const lastVoiceConversation = ref<string | null>(readLastThread())
+function readLastThread(): string | null {
+  try { return import.meta.client ? localStorage.getItem(LAST_THREAD_KEY) : null } catch { return null }
+}
+function rememberThread(id: string): void {
+  lastVoiceConversation.value = id
+  try { localStorage.setItem(LAST_THREAD_KEY, id) } catch { /* private mode: this tab only */ }
+}
 /** Hang up once the current line has been spoken ("goodbye"). */
 let endAfterSpeech = false
 let endFallback: ReturnType<typeof setTimeout> | null = null
@@ -437,6 +448,7 @@ export function useKwamiVoice() {
         takePending: false,
         onBound: ({ conversationId, assistantId }) => {
           voiceConversation.value = conversationId
+          rememberThread(conversationId)
           // Follow exactly the answer this turn bound — not "the latest one", which a
           // turn from another device into the same thread would also be.
           if (follow === mine && mine) {
@@ -920,6 +932,8 @@ export function useKwamiVoice() {
     active,
     /** The conversation Kwami talks in (null until the first turn binds one). */
     conversationId: computed(() => voiceConversation.value),
+    /** The thread Kwami last talked in (survives the call and a reload). */
+    lastConversationId: computed(() => lastVoiceConversation.value),
     level,
     heard,
     heardFinal,

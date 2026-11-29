@@ -13,13 +13,13 @@
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
+  applyLayoutBoardOps,
   archiveLayoutWidget,
   clearLayoutScreen,
   closeLayoutScreen,
   createLayoutWorkspace,
   deleteLayoutWorkspace,
   duplicateLayoutScreen,
-  insertLayoutCanvasElement,
   LayoutOpNeedsBrowserError,
   moveLayoutScreen,
   moveLayoutWidget,
@@ -154,36 +154,31 @@ describe('copilotLayoutOps — native board insertion and scrolling', () => {
     expect(screen(fake.state.row.layout, 's1').name).toBe('First write')
     expect(fake.state.updates).toBe(1)
   })
-  it('inserts one styled annotation in one layout write, preserving existing board content and widgets', async () => {
-    const source = layout()
-    const target = screen(source, 's1')
-    target.boardElements = [{ id: 'existing', kind: 'text', content: 'Keep', fx: 0, fy: 0, fw: 0.2, fh: 0.2 }]
-    const widgets = structuredClone(target.widgets)
-    const otherWorkspace = structuredClone(source.workspaces[1])
-    const fake = fakeDb({ user_id: USER, layout: source, rev: 7, origin: 'tab:a' })
-    const geometry = { fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.4 }
-    const result = await insertLayoutCanvasElement(fake.db, USER, 's1', { kind: 'note', content: 'Plan', color: '#bbf7d0', above: false, geometry })
-    expect(fake.state.updates).toBe(1)
-    expect(result).toMatchObject({ changed: true, rev: 8, element: { kind: 'note', content: 'Plan', color: '#bbf7d0', above: false, fontSize: 16, ...geometry } })
-    expect(screen(fake.state.row.layout, 's1').boardElements).toEqual([target.boardElements[0], result.element])
-    expect(screen(fake.state.row.layout, 's1').widgets).toEqual(widgets)
-    expect(fake.state.row.layout.workspaces[1]).toEqual(otherWorkspace)
-    expect(fake.state.row.origin).toBe(COPILOT_RUN_ORIGIN)
-  })
-
-  it('uses normal centered zoom-aware defaults and paints a new annotation above occupied widgets', async () => {
-    const source = layout()
-    screen(source, 's1').zoom = 0.5
-    const fake = fakeDb({ user_id: USER, layout: source, rev: 7, origin: null })
-    const { element } = await insertLayoutCanvasElement(fake.db, USER, 's1', { kind: 'rect' })
-    expect(element).toMatchObject({ kind: 'rect', above: true, filled: true, content: '', thickness: 2 })
-    expect(element.fx + element.fw / 2).toBeCloseTo(1)
-    expect(element.fy + element.fh / 2).toBeCloseTo(1)
-  })
-
-  it.each(['s4', 's3'])('refuses insertion on locked or live shared screen %s without a layout write', async id => {
+  it('plans and writes a board batch in one transaction, binding connectors to ids it minted', async () => {
     const fake = fakeDb({ user_id: USER, layout: layout(), rev: 7, origin: null })
-    await expect(insertLayoutCanvasElement(fake.db, USER, id, { kind: 'text', content: 'Blocked' })).rejects.toThrow(/locked|shared/)
+    const res = await applyLayoutBoardOps(fake.db, USER, 's1', [
+      { op: 'add', kind: 'rect', ref: 'a', x: 0.1, y: 0.1, w: 0.1, h: 0.1 },
+      { op: 'add', kind: 'note', ref: 'b', x: 0.5, y: 0.1, w: 0.1, h: 0.1 },
+      { op: 'connect', from: 'a', to: 'b' },
+      { op: 'focus' }
+    ])
+    expect(fake.state.updates).toBe(1)
+    expect(res).toMatchObject({ changed: true, rev: 8 })
+    expect(res.ids).toHaveLength(3)
+    const board = screen(fake.state.row.layout, 's1').boardElements!
+    const arrow = board.find((e) => e.kind === 'arrow')!
+    expect(arrow.from).toEqual({ id: res.ids[0] })
+    expect(arrow.to).toEqual({ id: res.ids[1] })
+    expect(res.plan.focus).toMatchObject({ added: true })
+  })
+
+  it('reads a list- or focus-only batch without writing, and refuses a locked board', async () => {
+    const fake = fakeDb({ user_id: USER, layout: layout(), rev: 7, origin: null })
+    const res = await applyLayoutBoardOps(fake.db, USER, 's1', [{ op: 'list' }, { op: 'focus', ids: ['all'] }])
+    expect(fake.state.updates).toBe(0)
+    expect(res.changed).toBe(false)
+    expect(res.plan.list).toBeTruthy()
+    await expect(applyLayoutBoardOps(fake.db, USER, 's4', [{ op: 'add', kind: 'note' }])).rejects.toThrow(/locked/)
     expect(fake.state.updates).toBe(0)
   })
 
@@ -298,8 +293,10 @@ describe('copilotLayoutOps — screens', () => {
     expect((await setLayoutScreenZoom(fake.db, USER, 's4', 150)).zoom).toBe(1.5)
     expect(screen(fake.state.row.layout, 's4').zoom).toBe(1.5)
     expect((await setLayoutScreenZoom(fake.db, USER, 's4', Number.NaN)).zoom).toBe(1)
-    expect((await setLayoutScreenZoom(fake.db, USER, 's1', 0.04)).zoom).toBe(0.3)
-    expect((await setLayoutScreenZoom(fake.db, USER, 's1', 9)).zoom).toBe(0.3)
+    expect((await setLayoutScreenZoom(fake.db, USER, 's1', 0.04)).zoom).toBe(0.1)
+    // Past the max reads as a percentage; the max itself is 400%, not 4%.
+    expect((await setLayoutScreenZoom(fake.db, USER, 's1', 250)).zoom).toBe(2.5)
+    expect((await setLayoutScreenZoom(fake.db, USER, 's1', 4)).zoom).toBe(4)
   })
 })
 

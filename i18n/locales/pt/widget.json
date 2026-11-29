@@ -163,7 +163,10 @@
       "view": "Ver",
       "zoom": "Zoom",
       "zoomAt": "Zoom ({pct}%)",
-      "share": "Compartilhar"
+      "share": "Compartilhar",
+      "duplicate": "Duplicar",
+      "rename": "Renomear",
+      "export": "Exportar (.zip)"
     },
     "toPanel": {
       "menu": "Transformar em painel",
@@ -190,6 +193,7 @@
     "zoomIn": "Aumentar zoom",
     "zoomOut": "Diminuir zoom",
     "resetZoom": "Redefinir zoom ({pct}%)",
+    "zoomToFit": "Ajustar à tela",
     "downloadImage": "Baixar imagem",
     "downloadImageError": "Não foi possível criar a imagem",
     "sendImageToCopilot": "Enviar imagem ao Copilot",
@@ -319,6 +323,33 @@
       "bigger": "Texto maior",
       "fill": "Alternar preenchimento",
       "rotate": "Girar",
+      "toFront": "Trazer para a frente",
+      "toBack": "Enviar para trás",
+      "connect": "Arraste para conectar",
+      "alignLeft": "Alinhar à esquerda",
+      "alignCenterX": "Centralizar na horizontal",
+      "alignRight": "Alinhar à direita",
+      "alignTop": "Alinhar ao topo",
+      "alignCenterY": "Centralizar na vertical",
+      "alignBottom": "Alinhar à base",
+      "distributeX": "Distribuir na horizontal",
+      "distributeY": "Distribuir na vertical",
+      "duplicate": "Duplicar",
+      "selected": "{count} selecionados",
+      "diamond": "Losango",
+      "triangle": "Triângulo",
+      "hexagon": "Hexágono",
+      "parallelogram": "Paralelogramo",
+      "cylinder": "Cilindro",
+      "frame": "Moldura",
+      "link": "Link",
+      "doc": "Documento Markdown",
+      "checklist": "Lista de tarefas",
+      "mermaid": "Diagrama / gráfico",
+      "route": "Traçado: reto, em ângulo, curvo",
+      "head": "Pontas de seta",
+      "linkUrl": "https://…",
+      "linkPlaceholder": "Link sem título",
       "thinner": "Traço mais fino",
       "thicker": "Traço mais grosso",
       "color": "Cor",
@@ -326,7 +357,26 @@
       "sendBelow": "Enviar para baixo dos widgets",
       "lock": "Bloquear elemento",
       "unlock": "Desbloquear elemento",
-      "delete": "Excluir elemento"
+      "delete": "Excluir elemento",
+      "wrapInFrame": "Envolver em moldura",
+      "connectInOrder": "Ligar em ordem",
+      "rotateHandle": "Girar (Shift: passos de 15°, clique duplo: endireitar)",
+      "find": "Procurar no quadro",
+      "findPrev": "Resultado anterior",
+      "findNext": "Próximo resultado",
+      "close": "Fechar",
+      "pen": "Caneta",
+      "penHint": "Desenhando — Esc para parar",
+      "penDone": "Concluído",
+      "draw": "Desenho",
+      "present": "Apresentar molduras",
+      "prevFrame": "Moldura anterior",
+      "nextFrame": "Próxima moldura",
+      "stopPresenting": "Parar apresentação",
+      "minimap": "Minimapa",
+      "export": "Exportar quadro",
+      "exportPng": "Como imagem (PNG)",
+      "exportPdf": "Como PDF"
     },
     "camera": {
       "local": "A câmera fica local neste navegador.",
@@ -1036,7 +1086,8 @@
         "slice": "Continuado em um novo worker · parte {n}",
         "sliceResumed": "Retomado após uma interrupção · parte {n}",
         "sliceRetried": "Tentado de novo — continuando do trabalho salvo · parte {n}"
-      }
+      },
+      "viaCopilot": "Enviado pelo Copilot"
     },
     "needKey": {
       "title": "Configure a IA para gerar",
@@ -1066,7 +1117,9 @@
       "logs": "Terminal",
       "stats": "Stats",
       "backend": "Backend",
-      "data": "Dados"
+      "data": "Dados",
+      "noBuildTitle": "Nada gerado ainda",
+      "noBuildBody": "Descreva o widget no chat — esta aba é preenchida quando a primeira versão for gerada."
     },
     "stats": {
       "preview": "Prévia ao vivo",
@@ -1474,7 +1527,8 @@
       "discardTitle": "Descartar edições não salvas?",
       "discardBody": "O editor tem alterações que nunca foram salvas. Abrir outra versão as substitui.",
       "discardConfirm": "Descartar e abrir",
-      "discardCancel": "Continuar editando"
+      "discardCancel": "Continuar editando",
+      "fetchFailed": "Não foi possível obter essa versão"
     },
     "versionRun": {
       "title": "Você não está na versão mais recente",
@@ -1908,8 +1962,10 @@
       "failed": "Não foi possível adicionar essa página HTML como widget"
     },
     "livePreview": {
-      "building": "A construir…",
-      "empty": "O seu widget aparece aqui enquanto é construído."
+      "empty": "Seu widget aparece aqui quando a primeira versão for gerada.",
+      "building": "Gerando…",
+      "buildingFrom": "Gerando… (mostrando {version})",
+      "viewing": "Vendo {version}"
     }
   }
 }

@@ -24,7 +24,7 @@ import type { ProviderConnection } from '~/connections/providers/lib/types'
 import { isPublishableDataMethod } from '~/widgets/dataSignature'
 import { OwnerConnectionError, decryptOwnerConnection } from '../ownerConnection'
 import { VenueReadError, callVenueRead } from '../venueRead'
-import { fetchOpenTrades } from '../venueAccount'
+import { adapterConnection, fetchOpenTrades } from '../venueAccount'
 import { fetchKeylessWallet } from '../botRuntime'
 import { withDeadline } from '../withDeadline'
 import { openCloudConnection, type OpenedConnection } from './ownerConnections'
@@ -92,11 +92,7 @@ export async function openDeployerConnection(
 
 /** The adapter-facing view (toRuntimeConn's shape, built from the stored row). */
 export function toProviderConnection(conn: DeployerConnection, venueId: string): ProviderConnection {
-  const { apiKey, ...extra } = conn.credentials
-  const meta: Record<string, string> = { ...extra }
-  if (conn.environment) meta.environment = conn.environment === 'demo' ? 'practice' : conn.environment
-  if (conn.accountId) meta.accountId = conn.accountId
-  return { providerId: venueId, apiKey: apiKey ?? '', meta }
+  return adapterConnection(conn, venueId)
 }
 
 function requireVenue(conn: DeployerConnection, params: Record<string, unknown>): string {

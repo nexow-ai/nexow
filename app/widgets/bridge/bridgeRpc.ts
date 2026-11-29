@@ -236,6 +236,8 @@ export function createBridgeRpc(ctx: BridgeContext) {
           heapBytes: typeof s.heapBytes === 'number' && Number.isFinite(s.heapBytes) && s.heapBytes > 0 ? s.heapBytes : null,
           horizontalOverflow: s.horizontalOverflow === true,
           smallTargets: num(s.smallTargets),
+          lowContrast: num(s.lowContrast),
+          offThemeBg: s.offThemeBg === true,
           rendered: typeof s.rendered === 'boolean' ? s.rendered : undefined,
           domNodes: num(s.domNodes),
           stateBytes: num(s.stateBytes),

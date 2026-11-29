@@ -16,10 +16,11 @@
 // buttons (hover, keyboard focus and tap all drive the same readout), the axis row
 // swaps to that readout at a fixed height so nothing below it moves, and the marks
 // take their colour from CSS variables declared once per mode.
+import { localizedTradeNotice } from '~/account/tradeNotice'
 import type { NoticeEvent, NoticeKind } from '~/account/noticeDb'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
-const { t, locale } = useI18n({ useScope: 'global' })
+const { t, te, locale } = useI18n({ useScope: 'global' })
 const { relativeTime } = useRelativeTime(() => t('account.notices.now'))
 const { entries, loaded, load, clear, markSeen } = useNoticeHistory()
 
@@ -60,6 +61,11 @@ function kindOf(entry: NoticeEvent): NoticeKind {
 /** The app slug a backend alert came from (ctx.notify writes it into meta) — shown
  *  as a chip so an alert raised by a deployed backend reads apart from the
  *  platform's own. */
+/** A trade row in the reader's language (the server wrote it in English); others as stored. */
+function wordsOf(entry: NoticeEvent): { title: string; description?: string } {
+  return localizedTradeNotice(entry, (key, named) => (te(key) ? t(key, named ?? {}) : key))
+}
+
 function appOf(entry: NoticeEvent): string | null {
   if (entry.source !== 'widget-app') return null
   const slug = entry.meta?.app
@@ -400,8 +406,8 @@ onBeforeUnmount(() => {
         >
           <UIcon :name="KIND_ICON[kindOf(entry)]" class="mt-0.5 size-3.5 shrink-0" :class="`k-ink-${kindOf(entry)}`" />
           <div class="min-w-0 flex-1">
-            <p class="text-xs font-medium leading-5 text-highlighted">{{ entry.title }}</p>
-            <p v-if="entry.description" class="text-xs leading-5 text-muted">{{ entry.description }}</p>
+            <p class="text-xs font-medium leading-5 text-highlighted">{{ wordsOf(entry).title }}</p>
+            <p v-if="wordsOf(entry).description" class="text-xs leading-5 text-muted">{{ wordsOf(entry).description }}</p>
             <p class="flex items-center gap-1 text-[10px] leading-4 text-dimmed">
               <span>{{ kindLabel(kindOf(entry)) }}</span>
               <span

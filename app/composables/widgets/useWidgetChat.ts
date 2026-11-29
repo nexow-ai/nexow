@@ -68,7 +68,7 @@ import { getVersionLogs, setWidgetApiSpec, setWidgetChat, type WidgetChatAuthor,
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { sanitizeTree } from '~/codegen/sanitize'
 import { hasLocalBuildResume, loadLocalBuildResume, type LocalBuildResume } from '~/widgets/buildResume'
-import { autoRepairPrompt } from '~/widgets/autoRepair'
+import { autoRepairPrompt, themeRepairPrompt } from '~/widgets/autoRepair'
 import { flushOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
 import { widgetCollabId } from '~/sync/collabRouting'
@@ -199,6 +199,8 @@ export type { ChatNote, QueueHold, QueuedPrompt }
 /** What a turn may be sent with, beyond its text. */
 interface SendOptions {
   auto?: boolean
+  /** Sent by the Copilot on the user's behalf (stamped on the user turn). */
+  via?: 'copilot'
   plan?: boolean
   mentionedFiles?: string[]
   resume?: LocalBuildResume
@@ -1073,6 +1075,7 @@ export function useWidgetChat(widgetId: () => string) {
       // An app-sent turn (runtime auto-repair) is flagged so the transcript renders
       // it as a system chip, never as something the user typed.
       ...(opts?.auto ? { auto: true } : {}),
+      ...(opts?.via ? { via: opts.via } : {}),
       ...(staged.length ? { attachments: staged.map(toChatAttachment) } : {})
     }
     // If this reply matches a quick-reply on the last unanswered ask, stamp the
@@ -1619,7 +1622,7 @@ export function useWidgetChat(widgetId: () => string) {
       if (saved) {
         chatMessages.value = chatMessages.value.slice(0, idx)
         persist({ replace: true })
-        return send(text, { resume: saved, ...(userMsg.auto ? { auto: true } : {}) })
+        return send(text, { resume: saved, ...(userMsg.auto ? { auto: true } : {}), ...(userMsg.via ? { via: userMsg.via } : {}) })
       }
     }
     // A Failed-to-fetch (or interrupted) turn can leave the durable job "running".
@@ -1631,7 +1634,8 @@ export function useWidgetChat(widgetId: () => string) {
     // send() re-appends a clean pair.
     chatMessages.value = chatMessages.value.slice(0, idx)
     persist({ replace: true })
-    return send(text)
+    // A retried Copilot prompt is still the Copilot's.
+    return send(text, userMsg.via ? { via: userMsg.via } : undefined)
   }
 
   /** Clear the conversation thread (fresh start), including the persisted copy. */
@@ -1702,6 +1706,10 @@ export function useWidgetChat(widgetId: () => string) {
   async function autoRepair(errorMessage: string): Promise<void> {
     await send(autoRepairPrompt(errorMessage), { auto: true })
   }
+  /** The same single automatic turn, for an off-theme render (View's live audit). */
+  async function autoRepairTheme(findings: readonly string[]): Promise<void> {
+    await send(themeRepairPrompt(findings), { auto: true })
+  }
 
   // THE QUEUE DRAINS ITSELF: whichever of the things holding the builder clears last (the
   // streamed turn, a send's setup, a background build on the server, a fold, a pause, an
@@ -1731,6 +1739,7 @@ export function useWidgetChat(widgetId: () => string) {
     send,
     prewarm,
     autoRepair,
+    autoRepairTheme,
     retry,
     editLastPrompt,
     rewindTo,

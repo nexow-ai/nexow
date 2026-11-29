@@ -107,6 +107,7 @@ vi.mock('~/composables/community/useDmGroups', async () => {
 
 import { useCopilotAppDeps, beginLayoutCheckpoint, endLayoutCheckpoint, recordVoiceAction, takeVoiceActions, drainVoiceActions, __resetCopilotAppDeps } from '~/composables/copilot/useCopilotAppDeps'
 import { useDashboards } from '~/composables/widgets/useDashboards'
+import { CANVAS_ZOOM_MAX } from '~/utils/dashboard/zoom'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import type { CopilotAppDeps } from '~/copilot/copilotAppTools'
 import { makeAppToolExecutor } from '~/copilot/copilotAppTools'
@@ -229,11 +230,11 @@ describe('workspaces and screens', () => {
     const before = JSON.stringify(dashboards.workspaces.value)
     const run = makeAppToolExecutor(deps)
     const geometry = { fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.25 }
-    const result = await run('insert_canvas_element', { kind: 'note', content: 'Roadmap', color: '#bbf7d0', fontSize: 22, above: true, geometry })
+    const result = await run('canvas_elements', { ops: [{ op: 'add', kind: 'note', content: 'Roadmap', color: '#bbf7d0', fontSize: 22, above: true, x: geometry.fx, y: geometry.fy, w: geometry.fw, h: geometry.fh }] })
     expect(dashboards.activeDashboard.value?.id).toBe(s.id)
     const element = dashboards.activeDashboard.value!.boardElements![0]!
     expect(element).toMatchObject({ kind: 'note', content: 'Roadmap', color: '#bbf7d0', fontSize: 22, above: true, ...geometry })
-    expect(result).toMatchObject({ meta: { screenId: s.id, element: { id: element.id } } })
+    expect(result).toMatchObject({ meta: { added: 1 } })
     expect(deps.stateSummary()).toMatch(new RegExp(`Existing widget \\[${wid}( [a-z-]+)?\\] \\(hidden\\)`))
     expect(deps.stateSummary()).toContain(`note [${element.id}]`)
     expect(deps.tree().workspaces.flatMap(ws => ws.screens).find(screen => screen.id === s.id)).toMatchObject({ widgets: [{ id: wid, hidden: true }], boardElements: [{ id: element.id, content: 'Roadmap' }] })
@@ -246,8 +247,7 @@ describe('workspaces and screens', () => {
     dashboards.toggleLock(s.id)
     const before = JSON.stringify(dashboards.workspaces.value)
     const run = makeAppToolExecutor(deps)
-    await expect(run('insert_canvas_element', { kind: 'text', content: 'Blocked' })).rejects.toThrow(/locked/)
-    await expect(run('insert_canvas_element', { kind: 'video', src: 'data:video/mp4;base64,AAAA' })).rejects.toThrow(/HTTP/)
+    await expect(run('canvas_elements', { ops: [{ op: 'add', kind: 'text', content: 'Blocked' }] })).rejects.toThrow(/locked/)
     expect(JSON.stringify(dashboards.workspaces.value)).toBe(before)
   })
 
@@ -309,7 +309,7 @@ describe('workspaces and screens', () => {
 
   it('clamps the canvas zoom and reports what it applied', () => {
     const s = dashboards.addDashboard()
-    expect(deps.screen.setZoom(s.id, 9)).toBe(2)
+    expect(deps.screen.setZoom(s.id, 9)).toBe(CANVAS_ZOOM_MAX)
   })
 })
 

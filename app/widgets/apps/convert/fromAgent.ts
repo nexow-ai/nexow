@@ -140,6 +140,12 @@ export function agentBackendCode(input: FromAgentInput, spec: AgentDeploySpec): 
     memoryEnabled: spec.memoryEnabled,
     maxRounds: AGENT_DEPLOY_MAX_ROUNDS,
     tools: agentToolNames(spec.tools),
+    // The connection ids the db / account / trading sets run on. ctx.ai.agent refuses
+    // those sets without them, so a converted agent that dropped them failed every run.
+    connections: {
+      ...(spec.tools.grants.db && spec.tools.dbConnectionId ? { db: spec.tools.dbConnectionId } : {}),
+      ...(spec.tools.brokerConnectionId ? { broker: spec.tools.brokerConnectionId } : {})
+    },
     maxOrdersPerRun: spec.tools.unattendedTrading ? spec.tools.maxOrdersPerRun : 0
   }
   return `// Converted from a Nexow agent ("${spec.name.replace(/["\\\n]/g, ' ')}").
@@ -197,6 +203,7 @@ async function runAgent(ctx, kind) {
       ? 'The owner pressed Run now. Work the errand your instructions describe, then finish with a concise report of what you found and did.'
       : 'Scheduled run. Work the errand your instructions describe, then finish with a concise report of what you found and did.',
     tools: AGENT.tools,
+    connections: AGENT.connections,
     maxRounds: AGENT.maxRounds
   }
   if (memoryText !== null) req.memory = { text: memoryText }

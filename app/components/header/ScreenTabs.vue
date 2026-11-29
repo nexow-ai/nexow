@@ -453,6 +453,39 @@ function activateOverflow(d: Dashboard) {
   overflowOpen.value = false
 }
 
+// Dragging a widget onto the "more" chip springs the list open, and its rows are
+// teleport zones like the tabs — so a collapsed screen is still a drop target.
+// Pointer capture means no hover reaches the chip; the teleport's pointer is
+// rect-tested instead. The list closes again once the pointer leaves both, or
+// the drag ends.
+const overflowChipEl = ref<HTMLElement | null>(null)
+const overflowListEl = ref<HTMLElement | null>(null)
+let springOpened = false
+
+function near(el: HTMLElement | null, p: { x: number; y: number }, pad = 12): boolean {
+  if (!el) return false
+  const r = el.getBoundingClientRect()
+  return p.x >= r.left - pad && p.x <= r.right + pad && p.y >= r.top - pad && p.y <= r.bottom + pad
+}
+
+watch(teleport.pointer, (p) => {
+  if (!p || !tabLayout.value.showOverflow) return
+  if (near(overflowChipEl.value, p)) {
+    if (!overflowOpen.value) {
+      overflowOpen.value = true
+      springOpened = true
+    }
+  } else if (springOpened && !near(overflowListEl.value, p)) {
+    overflowOpen.value = false
+    springOpened = false
+  }
+})
+watch(teleportArmed, (armed) => {
+  if (armed || !springOpened) return
+  overflowOpen.value = false
+  springOpened = false
+})
+
 // --- Width measurement -----------------------------------------------------
 // The nav is reported so the composable can measure the surrounding chrome; the
 // hidden mirror renders every tab at its natural width so overflowed tabs (absent
@@ -746,27 +779,41 @@ onBeforeUnmount(() => {
       v-model:open="overflowOpen"
       :content="{ side: 'bottom', align: 'start' }"
     >
-      <UTooltip :text="t('screens.moreScreens', { count: overflowDashboards.length })">
-        <UButton
-          :label="`+${overflowDashboards.length}`"
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          class="mb-1 shrink-0"
-          :class="overflowOpen ? 'bg-elevated' : ''"
+      <UTooltip :text="t('screens.moreScreens', { count: overflowDashboards.length })" :disabled="overflowOpen">
+        <button
+          ref="overflowChipEl"
+          type="button"
+          class="chrome-tab-screen flex shrink-0 items-center gap-0.5 px-1.5 text-xs font-medium tabular-nums transition-colors"
+          :class="[
+            overflowOpen ? 'bg-elevated text-highlighted' : 'text-muted hover:text-default',
+            teleportArmed && !overflowOpen ? 'screen-tab--drop-armed' : ''
+          ]"
           :aria-label="t('screens.moreScreens', { count: overflowDashboards.length })"
-        />
+        >
+          {{ overflowDashboards.length }}
+          <UIcon
+            name="i-lucide-chevron-down"
+            class="size-3.5 transition-transform duration-150"
+            :class="overflowOpen ? 'rotate-180' : ''"
+          />
+        </button>
       </UTooltip>
 
       <template #content>
-        <div class="flex max-h-80 w-52 flex-col overflow-y-auto p-1">
+        <div ref="overflowListEl" class="flex max-h-80 w-56 flex-col gap-0.5 overflow-y-auto p-1">
           <div
             v-for="d in overflowDashboards"
             :key="d.id"
-            class="no-callout flex select-none items-center gap-1 rounded-md px-2 py-1.5 text-sm transition-colors"
+            :ref="d.locked ? undefined : teleport.zoneRef('screen', d.id)"
+            class="no-callout flex select-none items-center gap-1 rounded-md px-1.5 py-1 text-sm transition-colors"
             :class="[
               d.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated',
-              isScreenClosing(d.id) ? 'screen-tab--closing' : ''
+              isScreenClosing(d.id) ? 'screen-tab--closing' : '',
+              teleport.isOver('screen', d.id)
+                ? 'screen-tab--drop-active'
+                : teleportArmed && d.id !== activeId && !d.locked
+                  ? 'screen-tab--drop-armed'
+                  : ''
             ]"
             @contextmenu.prevent.stop="onTabContextMenu($event, d)"
             @pointerdown="onTabPointerDown($event, d)"
@@ -783,7 +830,7 @@ onBeforeUnmount(() => {
                   class="size-3.5 shrink-0 text-primary"
                 />
               </UTooltip>
-              <span class="flex size-6 shrink-0 items-center justify-center rounded border border-default text-[11px] font-semibold uppercase">
+              <span class="flex size-6 shrink-0 items-center justify-center rounded-md bg-elevated text-[11px] font-semibold uppercase">
                 <UiTabIcon :value="letter(d)" />
               </span>
               <!-- An overflowed live screen must still advertise that people are

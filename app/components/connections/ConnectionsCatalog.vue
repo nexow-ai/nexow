@@ -84,6 +84,7 @@ const panelOpen = computed(() => panelPage.page || isPanelOpen('connectors'))
 // Thresholds leave ~240px per card after padding/filters chrome.
 const panelWidth = computed(() => (panelPage.page && panelPage.width.value > 0 ? panelPage.width.value : widthFor('connectors')))
 const venueGridCols = computed(() => {
+  if (panelPage.page && panelWidth.value >= 1440) return 5
   if (panelPage.page && panelWidth.value >= 1080) return 4
   if (panelWidth.value >= 820) return 3
   if (panelWidth.value >= 540) return 2
@@ -1051,7 +1052,7 @@ function filterChipClass(active: boolean) {
       :class="venueGridCols > 1
         ? [
             'grid items-stretch',
-            venueGridCols === 4 ? 'grid-cols-4' : venueGridCols === 3 ? 'grid-cols-3' : 'grid-cols-2',
+            venueGridCols === 5 ? 'grid-cols-5' : venueGridCols === 4 ? 'grid-cols-4' : venueGridCols === 3 ? 'grid-cols-3' : 'grid-cols-2',
             'venue-list-grid'
           ]
         : 'flex flex-col venue-list-stack'"

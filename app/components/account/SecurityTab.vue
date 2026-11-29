@@ -150,7 +150,7 @@ async function dismissRecovery(id?: string): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-5">
+  <div class="panel-page-sections flex flex-col gap-5">
     <!-- 1 — Where this account stands, and the single most useful next step. -->
     <AccountSecurityPostureCard @focus="focusSection" />
 

@@ -278,15 +278,13 @@ describe('gates', () => {
     expect(db.tables.phones).toEqual([])
   })
 
-  it('refuses creation past the plan cap (402 phone_limit)', async () => {
+  it('has no cap on phones kept: a Sponsor with three creates a fourth', async () => {
     seedPhone({ id: 'a' })
     seedPhone({ id: 'b' })
     seedPhone({ id: 'c' })
     h3State.body = { countryCode: 'US', termsVersion: PHONE_TERMS_VERSION }
-    const err = await caught(() => create(event()))
-    expect(err.statusCode).toBe(402)
-    expect(err.data).toMatchObject({ error: 'phone_limit' })
-    expect(db.tables.phones).toHaveLength(3)
+    await create(event())
+    expect(db.tables.phones).toHaveLength(4)
   })
 
   it('refuses creation without the credits for the rent plus a few minutes', async () => {
@@ -333,17 +331,12 @@ describe('Android device only', () => {
     expect((await caught(() => create(event()))).data).toMatchObject({ error: 'insufficient_credits' })
   })
 
-  it('still needs the plan, the cap and the current terms', async () => {
+  it('still needs the plan and the current terms', async () => {
     h3State.body = { withNumber: false, termsVersion: 'old' }
     expect((await caught(() => create(event()))).data).toMatchObject({ error: 'terms_required' })
     tierState.tier = 'supporter'
     h3State.body = { withNumber: false, termsVersion: PHONE_TERMS_VERSION }
     expect((await caught(() => create(event()))).data).toMatchObject({ error: 'plan_required' })
-    tierState.tier = 'sponsor'
-    seedPhone({ id: 'a' })
-    seedPhone({ id: 'b', country_code: null, number_type: null, phone_number: null })
-    seedPhone({ id: 'c' })
-    expect((await caught(() => create(event()))).data).toMatchObject({ error: 'phone_limit' })
   })
 
   it('is all a deployment without the number provider offers', async () => {

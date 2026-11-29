@@ -201,6 +201,7 @@
       "failed": "无法连线这些小组件",
       "listed": "还没有 Wire | 1 个 Wire | {count} 个 Wire",
       "idle": "{count} 个未传递任何内容"
-    }
+    },
+    "stepPrompt": "发送给小组件的提示 | 发送给小组件的提示"
   }
 }

@@ -163,7 +163,10 @@
       "view": "视图",
       "zoom": "缩放",
       "zoomAt": "缩放（{pct}%）",
-      "share": "分享"
+      "share": "分享",
+      "duplicate": "复制",
+      "rename": "重命名",
+      "export": "导出 (.zip)"
     },
     "toPanel": {
       "menu": "转为面板",
@@ -190,6 +193,7 @@
     "zoomIn": "放大",
     "zoomOut": "缩小",
     "resetZoom": "重置缩放（{pct}%）",
+    "zoomToFit": "缩放以适应",
     "downloadImage": "下载图片",
     "downloadImageError": "无法创建图片",
     "sendImageToCopilot": "将图片发送给 Copilot",
@@ -319,6 +323,33 @@
       "bigger": "放大文字",
       "fill": "切换填充",
       "rotate": "旋转",
+      "toFront": "置于顶层",
+      "toBack": "置于底层",
+      "connect": "拖动以连接",
+      "alignLeft": "左对齐",
+      "alignCenterX": "水平居中",
+      "alignRight": "右对齐",
+      "alignTop": "顶部对齐",
+      "alignCenterY": "垂直居中",
+      "alignBottom": "底部对齐",
+      "distributeX": "水平分布",
+      "distributeY": "垂直分布",
+      "duplicate": "复制",
+      "selected": "已选择 {count} 个",
+      "diamond": "菱形",
+      "triangle": "三角形",
+      "hexagon": "六边形",
+      "parallelogram": "平行四边形",
+      "cylinder": "圆柱",
+      "frame": "框架",
+      "link": "链接",
+      "doc": "Markdown 文档",
+      "checklist": "清单",
+      "mermaid": "图表 / 图形",
+      "route": "路径：直线、折线、曲线",
+      "head": "箭头",
+      "linkUrl": "https://…",
+      "linkPlaceholder": "未命名链接",
       "thinner": "更细的描边",
       "thicker": "更粗的描边",
       "color": "颜色",
@@ -326,7 +357,26 @@
       "sendBelow": "置于小组件下方",
       "lock": "锁定元素",
       "unlock": "解锁元素",
-      "delete": "删除元素"
+      "delete": "删除元素",
+      "wrapInFrame": "用框架包围",
+      "connectInOrder": "按顺序连接",
+      "rotateHandle": "旋转（Shift：15° 步进，双击：摆正）",
+      "find": "在画板中查找",
+      "findPrev": "上一个匹配",
+      "findNext": "下一个匹配",
+      "close": "关闭",
+      "pen": "画笔",
+      "penHint": "绘制中 — 按 Esc 停止",
+      "penDone": "完成",
+      "draw": "手绘",
+      "present": "演示框架",
+      "prevFrame": "上一个框架",
+      "nextFrame": "下一个框架",
+      "stopPresenting": "停止演示",
+      "minimap": "小地图",
+      "export": "导出画板",
+      "exportPng": "图片 (PNG)",
+      "exportPdf": "PDF"
     },
     "camera": {
       "local": "相机仅保留在此浏览器本地。",
@@ -1036,7 +1086,8 @@
         "slice": "在新的工作进程中继续 · 第 {n} 部分",
         "sliceResumed": "中断后已恢复 · 第 {n} 部分",
         "sliceRetried": "已重试 — 从已保存的工作继续 · 第 {n} 部分"
-      }
+      },
+      "viaCopilot": "由 Copilot 发送"
     },
     "needKey": {
       "title": "设置 AI 以进行生成",
@@ -1066,7 +1117,9 @@
       "logs": "终端",
       "stats": "统计",
       "backend": "后端",
-      "data": "数据"
+      "data": "数据",
+      "noBuildTitle": "尚未构建",
+      "noBuildBody": "在聊天中描述小组件——首个版本构建完成后，此标签页就会显示内容。"
     },
     "stats": {
       "preview": "实时预览",
@@ -1474,7 +1527,8 @@
       "discardTitle": "放弃未保存的编辑？",
       "discardBody": "编辑器中有从未保存的更改。打开另一个版本会替换它们。",
       "discardConfirm": "放弃并打开",
-      "discardCancel": "继续编辑"
+      "discardCancel": "继续编辑",
+      "fetchFailed": "无法获取该版本"
     },
     "versionRun": {
       "title": "你当前不在最新版本",
@@ -1908,8 +1962,10 @@
       "failed": "无法将此 HTML 页面添加为小组件"
     },
     "livePreview": {
-      "building": "正在构建…",
-      "empty": "小组件构建时会显示在这里。"
+      "empty": "首次构建完成后，你的小组件会显示在这里。",
+      "building": "构建中…",
+      "buildingFrom": "构建中…（显示 {version}）",
+      "viewing": "正在查看 {version}"
     }
   }
 }

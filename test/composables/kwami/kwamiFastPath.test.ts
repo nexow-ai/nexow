@@ -81,3 +81,25 @@ describe('runFastPath', () => {
     expect(await runFastPath({ kind: 'undo' }, e)).toBeNull()
   })
 })
+
+describe('runFastPath — board zoom', () => {
+  it('zooms to fit through the board focus, and hands over when it cannot', async () => {
+    const focus = vi.fn(() => true)
+    const { e, app } = env()
+    Object.assign(app, { elements: { focus } })
+    expect(await runFastPath({ kind: 'zoom', to: 'fit' }, e)).toEqual({ say: 'kwami.voice.fast.zoomFit', record: 'zoomed the board to fit' })
+    expect(focus).toHaveBeenCalledWith()
+    focus.mockReturnValue(false)
+    expect(await runFastPath({ kind: 'zoom', to: 'fit' }, e)).toBeNull()
+  })
+
+  it('steps the zoom in and out from the screen\'s current zoom', async () => {
+    const setZoom = vi.fn((_id: string, z: number) => z)
+    const { e, app } = env()
+    Object.assign(app, { screen: { setZoom } })
+    await runFastPath({ kind: 'zoom', to: 'in' }, e)
+    expect(setZoom).toHaveBeenCalledWith('s1', 1.25)
+    await runFastPath({ kind: 'zoom', to: 'out' }, e)
+    expect(setZoom).toHaveBeenLastCalledWith('s1', 0.8)
+  })
+})

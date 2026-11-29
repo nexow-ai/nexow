@@ -89,7 +89,8 @@ export function useCopilotToolDeps() {
       const stop=()=>{chat.stop()}
       opts.signal?.addEventListener('abort',stop,{once:true})
       try {
-        const result=await chat.send(text)
+        // Sent as the Copilot's own turn: kept in the widget's thread, labelled as such.
+        const result=await chat.send(text,{via:'copilot'})
         opts.signal?.throwIfAborted()
         return result
       } finally {opts.signal?.removeEventListener('abort',stop)}
@@ -228,6 +229,9 @@ export function useCopilotToolDeps() {
         // size it will keep — the boxes glide apart while the code streams in,
         // instead of the whole screen jumping once the build lands.
         dashboards.tidyLayout(d.id)
+        // Open the widget on its chat: the prompt the Copilot sends lands there as a
+        // turn, and the build streams under it — not a box that just "thinks".
+        widgetView.set(created.id, 'prompt')
         const chat = await widgetChatFor(created.id)
         opts.signal?.throwIfAborted()
         // Name the box up front so it doesn't read "Untitled" while it builds.
@@ -295,6 +299,7 @@ export function useCopilotToolDeps() {
         const target = all.find((w) => w.id === widgetId)
         if (!target) throw new Error(`No widget with id ${widgetId} — check the ids with list_widgets.`)
         const chat = await widgetChatFor(widgetId)
+        widgetView.set(widgetId, 'prompt')
         const built = await sendWidgetTurn(chat,text)
         if (!built?.builtVersion) {
           const reason = chat.error.value?.trim()

@@ -376,7 +376,10 @@
         "undone": "Deshecho.",
         "dark": "Modo oscuro.",
         "light": "Modo claro.",
-        "tidied": "Pantalla ordenada."
+        "tidied": "Pantalla ordenada.",
+        "zoomFit": "Ajustado a la pantalla.",
+        "zoomIn": "Acercado.",
+        "zoomOut": "Alejado."
       },
       "orb": {
         "label": "Kwami",

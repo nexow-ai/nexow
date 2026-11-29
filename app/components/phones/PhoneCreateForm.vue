@@ -229,13 +229,6 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- At the cap. -->
-    <div v-else-if="access.atCap.value" class="flex flex-col items-center gap-2 py-1">
-      <UIcon name="i-lucide-smartphone" class="size-5 text-dimmed" />
-      <p class="max-w-[14rem] text-[11px] leading-relaxed text-muted">{{ t('phones.locked.cap', { count: access.cap.value }) }}</p>
-      <button type="button" class="phone-create-btn" @click="emit('cancel')">{{ t('phones.create.cancel') }}</button>
-    </div>
-
     <!-- Step 1: what to make — a phone with a number, or the device alone. -->
     <template v-else-if="step === 'kind'">
       <div class="flex flex-col items-center gap-0.5">

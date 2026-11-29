@@ -13,6 +13,7 @@ import type { ScreenPayload } from '~/marketplace/assetTypes'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import type { WidgetFile } from '~/widgets/files'
+import { reidBoardElements } from '~/utils/dashboard/boardElement'
 
 /** A widget record to create alongside the screen (code lives in IndexedDB). */
 export interface PendingWidgetRecord {
@@ -147,7 +148,8 @@ export function buildScreen(
   }
 
   // Whiteboard annotations: pure data, just remap to fresh local ids.
-  const boardElements = (payload.boardElements ?? []).map((e) => ({ ...e, id: newId() }))
+  // Fresh ids; connectors rebound to the new ids of what they join.
+  const boardElements = reidBoardElements(payload.boardElements ?? [], newId, (ref) => idByRef.get(ref))
 
   const dashboard: Dashboard = {
     id: newId(),

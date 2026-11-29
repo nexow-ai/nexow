@@ -109,6 +109,22 @@ export async function runFastPath(intent: VoiceIntent, env: FastPathEnv): Promis
       if (!res.moved) return null
       return { say: t('kwami.voice.fast.tidied'), record: `tidied the screen ${screen.name}` }
     }
+    case 'zoom': {
+      // The view, not the layout: no undo step. A phone layout (no zoom) or a screen
+      // that isn't mounted goes to the Copilot, which can explain.
+      const app = env.app()
+      const tree = app.tree()
+      const id = tree.activeScreenId
+      if (!id) return null
+      if (intent.to === 'fit') {
+        if (!app.elements.focus?.()) return null
+        return { say: t('kwami.voice.fast.zoomFit'), record: 'zoomed the board to fit' }
+      }
+      const screen = tree.workspaces.find((w) => w.id === tree.activeWorkspaceId)?.screens.find((s) => s.id === id)
+      const cur = screen?.zoom ?? 1
+      const next = app.screen.setZoom(id, intent.to === 'in' ? cur * 1.25 : cur / 1.25)
+      return { say: t(intent.to === 'in' ? 'kwami.voice.fast.zoomIn' : 'kwami.voice.fast.zoomOut'), record: `zoomed the board to ${Math.round(next * 100)}%` }
+    }
     case 'mode': {
       await env.app().applySettings({ mode: intent.mode })
       return { say: intent.mode === 'dark' ? t('kwami.voice.fast.dark') : t('kwami.voice.fast.light'), record: `switched to ${intent.mode} mode` }

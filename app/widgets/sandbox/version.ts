@@ -251,7 +251,7 @@ export function hash(s: string): string {
 // defers scrollIntoView()/focus(), which would scroll the HOST page to the frame.
 // The widget is not told: ctx.paused stays false and no onPause/onResume fires, so the
 // release does not trigger a refetch. No CSP change.
-export const SANDBOX_VERSION = 'sandbox-v50'
+export const SANDBOX_VERSION = 'sandbox-v52'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are

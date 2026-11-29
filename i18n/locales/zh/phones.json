@@ -52,8 +52,7 @@
     "locked": {
       "title": "手机属于{tier}",
       "body": "云端 Android 设备——需要的话还可带真实手机号码——就在你的画布上。",
-      "seePlans": "查看套餐",
-      "cap": "你的套餐包含 {count} 部手机——删除一部后才能再添加。"
+      "seePlans": "查看套餐"
     },
     "terms": {
       "title": "手机条款",
@@ -131,7 +130,8 @@
         "device_lost": "设备已被提供商收回。",
         "save_failed": "无法保存设备。",
         "generic": "手机遇到了问题。"
-      }
+      },
+      "copilotDriving": "Copilot 正在使用这部手机"
     },
     "player": {
       "errors": {

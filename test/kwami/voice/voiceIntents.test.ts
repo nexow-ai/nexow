@@ -283,3 +283,21 @@ describe('matchIntent: everything else is the Copilot\'s', () => {
     expect(matchIntent('modo oscuro', '')).toEqual({ kind: 'mode', mode: 'dark' })
   })
 })
+
+describe('board zoom intents', () => {
+  it.each([
+    ['zoom to fit', 'en', 'fit'],
+    ['show everything', 'en', 'fit'],
+    ['Zoom in', 'en', 'in'],
+    ['zoom out a bit', 'en', 'out'],
+    ['muéstrame todo', 'es', 'fit'],
+    ['acerca un poco', 'es', 'in'],
+    ['aleja', 'es', 'out']
+  ])('"%s" (%s) zooms %s', (said, locale, to) => {
+    expect(matchIntent(said, locale)).toEqual({ kind: 'zoom', to })
+  })
+
+  it('leaves longer requests to the Copilot', () => {
+    expect(matchIntent('zoom into the chart about sales', 'en')).toBeNull()
+  })
+})

@@ -87,7 +87,7 @@ function shortTime(ts: number): string {
 
 <template>
   <!-- The panel body (AccountPanel) owns scrolling; this tab is plain flow content. -->
-  <div class="flex flex-col gap-2">
+  <div class="panel-page-sections flex flex-col gap-2">
     <!-- Live credit balance (platform mode). Hidden until loaded so anonymous /
          BYOK users, who never spend credits, don't see a scary 0. -->
     <div v-if="credits.loaded.value" class="credits-card rounded-md border border-default p-2">

@@ -14,6 +14,8 @@
 // says so. Requests raised by widget code are never voice-confirmable.
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
+import { allowAutoTrade } from '~/widgets/autoTrade'
+import { notify } from '~/utils/notify'
 
 const { t } = useI18n({ useScope: 'global' })
 const { current, hasPending, resolveCurrent, registerConfirmHost, voiceListening, reviseCurrent, editCurrent } = useOrderConfirm()
@@ -28,8 +30,12 @@ onBeforeUnmount(() => { unregister?.(); unregister = null })
 const editing = ref(false)
 const draftText = ref('')
 const draftRecipient = ref('')
+/** "Don't ask again for this widget" — the auto-trade consent, given with this order. */
+const remember = ref(false)
+const saving = ref(false)
 watch(() => current.value?.id, () => {
   editing.value = false
+  remember.value = false
   const req = current.value
   draftText.value = req?.kind === 'copilotAction' ? req.editable?.text ?? '' : ''
   draftRecipient.value = req?.kind === 'copilotAction' ? req.editable?.recipient ?? '' : ''
@@ -48,6 +54,22 @@ const kind = computed(() => current.value?.kind ?? 'order')
 const isClose = computed(() => kind.value === 'closePosition')
 const isBroker = computed(() => kind.value === 'order' || kind.value === 'closePosition')
 const isAction = computed(() => kind.value === 'copilotAction')
+const isAutoTrade = computed(() => kind.value === 'autoTrade')
+/** The widget a broker / auto-trade request is about, when it said. */
+const tradeWidget = computed(() => {
+  const r = current.value
+  if (r?.kind === 'autoTrade') return { id: r.widgetId, title: r.widgetTitle }
+  // isBroker, not r.kind: a request with no kind is a broker order (the legacy fallback).
+  const b = r && isBroker.value ? (r as Extract<typeof r, { venue: string }>) : null
+  if (b?.widgetId) return { id: b.widgetId, title: b.widgetTitle || t('widget.autoTrade.untitled') }
+  return null
+})
+/** Only a widget's own order may grant it auto-trading — never one the Copilot raised. */
+const canRemember = computed(() => isBroker.value && !!tradeWidget.value && current.value?.origin !== 'copilot')
+const maxOrders = computed(() => {
+  const r = current.value
+  return r?.kind === 'autoTrade' ? r.maxOrdersPerRun ?? null : null
+})
 const actionDetail = computed(() => {
   const r = current.value
   return r?.kind === 'copilotAction' ? r.detail ?? '' : ''
@@ -60,6 +82,7 @@ const title = computed(() => {
   if (r?.kind === 'copilotAction') return r.title
   switch (kind.value) {
     case 'closePosition': return 'Confirm close position'
+    case 'autoTrade': return t('widget.autoTrade.title')
     case 'roomJoin': return 'Join live session?'
     case 'appJoin': return 'Join this app?'
     case 'walletAddress': return 'Share wallet address?'
@@ -71,6 +94,7 @@ const title = computed(() => {
 const confirmLabel = computed(() => {
   switch (kind.value) {
     case 'closePosition': return 'Close position'
+    case 'autoTrade': return t('widget.autoTrade.allow')
     case 'roomJoin': return 'Join'
     case 'appJoin': return 'Join app'
     case 'walletAddress': return 'Share address'
@@ -85,6 +109,7 @@ const confirmColor = computed(() => {
   if (r?.kind === 'copilotAction') return r.danger ? 'error' as const : 'primary' as const
   switch (kind.value) {
     case 'closePosition': return 'warning' as const
+    case 'autoTrade': return 'warning' as const
     case 'walletTransfer': return 'warning' as const
     default: return 'primary' as const
   }
@@ -106,6 +131,8 @@ const rows = computed(() => {
   const out: { label: string; value: string }[] = []
   if (r.kind === 'copilotAction') {
     // Title and detail say it all — a label/value table would only repeat them.
+  } else if (r.kind === 'autoTrade') {
+    out.push({ label: 'Widget', value: r.widgetTitle })
   } else if (r.kind === 'roomJoin') {
     out.push({ label: 'Widget', value: r.widgetTitle })
     out.push({ label: 'Shared with', value: audienceLabel(r.audience) })
@@ -125,6 +152,7 @@ const rows = computed(() => {
     // Broker order/close — also the fallback when kind is absent (legacy
     // callers), which the component test exercises deliberately.
     const b = r as Extract<typeof r, { venue: string }>
+    if (b.widgetId) out.push({ label: 'Widget', value: tradeWidget.value?.title ?? '' })
     out.push({ label: 'Venue', value: b.venue })
     if (b.account) out.push({ label: 'Account', value: b.account })
     out.push({ label: 'Symbol', value: b.symbol })
@@ -135,6 +163,33 @@ const rows = computed(() => {
   }
   return out
 })
+
+/** The confirm button. Granting auto-trading is written BEFORE the answer goes back, so
+ *  the widget's next order (and its cloud agents) already see it. An auto-trade request
+ *  whose consent could not be saved answers no; an order still goes through — the user
+ *  did confirm it — and only the "don't ask again" is lost, which they are told. */
+async function confirm() {
+  // A second click while the consent saves would otherwise answer the NEXT request.
+  if (saving.value) return
+  const widget = tradeWidget.value
+  const grant = widget && (isAutoTrade.value || (canRemember.value && remember.value))
+  if (grant) {
+    saving.value = true
+    try {
+      await allowAutoTrade(widget.id)
+    } catch (err) {
+      console.warn('[nexow] could not save the auto-trade consent', err)
+      notify({ level: 'error', source: 'trading', title: t('widget.autoTrade.saveFailed'), record: false, force: true })
+      if (isAutoTrade.value) {
+        saving.value = false
+        resolveCurrent(false)
+        return
+      }
+    }
+    saving.value = false
+  }
+  resolveCurrent(true)
+}
 
 // Defensive: any close path that isn't the confirm button counts as a decline, so the
 // pending promise always resolves (dismissible/close are off, so this rarely fires).
@@ -177,7 +232,8 @@ function onOpenChange(open: boolean) {
         data-testid="confirm-action-detail"
       >{{ actionDetail }}</p>
       <p v-else-if="isBroker" class="mb-3 text-sm text-muted">
-        A widget is requesting to
+        <span v-if="tradeWidget" class="font-medium text-highlighted">{{ tradeWidget.title }}</span>
+        <template v-else>A widget</template> is requesting to
         {{ isClose ? 'close a position' : 'place a live order' }} on your connected account. This runs
         with <span class="font-medium text-highlighted">real funds</span> — confirm only if you
         initiated it.
@@ -206,12 +262,22 @@ function onOpenChange(open: boolean) {
         is its own claim, not a verified fact. Approve only if you understand and initiated this
         payment — your wallet will ask you to sign it next.
       </p>
+      <p v-else-if="isAutoTrade" class="mb-3 text-sm text-muted" data-testid="auto-trade-risk">
+        {{ t('widget.autoTrade.risk', { widget: tradeWidget?.title ?? '' }) }}
+        <template v-if="maxOrders">{{ t('widget.autoTrade.cap', { n: maxOrders }) }}</template>
+      </p>
       <dl v-if="current" class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <template v-for="row in rows" :key="row.label">
           <dt class="text-muted">{{ row.label }}</dt>
           <dd class="font-medium break-all text-highlighted">{{ row.value }}</dd>
         </template>
       </dl>
+      <div v-if="canRemember" class="mt-4 space-y-2">
+        <UCheckbox v-model="remember" :label="t('widget.autoTrade.remember')" data-testid="auto-trade-remember" />
+        <p v-if="remember" class="rounded-md bg-warning/10 px-3 py-2 text-xs text-warning" data-testid="auto-trade-risk">
+          {{ t('widget.autoTrade.risk', { widget: tradeWidget?.title ?? '' }) }}
+        </p>
+      </div>
     </template>
 
     <template #footer>
@@ -224,7 +290,8 @@ function onOpenChange(open: boolean) {
           :color="confirmColor"
           icon="i-lucide-shield-check"
           :ui="{ leadingIcon: 'size-4' }"
-          @click="resolveCurrent(true)"
+          :loading="saving"
+          @click="confirm"
         />
       </div>
     </template>

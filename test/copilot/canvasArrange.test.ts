@@ -172,3 +172,22 @@ describe('arrange_canvas tool + app_state', () => {
     expect(text).toContain('note "Buy milk" [n1 right]')
   })
 })
+
+
+describe('arranging "all"', () => {
+  it('means the widgets and groups — a board moves only by name or "elements"', () => {
+    const boxes = screenBoxes({
+      widgets: [{ id: 'w1', fx: 0, fy: 0, fw: 0.3, fh: 0.3 }, { id: 'w2', fx: 0.5, fy: 0.5, fw: 0.3, fh: 0.3 }],
+      boardElements: [
+        { id: 'n', fx: 0.1, fy: 0.6, fw: 0.1, fh: 0.1 },
+        { id: 'c', fx: 0, fy: 0, fw: 0.2, fh: 0.2, from: { id: 'n' }, to: { id: 'w1' } }
+      ]
+    })
+    // A bound connector isn't a box to arrange at all.
+    expect(boxes.map((b) => b.id)).toEqual(['w1', 'w2', 'n'])
+    const all = planArrange(boxes, { op: 'grid', ids: ['all'] })
+    expect(all.moves.map((m) => m.id).sort()).toEqual(['w1', 'w2'])
+    const els = planArrange(boxes, { op: 'shift', ids: ['elements'], dx: 0.1 })
+    expect(els.moves.map((m) => m.id)).toEqual(['n'])
+  })
+})

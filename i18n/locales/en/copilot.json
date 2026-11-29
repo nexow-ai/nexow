@@ -219,7 +219,11 @@
       "installAsset": "Install this marketplace listing ({target})?",
       "widgetAction": "Run {action} on {widget}?",
       "recordStart": "Start recording {scope}, with {audio}? Press Confirm, then pick what to share in your browser.",
-      "webAct": "On {site}: {what}?"
+      "webAct": "On {site}: {what}?",
+      "phoneControl": "Let Copilot operate {phone}? It will tap, type and open apps on it for this task.",
+      "phonePower": "Turn on {phone}? It costs about {credits} credits a minute while on.",
+      "phoneCreate": "Create a new Android phone? It costs about {credits} credits a minute while on.",
+      "phoneCreateNumber": "Create a new phone with a {country} number? The number rents for {monthly} credits a month, plus about {credits} credits a minute while on. Confirming accepts the phone terms."
     },
     "stopRun": "Stop action",
     "refreshRun": "Refresh status",
@@ -233,6 +237,7 @@
     "draftMessage": "Message",
     "editDraft": "Edit draft",
     "reviewDraft": "Review revised message",
-    "stopping": "Stopping — awaiting server status"
+    "stopping": "Stopping — awaiting server status",
+    "stepPrompt": "Prompt sent to the widget | Prompts sent to the widgets"
   }
 }

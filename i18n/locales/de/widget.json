@@ -163,7 +163,10 @@
       "view": "Ansicht",
       "zoom": "Zoom",
       "zoomAt": "Zoom ({pct} %)",
-      "share": "Teilen"
+      "share": "Teilen",
+      "duplicate": "Duplizieren",
+      "rename": "Umbenennen",
+      "export": "Exportieren (.zip)"
     },
     "toPanel": {
       "menu": "In Panel umwandeln",
@@ -190,6 +193,7 @@
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",
     "resetZoom": "Zoom zurücksetzen ({pct} %)",
+    "zoomToFit": "An Bildschirm anpassen",
     "downloadImage": "Bild herunterladen",
     "downloadImageError": "Das Bild konnte nicht erstellt werden",
     "sendImageToCopilot": "Bild an Copilot senden",
@@ -319,6 +323,33 @@
       "bigger": "Größerer Text",
       "fill": "Füllung umschalten",
       "rotate": "Drehen",
+      "toFront": "In den Vordergrund",
+      "toBack": "In den Hintergrund",
+      "connect": "Ziehen zum Verbinden",
+      "alignLeft": "Links ausrichten",
+      "alignCenterX": "Horizontal zentrieren",
+      "alignRight": "Rechts ausrichten",
+      "alignTop": "Oben ausrichten",
+      "alignCenterY": "Vertikal zentrieren",
+      "alignBottom": "Unten ausrichten",
+      "distributeX": "Horizontal verteilen",
+      "distributeY": "Vertikal verteilen",
+      "duplicate": "Duplizieren",
+      "selected": "{count} ausgewählt",
+      "diamond": "Raute",
+      "triangle": "Dreieck",
+      "hexagon": "Sechseck",
+      "parallelogram": "Parallelogramm",
+      "cylinder": "Zylinder",
+      "frame": "Rahmen",
+      "link": "Link",
+      "doc": "Markdown-Dokument",
+      "checklist": "Checkliste",
+      "mermaid": "Diagramm / Chart",
+      "route": "Verlauf: gerade, gewinkelt, gebogen",
+      "head": "Pfeilspitzen",
+      "linkUrl": "https://…",
+      "linkPlaceholder": "Unbenannter Link",
       "thinner": "Dünnere Linie",
       "thicker": "Dickere Linie",
       "color": "Farbe",
@@ -326,7 +357,26 @@
       "sendBelow": "Unter Widgets legen",
       "lock": "Element sperren",
       "unlock": "Element entsperren",
-      "delete": "Element löschen"
+      "delete": "Element löschen",
+      "wrapInFrame": "In Rahmen fassen",
+      "connectInOrder": "Der Reihe nach verbinden",
+      "rotateHandle": "Drehen (Umschalt: 15°-Schritte, Doppelklick: gerade)",
+      "find": "Auf dem Board suchen",
+      "findPrev": "Vorheriger Treffer",
+      "findNext": "Nächster Treffer",
+      "close": "Schließen",
+      "pen": "Stift",
+      "penHint": "Zeichnen — Esc beendet",
+      "penDone": "Fertig",
+      "draw": "Zeichnung",
+      "present": "Rahmen präsentieren",
+      "prevFrame": "Vorheriger Rahmen",
+      "nextFrame": "Nächster Rahmen",
+      "stopPresenting": "Präsentation beenden",
+      "minimap": "Minikarte",
+      "export": "Board exportieren",
+      "exportPng": "Als Bild (PNG)",
+      "exportPdf": "Als PDF"
     },
     "camera": {
       "local": "Die Kamera bleibt lokal in diesem Browser.",
@@ -1036,7 +1086,8 @@
         "slice": "In einem frischen Worker fortgesetzt · Teil {n}",
         "sliceResumed": "Nach einer Unterbrechung fortgesetzt · Teil {n}",
         "sliceRetried": "Erneut versucht – setzt beim gespeicherten Stand fort · Teil {n}"
-      }
+      },
+      "viaCopilot": "Von Copilot gesendet"
     },
     "needKey": {
       "title": "KI zum Generieren einrichten",
@@ -1066,7 +1117,9 @@
       "logs": "Terminal",
       "stats": "Stats",
       "backend": "Backend",
-      "data": "Daten"
+      "data": "Daten",
+      "noBuildTitle": "Noch nichts gebaut",
+      "noBuildBody": "Beschreibe das Widget im Chat – dieser Tab füllt sich, sobald die erste Version gebaut ist."
     },
     "stats": {
       "preview": "Live-Vorschau",
@@ -1474,7 +1527,8 @@
       "discardTitle": "Ungespeicherte Änderungen verwerfen?",
       "discardBody": "Der Editor enthält Änderungen, die nie gespeichert wurden. Das Öffnen einer anderen Version ersetzt sie.",
       "discardConfirm": "Verwerfen und öffnen",
-      "discardCancel": "Weiter bearbeiten"
+      "discardCancel": "Weiter bearbeiten",
+      "fetchFailed": "Diese Version konnte nicht geladen werden"
     },
     "versionRun": {
       "title": "Du bist nicht auf der neuesten Version",
@@ -1908,8 +1962,10 @@
       "failed": "Diese HTML-Seite konnte nicht als Widget hinzugefügt werden"
     },
     "livePreview": {
+      "empty": "Dein Widget erscheint hier, sobald der erste Build fertig ist.",
       "building": "Wird gebaut…",
-      "empty": "Dein Widget erscheint hier, während es gebaut wird."
+      "buildingFrom": "Wird gebaut… (zeigt {version})",
+      "viewing": "Ansicht: {version}"
     }
   }
 }

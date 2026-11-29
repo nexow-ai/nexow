@@ -65,8 +65,7 @@
     "locked": {
       "title": "Los teléfonos forman parte de {tier}",
       "body": "Un dispositivo Android en la nube, con un número de teléfono real si lo quieres, en tu lienzo.",
-      "seePlans": "Ver planes",
-      "cap": "Tu plan incluye {count} teléfonos: elimina uno para añadir otro."
+      "seePlans": "Ver planes"
     },
     "terms": {
       "title": "Condiciones del teléfono",
@@ -150,7 +149,8 @@
         "device_lost_before_online": "El dispositivo no terminó de arrancar. No se perdió nada.",
         "save_timeout": "Guardar tardó demasiado, así que se detuvo el dispositivo.",
         "provider_capacity": "El proveedor de dispositivos no acepta nuevos dispositivos ahora mismo (su cuenta no tiene capacidad libre). El equipo ya está avisado — inténtalo más tarde."
-      }
+      },
+      "copilotDriving": "Copilot está usando este teléfono"
     },
     "player": {
       "errors": {

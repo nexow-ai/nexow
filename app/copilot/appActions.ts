@@ -65,7 +65,6 @@ export const APP_TOOL_NAMES = [
   'close_surface',
   'manage_workspace',
   'manage_screen',
-  'insert_canvas_element',
   'widget_action',
   'build_dashboard',
   'look',
@@ -76,6 +75,7 @@ export const APP_TOOL_NAMES = [
   'canvas_elements',
   'add_content',
   'web_widget',
+  'phone',
   'screen_recording',
   'arrange_canvas',
   'revert_last_change',
@@ -119,7 +119,6 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
   close_surface: 'browser',
   manage_workspace: 'server',
   manage_screen: 'server',
-  insert_canvas_element: 'server',
   widget_action: 'split',
   build_dashboard: 'server',
   look: 'browser',
@@ -127,9 +126,13 @@ export const APP_TOOL_PLACE: Readonly<Record<AppToolName, 'browser' | 'server' |
   widget_readout: 'browser',
   widget_invoke: 'browser',
   app_settings: 'browser',
-  canvas_elements: 'browser',
+  // The planner is pure and runs in the layout writer's transaction; only `focus`
+  // (moving the user's view) is asked of the open tab afterwards.
+  canvas_elements: 'server',
   add_content: 'browser',
   web_widget: 'browser',
+  // The device is reached through the player in the user's tab (phoneControlRegistry).
+  phone: 'browser',
   screen_recording: 'browser',
   arrange_canvas: 'server',
   revert_last_change: 'server',
@@ -162,7 +165,7 @@ export function widgetOpPlace(op: string): 'browser' | 'server' {
 }
 
 /** The builder tabs `widget_action op:"open_tab"` can open (useWidgetEditorTab). */
-export const WIDGET_EDITOR_TABS = ['prompt', 'docs', 'code', 'backend', 'data', 'logs', 'links', 'stats'] as const
+export const WIDGET_EDITOR_TABS = ['prompt', 'docs', 'code', 'agents', 'backend', 'data', 'logs', 'links', 'stats'] as const
 
 /** Size presets a widget can be reshaped to. */
 export const WIDGET_RESIZE_PRESETS = ['hero', 'wide', 'tall', 'card', 'phone'] as const
@@ -187,6 +190,8 @@ export function needsConfirm(name: string, input: Record<string, unknown>): bool
     // May ask the user's yes mid-call (a button that pays/sends, typing with submit), and
     // acts on a live page — so it is claimed, not replayed, and waits as long as a confirm.
     case 'web_widget': return op === 'click' || op === 'type'
+    // Spawning / powering on is billed; device actions may ask the control grant mid-call.
+    case 'phone': return op === 'create' || (op === 'power' && input.on === true) || ['tap', 'long_press', 'swipe', 'type', 'key', 'rotate'].includes(op)
     // Raises the click-only "Start recording" card: claimed, not replayed, and it waits for a tap.
     case 'screen_recording': return op === 'start'
     case 'marketplace': return op === 'install'
@@ -204,12 +209,12 @@ export function isNonIdempotent(name: string, input: Record<string, unknown>): b
   if (needsConfirm(name, input)) return true
   switch (name) {
     case 'build_dashboard': return true
-    // A replayed batch would draw every note and shape twice.
     // Every op makes a new file/widget or edits one; a replayed round must not do it twice.
     case 'add_content': return true
     case 'web_widget': return op === 'open'
-    case 'canvas_elements': return Array.isArray(input.ops) && input.ops.some((o) => ['add', 'connect', 'diagram'].includes((o as { op?: string })?.op ?? ''))
-    case 'insert_canvas_element': return true
+    case 'phone': return op === 'power'
+    // A replayed batch would draw every note and shape twice.
+    case 'canvas_elements': return Array.isArray(input.ops) && input.ops.some((o) => ['add', 'connect', 'diagram', 'template'].includes((o as { op?: string })?.op ?? ''))
     case 'manage_workspace': return op === 'create'
     case 'manage_screen': return op === 'duplicate'
     case 'widget_action': return op === 'duplicate' || op === 'save_to_library'
@@ -220,6 +225,8 @@ export function isNonIdempotent(name: string, input: Record<string, unknown>): b
 
 /** How long a server run waits for the browser to answer a call. */
 export function browserCallTimeoutMs(name: string, input: Record<string, unknown>): number {
+  // The user's yes (up to 3 min), then the device: a new phone boots for minutes.
+  if (name === 'phone') return input.op === 'create' ? 420_000 : needsConfirm(name, input) ? 240_000 : 90_000
   if (name === '__confirm' || needsConfirm(name, input)) return 180_000
   if (name === 'widget_invoke') return 180_000
   if (name === 'look') return 45_000

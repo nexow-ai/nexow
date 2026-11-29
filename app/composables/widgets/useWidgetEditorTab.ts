@@ -1,23 +1,25 @@
 // Which editor tab a widget's prompt panel is showing — Chat / Docs / Code / Wires /
-// Backend / Data / Terminal / Stats (the old API tab is the Public API section of Backend).
+// Agents / Backend / Data / Terminal / Stats (the old API tab is the Public API section of Backend).
 // Lifted out of PromptPanel into shared state so the widget header (and a group's fan-out)
 // can open a specific tab without prop-drilling.
 // Ephemeral, like useWidgetView: a reload lands every widget on Chat.
 
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
-export type WidgetEditorTab = 'prompt' | 'docs' | 'code' | 'backend' | 'data' | 'logs' | 'links' | 'stats'
+export type WidgetEditorTab = 'prompt' | 'docs' | 'code' | 'agents' | 'backend' | 'data' | 'logs' | 'links' | 'stats'
 
 // Order IS the tab strip's order (and the footer's icon cluster). Docs sits immediately
 // before Code: it is what the widget says about itself, and reading that first is cheaper
 // than reading the module — especially for a widget you installed or forked. Wires comes
 // right before Backend: both are how this widget meets the world around it — other
-// widgets, then the outside — and Backend keeps its Data right beside it.
+// widgets, then the outside — and Backend keeps its Data right beside it. Agents sits
+// before Backend: they are what the backend runs on its own, in the cloud.
 export const WIDGET_EDITOR_TABS: readonly WidgetEditorTab[] = [
   'prompt',
   'docs',
   'code',
   'links',
+  'agents',
   'backend',
   'data',
   'logs',
@@ -37,16 +39,47 @@ export const WIDGET_EDITOR_TAB_META: Record<
   docs: { icon: 'i-lucide-book-open', labelKey: 'widget.tabs.docs' },
   code: { icon: 'i-lucide-code', labelKey: 'widget.tabs.code' },
   links: { icon: 'i-lucide-link', labelKey: 'widget.tabs.links' },
+  agents: { icon: 'i-lucide-bot', labelKey: 'widget.tabs.agents' },
   backend: { icon: 'i-lucide-server', labelKey: 'widget.tabs.backend' },
   data: { icon: 'i-lucide-database', labelKey: 'widget.tabs.data', appOnly: true },
   logs: { icon: 'i-lucide-terminal', labelKey: 'widget.tabs.logs' },
   stats: { icon: 'i-lucide-activity', labelKey: 'widget.tabs.stats' }
 }
 
+/** Which editor tabs a widget offers right now — the one rule the tab strip and the
+ *  footer's icon cluster both read. During the very first build there is nothing to run,
+ *  read or edit yet (no Docs / Code); Wires, Backend, Logs and Stats wait for a build;
+ *  Data exists for an app or a Public API that stores records. The selected tab always
+ *  stays, so the strip and the body can never disagree mid-build. */
+export function visibleEditorTabs(s: {
+  firstBuild: boolean
+  hasCode: boolean
+  isApp: boolean
+  storesRecords: boolean
+  current?: WidgetEditorTab
+}): WidgetEditorTab[] {
+  const show: Record<WidgetEditorTab, boolean> = {
+    prompt: true,
+    docs: !s.firstBuild,
+    code: !s.firstBuild,
+    links: s.hasCode,
+    // Every code widget: one without agents yet is told how to get them.
+    agents: s.hasCode || s.isApp,
+    backend: s.hasCode || s.isApp,
+    data: s.isApp || s.storesRecords,
+    logs: s.hasCode,
+    stats: s.hasCode
+  }
+  return WIDGET_EDITOR_TABS.filter(id => show[id] || id === s.current)
+}
+
 export function useWidgetEditorTab() {
   // Keyed by widget id; absent = default 'prompt'. Reactive object (not a Map)
   // so Vue tracks per-id reads/writes through useState's deep reactivity.
   const tabs = useState<Record<string, WidgetEditorTab>>('nexow-widget-editor-tabs', () => ({}))
+  // Widgets whose editor is currently showing the live preview beside the chat. A build
+  // that lands then stays in the editor (the preview shows it) instead of flipping back.
+  const previewing = useState<Record<string, true>>('nexow-widget-editor-previewing', () => ({}))
   const view = useWidgetView()
 
   function get(widgetId: string): WidgetEditorTab {
@@ -76,5 +109,17 @@ export function useWidgetEditorTab() {
     tabs.value = next
   }
 
-  return { tabs, get, set, open, clear }
+  function isPreviewing(widgetId: string): boolean {
+    return !!previewing.value[widgetId]
+  }
+
+  function setPreviewing(widgetId: string, on: boolean) {
+    if (on === isPreviewing(widgetId)) return
+    const next = { ...previewing.value }
+    if (on) next[widgetId] = true
+    else delete next[widgetId]
+    previewing.value = next
+  }
+
+  return { tabs, get, set, open, clear, isPreviewing, setPreviewing }
 }

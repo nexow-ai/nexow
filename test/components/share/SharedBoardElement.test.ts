@@ -208,3 +208,27 @@ describe('SharedBoardElement', () => {
   })
 })
 
+
+describe('SharedBoardElement — attached connectors', () => {
+  it('routes between its boxes as a rounded elbow, through a viewBox of its own box', async () => {
+    const boxes = new Map([
+      ['a', { fx: 0.1, fy: 0.1, fw: 0.1, fh: 0.1 }],
+      ['b', { fx: 0.6, fy: 0.5, fw: 0.1, fh: 0.1 }]
+    ])
+    const wrapper = await mountSuspended(SharedBoardElement, {
+      props: { element: element({ kind: 'arrow', fx: 0.2, fy: 0.15, fw: 0.4, fh: 0.4, from: { id: 'a' }, to: { id: 'b' }, content: 'go' }), boxes }
+    })
+    const svg = wrapper.find('svg[viewBox]')
+    expect(svg.exists()).toBe(true)
+    expect(svg.find('path[marker-end]').attributes('d')).toMatch(/ Q/)
+    expect(wrapper.text()).toContain('go')
+  })
+
+  it('falls back to the stored line when an end is gone', async () => {
+    const wrapper = await mountSuspended(SharedBoardElement, {
+      props: { element: element({ kind: 'arrow', dir: 'h', from: { id: 'a' }, to: { id: 'gone' } }), boxes: new Map() }
+    })
+    expect(wrapper.find('svg[viewBox]').exists()).toBe(false)
+    expect(wrapper.find('line').exists()).toBe(true)
+  })
+})

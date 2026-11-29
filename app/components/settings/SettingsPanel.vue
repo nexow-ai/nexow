@@ -12,6 +12,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const { isPanelExpanded } = usePanelExpand()
 // A page of the app shell (/settings) instead of a side panel — see usePanelPage.
 const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+const { el: panelColumn, wide: panelWide } = usePanelWide()
 /** On screen: open as a side panel, or always as a page. */
 const settingsOpenShown = computed(() => pagePanel || settingsOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
@@ -197,7 +199,7 @@ const securitySeen = seenFlag('security')
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       settingsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -210,14 +212,12 @@ const securitySeen = seenFlag('security')
     <UiPanelInfoMenu :panel-id="'settings'" />
     <div
       class="flex flex-col"
-      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      ref="panelColumn"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('settings') + 'px' }"
     >
       <header class="chrome-panel-header">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-settings" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('settings.title') }}</span>
-        </div>
+        <UiPanelTitle icon="i-lucide-settings" :title="$t('settings.title')" panel-id="settings" />
         <div class="flex items-center gap-1">
           <UButton
             v-if="canReset"
@@ -248,7 +248,7 @@ const securitySeen = seenFlag('security')
       <!-- Tab content. Themes owns its own scroller (its Save / Revert bar is
            pinned under it) and so does Performance (its sub-tabs, then one
            scroller per body), so they get the height instead of the shared scroll. -->
-      <div class="min-h-0 flex-1" :class="tab === 'themes' || tab === 'performance' ? 'overflow-hidden' : 'overflow-y-auto'">
+      <div class="panel-page-body min-h-0 flex-1" :class="tab === 'themes' || tab === 'performance' ? 'overflow-hidden' : 'overflow-y-auto'">
         <!-- Tabs stay mounted and toggle with v-show: tab bodies host UModals
              (Teleport) whose unmount mid-switch crashes Vue, and keeping them
              mounted also preserves scroll position. -->

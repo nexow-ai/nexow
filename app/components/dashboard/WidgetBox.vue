@@ -29,6 +29,9 @@ import { notify } from '~/utils/notify'
 import { boxKeyAction, gripKeyAction, type WidgetKeyAction } from '~/utils/dashboard/widgetKeyboard'
 import type { WidgetResizeEdge } from '~/composables/widgets/useWidgetDrag'
 import { announce } from '~/utils/ui/announce'
+import { useWidgetDownload } from '~/composables/widgets/useWidgetDownload'
+import { getWidgetRecord } from '~/widgets/db'
+import { versionFiles } from '~/widgets/files'
 
 const { t } = useI18n({ useScope: 'global' })
 const { show: showReportBugModal } = useReportBugModal()
@@ -95,6 +98,7 @@ const {
   focusWidget,
   reshapeWidgetToPreset,
   dashboardIdOf,
+  deployFromWidget,
   removeWidget: removeWidgetFromStore
 } = useDashboards()
 const highlighting = computed(() => highlightWidgetId.value === props.widget.id)
@@ -243,6 +247,9 @@ const teleportHooks = {
 const view = useWidgetView()
 const editorTabs = useWidgetEditorTab()
 const isPrompt = computed(() => view.get(props.widget.id) === 'prompt')
+// The phone itself on screen (not its settings, not a tile): the box steps aside so
+// the handset is the whole widget, header floating over it on hover.
+const phoneOnly = computed(() => !!phoneId.value && !isTiled.value && !props.widget.collapsed && !isPrompt.value)
 
 function toggleEdit() {
   if (isPrompt.value) {
@@ -1225,6 +1232,16 @@ const shareSection = computed<ContextMenuItem>(() => ({
   ]
 }))
 
+// Duplicate / Rename / Export — the widget-as-a-thing actions in the context menu.
+const headerRef = ref<{ startRename: () => void } | null>(null)
+const { download: downloadWidget } = useWidgetDownload()
+async function exportWidget() {
+  const rec = await getWidgetRecord(props.widget.id)
+  const active = rec?.versions.find((v) => v.id === rec.activeVersionId)
+  if (!active) return
+  await downloadWidget(versionFiles(active), props.widget.title)
+}
+
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const main: ContextMenuItem[] = []
   if (lockMenuItem.value) main.push(lockMenuItem.value)
@@ -1247,6 +1264,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       })
     }
     if (combineSection.value) main.push(combineSection.value)
+    main.push({ label: t('widget.menu.duplicate'), icon: 'i-lucide-copy', onSelect: () => { void deployFromWidget(props.widget.id) } })
+    // Rename edits the header title in place, so it needs the header on screen.
+    if (!isTiled.value && (props.widget.collapsed || !props.widget.headerHidden)) {
+      main.push({ label: t('widget.menu.rename'), icon: 'i-lucide-pencil', onSelect: () => headerRef.value?.startRename() })
+    }
+  }
+  if (contentKinds.isCode(props.widget.id)) {
+    main.push({ label: t('widget.menu.export'), icon: 'i-lucide-folder-down', onSelect: () => { void exportWidget() } })
   }
 
   // No "Collapse to title" in the menu any more — the View section's "Collapse to
@@ -1383,7 +1408,9 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
       style="border-radius: var(--nexow-widget-radius, 0.75rem)"
       class="widget-shell relative flex h-full w-full flex-col overflow-hidden border bg-elevated/70 shadow-sm backdrop-blur-sm transition-shadow"
       :class="
-        teleporting
+        phoneOnly
+          ? 'widget-shell--phone'
+          : teleporting
           ? 'widget-box--leaving border-primary ring-2 ring-primary'
           : swapTarget
           ? 'border-primary ring-2 ring-primary'
@@ -1448,6 +1475,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
     <!-- Drag handle / header bar (title + hover controls). -->
     <DashboardWidgetBoxHeader
       v-else
+      ref="headerRef"
+      :class="phoneOnly ? 'absolute inset-x-0 top-0 z-10 rounded-t-xl bg-default/85! backdrop-blur opacity-0! group-hover:opacity-100! focus-within:opacity-100! pointer-coarse:opacity-100!' : ''"
       :widget-id="widget.id"
       :title="widget.title"
       :header-hidden="widget.collapsed ? false : widget.headerHidden"
@@ -1763,6 +1792,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
   opacity: 1;
   background: var(--ui-primary);
   transform: scale(1.15);
+}
+
+/* A phone widget IS the handset: no box behind it, the header only on hover. */
+.widget-shell--phone {
+  background: transparent;
+  border-width: 0;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
 /* A keyboard-focused grip reads like a hovered one (grips are invisible at rest). */

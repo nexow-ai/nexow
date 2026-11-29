@@ -239,16 +239,18 @@ defineExpose({ expand: expandComposer })
         :highlighted="mentions.highlighted.value"
         @pick="mentions.apply"
       />
-      <CommonPlaceholdersAndVanishInput
-        ref="composer"
-        v-model="body"
-        :placeholders="communityPlaceholders"
-        multiline
-        :rows="2"
-        :disabled="posting"
-        @paste="onPastePicture"
-        @vanish="publish"
-      />
+      <CommunityMentionHighlight :value="body">
+        <CommonPlaceholdersAndVanishInput
+          ref="composer"
+          v-model="body"
+          :placeholders="communityPlaceholders"
+          multiline
+          :rows="2"
+          :disabled="posting"
+          @paste="onPastePicture"
+          @vanish="publish"
+        />
+      </CommunityMentionHighlight>
       <CommunityMentionChips
         v-if="mentions.mentionedProfiles.value.length"
         :profiles="mentions.mentionedProfiles.value"

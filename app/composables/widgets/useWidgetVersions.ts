@@ -48,6 +48,8 @@ import { widgetCollabId } from '~/sync/collabRouting'
 export interface UseWidgetVersions {
   /** Raw record (versions + activeVersionId) for the current widget, or null. */
   record: Ref<WidgetRecord | null>
+  /** The record has been read at least once — `record` null then means "none yet", not "loading". */
+  loaded: Ref<boolean>
   /** The currently active version, or null if none generated yet. */
   activeVersion: ComputedRef<WidgetVersion | null>
   /**
@@ -143,6 +145,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
   // which unmounts the prompt panel, so no panel instance has to reactively show
   // the post-generation history. Sharing it would only duplicate the code in memory.
   const record = ref<WidgetRecord | null>(null)
+  const loaded = ref(false)
   // Captured here (setup context) because refresh() runs from async continuations.
   const appState = useWidgetAppState()
   const deployAttempts = useWidgetDeployAttempts()
@@ -241,6 +244,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
 
   async function refresh(): Promise<string> {
     record.value = (await getWidgetRecord(widgetId())) ?? null
+    loaded.value = true
     // Header chrome (editor-tab icons, the app badge) asks the shared map, not the record.
     markWidgetApp(appState, widgetId(), isAppVersion(activeVersion.value), specCollections(record.value?.api).length > 0)
     return selectedVersion.value?.code ?? ''
@@ -652,6 +656,7 @@ export function useWidgetVersions(widgetId: () => string): UseWidgetVersions {
 
   return {
     record,
+    loaded,
     activeVersion,
     selectedVersion,
     latestVersion,

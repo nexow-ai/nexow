@@ -381,8 +381,8 @@
         "description": "Las suscripciones en vivo se pausan si la pantalla está oculta. Usa ctx.onResume para rellenar el historial al volver a mostrarla."
       },
       "orderConfirmGate": {
-        "title": "El trading siempre confirma",
-        "description": "El bridge de widgets y las tools de Copilot pasan por una confirmación antes de abrir o cerrar órdenes — nada silencioso."
+        "title": "El trading confirma salvo que digas lo contrario",
+        "description": "Las órdenes de widgets y del Copilot preguntan antes de colocarse o cerrarse. Marca «No volver a preguntar» en un widget y operará por su cuenta — aquí y en la nube — con cada operación notificada."
       },
       "databaseUseQuery": {
         "title": "Venues SQL usan ctx.data.query",

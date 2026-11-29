@@ -10,6 +10,7 @@
 //
 // The head's last known state keeps this from asking the server for every app widget at
 // boot: a head that says the backend is live stays quiet until the bridge says otherwise.
+import { heldJobName } from '~/widgets/apps/manifest'
 import { getWidgetRecord } from '~/widgets/db'
 import { lineageOwner, type WidgetLineage } from '~/widgets/lineage'
 import { widgetCollabId } from '~/sync/collabRouting'
@@ -49,10 +50,12 @@ const unserved = computed(() => app.status.value === 'none' || app.status.value 
 /** What an automatic deploy held for the owner's yes. Said here too, because a first build
  *  flips to the widget, and the chat's card with its Approve button is no longer on screen. */
 const heldNames = computed(() => [
-  ...app.jobs.value.filter((j) => j.pause_reason === 'approval').map((j) => j.name),
+  ...app.jobs.value.filter((j) => j.pause_reason === 'approval').map((j) => heldJobName(j.name, app.own.value?.manifest)),
   ...Object.keys(app.own.value?.manifest?.heldRoutes ?? {})
 ])
-const showHeld = computed(() => canDeploy.value && app.status.value === 'live' && heldNames.value.length > 0)
+/** A live app whose agents can trade, waiting for the trade & risk warning. */
+const needsTradeConsent = computed(() => canDeploy.value && app.status.value === 'live' && app.needsTradeConsent.value)
+const showHeld = computed(() => canDeploy.value && app.status.value === 'live' && (heldNames.value.length > 0 || needsTradeConsent.value))
 const visible = computed(() => {
   if (!canDeploy.value || autoDeploy.value?.state === 'deploying') return false
   return showHeld.value || autoDeploy.value?.state === 'refused' || (app.loaded.value && (unserved.value || deploying.value))
@@ -98,7 +101,7 @@ async function deploy(): Promise<void> {
     @pointerdown.stop
   >
     <UIcon :name="showHeld ? 'i-lucide-shield-question' : 'i-lucide-server-off'" class="size-3 shrink-0 text-warning" aria-hidden="true" />
-    <span class="shrink-0 font-medium text-highlighted">{{ showHeld ? t('widget.app.heldStrip', { names: heldNames.join(', ') }) : t('widget.app.notDeployedStrip') }}</span>
+    <span class="shrink-0 font-medium text-highlighted">{{ showHeld ? (heldNames.length ? t('widget.app.heldStrip', { names: heldNames.join(', ') }) : t('widget.autoTrade.strip')) : t('widget.app.notDeployedStrip') }}</span>
     <span v-if="errorText" class="min-w-0 flex-1 truncate font-mono text-error" :title="errorText">{{ errorText }}</span>
     <UButton
       v-if="showHeld"

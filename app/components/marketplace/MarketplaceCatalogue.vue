@@ -421,7 +421,8 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col p-2">
+  <div class="panel-page-split flex h-full min-h-0 flex-col p-2">
+    <!-- Wide (panel-page-split): payments and the filter deck on the left, the grid on the right. -->
     <!-- Money that has moved but not landed. Above the tabs, because it outranks
          browsing: it is the one thing here the viewer has already paid for. -->
     <MarketplacePendingPayments />
@@ -439,7 +440,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
     />
 
     <!-- Catalogue: a uniform grid whose column count follows the panel's own width. -->
-    <div class="relative min-h-0 flex-1 overflow-y-auto" @scroll.passive="emit('scroll', $event)">
+    <div class="panel-page-main relative min-h-0 flex-1 overflow-y-auto" @scroll.passive="emit('scroll', $event)">
       <!-- Something new was published while you were looking. An offer, not a
            jump: refetching under a reader mid-scroll is a hostile refresh. -->
       <Transition name="fresh">

@@ -12,6 +12,9 @@
 //
 // Everything here is client-only by nature (DOM captures, the user's realtime session).
 
+import { focusCanvas } from '~/widgets/dashboards/canvas/useCanvasViewport'
+import { captureBoard, presentCanvas } from '~/widgets/dashboards/canvas/useBoardTools'
+import { describeElements, overlappingElements } from '~/copilot/canvasElements'
 import { getCurrentScope, nextTick, watch } from 'vue'
 import { useAuth } from '~/composables/account/useAuth'
 import { useCollabScreens } from '~/composables/collab/useCollabScreens'
@@ -31,7 +34,6 @@ import type {
   NotificationSource
 } from '~/copilot/copilotAppTools'
 import type { CopilotReasoningLevel } from '~/copilot/copilotContract'
-import { canvasElementPatch } from '~/copilot/canvasElement'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useScreenClose } from '~/composables/widgets/useScreenClose'
 import { useWidgetFocus, type WidgetAction } from '~/composables/widgets/useWidgetFocus'
@@ -82,6 +84,12 @@ import { commitAssetChange } from '~/widgets/assetCommit'
 import { fileWidgetTree } from '~/files/fileWidgetTree'
 import { downloadMedia } from '~/widgets/mediaDownload'
 import { cloudBrowserFor } from '~/widgets/cloudBrowserRegistry'
+import { phoneControlFor } from '~/composables/phones/phoneControlRegistry'
+import { usePhones } from '~/composables/phones/usePhones'
+import { usePhoneAccess } from '~/composables/phones/usePhoneAccess'
+import { phoneView } from '~/utils/phones/phoneView'
+import { ANDROID_WIDGET_TITLE, phoneWidgetTitle } from '~/utils/dashboard/phoneWidget'
+import type { PhoneDeps } from '~/copilot/copilotPhone'
 import { recorderControl } from '~/capture/recorderControl'
 import { assetFiles } from '~/widgets/assets'
 
@@ -312,6 +320,8 @@ export function useCopilotAppDeps() {
       marketplaceAssets: useMarketplaceAssets(),
       assetInstall: useAssetInstall(),
       webAccess: useWebEmbedAccess(),
+      phones: usePhones(),
+      phoneAccess: usePhoneAccess(),
       imageUpload: useDashboardImageUpload()
     }
   }
@@ -500,6 +510,85 @@ export function useCopilotAppDeps() {
 
   // ── build ──
 
+  /** The phone tool's hands: the store for rows and power, the registry for the live player. */
+  function phoneDeps(): PhoneDeps {
+    const titleOf = (id: string): string => {
+      const widgetId = phoneControlFor(id)?.widgetId
+      const widget = widgetId ? dashboards.activeDashboard.value?.widgets.find((w) => w.id === widgetId) : undefined
+      const row = c().phones.get(id)
+      return widget?.title || row?.label || row?.phone_number || ANDROID_WIDGET_TITLE
+    }
+    const fail = (err: unknown): never => {
+      throw new Error(err instanceof Error ? err.message : String(err))
+    }
+    return {
+      list: async () => {
+        const phones = c().phones
+        if (!phones.loaded.value) await phones.load()
+        return phones.list.value
+          .filter((row) => row.status !== 'deleting')
+          .map((row) => ({
+            id: row.id,
+            title: titleOf(row.id),
+            state: phoneView(row, { loading: false }).kind,
+            number: row.phone_number,
+            onScreen: !!phoneControlFor(row.id)
+          }))
+      },
+      handle: (id) => phoneControlFor(id),
+      capture: async (id) => {
+        const video = phoneControlFor(id)?.video()
+        if (!video?.videoWidth || typeof document === 'undefined') return null
+        const scale = Math.min(1, LOOK_MAX_EDGE / Math.max(video.videoWidth, video.videoHeight))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale))
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale))
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return null
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+        const url = canvas.toDataURL('image/jpeg', 0.75)
+        return {
+          image: { mediaType: 'image/jpeg', data: url.slice(url.indexOf(',') + 1) },
+          width: canvas.width,
+          height: canvas.height,
+          videoWidth: video.videoWidth,
+          videoHeight: video.videoHeight
+        }
+      },
+      power: async (id, on) => {
+        await c().phones.power(id, on).catch(fail)
+      },
+      create: async ({ withNumber, country, title }) => {
+        const phones = c().phones
+        const quote = await phones.countries().catch(fail)
+        // The user's yes on the confirm (which names the cost) accepts the current terms.
+        const row = await phones.create(withNumber && country
+          ? { withNumber: true, countryCode: country, termsVersion: quote.termsVersion }
+          : { withNumber: false, termsVersion: quote.termsVersion }).catch(fail)
+        let region = country ?? ''
+        try {
+          if (country) region = new Intl.DisplayNames([nuxtApp.$i18n?.locale?.value ?? 'en'], { type: 'region' }).of(country) ?? country
+        } catch { /* keep the code */ }
+        const name = title || (withNumber && region ? phoneWidgetTitle(region) : ANDROID_WIDGET_TITLE)
+        const widgetId = await dashboards.addPhoneWidget({ phoneId: row.id, title: name, prompt: withNumber && region ? `Phone: ${region}` : ANDROID_WIDGET_TITLE })
+        if (!widgetId) {
+          // Nothing would show it: release it rather than leave it renting unseen.
+          await phones.remove(row.id).catch(() => {})
+          throw new Error('The current screen is locked or missing, so the phone could not be placed. Nothing was created.')
+        }
+        dashboards.reshapeWidgetToPreset(undefined, widgetId, 'phone')
+        await phones.power(row.id, true).catch(fail)
+        return { phoneId: row.id, widgetId, title: name }
+      },
+      quote: async (country) => {
+        const q = await c().phones.countries()
+        const offer = country ? q.countries.find((x) => x.cc === country && x.available) : undefined
+        return { minute: q.minuteCredits ?? null, monthly: offer?.monthlyCredits ?? null }
+      },
+      allowed: () => c().phoneAccess.tierAllows.value
+    }
+  }
+
   function buildAppDeps(opts: { signal?: AbortSignal, conversationId?: string } = {}): CopilotAppDeps {
     const conversationKey = opts.conversationId ?? ''
     const auth = c().auth
@@ -647,22 +736,6 @@ export function useCopilotAppDeps() {
           if (axes.x !== undefined && (d.allowXScroll !== false) !== axes.x) dashboards.toggleAllowXScroll(id)
           if (axes.y !== undefined && (d.allowYScroll !== false) !== axes.y) dashboards.toggleAllowYScroll(id)
         }
-      },
-
-      insertCanvasElement: (screenId, input) => {
-        assertCurrent()
-        const d = activateWorkspaceOf(screenId)
-        if (d.locked) throw new Error('The screen is locked — unlock it first.')
-        if (d.collabId && !c().collabScreens.canWrite(d.collabId)) throw new Error('This shared screen is read-only — ask its owner for edit access.')
-        const id = dashboards.addBoardElement({ kind: input.kind, src: input.src }, screenId)
-        if (!id) throw new Error('The element could not be inserted. Check the screen and its lock.')
-        // Like palette insertion: a new annotation must be visible above occupied
-        // canvas boxes. The style belongs to the insert's single undo snapshot.
-        const above = input.above ?? (d.widgets.some(w => !w.hidden && !w.groupId) || !!d.groups?.length)
-        dashboards.updateBoardElement(screenId, id, { ...canvasElementPatch(input), above }, { withSnapshot: false })
-        const element = d.boardElements?.find(el => el.id === id)
-        if (!element) throw new Error('The inserted element is no longer on that screen.')
-        return { ...element }
       },
 
       widget: {
@@ -892,6 +965,8 @@ export function useCopilotAppDeps() {
         allowed: () => c().webAccess.allows('remoteBrowser')
       },
 
+      phone: phoneDeps(),
+
       content: {
         addFile: async (blob, name) => {
           const d = dashboards.activeDashboard.value
@@ -938,8 +1013,26 @@ export function useCopilotAppDeps() {
 
       elements: {
         list: () => dashboards.activeDashboard.value?.boardElements ?? [],
-        canvas: () => (import.meta.client ? { w: window.innerWidth, h: Math.max(200, window.innerHeight - 40) } : { w: 1280, h: 720 }),
-        apply: (plan) => dashboards.applyBoardPlan(plan)
+        // The canvas the screen on display measured (what fractions are relative to);
+        // the window only before the first measurement.
+        canvas: () => {
+          const m = dashboards.canvasSize.value
+          if (m.w && m.h) return m
+          return import.meta.client ? { w: window.innerWidth, h: Math.max(200, window.innerHeight - 40) } : { w: 1280, h: 720 }
+        },
+        apply: (plan) => dashboards.applyBoardPlan(plan),
+        others: () => {
+          const d = dashboards.activeDashboard.value
+          return d ? screenBoxes(d).filter((b) => b.kind !== 'element') : []
+        },
+        focus: (ids) => {
+          const d = dashboards.activeDashboard.value
+          return d ? focusCanvas(d.id, ids) : false
+        },
+        present: (ids) => {
+          const d = dashboards.activeDashboard.value
+          return d ? presentCanvas(d.id, ids) : false
+        }
       },
 
       look: async (widgetIds) => {
@@ -963,13 +1056,35 @@ export function useCopilotAppDeps() {
             .slice(0, LOOK_MAX_WIDGETS)
           targets = ws && s ? visible.map((w) => ({ workspace: ws, screen: s, index: ws.screens.indexOf(s) + 1, widget: { id: w.id, title: w.title } })) : []
         }
-        if (!targets.length) return { text: 'There is nothing on this screen to look at.', images: [] }
-        targets = targets.slice(0, LOOK_MAX_WIDGETS)
-
         const hidden = typeof document !== 'undefined' && document.visibilityState !== 'visible'
-        if (widgetIds?.length && !hidden) await showWidget(targets[0]!)
         const images: AppToolImage[] = []
         const parts: string[] = []
+        // The whole screen asked for and it has a board: one picture of everything on it
+        // (notes, shapes, arrows, cards — and the widgets among them), framed at once, plus
+        // the element list and whatever sits on top of something else.
+        const board = !widgetIds?.length ? dashboards.activeDashboard.value : undefined
+        const els = board?.boardElements ?? []
+        if (board && els.length) {
+          let seen = ''
+          if (hidden) seen = '(The app tab is in the background, so no picture of the board could be taken.)'
+          else {
+            const shot = await captureBoard(board.id)
+            const img = shot ? await toModelImage(shot.toDataURL('image/jpeg', 0.85)) : null
+            if (img) {
+              images.push(img)
+              seen = `(Picture ${images.length} shows the whole board.)`
+            } else seen = '(The board could not be photographed — the screen is not on display, or it is a phone layout.)'
+          }
+          const clash = overlappingElements(els)
+          const overlaps = clash.length
+            ? `\nOverlapping boxes (move one of each pair with canvas_elements update x/y): ${clash.slice(0, 20).map(([a, b]) => `${a}↔${b}`).join(', ')}${clash.length > 20 ? ` … ${clash.length - 20} more` : ''}`
+            : ''
+          parts.push(`## Board — ${board.name}\n${seen}${overlaps}\n${describeElements(els)}`)
+        }
+        if (!targets.length && !parts.length) return { text: 'There is nothing on this screen to look at.', images: [] }
+        targets = targets.slice(0, LOOK_MAX_WIDGETS)
+
+        if (widgetIds?.length && !hidden) await showWidget(targets[0]!)
         for (const hit of targets) {
           const [state, record] = await Promise.all([
             getWidgetState(hit.widget.id).catch(() => undefined),

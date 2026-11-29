@@ -28,10 +28,11 @@ export const DEVICE_KEYCODES = {
   /** HOME is Meta + Enter, pressed in that order and released in reverse. */
   homeMeta: 0x01000022,
   homeEnter: 0x01000005,
-  paste: 0x010000e2
+  paste: 0x010000e2,
+  enter: 0x01000004
 } as const
 
-export type DeviceButton = 'back' | 'home' | 'recents' | 'power' | 'volumeUp' | 'volumeDown'
+export type DeviceButton = 'back' | 'home' | 'recents' | 'power' | 'volumeUp' | 'volumeDown' | 'enter'
 
 const press = (keycode: number, keychar = ''): VmMessage => ({ type: 'KEYBOARD_PRESS', keychar, keycode })
 const release = (keycode: number, keychar = ''): VmMessage => ({ type: 'KEYBOARD_RELEASE', keychar, keycode })
@@ -44,6 +45,42 @@ export function buttonMessages(button: DeviceButton): VmMessage[] {
   }
   const code = DEVICE_KEYCODES[button]
   return [press(code), release(code)]
+}
+
+// Touch, as the player's mouse plugin sends it: {MOUSE_PRESS|MOUSE_MOVE|MOUSE_RELEASE, x, y}
+// in VIDEO pixels (the stream's videoWidth × videoHeight — the player maps client
+// coordinates by videoWidth / offsetWidth before sending). Used by the Copilot's phone
+// tool; a person's touches go through the player's own plugins.
+
+const point = (type: string, x: number, y: number): VmMessage => ({ type, x: Math.round(x), y: Math.round(y) })
+
+/** A finger down at (x, y). Release it with touchUp — a tap is the pair back to back. */
+export function touchDown(x: number, y: number): VmMessage {
+  return point('MOUSE_PRESS', x, y)
+}
+
+export function touchUp(x: number, y: number): VmMessage {
+  return point('MOUSE_RELEASE', x, y)
+}
+
+/** The moves of a drag from (x1, y1) to (x2, y2), excluding the start, ending exactly
+ *  at the end point. Send them spaced out — Android reads speed as fling vs scroll. */
+export function dragPath(x1: number, y1: number, x2: number, y2: number, steps = 12): VmMessage[] {
+  const n = Math.max(1, Math.floor(steps))
+  return Array.from({ length: n }, (_, i) => point('MOUSE_MOVE', x1 + ((x2 - x1) * (i + 1)) / n, y1 + ((y2 - y1) * (i + 1)) / n))
+}
+
+/** Map a point from a w×h screenshot to the stream's video pixels, clamped on screen. */
+export function toVideoPoint(
+  p: { x: number; y: number },
+  shot: { w: number; h: number },
+  video: { w: number; h: number }
+): { x: number; y: number } {
+  const clamp = (v: number, max: number) => Math.min(Math.max(0, v), Math.max(0, max - 1))
+  return {
+    x: clamp(Math.round((p.x * video.w) / Math.max(1, shot.w)), video.w),
+    y: clamp(Math.round((p.y * video.h) / Math.max(1, shot.h)), video.h)
+  }
 }
 
 export function rotateMessage(): VmMessage {

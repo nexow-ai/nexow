@@ -19,8 +19,10 @@ describe('BACKEND_CONTRACT_PROMPT', () => {
   it('shows a manifest example that validates as written', () => {
     const start = BACKEND_CONTRACT_PROMPT.indexOf('{\n      "version": 1')
     const end = BACKEND_CONTRACT_PROMPT.indexOf('\n    }\n', start) + 6
+    // replaceAll: the example now names its broker twice — in permissions.connections
+    // and as the trader agent's connections.broker — and both must be the same id.
     const text = BACKEND_CONTRACT_PROMPT.slice(start, end)
-      .replace('"<connectionId>"', '"conn-1"')
+      .replaceAll('"<connectionId>"', '"conn-1"')
       .replace('"<solana address>"', '"7EqQdEULxWcraVx3mXKFjc84LhCkMGZCkRuDpvcMwJeK"')
     const r = validateManifest(JSON.parse(text))
     expect(r.ok, JSON.stringify(r.issues)).toBe(true)

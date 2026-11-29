@@ -82,7 +82,9 @@ vi.mock('@anthropic-ai/sdk', () => {
   return { default: FakeAnthropic }
 })
 
-import { executeAgentRun, makeRunEventRecorder } from '~~/server/utils/agentRunner'
+import { executeAgentRun } from '~~/server/utils/agentRunner'
+// Moved to its own leaf (widget-app agents record with it too); same recorder.
+import { makeRunEventRecorder } from '~~/server/utils/runEvents'
 import type { LoopEvent } from '~/copilot/copilotAgentLoop'
 
 // ---- recording PostgREST fake -----------------------------------------------

@@ -80,7 +80,7 @@ function barHeightPct(count: number): string {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
+  <div class="panel-page-split flex h-full flex-col">
     <div class="shrink-0 px-3 py-2">
       <UButton
         icon="i-lucide-plus"
@@ -119,7 +119,7 @@ function barHeightPct(count: number): string {
       </div>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+    <div class="panel-page-main min-h-0 flex-1 overflow-y-auto px-2 py-2">
       <div v-if="!conversations.length" class="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
         <UIcon name="i-lucide-history" class="size-6 text-dimmed" />
         <p class="text-xs text-muted">{{ $t('copilot.historyEmpty') }}</p>
