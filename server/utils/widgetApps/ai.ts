@@ -22,6 +22,7 @@ import { WaRefusal } from './waAuth'
 import { AI_CHAT_ENDPOINTS, isAiChatProvider, isProviderModelId, type AiChatProvider } from '../aiProviderChat'
 import { logDeploymentLifecycle } from '../widgetActivity'
 import { listConnections, openUserConnection } from '../copilotUserData'
+import { announceAppPause } from './jobRunner'
 
 /** Output cap for one `ctx.ai.chat` call (the deployed-agent run cap). */
 export const WA_CHAT_MAX_TOKENS = 4096
@@ -201,7 +202,10 @@ export async function pauseDeploymentForCredits(supabase: SupabaseClient<Databas
     .eq('id', deployment.id)
     .eq('status', 'active')
   if (error) console.warn('[widget-apps] credit pause failed', deployment.id, error.message)
-  else if (deployment.status === 'active') logDeploymentLifecycle(deployment, 'pause', 'ok', 'out of credits', null, { reason: 'credits' })
+  else if (deployment.status === 'active') {
+    logDeploymentLifecycle(deployment, 'pause', 'ok', 'out of credits', null, { reason: 'credits' })
+    await announceAppPause(supabase, deployment, { reason: 'credits' })
+  }
   forgetDeployment(deployment.id)
   return new WaRefusal(200, 'the deployer is out of credits — the deployment is paused until they top up', 'credits')
 }
