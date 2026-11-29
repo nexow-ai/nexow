@@ -1817,6 +1817,7 @@ export function useCopilot() {
     newChat,
     loadConversations,
     openConversation,
+    sessionFor,
     closeThreadTab,
     deleteConversationById,
     stageImage,
