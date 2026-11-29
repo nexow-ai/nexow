@@ -5,7 +5,6 @@
 // timeline, reading the rows the platform now writes.
 import { displayAnswerTokens, formatTokens, type TokenUsage } from '~/codegen/usage'
 import type { AgentRunEvent } from '~/agents/runContract'
-import { agentToolKind, agentToolTitle } from '~/agents/agentTools'
 import type { AppRunRow } from '~/widgets/apps/api'
 
 const props = defineProps<{ runs: AppRunRow[]; limit?: number }>()
@@ -14,15 +13,18 @@ const { t } = useI18n({ useScope: 'global' })
 const expanded = ref<string | null>(null)
 const shown = computed(() => props.runs.slice(0, props.limit ?? 5))
 
-const TOOL_KIND_ICONS: Record<string, string> = {
-  search: 'i-lucide-globe',
-  db: 'i-lucide-database',
-  market: 'i-lucide-chart-candlestick',
-  account: 'i-lucide-wallet',
-  trade: 'i-lucide-arrow-left-right',
-  memory: 'i-lucide-brain',
-  signal: 'i-lucide-zap',
-  consult: 'i-lucide-messages-square'
+// A cloud agent's tools are a short fixed list (agentTools.ts' deployed set), labelled here
+// rather than through agentTools, which would pull the whole Copilot tool table into this
+// tab. Anything else is one of the app's own backend tools, shown by its name.
+const STEPS: Record<string, { label: string; icon: string }> = {
+  market_history: { label: 'market.history', icon: 'i-lucide-chart-candlestick' },
+  account_snapshot: { label: 'account.snapshot', icon: 'i-lucide-wallet' },
+  query_database: { label: 'db.query', icon: 'i-lucide-database' },
+  place_order: { label: 'order.place', icon: 'i-lucide-arrow-left-right' },
+  close_position: { label: 'position.close', icon: 'i-lucide-arrow-left-right' },
+  memory_read: { label: 'memory.read', icon: 'i-lucide-brain' },
+  memory_write: { label: 'memory.write', icon: 'i-lucide-brain' },
+  emit_signal: { label: 'signal.emit', icon: 'i-lucide-zap' }
 }
 
 function statusColor(status: string): string {
@@ -39,15 +41,15 @@ function isConsult(e: AgentRunEvent): boolean {
   return e.type === 'tool' && e.name.startsWith('consult_')
 }
 function stepIcon(e: AgentRunEvent): string {
-  if (e.type === 'search') return TOOL_KIND_ICONS.search!
-  if (isConsult(e)) return TOOL_KIND_ICONS.consult!
-  if (e.type === 'tool') return TOOL_KIND_ICONS[agentToolKind(e.name)] ?? 'i-lucide-wrench'
+  if (e.type === 'search') return 'i-lucide-globe'
+  if (isConsult(e)) return 'i-lucide-messages-square'
+  if (e.type === 'tool') return STEPS[e.name]?.icon ?? 'i-lucide-wrench'
   return 'i-lucide-text'
 }
 function stepLabel(e: AgentRunEvent): string {
   if (e.type === 'search') return e.query ? `web.search · ${e.query}` : 'web.search'
   if (isConsult(e) && e.type === 'tool') return t('widget.agents.consulted', { name: e.name.slice('consult_'.length) })
-  if (e.type === 'tool') return agentToolTitle(e.name)
+  if (e.type === 'tool') return STEPS[e.name]?.label ?? e.name
   return ''
 }
 function steps(run: AppRunRow): AgentRunEvent[] {
