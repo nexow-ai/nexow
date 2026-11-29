@@ -606,7 +606,9 @@ async function onUploadFiles(uploads: UploadedFile[]) {
               <!-- Agents tab: the declared agents (app.json `agents`), their memory and runs,
                    and the widget's auto-trade consent. -->
               <div v-else-if="tab === 'agents'" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
-                <WidgetsAppAgentsTab
+                <!-- Lazy: its code (and the agents' run timeline) loads when the tab opens,
+                     not with every widget on the first visit. -->
+                <LazyWidgetsAppAgentsTab
                   :widget-id="widgetId"
                   :files="activeFiles"
                   :lineage-id="versions.record.value?.lineage?.id"

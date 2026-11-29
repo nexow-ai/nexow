@@ -19,8 +19,7 @@ import { getCurrentInstance, onBeforeUnmount, onMounted, watch } from 'vue'
 import { onWake } from '~/sync/wake'
 import { getWidgetRecord, setWidgetApp } from '~/widgets/db'
 import { hasAutoTrade, stopAutoTrade } from '~/widgets/autoTrade'
-import { manifestTrades } from '~/widgets/apps/manifest'
-import { AGENT_MAX_ORDERS_PER_RUN } from '~/agents/deployContract'
+import { MAX_ORDERS_PER_RUN, manifestTrades } from '~/widgets/apps/manifest'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import type { WidgetAppStatusState, WidgetAppTarget } from '~/widgets/apps/record'
 import {
@@ -286,7 +285,7 @@ export function useWidgetApp(
       kind: 'autoTrade',
       widgetId: widgetId(),
       widgetTitle: record?.meta?.title?.trim() || own.value?.manifest?.name || 'This widget',
-      maxOrdersPerRun: own.value?.manifest?.permissions?.trading?.maxOrdersPerRun ?? AGENT_MAX_ORDERS_PER_RUN
+      maxOrdersPerRun: own.value?.manifest?.permissions?.trading?.maxOrdersPerRun ?? MAX_ORDERS_PER_RUN
     })
     await readAutoTrade().catch(() => undefined)
     return ok

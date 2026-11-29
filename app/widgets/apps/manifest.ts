@@ -169,6 +169,10 @@ export interface AgentSpec {
   maxRounds?: number
 }
 
+/** Ceiling on unattended orders per agent run (permissions.trading.maxOrdersPerRun is 1..this).
+ *  Lives in this pure leaf so a client reading it never pulls in the agents runtime. */
+export const MAX_ORDERS_PER_RUN = 5
+
 /** A scheduled agent's row in widget_app_jobs. `:` is outside NAME_RE, so it can never
  *  collide with a declared job. */
 export const AGENT_JOB_PREFIX = 'agent:'
@@ -420,8 +424,8 @@ function checkPermissions(raw: unknown, issues: ManifestIssue[]): void {
       issues.push({ at: `${at}.trading`, message: 'trading.unattended must be a boolean' })
     } else {
       const n = raw.trading.maxOrdersPerRun
-      if (n !== undefined && (!Number.isInteger(n) || (n as number) < 1 || (n as number) > 5)) {
-        issues.push({ at: `${at}.trading.maxOrdersPerRun`, message: 'maxOrdersPerRun must be an integer between 1 and 5' })
+      if (n !== undefined && (!Number.isInteger(n) || (n as number) < 1 || (n as number) > MAX_ORDERS_PER_RUN)) {
+        issues.push({ at: `${at}.trading.maxOrdersPerRun`, message: `maxOrdersPerRun must be an integer between 1 and ${MAX_ORDERS_PER_RUN}` })
       }
     }
   }
