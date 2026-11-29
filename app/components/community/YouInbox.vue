@@ -279,15 +279,17 @@ function onActorClick(n: CommunityNotification) {
               align="start"
               @select="(value, kind) => { draft = appendEmojiPick(draft, value, kind) }"
             />
-            <UInput
-              v-model="draft"
-              size="xs"
-              class="flex-1"
-              :placeholder="t('community.comments.replyPlaceholder')"
-              :disabled="sending"
-              autofocus
-              @keydown="onDraftKeydown"
-            />
+            <CommunityMentionHighlight :value="draft" class="min-w-0 flex-1">
+              <UInput
+                v-model="draft"
+                size="xs"
+                class="w-full"
+                :placeholder="t('community.comments.replyPlaceholder')"
+                :disabled="sending"
+                autofocus
+                @keydown="onDraftKeydown"
+              />
+            </CommunityMentionHighlight>
             <UButton
               icon="i-lucide-send"
               color="primary"
