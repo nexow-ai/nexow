@@ -89,6 +89,25 @@ describe('DashboardCanvas', () => {
     } finally { selection.clear(); wrapper.unmount() }
   })
 
+  it('grabs and pans the empty canvas on a Shift or Ctrl drag instead of drawing a selection', async () => {
+    const wrapper = await mountSuspended(DashboardCanvas, { props: { dashboard: makeDashboard({ widgets: [] }) } })
+    try {
+      const canvas = wrapper.find('[data-nexow-dashboard-canvas]')
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true }))
+      await nextTick()
+      expect(canvas.classes()).toContain('cursor-grab')
+      for (const mod of [{ shiftKey: true }, { ctrlKey: true }]) {
+        await canvas.trigger('pointerdown', { button: 0, pointerId: 7, clientX: 100, clientY: 100, ...mod })
+        expect((canvas.element as HTMLElement).style.cursor).toBe('grabbing')
+        window.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 7 }))
+        expect((canvas.element as HTMLElement).style.cursor).toBe('')
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }))
+      await nextTick()
+      expect(canvas.classes()).not.toContain('cursor-grab')
+    } finally { wrapper.unmount() }
+  })
+
   it('shows the empty state and an add button when the dashboard has no widgets', async () => {
     const wrapper = await mountSuspended(DashboardCanvas, {
       props: { dashboard: makeDashboard() },

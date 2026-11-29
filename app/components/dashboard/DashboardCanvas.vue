@@ -459,20 +459,24 @@ function onCanvasContextMenu(e: MouseEvent) {
 // panning the stack never sprouts a menu (see useLongPress).
 const canvasLongPress = useLongPress(showCanvasMenu)
 
-// Hold Space and drag the empty canvas to grab and pan it (instead of the selection
-// rectangle). Scrolls the canvas element, so it honours zoom and axis limits.
+// Hold Space, Ctrl or Shift and drag the empty canvas to grab and pan it (instead of the
+// selection rectangle; Shift/Ctrl-click on an element still adds it to the selection).
+// Scrolls the canvas element, so it honours zoom and axis limits.
 const spaceHeld = ref(false)
+const modHeld = ref(false)
+const grabHeld = computed(() => spaceHeld.value || modHeld.value)
 function isTyping(t: EventTarget | null) {
   const el = t as HTMLElement | null
   return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 }
 function onSpaceKey(ev: KeyboardEvent) {
+  modHeld.value = ev.ctrlKey || ev.shiftKey
   if (ev.code !== 'Space' || isTyping(ev.target)) return
   spaceHeld.value = ev.type === 'keydown'
   // Stop the page/canvas scrolling a screenful while Space is the pan modifier.
   if (spaceHeld.value && ev.target === canvasEl.value) ev.preventDefault()
 }
-const releaseSpace = () => { spaceHeld.value = false }
+const releaseSpace = () => { spaceHeld.value = false; modHeld.value = false }
 onMounted(() => {
   window.addEventListener('keydown', onSpaceKey)
   window.addEventListener('keyup', onSpaceKey)
@@ -512,7 +516,7 @@ function startGrabPan(e: PointerEvent) {
 }
 
 function onCanvasPointerDownWithPress(e: PointerEvent) {
-  if (e.button === 0 && spaceHeld.value && e.pointerType !== 'touch') {
+  if (e.button === 0 && (spaceHeld.value || e.ctrlKey || e.shiftKey) && e.pointerType !== 'touch') {
     startGrabPan(e)
     return
   }
@@ -551,7 +555,7 @@ function onSwapBoxes(sourceId: string, targetId: string) {
     :data-no-ui-zoom="reflow ? undefined : ''"
     tabindex="-1"
     class="canvas-grid absolute inset-0 outline-none"
-    :class="[canvasOverflowClass, spaceHeld ? 'cursor-grab' : '']"
+    :class="[canvasOverflowClass, grabHeld ? 'cursor-grab' : '']"
     @scroll.passive="onCanvasScroll"
     @pointermove="onCollabPointerMove"
     @pointerdown.self="onCanvasPointerDownWithPress"
