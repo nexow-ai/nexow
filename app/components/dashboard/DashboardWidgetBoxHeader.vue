@@ -110,6 +110,10 @@ const chat = computed(() => {
     default: return { icon: 'i-lucide-message-square', label: t('widget.tabs.prompt') }
   }
 })
+// The context menu's "Rename" opens this title's inline editor.
+const titleLabel = ref<{ start: () => void } | null>(null)
+defineExpose({ startRename: () => titleLabel.value?.start() })
+
 const chatOpen = computed(() => props.isPrompt && editorTabs.get(props.widgetId) === 'prompt')
 /** The button is worth showing: the widget has an editor, or its edit view is open. */
 // No way "back" to a widget that does not exist yet: while the first version is being
@@ -380,6 +384,7 @@ function onDblClick(e: MouseEvent) {
         <WidgetsUsageBadge v-if="shows('usageBadge')" :widgets="[{ id: widgetId, title }]" />
       </div>
       <UiEditableLabel
+        ref="titleLabel"
         class="min-w-0 flex-1"
         :model-value="title"
         :editable="!isLocked"

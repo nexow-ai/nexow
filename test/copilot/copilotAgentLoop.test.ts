@@ -205,6 +205,21 @@ describe('runCopilotAgentLoop', () => {
     await runCopilotAgentLoop({ ...base, client, maxRounds: 2, executeTool: async () => ({ content: 'r' }) })
     expect(streamArgs).toHaveLength(2)
   })
+
+  it('raises the cap to phoneMaxRounds once the turn operates a phone', async () => {
+    const phoneTurn: Turn = { final: { content: [{ type: 'tool_use', id: 'tu', name: 'phone', input: { op: 'screenshot' } }], stop_reason: 'tool_use' } }
+    const { client, streamArgs } = fakeClient([phoneTurn, phoneTurn, phoneTurn, phoneTurn, phoneTurn])
+    await runCopilotAgentLoop({ ...base, client, maxRounds: 2, phoneMaxRounds: 4, executeTool: async () => ({ content: 'r' }) })
+    expect(streamArgs).toHaveLength(4)
+    // Other tools keep the normal cap.
+    const other = fakeClient([
+      { final: { content: [{ type: 'tool_use', id: 'tu', name: 'list_connections', input: {} }], stop_reason: 'tool_use' } },
+      { final: { content: [{ type: 'tool_use', id: 'tu', name: 'list_connections', input: {} }], stop_reason: 'tool_use' } },
+      { final: { content: [{ type: 'tool_use', id: 'tu', name: 'list_connections', input: {} }], stop_reason: 'tool_use' } }
+    ])
+    await runCopilotAgentLoop({ ...base, client: other.client, maxRounds: 2, phoneMaxRounds: 4, executeTool: async () => ({ content: 'r' }) })
+    expect(other.streamArgs).toHaveLength(2)
+  })
 })
 
 describe('withRollingCacheBreakpoint', () => {

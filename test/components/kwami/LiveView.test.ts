@@ -11,13 +11,19 @@ import type { CopilotMessage } from '~/copilot/copilotTypes'
 
 const state = vi.hoisted(() => ({
   kwamiThread: null as string | null,
+  lastThread: null as string | null,
   activeId: null as string | null,
   threads: {} as Record<string, unknown[]>
 }))
 
-mockNuxtImport('useKwamiVoice', () => () => ({ conversationId: computed(() => state.kwamiThread) }))
+mockNuxtImport('useKwamiVoice', () => () => ({
+  conversationId: computed(() => state.kwamiThread),
+  lastConversationId: computed(() => state.lastThread)
+}))
 mockNuxtImport('useCopilot', () => () => ({
   activeId: ref(state.activeId),
+  conversations: ref(Object.entries(state.threads).map(([id, messages]) => ({ id, messages }))),
+  sessionFor: async () => ({}),
   messagesOf: (id: string) => state.threads[id] ?? []
 }))
 
@@ -37,6 +43,7 @@ const thread: CopilotMessage[] = [
 beforeEach(() => {
   state.kwamiThread = null
   state.activeId = null
+  state.lastThread = null
   state.threads = {}
 })
 
@@ -53,6 +60,29 @@ describe('KwamiLiveView', () => {
   })
 
   it('falls back to the thread on screen before Kwami has one', async () => {
+    state.activeId = 'screen'
+    state.threads = { screen: thread }
+    const wrapper = await mountSuspended(LiveView)
+    expect(wrapper.findAll('.kwami-live-label')).toHaveLength(3)
+  })
+
+  it('keeps showing the thread Kwami last talked in after a New chat opens on screen', async () => {
+    state.lastThread = 'k1'
+    state.activeId = 'fresh'
+    state.threads = { k1: thread, fresh: [] }
+    const wrapper = await mountSuspended(LiveView)
+    expect(wrapper.findAll('.kwami-live-label')).toHaveLength(3)
+  })
+
+  it('finds Kwami\'s thread by its spoken turns before one was remembered', async () => {
+    state.activeId = 'fresh'
+    state.threads = { fresh: [], typed: [{ id: 'x', role: 'user', parts: [{ type: 'text', text: 'hi' }] }], k1: thread }
+    const wrapper = await mountSuspended(LiveView)
+    expect(wrapper.findAll('.kwami-live-label')).toHaveLength(3)
+  })
+
+  it('falls back to the thread on screen when Kwami\'s last thread was deleted', async () => {
+    state.lastThread = 'gone'
     state.activeId = 'screen'
     state.threads = { screen: thread }
     const wrapper = await mountSuspended(LiveView)

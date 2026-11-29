@@ -5,6 +5,7 @@
 // The ThemeDef type is imported type-only (erased at runtime), so this stays a
 // leaf module even though it knows how to read a theme.
 import type { ThemeDef } from '~/composables/settings/useAppearance'
+import { resolveAccentHex } from '~/utils/appearance/accent'
 
 export interface WidgetTheme {
   dark: boolean
@@ -16,6 +17,10 @@ export interface WidgetTheme {
     down: string
     accent: string
   }
+  /** CSS font-family for the widget body (the user's Appearance font, by name). */
+  font?: string
+  /** Control corner radius (the app's --ui-radius). */
+  radius?: string
 }
 
 /** The app theme palette handed to a widget so it matches light/dark mode.
@@ -38,7 +43,7 @@ export function widgetTheme(dark: boolean, overrides?: Partial<WidgetTheme['colo
  * The palette a widget gets under `theme` — the ONE place that decides how a
  * ThemeDef becomes a widget palette, so the running widget and any preview of it
  * can't disagree. Precedence, per field: the explicit Widgets override, then the
- * app-level surface it inherits from (background ← Surfaces → Background, text ←
+ * app-level value it inherits from (accent ← the app accent, background ← Surfaces → Background, text ←
  * Text → Body, grid ← Surfaces → Border, since grid lines read as borders), then
  * widgetTheme's built-in light/dark default.
  */
@@ -48,7 +53,8 @@ export function widgetColorsFor(t: ThemeDef, dark: boolean): WidgetTheme['colors
     up: w.up ?? undefined,
     down: w.down ?? undefined,
     grid: w.grid ?? t.surfaces.border ?? undefined,
-    accent: w.accent ?? undefined,
+    // No widget-specific accent → the app's own accent, so widgets match the chrome.
+    accent: w.accent ?? (t.accent ? resolveAccentHex(t.accent) : undefined),
     background: w.bg ?? t.surfaces.bg ?? undefined,
     text: w.text ?? t.text.body ?? undefined
   }).colors

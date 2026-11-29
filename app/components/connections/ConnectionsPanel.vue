@@ -7,6 +7,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const { isPanelExpanded } = usePanelExpand()
 // A page of the app shell (/connectors) instead of a side panel — see usePanelPage.
 const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+const { el: panelColumn, wide: panelWide } = usePanelWide()
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
 const expanded = computed(() => !pagePanel && connectionsOpen.value && isPanelExpanded('connectors'))
@@ -37,7 +39,7 @@ watch(connectionsSearch, (q) => {
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       connectionsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -50,14 +52,12 @@ watch(connectionsSearch, (q) => {
     <UiPanelInfoMenu :panel-id="'connectors'" />
     <div
       class="flex flex-col"
-      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      ref="panelColumn"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('connectors') + 'px' }"
     >
       <header class="chrome-panel-header">
-        <div class="flex items-center gap-2">
-          <UIcon name="i-lucide-plug" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('connections.title') }}</span>
-        </div>
+        <UiPanelTitle icon="i-lucide-plug" :title="$t('connections.title')" panel-id="connectors" />
         <div class="flex items-center gap-1">
           <UiPanelExpandButton :panel-id="'connectors'" />
           <UButton
@@ -75,14 +75,15 @@ watch(connectionsSearch, (q) => {
 
       <!-- Connected venues across every tab, as logo squares — the same disclosure
            the Account panel keeps its on-device accounts under. Hidden while empty. -->
-      <ConnectionsConnectedShelf />
+      <ConnectionsConnectedShelf class="panel-page-aside" />
 
-      <div class="px-2 pb-1 pt-2">
+      <div :class="pagePanel ? 'px-[var(--page-inset)] pb-1 pt-3' : 'px-2 pb-1 pt-2'">
         <UInput
           v-model="connectionsSearch"
           icon="i-lucide-search"
-          size="xs"
+          :size="pagePanel ? 'md' : 'xs'"
           class="w-full"
+          :class="pagePanel ? 'max-w-xl' : ''"
           :placeholder="connectionsTab === 'apis' ? $t('connections.apis.search') : $t('connections.catalog.search')"
           :ui="{ trailing: 'pe-1' }"
         >
@@ -104,13 +105,13 @@ watch(connectionsSearch, (q) => {
            the row keeps a rule of its own rather than hanging off the chrome's. -->
       <UiPanelTabs v-model="connectionsTab" :items="tabItems" :flush="false" />
 
-      <div class="relative min-h-0 flex-1 overflow-hidden">
+      <div class="panel-page-main relative min-h-0 flex-1 overflow-hidden">
         <div
           class="h-full overflow-hidden"
           :class="selectedVenue ? 'pointer-events-none' : undefined"
         >
           <Transition name="connections-tab" mode="out-in">
-            <div :key="connectionsTab" class="h-full overflow-y-auto p-2">
+            <div :key="connectionsTab" class="panel-page-body h-full overflow-y-auto p-2">
               <ConnectionsCatalog v-if="connectionsTab === 'finance'" tab="finance" />
               <ConnectionsCatalog v-else-if="connectionsTab === 'wallets'" tab="wallets" />
               <ConnectionsCatalog v-else-if="connectionsTab === 'data'" tab="data" />

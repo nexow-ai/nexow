@@ -9,6 +9,9 @@
 // real one), framed by a thin bezel, a status line above and the navigation chin
 // below. Pure, so the arithmetic is unit-tested; the component feeds it a
 // ResizeObserver's rect.
+//
+// The handset BODY fills the whole box (the box is the phone, no margin around it);
+// only the screen inside is letterboxed, any slack going to the bezels and chin.
 
 /** width / height of the device screen until the session reports the real one. */
 export const PHONE_ASPECT = 9 / 20
@@ -65,10 +68,8 @@ export function fitHandset(box: { w: number; h: number }, aspect: number = PHONE
     return { frame: screen, screen }
   }
   const inner = fitAspect({ w: bw - chromeW, h: bh - chromeH }, aspect)
-  const frameW = inner.w + chromeW
-  const frameH = inner.h + chromeH
-  const frame = { w: frameW, h: frameH, x: Math.floor((bw - frameW) / 2), y: Math.floor((bh - frameH) / 2) }
-  return { frame, screen: { w: inner.w, h: inner.h, x: frame.x + HANDSET.side, y: frame.y + HANDSET.top } }
+  const frame = { x: 0, y: 0, w: bw, h: bh }
+  return { frame, screen: { w: inner.w, h: inner.h, x: HANDSET.side + inner.x, y: HANDSET.top } }
 }
 
 /** A display's aspect, or the default when it is unknown or nonsense. */

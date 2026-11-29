@@ -179,6 +179,9 @@ export interface CopilotLoopOptions {
   onUsage?: (turnUsage: TokenUsage) => void
   /** Hard cap on assistant turns. */
   maxRounds?: number
+  /** The cap once the turn calls the `phone` tool (pending resumed calls included):
+   *  operating a device is many small look-and-tap rounds. Never lowers maxRounds. */
+  phoneMaxRounds?: number
   signal?: AbortSignal
   /**
    * Round boundary: fired after a round's assistant content (and any tool results)
@@ -332,7 +335,10 @@ export function pendingToolUses(messages: MessageParam[]): ToolUseBlock[] {
 
 export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<void> {
   const messages: MessageParam[] = [...opts.messages]
-  const maxRounds = opts.maxRounds ?? 12
+  let maxRounds = opts.maxRounds ?? 12
+  const usesPhone = (uses: Array<{ name?: string }>) => {
+    if (opts.phoneMaxRounds && uses.some((u) => u.name === 'phone')) maxRounds = Math.max(maxRounds, opts.phoneMaxRounds)
+  }
   const tools = [...opts.serverTools, ...opts.clientTools]
   let sawFirstByte = false
 
@@ -341,6 +347,7 @@ export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<voi
   // executor is told they are resumed — then carry on as if the round had completed.
   const pending = pendingToolUses(messages)
   if (pending.length) {
+    usesPhone(pending)
     if (opts.signal?.aborted) throw new Error('Copilot run aborted')
     const results = await runToolCalls(pending, opts, { resumed: true })
     messages.push({ role: 'user', content: results })
@@ -426,6 +433,7 @@ export async function runCopilotAgentLoop(opts: CopilotLoopOptions): Promise<voi
     const toolUses = content.filter((b) => b.type === 'tool_use')
 
     if (toolUses.length) {
+      usesPhone(toolUses as Array<{ name?: string }>)
       // Echo the assistant content (thinking + server results + tool_use) verbatim,
       // then run each client tool and feed the results back.
       messages.push({ role: 'assistant', content })

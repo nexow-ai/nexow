@@ -43,7 +43,8 @@ defineExpose({ refresh: () => { void load() }, loading })
     <AccountSignInBenefits compact class="p-1" />
   </div>
 
-  <div v-else class="reputation flex h-full min-h-0 flex-col">
+  <div v-else class="reputation flex h-full min-h-0 flex-col" :class="{ 'panel-page-split': summary }">
+    <!-- Wide (panel-page-split): the level card on the left, the tabs and the wall on the right. -->
     <div v-if="loading && !summary" class="flex flex-col gap-3 p-2">
       <USkeleton class="h-28 w-full rounded-xl" />
       <div class="grid grid-cols-2 gap-2">
@@ -79,6 +80,7 @@ defineExpose({ refresh: () => { void load() }, loading })
 
       <!-- Not flush: the level card above holds these off the title bar, so the
            row stands on a rule of its own (same call AccountPanel makes). -->
+      <div class="panel-page-main flex min-h-0 flex-1 flex-col">
       <UiPanelTabs v-model="tab" :items="tabItems" :flush="false" />
 
       <div class="min-h-0 flex-1 overflow-y-auto p-2">
@@ -91,6 +93,7 @@ defineExpose({ refresh: () => { void load() }, loading })
         <p v-if="tab === 'badges'" class="px-1 pb-2 pt-3 text-center text-[11px] leading-snug text-dimmed">
           {{ t('account.reputation.hint') }}
         </p>
+      </div>
       </div>
     </template>
   </div>

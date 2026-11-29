@@ -3,7 +3,34 @@
 // The handset's own chrome speaks the Genymotion player's protocol: these are the
 // exact messages its plugins send (read from @genymotion/device-web-player 4.3.1).
 import { describe, it, expect } from 'vitest'
-import { buttonMessages, oneTimeCode, pasteMessages, rotateMessage, simCommands, utf8Base64 } from '~/utils/phones/deviceInput'
+import { buttonMessages, dragPath, oneTimeCode, pasteMessages, rotateMessage, simCommands, toVideoPoint, touchDown, touchUp, utf8Base64 } from '~/utils/phones/deviceInput'
+
+describe('touch (the Copilot\'s hands)', () => {
+  it('taps as the player\'s mouse plugin does, on whole video pixels', () => {
+    expect([touchDown(10.4, 20.6), touchUp(10, 21)]).toEqual([
+      { type: 'MOUSE_PRESS', x: 10, y: 21 },
+      { type: 'MOUSE_RELEASE', x: 10, y: 21 }
+    ])
+  })
+
+  it('drags in even steps that end exactly on the target', () => {
+    const path = dragPath(0, 100, 0, 0, 4)
+    expect(path.map((m) => [m.type, m.x, m.y])).toEqual([
+      ['MOUSE_MOVE', 0, 75], ['MOUSE_MOVE', 0, 50], ['MOUSE_MOVE', 0, 25], ['MOUSE_MOVE', 0, 0]
+    ])
+  })
+
+  it('maps screenshot pixels to video pixels, clamped on screen', () => {
+    const shot = { w: 705, h: 1568 }
+    const video = { w: 1080, h: 2400 }
+    expect(toVideoPoint({ x: 352.5, y: 784 }, shot, video)).toEqual({ x: 540, y: 1200 })
+    expect(toVideoPoint({ x: 9999, y: -5 }, shot, video)).toEqual({ x: 1079, y: 0 })
+  })
+
+  it('has an Enter key for submitting a typed field', () => {
+    expect(buttonMessages('enter').map((m) => m.keycode)).toEqual([0x01000004, 0x01000004])
+  })
+})
 
 describe('device keys', () => {
   it('presses and releases one key per button', () => {

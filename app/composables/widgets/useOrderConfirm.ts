@@ -29,6 +29,20 @@ export interface BrokerConfirmRequest {
   type?: string
   /** Limit price, when applicable. */
   price?: number
+  /** The widget asking. Set for widget-raised orders (never by the Copilot): it names the
+   *  widget in the dialog and is what "don't ask again" grants auto-trading to. */
+  widgetId?: string
+  widgetTitle?: string
+}
+
+/** One-time consent: let a widget trade without asking — its orders here, and its cloud
+ *  agents while the app is closed (see ~/widgets/autoTrade). The trade & risk warning. */
+export interface AutoTradeConfirmRequest {
+  kind: 'autoTrade'
+  widgetId: string
+  widgetTitle: string
+  /** The most orders one of its agent runs may place, when it has cloud agents. */
+  maxOrdersPerRun?: number
 }
 
 /** One-time consent: a public widget wants to join its live shared room
@@ -94,6 +108,7 @@ export interface ConfirmRequestOrigin {
 
 export type OrderConfirmRequest = (
   | BrokerConfirmRequest
+  | AutoTradeConfirmRequest
   | RoomJoinConfirmRequest
   | AppJoinConfirmRequest
   | WalletAddressConfirmRequest

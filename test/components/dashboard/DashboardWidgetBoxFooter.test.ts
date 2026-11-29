@@ -94,7 +94,8 @@ describe('DashboardWidgetBoxFooter over the running widget', () => {
 
   it('carries the editor tabs in the builder strip order, app-only ones hidden', async () => {
     await mount()
-    expect(labels()).toEqual(['Chat', 'Docs', 'Code', 'Wires', 'Backend', 'Terminal', 'Stats'])
+    // Agents sits before Backend (visibleEditorTabs shows it for every code widget).
+    expect(labels()).toEqual(['Chat', 'Docs', 'Code', 'Wires', 'Agents', 'Backend', 'Terminal', 'Stats'])
   })
 
   it('an app widget leads with the APP badge and adds Data after Backend', async () => {

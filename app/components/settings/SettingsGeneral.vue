@@ -74,7 +74,7 @@ const selectedLocale = computed({
 </script>
 
 <template>
-  <div class="p-2">
+  <div class="panel-page-sections p-2">
     <!-- Language -->
     <section class="mb-3">
       <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('settings.general.language.title') }}</div>

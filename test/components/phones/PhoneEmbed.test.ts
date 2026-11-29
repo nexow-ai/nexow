@@ -118,7 +118,7 @@ function row(overrides: Record<string, unknown> = {}) {
 }
 
 let wrapper: VueWrapper | null = null
-let rect: ReturnType<typeof vi.spyOn>
+let rect: Array<ReturnType<typeof vi.spyOn>>
 
 async function mount(overrides: Record<string, unknown> = {}) {
   fake.rows[PHONE] = row(overrides)
@@ -151,16 +151,17 @@ describe('PhoneEmbed', () => {
     account.openAccountTab.mockClear()
     account.openPlansSection.mockClear()
     // A life-size handset body, so the frame, side keys and chin render.
-    rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      x: 0, y: 0, top: 0, left: 0, right: 260, bottom: 617, width: 260, height: 617, toJSON: () => ({})
-    } as DOMRect)
+    rect = [
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(260),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(617)
+    ]
   })
 
   afterEach(() => {
     wrapper?.unmount()
     wrapper = null
     __setPlayerFactory(null)
-    rect.mockRestore()
+    rect.forEach((r) => r.mockRestore())
   })
 
   it('shows the number and a Power on button while off, and powers on', async () => {

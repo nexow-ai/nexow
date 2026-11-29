@@ -102,13 +102,6 @@ describe('PhoneCreateForm', () => {
     }
   })
 
-  it('shows the cap message when the plan is full', async () => {
-    phonesMock.list = [{ status: 'ready' }, { status: 'ready' }, { status: 'online' }]
-    wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
-    expect(wrapper.text()).toContain('Your plan includes 3 phones')
-    expect(wrapper.find('select').exists()).toBe(false)
-  })
-
   it('opens on the choice between a phone with a number and the Android device alone', async () => {
     wrapper = await mountSuspended(PhoneCreateForm, { props: { widgetId: 'w1' } })
     await vi.waitFor(() => expect(button(wrapper!, 'Continue').attributes('disabled')).toBeUndefined())

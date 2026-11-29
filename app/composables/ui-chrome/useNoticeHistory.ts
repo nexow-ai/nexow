@@ -51,6 +51,26 @@ function readSeen(): number {
 
 const _lastSeen = ref<number>(readSeen())
 
+/**
+ * The trades a cloud agent placed arrive here as server-written rows, with no toast of
+ * their own: the app may not even have been open. Every list read diffs against the ids
+ * it already knew and hands the NEW cloud trades to ~/widgets/autoTrade, which toasts the
+ * ones placed during this session and sums up the ones placed while the app was closed.
+ */
+const _sessionStart = Date.now()
+let _known: Set<string> | null = null
+
+function announceCloudTrades(entries: NoticeEvent[]): void {
+  const known = _known
+  _known = new Set(entries.map((e) => e.id))
+  if (!import.meta.client) return
+  const fresh = entries.filter((e) => !known?.has(e.id) && e.source === 'trading' && e.meta?.cloud === true)
+  if (!fresh.length) return
+  void import('~/widgets/autoTrade')
+    .then((m) => m.toastCloudTrades(fresh, { sessionStart: _sessionStart, seen: _lastSeen.value }))
+    .catch(() => undefined)
+}
+
 /** The device-local log this store replaces. Drained into the store on first load. */
 const LEGACY_KEY = 'nexow-notice-history'
 
@@ -117,6 +137,7 @@ async function loadOnce(): Promise<void> {
   try {
     await drainLegacyLog()
     _entries.value = await getNoticeEvents()
+    announceCloudTrades(_entries.value)
   } catch (err) {
     console.warn('[nexow] could not load the notice history', err)
   } finally {
@@ -146,6 +167,7 @@ export function useNoticeHistory() {
     if (!import.meta.client) return
     try {
       _entries.value = await getNoticeEvents()
+      announceCloudTrades(_entries.value)
     } catch (err) {
       console.warn('[nexow] could not refresh the notice history', err)
     }
@@ -192,6 +214,7 @@ export function useNoticeHistory() {
 
 /** Test hook: drop the singleton so each case starts from an empty history. */
 export function __resetNoticeHistory(): void {
+  _known = null
   _entries.value = []
   _loaded.value = false
   _loading = null

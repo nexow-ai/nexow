@@ -163,7 +163,10 @@
       "view": "Affichage",
       "zoom": "Zoom",
       "zoomAt": "Zoom ({pct} %)",
-      "share": "Partager"
+      "share": "Partager",
+      "duplicate": "Dupliquer",
+      "rename": "Renommer",
+      "export": "Exporter (.zip)"
     },
     "toPanel": {
       "menu": "Transformer en panneau",
@@ -190,6 +193,7 @@
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
     "resetZoom": "Réinitialiser le zoom ({pct} %)",
+    "zoomToFit": "Ajuster à l’écran",
     "downloadImage": "Télécharger l'image",
     "downloadImageError": "Impossible de créer l'image",
     "sendImageToCopilot": "Envoyer l'image au Copilot",
@@ -319,6 +323,33 @@
       "bigger": "Texte plus grand",
       "fill": "Activer/désactiver le remplissage",
       "rotate": "Pivoter",
+      "toFront": "Mettre au premier plan",
+      "toBack": "Mettre à l’arrière-plan",
+      "connect": "Glisser pour relier",
+      "alignLeft": "Aligner à gauche",
+      "alignCenterX": "Centrer horizontalement",
+      "alignRight": "Aligner à droite",
+      "alignTop": "Aligner en haut",
+      "alignCenterY": "Centrer verticalement",
+      "alignBottom": "Aligner en bas",
+      "distributeX": "Répartir horizontalement",
+      "distributeY": "Répartir verticalement",
+      "duplicate": "Dupliquer",
+      "selected": "{count} sélectionnés",
+      "diamond": "Losange",
+      "triangle": "Triangle",
+      "hexagon": "Hexagone",
+      "parallelogram": "Parallélogramme",
+      "cylinder": "Cylindre",
+      "frame": "Cadre",
+      "link": "Lien",
+      "doc": "Document Markdown",
+      "checklist": "Liste de tâches",
+      "mermaid": "Diagramme / graphique",
+      "route": "Tracé : droit, coudé, courbe",
+      "head": "Pointes de flèche",
+      "linkUrl": "https://…",
+      "linkPlaceholder": "Lien sans titre",
       "thinner": "Trait plus fin",
       "thicker": "Trait plus épais",
       "color": "Couleur",
@@ -326,7 +357,26 @@
       "sendBelow": "Envoyer sous les widgets",
       "lock": "Verrouiller l'élément",
       "unlock": "Déverrouiller l'élément",
-      "delete": "Supprimer l'élément"
+      "delete": "Supprimer l'élément",
+      "wrapInFrame": "Encadrer",
+      "connectInOrder": "Relier dans l’ordre",
+      "rotateHandle": "Faire pivoter (Maj : pas de 15°, double-clic : redresser)",
+      "find": "Rechercher sur le tableau",
+      "findPrev": "Résultat précédent",
+      "findNext": "Résultat suivant",
+      "close": "Fermer",
+      "pen": "Stylo",
+      "penHint": "Dessin — Échap pour arrêter",
+      "penDone": "Terminé",
+      "draw": "Dessin",
+      "present": "Présenter les cadres",
+      "prevFrame": "Cadre précédent",
+      "nextFrame": "Cadre suivant",
+      "stopPresenting": "Arrêter la présentation",
+      "minimap": "Mini-carte",
+      "export": "Exporter le tableau",
+      "exportPng": "En image (PNG)",
+      "exportPdf": "En PDF"
     },
     "camera": {
       "local": "La caméra reste locale à ce navigateur.",
@@ -1036,7 +1086,8 @@
         "slice": "Poursuivi dans un nouveau worker · partie {n}",
         "sliceResumed": "Repris après une interruption · partie {n}",
         "sliceRetried": "Réessayé — reprise à partir du travail enregistré · partie {n}"
-      }
+      },
+      "viaCopilot": "Envoyé par Copilot"
     },
     "needKey": {
       "title": "Configurer l'IA pour générer",
@@ -1066,7 +1117,9 @@
       "logs": "Terminal",
       "stats": "Stats",
       "backend": "Backend",
-      "data": "Données"
+      "data": "Données",
+      "noBuildTitle": "Rien de construit pour l’instant",
+      "noBuildBody": "Décrivez le widget dans le chat : cet onglet se remplit dès que la première version est construite."
     },
     "stats": {
       "preview": "Aperçu en direct",
@@ -1474,7 +1527,8 @@
       "discardTitle": "Abandonner les modifications non enregistrées ?",
       "discardBody": "L'éditeur contient des modifications jamais enregistrées. Ouvrir une autre version les remplace.",
       "discardConfirm": "Abandonner et ouvrir",
-      "discardCancel": "Continuer la modification"
+      "discardCancel": "Continuer la modification",
+      "fetchFailed": "Impossible de récupérer cette version"
     },
     "versionRun": {
       "title": "Vous n'êtes pas sur la dernière version",
@@ -1926,8 +1980,10 @@
       "failed": "Impossible d'ajouter cette page HTML comme widget"
     },
     "livePreview": {
+      "empty": "Votre widget apparaîtra ici une fois la première version construite.",
       "building": "Construction…",
-      "empty": "Votre widget apparaît ici pendant sa construction."
+      "buildingFrom": "Construction… (affiche {version})",
+      "viewing": "Affiche {version}"
     }
   }
 }

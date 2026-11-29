@@ -168,7 +168,10 @@
       "view": "Vista",
       "zoom": "Zoom",
       "zoomAt": "Zoom ({pct}%)",
-      "share": "Compartir"
+      "share": "Compartir",
+      "duplicate": "Duplicar",
+      "rename": "Renombrar",
+      "export": "Exportar (.zip)"
     },
     "toPanel": {
       "menu": "Convertir en panel",
@@ -199,6 +202,7 @@
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "resetZoom": "Restablecer zoom ({pct}%)",
+    "zoomToFit": "Ajustar a la pantalla",
     "downloadImage": "Descargar imagen",
     "downloadImageError": "No se pudo crear la imagen",
     "sendImageToCopilot": "Enviar imagen a Copilot",
@@ -331,6 +335,33 @@
       "bigger": "Texto más grande",
       "fill": "Alternar relleno",
       "rotate": "Rotar",
+      "toFront": "Traer al frente",
+      "toBack": "Enviar al fondo",
+      "connect": "Arrastra para conectar",
+      "alignLeft": "Alinear a la izquierda",
+      "alignCenterX": "Centrar horizontalmente",
+      "alignRight": "Alinear a la derecha",
+      "alignTop": "Alinear arriba",
+      "alignCenterY": "Centrar verticalmente",
+      "alignBottom": "Alinear abajo",
+      "distributeX": "Distribuir horizontalmente",
+      "distributeY": "Distribuir verticalmente",
+      "duplicate": "Duplicar",
+      "selected": "{count} seleccionados",
+      "diamond": "Rombo",
+      "triangle": "Triángulo",
+      "hexagon": "Hexágono",
+      "parallelogram": "Paralelogramo",
+      "cylinder": "Cilindro",
+      "frame": "Marco",
+      "link": "Enlace",
+      "doc": "Documento Markdown",
+      "checklist": "Lista de tareas",
+      "mermaid": "Diagrama / gráfico",
+      "route": "Trazado: recto, en ángulo, curvo",
+      "head": "Puntas de flecha",
+      "linkUrl": "https://…",
+      "linkPlaceholder": "Enlace sin título",
       "thinner": "Trazo más fino",
       "thicker": "Trazo más grueso",
       "color": "Color",
@@ -338,7 +369,26 @@
       "sendBelow": "Enviar bajo los widgets",
       "lock": "Bloquear elemento",
       "unlock": "Desbloquear elemento",
-      "delete": "Eliminar elemento"
+      "delete": "Eliminar elemento",
+      "wrapInFrame": "Enmarcar",
+      "connectInOrder": "Conectar en orden",
+      "rotateHandle": "Girar (Mayús: pasos de 15°, doble clic: enderezar)",
+      "find": "Buscar en el tablero",
+      "findPrev": "Coincidencia anterior",
+      "findNext": "Coincidencia siguiente",
+      "close": "Cerrar",
+      "pen": "Lápiz",
+      "penHint": "Dibujando — Esc para parar",
+      "penDone": "Listo",
+      "draw": "Dibujo",
+      "present": "Presentar marcos",
+      "prevFrame": "Marco anterior",
+      "nextFrame": "Marco siguiente",
+      "stopPresenting": "Dejar de presentar",
+      "minimap": "Minimapa",
+      "export": "Exportar tablero",
+      "exportPng": "Como imagen (PNG)",
+      "exportPdf": "Como PDF"
     },
     "camera": {
       "local": "La cámara se queda en este navegador.",
@@ -1069,7 +1119,8 @@
         "slice": "Continuado en un nuevo proceso · parte {n}",
         "sliceResumed": "Reanudado tras una interrupción · parte {n}",
         "sliceRetried": "Reintentado — continúa desde el trabajo guardado · parte {n}"
-      }
+      },
+      "viaCopilot": "Enviado por Copilot"
     },
     "needKey": {
       "title": "Configura la IA para generar",
@@ -1099,7 +1150,10 @@
       "logs": "Terminal",
       "stats": "Estadísticas",
       "backend": "Backend",
-      "data": "Datos"
+      "data": "Datos",
+      "noBuildTitle": "Aún no hay nada compilado",
+      "noBuildBody": "Describe el widget en el chat: esta pestaña se completa cuando se compile la primera versión.",
+      "agents": "Agentes"
     },
     "stats": {
       "preview": "Vista en vivo",
@@ -1557,7 +1611,8 @@
       "discardTitle": "¿Descartar los cambios sin guardar?",
       "discardBody": "El editor tiene cambios que nunca se guardaron. Abrir otra versión los reemplaza.",
       "discardConfirm": "Descartar y abrir",
-      "discardCancel": "Seguir editando"
+      "discardCancel": "Seguir editando",
+      "fetchFailed": "No se pudo obtener esa versión"
     },
     "versionRun": {
       "title": "No tienes seleccionada la última versión",
@@ -2061,8 +2116,67 @@
       "failed": "No se pudo añadir esa página HTML como widget"
     },
     "livePreview": {
-      "building": "Construyendo…",
-      "empty": "Tu widget aparece aquí mientras se construye."
+      "empty": "Tu widget aparecerá aquí cuando termine la primera compilación.",
+      "building": "Compilando…",
+      "buildingFrom": "Compilando… (mostrando {version})",
+      "viewing": "Viendo {version}"
+    },
+    "autoTrade": {
+      "title": "¿Permitir el trading automático?",
+      "allow": "Permitir trading automático",
+      "stop": "Detener trading automático",
+      "stopped": "El trading automático está desactivado para este widget. Su próxima orden preguntará antes.",
+      "untitled": "Este widget",
+      "remember": "No volver a preguntar para este widget",
+      "risk": "{widget} colocará y cerrará órdenes REALES en tus cuentas conectadas sin preguntarte antes — aquí y en la nube cuando sus agentes se ejecuten con Nexow cerrado. Los mercados se mueven rápido y las decisiones automáticas pueden perder dinero, incluso más de lo que esperas; eres responsable de cada orden. Cada operación muestra una notificación y queda guardada en Cuenta → Avisos, y puedes desactivarlo en cualquier momento desde una notificación de operación o desde las pestañas Agentes y Backend del widget.",
+      "cap": "Cada ejecución de un agente puede colocar como máximo {n} orden(es).",
+      "saveFailed": "No se pudo guardar la elección de trading automático: este widget seguirá preguntando.",
+      "strip": "Los agentes de este widget pueden operar: acepta el aviso de trading y riesgo para permitirlo.",
+      "held": "Sus agentes pueden operar: esperan hasta que aceptes el aviso de trading y riesgo.",
+      "section": "Trading automático",
+      "on": "ACTIVADO — este widget opera sin preguntar, aquí y en la nube. Cada operación se notifica y queda en Cuenta → Avisos.",
+      "off": "Desactivado — sus agentes analizan e informan, pero no colocan órdenes hasta que permitas el trading automático.",
+      "whileAway": "Tus widgets operaron {n} vez/veces mientras Nexow estaba cerrado — mira Cuenta → Avisos.",
+      "notice": {
+        "order": "{who}: {side} {size}{symbol}",
+        "close": "{who}: cerró {symbol}",
+        "closeSide": "{who}: cerró {side} {symbol}",
+        "someone": "Un widget",
+        "side": {
+          "buy": "COMPRA",
+          "sell": "VENTA",
+          "long": "largo",
+          "short": "corto"
+        },
+        "status": {
+          "filled": "ejecutada",
+          "pending": "pendiente",
+          "accepted": "aceptada",
+          "cancelled": "cancelada",
+          "rejected": "rechazada",
+          "unknown": "desconocido",
+          "sent": "enviada"
+        },
+        "cloud": "nube",
+        "auto": "auto"
+      }
+    },
+    "agents": {
+      "emptyTitle": "Aún no hay agentes",
+      "emptyBody": "Cualquier widget puede ejecutar agentes de IA en la nube, con tus créditos, incluso con Nexow cerrado: un agente o un equipo que se consultan entre sí — vigilando mercados, decidiendo y, si lo permites, operando. Pídelo en el chat, p. ej. \"añade un agente analista y un agente trader que se ejecute cada 15 minutos\".",
+      "notLive": "El backend no está desplegado: los agentes se ejecutan en la nube cuando lo esté (pestaña Backend).",
+      "runNow": "Ejecutar ahora",
+      "every": "cada {schedule}",
+      "onRequest": "a petición",
+      "tradingTool": "trading",
+      "consults": "Consulta a: {names}",
+      "memory": "Memoria",
+      "clearMemory": "Borrar",
+      "memoryEmpty": "Aún no recuerda nada.",
+      "editHint": "Los agentes forman parte del código del widget: pide en el chat añadirlos, cambiarlos o quitarlos.",
+      "noRuns": "Aún no hay ejecuciones.",
+      "tokens": "{n} tokens",
+      "consulted": "consultó a {name}"
     }
   }
 }

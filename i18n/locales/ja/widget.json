@@ -163,7 +163,10 @@
       "view": "表示",
       "zoom": "ズーム",
       "zoomAt": "ズーム({pct}%)",
-      "share": "共有"
+      "share": "共有",
+      "duplicate": "複製",
+      "rename": "名前を変更",
+      "export": "エクスポート (.zip)"
     },
     "toPanel": {
       "menu": "パネルにする",
@@ -190,6 +193,7 @@
     "zoomIn": "拡大",
     "zoomOut": "縮小",
     "resetZoom": "ズームをリセット({pct}%)",
+    "zoomToFit": "全体を表示",
     "downloadImage": "画像をダウンロード",
     "downloadImageError": "画像を作成できませんでした",
     "sendImageToCopilot": "画像をCopilotに送る",
@@ -319,6 +323,33 @@
       "bigger": "文字を大きく",
       "fill": "塗りつぶしを切り替え",
       "rotate": "回転",
+      "toFront": "最前面へ",
+      "toBack": "最背面へ",
+      "connect": "ドラッグして接続",
+      "alignLeft": "左揃え",
+      "alignCenterX": "左右中央揃え",
+      "alignRight": "右揃え",
+      "alignTop": "上揃え",
+      "alignCenterY": "上下中央揃え",
+      "alignBottom": "下揃え",
+      "distributeX": "左右に等間隔",
+      "distributeY": "上下に等間隔",
+      "duplicate": "複製",
+      "selected": "{count} 個選択中",
+      "diamond": "ひし形",
+      "triangle": "三角形",
+      "hexagon": "六角形",
+      "parallelogram": "平行四辺形",
+      "cylinder": "円柱",
+      "frame": "フレーム",
+      "link": "リンク",
+      "doc": "Markdown ドキュメント",
+      "checklist": "チェックリスト",
+      "mermaid": "図 / グラフ",
+      "route": "経路：直線・折れ線・曲線",
+      "head": "矢じり",
+      "linkUrl": "https://…",
+      "linkPlaceholder": "無題のリンク",
       "thinner": "線を細く",
       "thicker": "線を太く",
       "color": "色",
@@ -326,7 +357,26 @@
       "sendBelow": "ウィジェットの背面へ",
       "lock": "要素をロック",
       "unlock": "要素のロックを解除",
-      "delete": "要素を削除"
+      "delete": "要素を削除",
+      "wrapInFrame": "フレームで囲む",
+      "connectInOrder": "順番に接続",
+      "rotateHandle": "回転（Shift: 15°刻み、ダブルクリック: 元に戻す）",
+      "find": "ボード内を検索",
+      "findPrev": "前の一致",
+      "findNext": "次の一致",
+      "close": "閉じる",
+      "pen": "ペン",
+      "penHint": "描画中 — Escで終了",
+      "penDone": "完了",
+      "draw": "手描き",
+      "present": "フレームをプレゼン",
+      "prevFrame": "前のフレーム",
+      "nextFrame": "次のフレーム",
+      "stopPresenting": "プレゼンを終了",
+      "minimap": "ミニマップ",
+      "export": "ボードを書き出す",
+      "exportPng": "画像 (PNG)",
+      "exportPdf": "PDF"
     },
     "camera": {
       "local": "カメラはこのブラウザ内にとどまります。",
@@ -1036,7 +1086,8 @@
         "slice": "新しいワーカーで続行 · パート{n}",
         "sliceResumed": "中断後に再開 · パート{n}",
         "sliceRetried": "再試行 — 保存済みの作業から続行 · パート{n}"
-      }
+      },
+      "viaCopilot": "Copilot が送信"
     },
     "needKey": {
       "title": "生成するためのAIを設定",
@@ -1066,7 +1117,9 @@
       "logs": "ターミナル",
       "stats": "統計",
       "backend": "バックエンド",
-      "data": "データ"
+      "data": "データ",
+      "noBuildTitle": "まだ何もビルドされていません",
+      "noBuildBody": "チャットでウィジェットを説明してください。最初のバージョンがビルドされるとこのタブに表示されます。"
     },
     "stats": {
       "preview": "ライブプレビュー",
@@ -1474,7 +1527,8 @@
       "discardTitle": "未保存の編集を破棄しますか?",
       "discardBody": "エディターに保存されていない変更があります。別のバージョンを開くと、それらは置き換えられます。",
       "discardConfirm": "破棄して開く",
-      "discardCancel": "編集を続ける"
+      "discardCancel": "編集を続ける",
+      "fetchFailed": "そのバージョンを取得できませんでした"
     },
     "versionRun": {
       "title": "最新バージョンではありません",
@@ -1908,8 +1962,10 @@
       "failed": "この HTML ページをウィジェットとして追加できませんでした"
     },
     "livePreview": {
-      "building": "作成中…",
-      "empty": "作成中のウィジェットがここに表示されます。"
+      "empty": "最初のビルドが完了すると、ここにウィジェットが表示されます。",
+      "building": "ビルド中…",
+      "buildingFrom": "ビルド中…（{version} を表示中）",
+      "viewing": "{version} を表示中"
     }
   }
 }

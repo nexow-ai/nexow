@@ -19,6 +19,8 @@ const app = vi.hoisted(() => ({
   own: null as unknown as { value: { status_error: string | null } | null },
   target: null as unknown as { value: string },
   jobs: null as unknown as { value: { name?: string; pause_reason?: string | null }[] },
+  // A live app whose agents can trade without the owner's yes yet (WidgetRecord.autoTrade).
+  needsTradeConsent: { value: false },
   load: vi.fn(),
   deploy: vi.fn(),
   approve: vi.fn()

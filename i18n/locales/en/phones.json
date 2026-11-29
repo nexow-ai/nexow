@@ -65,8 +65,7 @@
     "locked": {
       "title": "Phones are part of {tier}",
       "body": "A cloud Android device — with a real phone number if you want one — right on your canvas.",
-      "seePlans": "See plans",
-      "cap": "Your plan includes {count} phones — delete one to add another."
+      "seePlans": "See plans"
     },
     "terms": {
       "title": "Phone terms",
@@ -150,7 +149,8 @@
         "device_lost_before_online": "The device didn't finish starting. Nothing was lost.",
         "save_timeout": "Saving took too long, so the device was stopped.",
         "provider_capacity": "The device provider isn't accepting new devices right now (its account has no free capacity). The team has been alerted — try again later."
-      }
+      },
+      "copilotDriving": "Copilot is using this phone"
     },
     "player": {
       "errors": {

@@ -466,6 +466,19 @@ onBeforeUnmount(() => {
   background: var(--ui-border);
 }
 
+/* In the left column of a wide panel (panel-page-split): the chips wrap instead of
+ * scrolling sideways, and the divider becomes a line break between the groups. */
+.panel-wide .panel-page-split .filter-rail {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  mask-image: none;
+}
+
+.panel-wide .panel-page-split .filter-rail-divider {
+  flex-basis: 100%;
+  height: 0;
+}
+
 .filter-rail-label {
   display: inline-flex;
   flex-shrink: 0;

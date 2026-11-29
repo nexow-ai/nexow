@@ -6,6 +6,7 @@
 // inside the group box; tab groups keep a working (read-only) tab strip.
 import type { AssetGroup, AssetWidget, ScreenPayload } from '~/marketplace/assetTypes'
 import type { SharedScreenWidgetMeta } from '~/types/sharedScreens'
+import { connectorPorts } from '~/utils/dashboard/connectorPath'
 
 const props = defineProps<{
   payload: ScreenPayload
@@ -22,6 +23,14 @@ const freeWidgets = computed(() =>
 // boxes (DOM order = paint order here), `over` after them.
 const boardUnder = computed(() => (props.payload.boardElements ?? []).filter((e) => !e.above))
 const boardOver = computed(() => (props.payload.boardElements ?? []).filter((e) => e.above))
+// What a connector can be attached to, by the ids/refs its ends name in the payload.
+// Same nominal size SharedBoardElement routes in, so the fan-out matches the routes.
+const boardPorts = computed(() => connectorPorts(props.payload.boardElements ?? [], boardBoxes.value, { w: 1440, h: 860 }))
+const boardBoxes = computed(() => new Map<string, { fx: number; fy: number; fw: number; fh: number }>([
+  ...props.payload.widgets.filter((w) => !w.groupRef).map((w) => [w.ref, w] as const),
+  ...props.payload.groups.map((g) => [g.ref, g] as const),
+  ...(props.payload.boardElements ?? []).map((e) => [e.id, e] as const)
+]))
 
 interface GroupEntry {
   group: AssetGroup
@@ -85,7 +94,7 @@ function activeMemberOf(entry: GroupEntry): AssetWidget {
         class="absolute"
         :style="boxStyle(e)"
       >
-        <ShareSharedBoardElement :element="e" />
+        <ShareSharedBoardElement :element="e" :boxes="boardBoxes" :ports="boardPorts.get(e.id)" />
       </div>
 
       <!-- Free widgets -->
@@ -174,7 +183,7 @@ function activeMemberOf(entry: GroupEntry): AssetWidget {
         class="absolute"
         :style="boxStyle(e)"
       >
-        <ShareSharedBoardElement :element="e" />
+        <ShareSharedBoardElement :element="e" :boxes="boardBoxes" :ports="boardPorts.get(e.id)" />
       </div>
     </div>
   </div>

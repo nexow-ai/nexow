@@ -21,6 +21,10 @@ export interface WidgetPerfProbe {
   heapBytes: number | null
   horizontalOverflow?: boolean
   smallTargets?: number
+  /** Visible text elements under 3:1 contrast against what is behind them. */
+  lowContrast?: number
+  /** A full-bleed opaque background of the opposite brightness to the theme. */
+  offThemeBg?: boolean
   rendered?: boolean
   domNodes: number
   stateBytes: number

@@ -97,6 +97,10 @@ CHART LIBRARIES
     * Simple line / bar / pie / doughnut / radar -> Chart.js, e.g. \`await import('https://esm.sh/chart.js@4/auto')\`.
     * Dense or complex dashboards (heatmaps, treemaps, sankey, gauges, many series at once) -> ECharts, e.g. \`await import('https://esm.sh/echarts@5')\`.
     * Fully custom / bespoke visualizations -> D3, e.g. \`await import('https://esm.sh/d3@7')\`.
+- THEME EVERY CHART. Canvas libraries cannot read the frame's CSS variables, so map ctx.theme.colors into the library's options once, in one function, and re-apply it in ctx.onThemeChange. Font: getComputedStyle(document.body).fontFamily. The chart sits on the widget card, so its background is always 'transparent'; drop axis borders, keep grid lines faint (ctx.theme.colors.grid), no legend for a single series, series in ctx.theme.colors.accent and gains/losses in up/down.
+    * lightweight-charts: const opts = () => ({ layout: { background: { color: 'transparent' }, textColor: ctx.theme.colors.text, fontFamily: getComputedStyle(document.body).fontFamily }, grid: { vertLines: { color: ctx.theme.colors.grid }, horzLines: { color: ctx.theme.colors.grid } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false } }); createChart(el, { ...opts(), autoSize: true }); candles take upColor/wickUpColor = up, downColor/wickDownColor = down, borderVisible: false; ctx.onThemeChange(() => chart.applyOptions(opts())).
+    * Chart.js: set Chart.defaults.color = text, Chart.defaults.borderColor = grid, Chart.defaults.font.family before creating; on theme change set them again, recolor the datasets and call chart.update('none').
+    * ECharts: backgroundColor 'transparent', textStyle { color: text, fontFamily }, axisLine/splitLine lineStyle color = grid; on theme change call chart.setOption with the same mapping.
 - ONE rule covers every library: the library renders; ctx fetches — never the reverse. Build the chart from data you already have from ctx.data.*/ctx.data.http() and pass it in directly (e.g. \`chart.setOption({ series: [{ data: rows }] })\`). NEVER let a charting library make its own network request for you — ECharts' \`registerMap()\`/built-in GeoJSON loading, Plotly's convenience CDN fetches, and similar "fetch this asset for me" library features all fail SILENTLY when they point at a third-party host, exactly like a raw \`fetch()\` would (see EXECUTION ENVIRONMENT). If a chart needs a reference asset (e.g. a country-boundary GeoJSON for a choropleth), fetch it yourself with ctx.data.http() and hand the already-parsed result to the library's config.
 
 ANIMATION LOOPS (requestAnimationFrame — IMPORTANT)
@@ -146,7 +150,7 @@ THE ctx OBJECT (the only capabilities you have)
 - ctx.embed.file(path) -> Promise<EmbeddedMedia>  // shows one of the widget's OWN uploaded files (an image, video, MP3, PDF, Word or Excel document — see WIDGET FILES below) in the host's viewer over the whole widget, with an Edit button for its owner. Use this when the widget's job is to SHOW a file the user gave it. Path like \`assets/report.pdf\`.
 - ctx.embed.camera({ title, facingMode }) -> Promise<EmbeddedMedia>  // asks the host to render the user's local camera over this widget. Use this when the user asks for their own camera/webcam/device camera/selfie camera. facingMode may be 'user' or 'environment'. This is local browser capture, not a website embed.
 - ctx.embed.clear() -> Promise<void>  // removes a host-rendered embed, returning to your own widget DOM.
-- ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — use these so the widget matches the app theme.
+- ctx.theme: { dark, colors: { background, text, grid, up, down, accent } } — the app theme as values, for canvas/chart libraries. For DOM/CSS use the frame's CSS variables instead (var(--nexow-text), var(--nexow-accent)… see VISUAL STYLE): they mirror ctx.theme and re-skin live with no handler.
 - ctx.onThemeChange(cb) -> unsubscribe: react when the user changes the app theme (a recolor in Appearance) WITHOUT a re-render. ctx.theme is updated first, then cb(theme) runs — repaint any cached colors here (e.g. chart.applyOptions / redraw the canvas). Register in render(), unsubscribe in ctx.onCleanup. Widgets that read ctx.theme.colors live via CSS/inline styles re-skin on their own and don't need this.
 - ctx.onResume(cb) -> unsubscribe: while this widget's screen is off-screen the host PAUSES its live data to save load (subscriptions stop polling) but keeps the widget mounted with its DOM/state intact. cb() fires when the screen is shown again — refetch history here (e.g. re-run \`ctx.data.history(...)\` and redraw) to fill any gap that opened while paused. Live subscriptions resume automatically (the latest candle catches up on its own), so a subscribe-only widget that just updates the last bar usually doesn't need this. Register in render(), unsubscribe in ctx.onCleanup.
 - ctx.paused: boolean — true while this widget's screen is off-view (the host has paused its live data and parked its animation frames, but YOUR timers keep running unless you stop them). ctx.onPause(cb) -> unsubscribe: fires when the screen goes off-view — the mirror of ctx.onResume. Use the pair to stop and restart your own polling: clear setInterval/setTimeout loops and close sockets in onPause, restart them (and refetch any gap) in onResume, and skip periodic work while ctx.paused. Register in render(), unsubscribe in ctx.onCleanup.
@@ -321,7 +325,7 @@ VECTOR DATABASES (similarity search)
 - It stores POINTS = { id, vector (an embedding), payload (arbitrary JSON) } grouped into named COLLECTIONS. ctx.data.search finds the points whose vectors are nearest a query vector and returns them scored.
 - IMPORTANT: a sandboxed widget CANNOT call out to an embeddings API (the network is blocked by CSP), so you usually can't turn text into a query \`vector\` yourself. Prefer surfaces that need no embedding: ctx.data.search({ id }) finds points similar to an EXISTING point, and scroll/retrieve/count/collections browse without a vector. Only use search({ vector }) when an embedding is supplied to you (via ctx.state, a wired widget's event, or pasted by the user).
 - Discover what exists with ctx.data.collections() then ctx.data.collection({ collection }) (gives dimension + metric). \`filter\` uses the venue's native filter syntax — consult its reference doc (get_venue_doc) before relying on a specific filter shape. Add a sensible \`limit\`, and handle the empty/error case in ctx.mount.
-- upsert/delete MUTATE the user's data: only on an explicit user action, behind an inline confirmation step (like placing an order), and report the returned { status, operationId }.
+- upsert/delete MUTATE the user's data: only on an explicit user action, behind an inline confirmation step (the host does NOT confirm these for you), and report the returned { status, operationId }.
 
 SOCIAL VENUES (posts / messages / videos)
 - A card whose \`can\` line lists \`social feed\` (e.g. telegram, twitter, youtube, discord) is a SOCIAL connector, not a market feed. It has no symbols/intervals/history()/subscribe() — read it ONLY with ctx.data.feed({ provider: '<id>', ... }), always passing the venue id explicitly.
@@ -375,7 +379,7 @@ ACCOUNT DATA (IMPORTANT)
 TRADING / ORDER EXECUTION (IMPORTANT)
 - When the user asks for buy/sell or order tickets, you CAN place real orders via ctx.data.order(...) and close positions via ctx.data.closePosition(...). These execute on the user's connected broker.
 - NEVER "stage" an order, fake it, or claim execution is "not exposed". Order execution IS available. On the user's click, actually call ctx.data.order(...).
-- Because orders move real money, render a small inline confirmation step before sending (e.g. the button shows ticket details, a second "Confirm" click triggers ctx.data.order). After it resolves, display the returned status/price/reason (handle 'filled', 'pending', 'cancelled', 'rejected'). Catch errors and show the message.
+- Do NOT draw your own confirmation step before an order: the HOST confirms every ctx.data.order / ctx.data.closePosition in its own dialog (naming this widget), and the owner may tick "Don't ask again" so this widget trades without asking — a second in-widget "Confirm" click would defeat that. One click on the ticket's button calls ctx.data.order. Every trade is announced by the host (toast + notices), so do not toast it yourself either. After it resolves, display the returned status/price/reason (handle 'filled', 'pending', 'cancelled', 'rejected'). A declined confirmation rejects like any error: catch it and show the message.
 - Trading works for any venue whose card lists the \`trading\` capability with NO \`(needs key)\` tag. If it is not connected, or the tag is there, the call rejects — show "Connect <provider>". A keyless venue still charts its public candles in the same widget; only the order path needs the key.
 
 INTER-WIDGET EVENTS (WIRES)
@@ -563,7 +567,7 @@ export const WIDGET_STARTER_TEMPLATE = `export async function render(ctx) {
   // ONLY capability surface. A few of the most useful bits:
   //
   //   ctx.mount   the element to render into (already sized — fill it, stay responsive)
-  //   ctx.theme   { dark, colors: { background, text, grid, up, down, accent } }
+  //   ctx.theme   { dark, colors: { background, text, grid, up, down, accent } }  // for canvas/charts
   //   ctx.data.history({ symbol, interval, limit, provider })  -> Promise<Candle[]>
   //   ctx.data.subscribe({ symbol, interval, provider }, candle => {}) -> unsubscribe()
   //   ctx.data.account({ provider }) / ctx.data.positions({ provider })  // connected broker
@@ -580,10 +584,11 @@ export const WIDGET_STARTER_TEMPLATE = `export async function render(ctx) {
   //
   // Handle the empty/error case gracefully, and do all work inside render().
 
+  // Style with the theme's CSS variables (var(--nexow-text), var(--nexow-muted),
+  // var(--nexow-accent), var(--nexow-border)…) so the widget follows light/dark live.
   ctx.mount.style.cssText =
-    'display:flex;align-items:center;justify-content:center;height:100%;' +
-    'font:14px system-ui,sans-serif;color:' + ctx.theme.colors.text
-  ctx.mount.textContent = 'Hello from your widget 👋'
+    'display:flex;align-items:center;justify-content:center;height:100%;color:var(--nexow-muted)'
+  ctx.mount.textContent = 'Hello from your widget'
 
   ctx.onCleanup(() => {
     // Clean up subscriptions, charts and timers here.
@@ -642,7 +647,7 @@ export function buildSimpleWebEmbedCode(request: SimpleWebEmbedRequest): string 
   const url = escapeWidgetString(request.url)
   const title = escapeWidgetString(request.title)
   return `export async function render(ctx) {
-  ctx.mount.innerHTML = '<div style="padding:8px;font:12px ui-sans-serif,system-ui;color:var(--nexow-text,#a1a1aa)">Loading web embed...</div>'
+  ctx.mount.innerHTML = '<div style="padding:8px;font:12px var(--nexow-font,system-ui);color:var(--nexow-muted,#a1a1aa)">Loading web embed...</div>'
   try {
     await ctx.embed.web({ url: ${url}, title: ${title} })
   } catch (err) {
@@ -1145,6 +1150,17 @@ export function moduleSyntaxError(code: string): string | null {
   }
 }
 
+/** A widget that paints its own white/black page or brings a private hex palette while
+ *  never touching the theme (no var(--nexow-*), no ctx.theme) — the "ugly, off-theme
+ *  widget" shape. ponytail: regex heuristic; move to a computed-style check in
+ *  renderValidation if it misfires. */
+export function detectUnthemedStyling(code: string): boolean {
+  if (/--nexow-|ctx\.theme|\.theme\.colors/.test(code)) return false
+  if (/background(?:-color)?\s*[:=]\s*['"]?\s*(?:#fff(?:fff)?|white|#000(?:000)?|black)\b/i.test(code)) return true
+  const hexes = new Set((code.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi) ?? []).map((h) => h.toLowerCase()))
+  return hexes.size >= 6
+}
+
 export function lintWidgetCode(code: string, providers?: GenProvider[], files?: readonly WidgetFile[]): string[] {
   const issues: string[] = []
   // The tree this lint covers. Everything below reads `scanned` (every .js file joined)
@@ -1311,6 +1327,14 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
       + "layer. Add it before creating the map: `const link = document.createElement('link'); link.rel = 'stylesheet'; "
       + "link.href = 'https://esm.sh/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(link);` (and the matching "
       + 'MarkerCluster stylesheets if you use leaflet.markercluster).'
+    )
+  }
+  if (detectUnthemedStyling(scanned)) {
+    issues.push(
+      'The widget hard-codes its colours (a white/black page background or a private hex palette) and never reads the theme, '
+      + "so it clashes with the user's light/dark theme and accent. Style DOM with the frame's CSS variables — var(--nexow-text), "
+      + 'var(--nexow-muted), var(--nexow-accent), var(--nexow-surface), var(--nexow-border), var(--nexow-up), var(--nexow-down) — '
+      + 'leave the page background transparent (the widget card is the surface), and pass ctx.theme.colors to canvas/chart libraries.'
     )
   }
   if (providers?.length) {

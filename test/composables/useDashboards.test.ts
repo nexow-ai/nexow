@@ -437,6 +437,27 @@ describe('useDashboards', () => {
     expect(img).toMatchObject(pinned)
   })
 
+  it('applyAutoLayout leaves a standing board alone and composes the widgets clear of it', () => {
+    const { addDashboard, addWidget, applyAutoLayout, setCanvasSize } = useDashboards()
+    setCanvasSize(1440, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    // A diagram over the first screen: boxes and a connector between them.
+    d.boardElements = [
+      { id: 'a', kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.1 },
+      { id: 'b', kind: 'rect', fx: 0.5, fy: 0.4, fw: 0.2, fh: 0.1 },
+      { id: 'c', kind: 'arrow', fx: 0.3, fy: 0.15, fw: 0.2, fh: 0.3, from: { id: 'a' }, to: { id: 'b' } }
+    ]
+    const before = JSON.stringify(d.boardElements)
+    for (const w of d.widgets) Object.assign(w, { fx: 0.2, fy: 0.2, fw: 0.2, fh: 0.2 })
+
+    expect(applyAutoLayout('auto', d.id)).toBeGreaterThan(0)
+    expect(JSON.stringify(d.boardElements)).toBe(before)
+    // The widgets now sit right of the board, not on it.
+    for (const w of d.widgets) expect(w.fx).toBeGreaterThanOrEqual(0.7)
+  })
+
   it('swapBoxes trades the full rects of two free widgets (reflow arrange)', () => {
     const { addDashboard, addWidget, arrangeWidgets, swapBoxes, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)
@@ -968,9 +989,9 @@ describe('useDashboards', () => {
     zoomCanvas(-1, d.id)
     expect(d.zoom).toBe(0.9)
     for (let i = 0; i < 20; i++) zoomCanvas(-1, d.id)
-    expect(d.zoom).toBe(0.3)
-    for (let i = 0; i < 40; i++) zoomCanvas(1, d.id)
-    expect(d.zoom).toBe(2)
+    expect(d.zoom).toBe(0.1)
+    for (let i = 0; i < 60; i++) zoomCanvas(1, d.id)
+    expect(d.zoom).toBe(4)
 
     resetCanvasZoom(d.id)
     expect(d.zoom).toBe(1)
@@ -1638,6 +1659,44 @@ describe('useDashboards — orphan recovery refuses to run on a stale layout', (
 // Whiteboard annotation layer: elements are NOT widgets — they live in the
 // screen's boardElements array, overlap freely and never touch widget records.
 describe('useDashboards — board elements', () => {
+  it('removing a box removes the connectors bound to it, in one undo step', async () => {
+    const { addDashboard, addBoardElement, removeBoardElement, applyBoardPlan, setCanvasSize, undo } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const a = addBoardElement({ kind: 'rect' }, d.id)!
+    const b = addBoardElement({ kind: 'rect' }, d.id)!
+    applyBoardPlan({
+      adds: [{ element: { kind: 'arrow', fx: 0, fy: 0, fw: 0.1, fh: 0.1, from: { id: a }, to: { id: b } } }],
+      updates: [],
+      removes: []
+    }, d.id)
+    expect(d.boardElements).toHaveLength(3)
+    removeBoardElement(d.id, a)
+    expect(d.boardElements!.map((e) => e.id)).toEqual([b])
+    await undo()
+    const after = useDashboards().dashboards.value.find((x) => x.id === d.id)!
+    expect(after.boardElements).toHaveLength(3)
+  })
+
+  it('applyBoardPlan binds connectors to boxes added in the same batch by ref', () => {
+    const { addDashboard, applyBoardPlan, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    const out = applyBoardPlan({
+      adds: [
+        // The connector comes FIRST: its target ids are minted before anything lands.
+        { element: { kind: 'arrow', fx: 0, fy: 0, fw: 0.1, fh: 0.1, from: { id: 'ref:x', side: 'r' }, to: { id: 'ref:y' } } },
+        { ref: 'x', element: { kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.1, fh: 0.1 } },
+        { ref: 'y', element: { kind: 'rect', fx: 0.5, fy: 0.1, fw: 0.1, fh: 0.1 } }
+      ],
+      updates: [],
+      removes: []
+    }, d.id)!
+    const arrow = d.boardElements![0]!
+    expect(arrow.from).toEqual({ id: out.ids[1], side: 'r' })
+    expect(arrow.to).toEqual({ id: out.ids[2] })
+  })
+
   it('addBoardElement drops an element centred on the given point', () => {
     const { addDashboard, addBoardElement, setCanvasSize } = useDashboards()
     setCanvasSize(1000, 800)

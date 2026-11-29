@@ -20,7 +20,10 @@ import type { WidgetAppEngine } from '~~/server/utils/widgetApps/engine'
 import type { DeploymentRow, JobRow } from '~~/server/utils/widgetApps/deployments'
 import { makeFakeDb, rowsIn, type Row } from './fakeAppDb'
 
-const db = makeFakeDb(['widget_app_jobs', 'widget_app_deployments', 'widget_app_runs', 'widget_app_signals'])
+const db = makeFakeDb(['widget_app_jobs', 'widget_app_deployments', 'widget_app_runs', 'widget_app_signals', 'user_docs'])
+// A pause also reaches the owner as a push; no real push service in a unit test.
+const push = vi.hoisted(() => ({ calls: [] as unknown[][] }))
+vi.mock('~~/server/utils/pushSender', () => ({ pushToUser: vi.fn(async (...args: unknown[]) => { push.calls.push(args); return { sent: 1 } }) }))
 const PREV = process.env.NUXT_WIDGET_APPS_SIGNING_KEY
 
 type Runner = typeof import('~~/server/utils/widgetApps/jobRunner')
@@ -203,6 +206,18 @@ describe('announceAppPause', () => {
     expect(rowsIn(db, 'widget_app_signals')[0]).toMatchObject({ topic: 'app.paused', delivery: 'notify', payload: expect.objectContaining({ reason: 'plan', app: 'Quotes', slug: 'quotes' }) })
     const broken = { ...db.client, from: () => { throw new Error('boom') } }
     await expect(runner.announceAppPause(broken as never, deployment(), {})).resolves.toBeUndefined()
+  })
+
+  // The signal row alone reached nobody: the owner hears it in Notices (and a push),
+  // even with the app closed — "my agents stopped" is not something to find out later.
+  it('puts the pause in the owner\'s Notices and pushes it, naming the agent that kept failing', async () => {
+    push.calls = []
+    await runner.announceAppPause(db.client, deployment(), { reason: 'failing', job: 'agent:trader', failures: 10, error: 'venue down' })
+    const notice = rowsIn(db, 'user_docs').find((d) => d.collection === 'notice')!
+    expect(notice).toMatchObject({ user_id: 'alice', origin: 'server:widget-app' })
+    expect(notice.data).toMatchObject({ kind: 'alert', level: 'warn', source: 'widget-app', title: 'Quotes paused' })
+    expect(notice.data.description).toMatch(/^Agent trader failed 10 times in a row: venue down/)
+    expect(push.calls[0]![2]).toMatchObject({ title: 'Quotes paused', topic: 'alerts', url: '/?widget=w1' })
   })
 })
 

@@ -99,6 +99,9 @@ describe('plainWidgetChat — what a stored turn is allowed to keep', () => {
     const [auto, typed] = plainWidgetChat([msg('m1', { auto: true }), msg('m2')])
     expect(auto!.auto).toBe(true)
     expect(typed!.auto).toBeUndefined()
+    // A prompt the Copilot sent stays the Copilot's after a reload.
+    const [sent] = plainWidgetChat([msg('m3', { via: 'copilot' })])
+    expect(sent!.via).toBe('copilot')
   })
 
   it('keeps a failure\'s detail, so a reload does not turn it back into "check your connection"', () => {

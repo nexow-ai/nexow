@@ -33,9 +33,10 @@ import {
   type PxRect,
   type SizePreset
 } from '~/utils/dashboard/layout'
-import { clampCanvasZoom } from '~/utils/dashboard/zoom'
-import { createCanvasElement, type CanvasElementInput } from '~/copilot/canvasElement'
+import { CANVAS_ZOOM_MAX, clampCanvasZoom } from '~/utils/dashboard/zoom'
+import { planElementOps, type ElementsPlan } from '~/copilot/canvasElements'
 import type { BoardElement } from '~/utils/dashboard/boardElement'
+import { applyElementsPlan, normalizeBoardOrigin } from '~/utils/dashboard/boardPlan'
 import {
   assertEditable,
   mutateLayout,
@@ -397,7 +398,7 @@ export async function setLayoutScreenZoom(
   zoom: number,
   opts?: LayoutOpOptions
 ): Promise<LayoutOpResult & { name: string, zoom: number }> {
-  const z = clampCanvasZoom(Number.isFinite(zoom) && zoom > 3 ? zoom / 100 : zoom)
+  const z = clampCanvasZoom(Number.isFinite(zoom) && zoom > CANVAS_ZOOM_MAX ? zoom / 100 : zoom)
   let name = ''
   const out = await transact(db, userId, (layout) => {
     const { screen } = findScreen(layout, screenId)
@@ -432,23 +433,46 @@ export async function setLayoutScreenScroll(
   return { rev: out.rev, changed: out.changed, summary: `Set scrolling on "${name}": ${[axes.x !== undefined ? `horizontal ${axes.x ? 'on' : 'off'}` : '', axes.y !== undefined ? `vertical ${axes.y ? 'on' : 'off'}` : ''].filter(Boolean).join(', ')}.` }
 }
 
-/** One layout transaction, with the same board factory and defaults as manual
- *  insertion. The server is the sole writer during a platform run. */
-export async function insertLayoutCanvasElement(
-  db: Db, userId: string, screenId: string, input: CanvasElementInput, opts?: LayoutOpOptions
-): Promise<LayoutOpResult & { element: BoardElement }> {
-  const id = crypto.randomUUID()
-  const out = await transact(db, userId, layout => {
+/**
+ * `canvas_elements` on the server: plan the batch against the screen as it is in the
+ * blob and write it in the SAME transaction, so the boxes a connector was routed against
+ * are the boxes it lands next to. Mirrors useDashboards.applyBoardPlan (same planner,
+ * same apply), minus the undo step a server write has no stack for.
+ */
+export async function applyLayoutBoardOps(
+  db: Db, userId: string, screenId: string, ops: unknown, opts?: LayoutOpOptions
+): Promise<LayoutOpResult & { plan: ElementsPlan, ids: string[], updated: number, removed: number, elements: BoardElement[] }> {
+  // A holder: a focus- or list-only batch reads without writing (the edit returns null).
+  const held: { plan?: ElementsPlan, ids: string[], updated: number, removed: number, elements: BoardElement[], name: string } =
+    { ids: [], updated: 0, removed: 0, elements: [], name: '' }
+  const out = await transact(db, userId, (layout) => {
     const { screen } = findScreen(layout, screenId)
     assertEditable(screen)
-    assertUnlocked(screen, 'insert an element')
-    const above = input.above ?? (screen.widgets.some(w => !w.hidden && !w.groupId) || !!screen.groups?.length)
-    const element = createCanvasElement({ ...input, above }, id, SERVER_BOUNDS, typeof screen.zoom === 'number' ? screen.zoom : 1)
-    ;(screen.boardElements ??= []).push(element)
-    return { element, name: screen.name }
+    const list = screen.boardElements ?? []
+    const others = [
+      ...screen.widgets.filter((w) => !w.groupId && !w.hidden).map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh })),
+      ...(screen.groups ?? []).map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh }))
+    ]
+    const plan = planElementOps(ops, list, SERVER_BOUNDS, others)
+    Object.assign(held, { plan, elements: list, name: screen.name, ids: [], updated: 0, removed: 0 })
+    if (!plan.adds.length && !plan.updates.length && !plan.removes.length) return null
+    assertUnlocked(screen, 'draw on its board')
+    const done = applyElementsPlan((screen.boardElements ??= list), plan, () => crypto.randomUUID())
+    normalizeBoardOrigin(screen)
+    Object.assign(held, done, { elements: screen.boardElements })
+    return true
   }, opts)
-  const element = out.value!.element
-  return { rev: out.rev, changed: out.changed, element, summary: `Inserted ${element.kind} [${id}] on "${out.value!.name}".` }
+  const parts = [held.ids.length ? `added ${held.ids.length}` : '', held.updated ? `updated ${held.updated}` : '', held.removed ? `removed ${held.removed}` : ''].filter(Boolean)
+  return {
+    rev: out.rev,
+    changed: out.changed,
+    plan: held.plan!,
+    ids: held.ids,
+    updated: held.updated,
+    removed: held.removed,
+    elements: held.elements,
+    summary: parts.length ? `Board on "${held.name}": ${parts.join(', ')}.` : 'Nothing changed.'
+  }
 }
 
 // ───────────────────────────── widgets ───────────────────────────────────

@@ -22,7 +22,8 @@ import { MIN_PX, PHONE_REAL_PX, presetAspect } from '~/utils/dashboard/layout'
 
 // The handset BODY's aspect (bezel, status line and chin around a 9:20 screen).
 const ASPECT = presetAspect('phone')!
-const CHROME = 30
+// The header floats over a phone, so the box is the handset alone.
+const CHROME = 0
 const CANVAS = { w: 1200, h: 800 }
 
 function px(w: { fw: number; fh: number; fx: number; fy: number }) {

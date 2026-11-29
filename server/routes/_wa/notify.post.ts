@@ -7,9 +7,9 @@
 // open. Push is the extra that reaches a closed app and must never fail the call.
 
 import { defineEventHandler } from 'h3'
-import type { Json } from '~/types/database.types'
-import { NOTICE_KINDS, buildNoticeEvent, type NoticeKind } from '~/account/noticeEvent'
+import { NOTICE_KINDS, type NoticeKind } from '~/account/noticeEvent'
 import type { NotifyLevel } from '~/utils/notify'
+import { writeNotice } from '../../utils/notices'
 import { pushToUser } from '../../utils/pushSender'
 import { WaRefusal, defineWaRoute } from '../../utils/widgetApps/waAuth'
 
@@ -45,31 +45,19 @@ export default defineEventHandler(defineWaRoute('notify', async ({ body, deploym
     ? notice.url
     : (deployment.widget_id ? `/?widget=${encodeURIComponent(deployment.widget_id)}` : '/')
 
-  const id = crypto.randomUUID()
-  const row = buildNoticeEvent(
-    {
+  let id: string
+  try {
+    ({ id } = await writeNotice(supabase, userId, {
       level,
       kind,
       source: 'widget-app',
       title,
       description: message || undefined,
       meta: { ...scalarMeta(notice.data), deploymentId: deployment.id, app: manifest.slug }
-    },
-    id,
-    Date.now()
-  )
-  const { error } = await supabase.from('user_docs').upsert(
-    {
-      user_id: userId,
-      collection: 'notice',
-      doc_id: id,
-      data: row as unknown as Json,
-      deleted: false,
-      origin: 'server:widget-app'
-    },
-    { onConflict: 'user_id,collection,doc_id' }
-  )
-  if (error) throw new WaRefusal(200, `notice write failed: ${error.message}`, 'dbError')
+    }, 'server:widget-app'))
+  } catch (err) {
+    throw new WaRefusal(200, err instanceof Error ? err.message : String(err), 'dbError')
+  }
 
   const push = await pushToUser(supabase, userId, {
     title,

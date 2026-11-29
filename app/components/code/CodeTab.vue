@@ -5,7 +5,8 @@ import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'
 import { languageForPath } from '~/components/code/codeLang'
 import { notify } from '~/utils/notify'
 import { UPLOAD_EXTENSIONS, type UploadedFile } from '~/widgets/upload'
-import { zipSlug, zipTextFiles, type ZipEntry } from '~/widgets/zip'
+import { useWidgetDownload } from '~/composables/widgets/useWidgetDownload'
+import { zipSlug } from '~/widgets/zip'
 import {
   assetDisplayPath,
   assetExtensions,
@@ -16,7 +17,7 @@ import {
   type AssetChange,
   type AssetPointer
 } from '~/widgets/assets'
-import { assetBytes, putAsset } from '~/widgets/assetStore'
+import { putAsset } from '~/widgets/assetStore'
 import { assetErrorMessage } from '~/files/fileWidgetTree'
 import { ownsAsset } from '~/files/ownership'
 import { README_PATH } from '~/widgets/docs'
@@ -265,14 +266,14 @@ onBeforeUnmount(() => {
 // A widget is a repo, and a repo you can only edit one file at a time through a browser
 // textarea is a repo you cannot actually work with. These two buttons are the doors:
 // text files in, the whole tree out.
-const { saveFile, openFiles } = useFilePicker()
+const { openFiles } = useFilePicker()
 const downloading = ref(false)
 // The parent's `uploading` only goes true once the emit lands, so it cannot cover the
 // picker-open window. This does.
 const picking = ref(false)
 
-/** The archive's name, and the single folder inside it — so extracting `sun-clock.zip`
- *  gives you `sun-clock/index.js` rather than loose files in ~/Downloads. */
+const { download } = useWidgetDownload()
+/** The archive's name, shown in the button's tooltip — the same slug the download uses. */
 const archiveName = computed(() => zipSlug(props.widgetTitle))
 
 /**
@@ -284,31 +285,7 @@ async function onDownload() {
   if (downloading.value) return
   downloading.value = true
   try {
-    // An uploaded file goes in as ITSELF (`assets/report.pdf`), not as its pointer — the
-    // archive is the widget as someone would want it on disk. One it can't read (a private
-    // file of someone else's) keeps its pointer, so nothing silently disappears.
-    const entries: ZipEntry[] = await Promise.all(files.value.map(async (f): Promise<ZipEntry> => {
-      const asset = isAssetPointerPath(f.path) ? findAsset([f], f.path) : null
-      if (!asset) return { path: f.path, text: f.code }
-      try {
-        return { path: assetDisplayPath(f.path), text: '', data: new Uint8Array(await assetBytes(asset.pointer)) }
-      } catch {
-        return { path: f.path, text: f.code }
-      }
-    }))
-    const bytes = zipTextFiles(entries, { prefix: archiveName.value })
-    const outcome = await saveFile(
-      new Blob([bytes as BlobPart], { type: 'application/zip' }),
-      {
-        suggestedName: `${archiveName.value}.zip`,
-        mimeType: 'application/zip',
-        extensions: ['.zip'],
-        pickerId: 'widget-source'
-      }
-    )
-    if (outcome === 'failed') {
-      notify({ level: 'error', title: t('widget.code.downloadFailed'), force: true })
-    }
+    await download(files.value, props.widgetTitle)
   } finally {
     downloading.value = false
   }

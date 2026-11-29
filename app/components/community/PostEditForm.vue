@@ -15,15 +15,17 @@ const emit = defineEmits<{
 
 <template>
   <div class="flex flex-col gap-1.5">
-    <UTextarea
-      :model-value="props.modelValue"
-      :rows="3"
-      autoresize
-      variant="none"
-      class="w-full rounded-lg border border-default bg-default px-2 py-1.5"
-      :maxrows="8"
-      @update:model-value="emit('update:modelValue', $event)"
-    />
+    <CommunityMentionHighlight :value="props.modelValue">
+      <UTextarea
+        :model-value="props.modelValue"
+        :rows="3"
+        autoresize
+        variant="none"
+        class="w-full rounded-lg border border-default bg-default px-2 py-1.5"
+        :maxrows="8"
+        @update:model-value="emit('update:modelValue', $event)"
+      />
+    </CommunityMentionHighlight>
     <div class="flex items-center justify-end gap-1">
       <AccountMessagesEmojiTrigger
         side="top"

@@ -30,6 +30,9 @@ interface OrderRequest {
   units?: number
   type?: string
   price?: number
+  // The widget asking (broker kinds), and the auto-trade consent kind.
+  widgetId?: string
+  maxOrdersPerRun?: number
   // Public-widget kinds (roomJoin / walletAddress / walletTransfer).
   widgetTitle?: string
   audience?: string | null
@@ -62,6 +65,10 @@ state.resolveCurrent = vi.fn()
 // are declined rather than left hanging — see useOrderConfirm.
 state.unregister = vi.fn()
 state.registerConfirmHost = vi.fn(() => state.unregister)
+
+// The auto-trade consent the dialog grants (WidgetRecord.autoTrade, via ~/widgets/autoTrade).
+const autoTrade = vi.hoisted(() => ({ allow: vi.fn(async (_id: string) => undefined) }))
+vi.mock('~/widgets/autoTrade', () => ({ allowAutoTrade: autoTrade.allow }))
 
 vi.mock('~/composables/widgets/useOrderConfirm', () => ({
   useOrderConfirm: () => ({
@@ -243,6 +250,79 @@ describe('OrderConfirmHost', () => {
 
       wrapper.findComponent({ name: 'UiModal' }).vm.$emit('update:open', true)
       expect(state.resolveCurrent).not.toHaveBeenCalled()
+    })
+  })
+
+  // With several trading widgets on screen, "a widget" is not enough to consent to:
+  // the dialog names the one asking, and lets the user stop being asked by it.
+  describe('which widget is trading, and "don\'t ask again"', () => {
+    const flush = () => new Promise((r) => setTimeout(r, 0))
+    const remember = () => body().querySelector('button[role="checkbox"]') as HTMLElement | null
+
+    it('names the widget first, in the table and in the sentence', async () => {
+      const wrapper = await mount()
+      state.current.value = order({ widgetId: 'w-1', widgetTitle: 'BTC Desk' })
+      await wrapper.vm.$nextTick()
+
+      expect(Object.keys(fields())[0]).toBe('Widget')
+      expect(fields().Widget).toBe('BTC Desk')
+      expect(body().textContent).toContain('BTC Desk is requesting to')
+    })
+
+    it('offers "don\'t ask again" only for a widget\'s own order — never the Copilot\'s', async () => {
+      const wrapper = await mount()
+      state.current.value = order({ widgetId: 'w-1', widgetTitle: 'BTC Desk' })
+      await wrapper.vm.$nextTick()
+      expect(remember()).not.toBeNull()
+
+      state.current.value = order({ widgetId: 'w-1', widgetTitle: 'BTC Desk', origin: 'copilot' })
+      await wrapper.vm.$nextTick()
+      expect(remember()).toBeNull()
+
+      state.current.value = order()
+      await wrapper.vm.$nextTick()
+      expect(remember()).toBeNull()
+    })
+
+    it('ticking it shows the risk warning, and confirming grants the widget auto-trading BEFORE answering', async () => {
+      const wrapper = await mount()
+      state.current.value = order({ widgetId: 'w-1', widgetTitle: 'BTC Desk' })
+      await wrapper.vm.$nextTick()
+      expect(body().querySelector('[data-testid="auto-trade-risk"]')).toBeNull()
+
+      remember()!.click()
+      await wrapper.vm.$nextTick()
+      expect(body().querySelector('[data-testid="auto-trade-risk"]')?.textContent).toContain('BTC Desk')
+
+      clickButton('Place order')
+      await flush()
+      expect(autoTrade.allow).toHaveBeenCalledWith('w-1')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(true)
+      expect(autoTrade.allow.mock.invocationCallOrder[0]!).toBeLessThan(state.resolveCurrent.mock.invocationCallOrder[0]!)
+    })
+
+    it('a plain confirm grants nothing', async () => {
+      const wrapper = await mount()
+      state.current.value = order({ widgetId: 'w-1', widgetTitle: 'BTC Desk' })
+      await wrapper.vm.$nextTick()
+
+      clickButton('Place order')
+      await flush()
+      expect(autoTrade.allow).not.toHaveBeenCalled()
+      expect(state.resolveCurrent).toHaveBeenCalledWith(true)
+    })
+
+    it('the trade & risk warning for a widget\'s agents grants on "Allow auto-trading"', async () => {
+      const wrapper = await mount()
+      state.current.value = { kind: 'autoTrade', widgetId: 'w-2', widgetTitle: 'Agents Desk', maxOrdersPerRun: 2 }
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('Allow auto-trading?')
+      expect(body().querySelector('[data-testid="auto-trade-risk"]')?.textContent).toContain('at most 2 order')
+      clickButton('Allow auto-trading')
+      await flush()
+      expect(autoTrade.allow).toHaveBeenCalledWith('w-2')
+      expect(state.resolveCurrent).toHaveBeenCalledWith(true)
     })
   })
 

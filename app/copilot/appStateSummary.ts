@@ -12,6 +12,9 @@
 
 import { activeWorkspace, type AppTree } from './appActions'
 
+
+/** Board elements named in the per-turn state; a bigger board is paged with op "list". */
+const BOARD_STATE_MAX = 60
 export interface AppStateSnapshot {
   tree: AppTree
   /** Open panels (surface ids) and the tab each shows. */
@@ -66,8 +69,8 @@ export function formatAppState(s: AppStateSnapshot, max = APP_STATE_MAX_CHARS): 
   )
 
   if (s.board?.length) {
-    const shown = s.board.slice(0, 12).map((e) => `${e.kind}${e.text ? ` "${e.text.replace(/\s+/g, ' ').slice(0, 18)}"` : ''} [${e.id} ${e.at}]`)
-    lines.push(`Board elements: ${shown.join(', ')}${s.board.length > 12 ? ` … +${s.board.length - 12}` : ''}`)
+    const shown = s.board.slice(0, BOARD_STATE_MAX).map((e) => `${e.kind}${e.text ? ` "${e.text.replace(/\s+/g, ' ').slice(0, 18)}"` : ''} [${e.id} ${e.at}]`)
+    lines.push(`Board elements: ${shown.join(', ')}${s.board.length > BOARD_STATE_MAX ? ` … +${s.board.length - BOARD_STATE_MAX} more (canvas_elements op "list")` : ''}`)
   }
 
   const tree = s.tree.workspaces
@@ -77,7 +80,9 @@ export function formatAppState(s: AppStateSnapshot, max = APP_STATE_MAX_CHARS): 
   if (screen?.boardElements?.length) {
     // Keep user-authored text/URLs out of this trusted navigation readout. The
     // insertion result returns the exact element; look can inspect its content.
-    lines.push(`Canvas elements: ${screen.boardElements.map(el => `${el.kind} [${el.id}] at ${el.fx},${el.fy} size ${el.fw},${el.fh}${el.above ? ' above widgets' : ''}`).join('; ')}`)
+    const els = screen.boardElements
+    const r2 = (n: number) => Math.round(n * 100) / 100
+    lines.push(`Canvas elements: ${els.slice(0, BOARD_STATE_MAX).map(el => `${el.kind} [${el.id}] at ${r2(el.fx)},${r2(el.fy)} size ${r2(el.fw)},${r2(el.fh)}${el.above ? ' above widgets' : ''}`).join('; ')}${els.length > BOARD_STATE_MAX ? ` … +${els.length - BOARD_STATE_MAX} more (canvas_elements op "list")` : ''}`)
   }
   if (screen) lines.push(`Canvas: ${screen.locked ? 'locked' : 'unlocked'}, zoom ${Math.round((screen.zoom ?? 1) * 100)}%, scrolling horizontal ${screen.allowXScroll !== false ? 'on' : 'off'}, vertical ${screen.allowYScroll !== false ? 'on' : 'off'}.`)
   if(s.tree.panels?.length)lines.push(`Custom panel widgets: ${s.tree.panels.map(panel=>`${panel.title} [panel:${panel.id}] (${panel.open ? 'open' : 'closed'}; widget ${panel.widgetId})`).join(', ')}`)

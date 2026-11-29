@@ -6,9 +6,12 @@ import {
   buildGenerationPrompt,
   buildRepairPrompt,
   lintWidgetCode,
+  detectUnthemedStyling,
+  WIDGET_STARTER_TEMPLATE,
   simpleWebEmbedRequest
 } from '~/codegen/widgetPrompt'
-import { widgetTheme } from '~/widgets/theme'
+import { widgetTheme, widgetColorsFor } from '~/widgets/theme'
+import type { ThemeDef } from '~/composables/settings/useAppearance'
 import { ALLOWED_MAP_STYLES } from '~/../server/utils/mapTileAccess'
 
 const SEP = '\n\n---\n\n'
@@ -610,5 +613,25 @@ describe('lintWidgetCode — the whole tree is inspected, not just the entry', (
     const code = "import { label } from './lib/sunMoon.js'\nexport async function render(ctx){ ctx.mount.textContent = label() }"
     const issues = lintWidgetCode(code, [], [{ path: 'index.js', code }])
     expect(issues.some((i) => i.includes('there is no lib/sunMoon.js'))).toBe(true)
+  })
+})
+
+describe('widget theming', () => {
+  const theme = (accent: ThemeDef['accent'], widgetAccent: string | null = null) =>
+    ({ accent, surfaces: { bg: null, border: null }, text: { body: null }, widgets: { accent: widgetAccent, up: null, down: null, grid: null, bg: null, text: null } }) as unknown as ThemeDef
+
+  it('widget accent falls back to the app accent, but an explicit widget accent wins', () => {
+    expect(widgetColorsFor(theme({ type: 'palette', name: 'teal' }), false).accent).toBe('#14b8a6')
+    expect(widgetColorsFor(theme({ type: 'custom', hex: '#123456' }), true).accent).toBe('#123456')
+    expect(widgetColorsFor(theme({ type: 'palette', name: 'teal' }, '#ff0000'), false).accent).toBe('#ff0000')
+  })
+
+  it('flags hard-coded, off-theme styling and passes themed code', () => {
+    expect(detectUnthemedStyling("root.style.cssText = 'background:#fff;color:#111'")).toBe(true)
+    expect(detectUnthemedStyling("const c = ['#111111','#222222','#333333','#444444','#555555','#666666']")).toBe(true)
+    expect(detectUnthemedStyling("el.style.background = 'var(--nexow-surface)'; x = '#fff'")).toBe(false)
+    expect(detectUnthemedStyling('chart.applyOptions({ layout: { background: { color: ctx.theme.colors.background } } })')).toBe(false)
+    expect(detectUnthemedStyling(WIDGET_STARTER_TEMPLATE)).toBe(false)
+    expect(lintWidgetCode("export async function render(ctx){ ctx.mount.style.background = 'white' }").some((i) => i.includes('--nexow-text'))).toBe(true)
   })
 })

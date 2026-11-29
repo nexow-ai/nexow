@@ -22,7 +22,8 @@ export const PHONE_FEATURE_TIER = {
 export type PhoneFeature = keyof typeof PHONE_FEATURE_TIER
 
 export interface PhoneCaps {
-  /** Phones an account may keep (any status except deleting). */
+  /** Phones an account may keep (any status except deleting). Infinity = no cap —
+   *  what is billed is time online (maxOnline) and number rent, not phones kept. */
   maxPhones: number
   /** Phones an account may have starting/online/stopping at once. */
   maxOnline: number
@@ -33,7 +34,7 @@ export interface PhoneCaps {
 export const PHONE_CAPS: Record<AppearanceTier, PhoneCaps> = {
   free: { maxPhones: 0, maxOnline: 0 },
   supporter: { maxPhones: 0, maxOnline: 0 },
-  sponsor: { maxPhones: 3, maxOnline: 1 }
+  sponsor: { maxPhones: Infinity, maxOnline: 1 }
 }
 
 /** Bumping this invalidates every acceptance: a changed terms text means every

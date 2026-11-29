@@ -11,6 +11,7 @@
 // {ok|error}, never throws.
 
 import { scheduleToMs } from '~/bots/contract'
+import { MAX_ORDERS_PER_RUN } from '~/widgets/apps/manifest'
 import {
   AGENT_TRIGGERS,
   isAgentModel,
@@ -31,7 +32,7 @@ export const AGENT_DEPLOY_MAX_ROUNDS = 8
 export const AGENT_MEMORY_MAX_CHARS = 8000
 
 /** Ceiling on unattended orders per scheduled run (the spec value is clamped 1..this). */
-export const AGENT_MAX_ORDERS_PER_RUN = 5
+export const AGENT_MAX_ORDERS_PER_RUN = MAX_ORDERS_PER_RUN
 
 /** Deployed-agent count per plan (deploy route enforces; client mirrors for the gate).
  *  Mirrors the counts advertised in app/components/account/plans.ts. */

@@ -4,8 +4,7 @@
 // stores as the side panel on the canvas, laid out for the width of a page.
 //
 // What a page needs beyond the panel catalogue lives here: which state holds its
-// tab (so the tab can live in the URL, /settings/themes), how wide it reads best,
-// and whether its tabs are a side list (long forms) or a top row (grids, chat).
+// tab (so the tab can live in the URL, /settings/themes) and whether its tabs are a side list (long forms) or a top row (grids, chat).
 // The PATH itself is in PANEL_ACTIONS, with the rest of the catalogue.
 
 import type { Ref } from 'vue'
@@ -24,8 +23,6 @@ export interface PanelPageDef {
   /** The shared state that holds the tab the panel shows. */
   tab: () => Ref<string>
   isTab: (value: string) => boolean
-  /** The readable width of the page: forms read best narrow, grids want the room. */
-  width: 'narrow' | 'medium' | 'full'
   /** Tabs as a list beside the content instead of a row above it. */
   sidenav: boolean
 }
@@ -35,42 +32,36 @@ export const PANEL_PAGES: Record<string, PanelPageDef> = {
     id: 'copilot',
     tab: () => useCopilotPanel().copilotTab as Ref<string>,
     isTab: isCopilotTab,
-    width: 'medium',
     sidenav: false
   },
   marketplace: {
     id: 'marketplace',
     tab: () => useMarketplacePanel().marketplaceView as Ref<string>,
     isTab: (v) => (MARKETPLACE_VIEWS as readonly string[]).includes(v),
-    width: 'full',
     sidenav: false
   },
   library: {
     id: 'library',
     tab: () => useWidgetLibrary().libraryTab as Ref<string>,
     isTab: isLibraryTab,
-    width: 'full',
     sidenav: false
   },
   connectors: {
     id: 'connectors',
     tab: () => useConnectionsPanel().connectionsTab as Ref<string>,
     isTab: (v) => (CONNECTIONS_TABS as readonly string[]).includes(v),
-    width: 'full',
     sidenav: false
   },
   settings: {
     id: 'settings',
     tab: () => useSettings().settingsTab as Ref<string>,
     isTab: isSettingsTab,
-    width: 'narrow',
     sidenav: true
   },
   account: {
     id: 'account',
     tab: () => useAccount().accountTab as Ref<string>,
     isTab: isAccountTab,
-    width: 'narrow',
     sidenav: true
   }
 }

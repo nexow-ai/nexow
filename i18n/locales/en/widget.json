@@ -168,7 +168,10 @@
       "view": "View",
       "zoom": "Zoom",
       "zoomAt": "Zoom ({pct}%)",
-      "share": "Share"
+      "share": "Share",
+      "duplicate": "Duplicate",
+      "rename": "Rename",
+      "export": "Export (.zip)"
     },
     "toPanel": {
       "menu": "Turn into panel",
@@ -199,6 +202,7 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom ({pct}%)",
+    "zoomToFit": "Zoom to fit",
     "downloadImage": "Download image",
     "downloadImageError": "Couldn't create the image",
     "sendImageToCopilot": "Send image to Copilot",
@@ -331,6 +335,33 @@
       "bigger": "Bigger text",
       "fill": "Toggle fill",
       "rotate": "Rotate",
+      "toFront": "Bring to front",
+      "toBack": "Send to back",
+      "connect": "Drag to connect",
+      "alignLeft": "Align left",
+      "alignCenterX": "Align centres",
+      "alignRight": "Align right",
+      "alignTop": "Align top",
+      "alignCenterY": "Align middles",
+      "alignBottom": "Align bottom",
+      "distributeX": "Distribute horizontally",
+      "distributeY": "Distribute vertically",
+      "duplicate": "Duplicate",
+      "selected": "{count} selected",
+      "diamond": "Diamond",
+      "triangle": "Triangle",
+      "hexagon": "Hexagon",
+      "parallelogram": "Parallelogram",
+      "cylinder": "Cylinder",
+      "frame": "Frame",
+      "link": "Link",
+      "doc": "Markdown doc",
+      "checklist": "Checklist",
+      "mermaid": "Diagram / chart",
+      "route": "Route: straight, elbow, curve",
+      "head": "Arrowheads",
+      "linkUrl": "https://…",
+      "linkPlaceholder": "Untitled link",
       "thinner": "Thinner stroke",
       "thicker": "Thicker stroke",
       "color": "Color",
@@ -338,7 +369,26 @@
       "sendBelow": "Send under widgets",
       "lock": "Lock element",
       "unlock": "Unlock element",
-      "delete": "Delete element"
+      "delete": "Delete element",
+      "wrapInFrame": "Wrap in frame",
+      "connectInOrder": "Connect in order",
+      "rotateHandle": "Rotate (Shift: 15° steps, double-click: straighten)",
+      "find": "Find on board",
+      "findPrev": "Previous match",
+      "findNext": "Next match",
+      "close": "Close",
+      "pen": "Pen",
+      "penHint": "Drawing — Esc to stop",
+      "penDone": "Done",
+      "draw": "Drawing",
+      "present": "Present frames",
+      "prevFrame": "Previous frame",
+      "nextFrame": "Next frame",
+      "stopPresenting": "Stop presenting",
+      "minimap": "Minimap",
+      "export": "Export board",
+      "exportPng": "As image (PNG)",
+      "exportPdf": "As PDF"
     },
     "camera": {
       "local": "Camera stays local to this browser.",
@@ -1069,7 +1119,8 @@
         "slice": "Continued in a fresh worker · part {n}",
         "sliceResumed": "Resumed after an interruption · part {n}",
         "sliceRetried": "Retried — continuing from the saved work · part {n}"
-      }
+      },
+      "viaCopilot": "Sent by Copilot"
     },
     "needKey": {
       "title": "Set up AI to generate",
@@ -1099,11 +1150,16 @@
       "logs": "Terminal",
       "stats": "Stats",
       "backend": "Backend",
-      "data": "Data"
+      "data": "Data",
+      "noBuildTitle": "Nothing built yet",
+      "noBuildBody": "Describe the widget in the chat — this tab fills in once the first version is built.",
+      "agents": "Agents"
     },
     "livePreview": {
-      "empty": "Your widget appears here as it's built.",
-      "building": "Building…"
+      "empty": "Your widget appears here when the first build lands.",
+      "building": "Building…",
+      "buildingFrom": "Building… (showing {version})",
+      "viewing": "Viewing {version}"
     },
     "stats": {
       "preview": "Live preview",
@@ -1561,7 +1617,8 @@
       "discardTitle": "Discard unsaved edits?",
       "discardBody": "The editor has changes that were never saved. Opening another version replaces them.",
       "discardConfirm": "Discard and open",
-      "discardCancel": "Keep editing"
+      "discardCancel": "Keep editing",
+      "fetchFailed": "Couldn't fetch that version"
     },
     "versionRun": {
       "title": "You're not on the latest version",
@@ -2063,6 +2120,63 @@
     "htmlImport": {
       "added": "“{title}” added from its HTML",
       "failed": "That HTML page could not be added as a widget"
+    },
+    "autoTrade": {
+      "title": "Allow auto-trading?",
+      "allow": "Allow auto-trading",
+      "stop": "Stop auto-trading",
+      "stopped": "Auto-trading is off for this widget. Its next order will ask first.",
+      "untitled": "This widget",
+      "remember": "Don't ask again for this widget",
+      "risk": "{widget} will place and close REAL orders on your connected accounts without asking you first — here, and in the cloud when its agents run while Nexow is closed. Markets move fast and automated decisions can lose money, including more than you expect; you are responsible for every order. Each trade shows a notification and is kept in Account → Notices, and you can turn this off at any time from a trade notification or the widget's Agents and Backend tabs.",
+      "cap": "Each agent run may place at most {n} order(s).",
+      "saveFailed": "Couldn't save the auto-trading choice — this widget will keep asking.",
+      "strip": "This widget's agents can trade: approve the trade & risk warning to let them.",
+      "held": "Its agents can trade — they wait until you accept the trade & risk warning.",
+      "section": "Auto-trading",
+      "on": "ON — this widget trades without asking, here and in the cloud. Every trade is notified and kept in Account → Notices.",
+      "off": "Off — its agents analyse and report, but place no orders until you allow auto-trading.",
+      "whileAway": "Your widgets traded {n} time(s) while Nexow was closed — see Account → Notices.",
+      "notice": {
+        "order": "{who}: {side} {size}{symbol}",
+        "close": "{who}: closed {symbol}",
+        "closeSide": "{who}: closed {side} {symbol}",
+        "someone": "A widget",
+        "side": {
+          "buy": "BUY",
+          "sell": "SELL",
+          "long": "long",
+          "short": "short"
+        },
+        "status": {
+          "filled": "filled",
+          "pending": "pending",
+          "accepted": "accepted",
+          "cancelled": "cancelled",
+          "rejected": "rejected",
+          "unknown": "unknown",
+          "sent": "sent"
+        },
+        "cloud": "cloud",
+        "auto": "auto"
+      }
+    },
+    "agents": {
+      "emptyTitle": "No agents yet",
+      "emptyBody": "Any widget can run AI agents in the cloud, on your credits, even while Nexow is closed: one agent or a team that consult each other — watching markets, deciding and, if you allow it, trading. Ask in chat, e.g. \"add an analyst and a trader agent that runs every 15 minutes\".",
+      "notLive": "The backend is not deployed: agents run in the cloud once it is (Backend tab).",
+      "runNow": "Run now",
+      "every": "every {schedule}",
+      "onRequest": "on request",
+      "tradingTool": "trading",
+      "consults": "Consults: {names}",
+      "memory": "Memory",
+      "clearMemory": "Clear",
+      "memoryEmpty": "Nothing remembered yet.",
+      "editHint": "Agents are part of the widget's code: ask in chat to add, change or remove them.",
+      "noRuns": "No runs yet.",
+      "tokens": "{n} tokens",
+      "consulted": "asked {name}"
     }
   }
 }

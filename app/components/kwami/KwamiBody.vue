@@ -45,7 +45,12 @@ import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedSta
 
 /** Maximized: kwami-app's own layout — the blob as the hero, the settings in a
  *  column beside it — instead of a short stage over a long scroller. */
-defineProps<{ expanded?: boolean }>()
+const props = defineProps<{ expanded?: boolean }>()
+
+// A wide column (page, maximized or dragged wide — usePanelWide): split in half,
+// the stage on the left, settings / Live view on the right.
+const wide = useIsPanelWide()
+const split = computed(() => props.expanded || wide.value)
 
 const { t } = useI18n({ useScope: 'global' })
 const { blobConfig, setBlob, patchBlob, resetBlob } = useKwamiPanel()
@@ -1032,7 +1037,7 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
 </script>
 
 <template>
-  <div class="flex min-h-0 min-w-0" :class="expanded ? 'flex-row' : 'flex-col'">
+  <div class="flex min-h-0 min-w-0" :class="split ? 'flex-row' : 'flex-col'">
     <!-- Stage. Outside the scroller, so the blob stays in view while you drag a
          slider four sections down: a share of the column's height in the side
          panel, everything left of the settings when maximized. Dark in both color
@@ -1042,8 +1047,8 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
     <div
       ref="stageEl"
       class="dark relative overflow-hidden"
-      :class="expanded ? 'h-full min-w-0 flex-1' : 'shrink-0 border-b border-default'"
-      :style="{ height: expanded ? undefined : 'clamp(15rem, 46%, 36rem)', background: stageBackground }"
+      :class="split ? 'h-full min-w-0 flex-1' : 'shrink-0 border-b border-default'"
+      :style="{ height: split ? undefined : 'clamp(15rem, 46%, 36rem)', background: stageBackground }"
       tabindex="0"
       :aria-label="t('kwami.stageLabel')"
       @contextmenu.stop.prevent
@@ -1096,7 +1101,7 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
          conversation as a tree you can orbit, every action a node (components/kwami/LiveView). -->
     <div
       class="flex min-h-0 min-w-0 flex-col"
-      :class="expanded ? 'w-96 shrink-0 border-l border-default' : 'flex-1'"
+      :class="wide ? 'w-1/2 shrink-0 border-l border-default' : expanded ? 'w-96 shrink-0 border-l border-default' : 'flex-1'"
     >
     <header class="kwami-column-head flex shrink-0 items-center gap-2 border-b border-default px-3 py-2" data-testid="kwami-column-head">
       <UIcon :name="columnView === 'live' ? 'i-lucide-git-branch' : 'i-lucide-settings-2'" class="size-4 shrink-0 text-primary" />

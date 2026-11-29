@@ -2,7 +2,7 @@
 import { computed, effectScope, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Widget } from '~/composables/widgets/useDashboards'
 import type { WidgetLogEntry } from '~/widgets/db'
-import { claimAutoRepair } from '~/widgets/autoRepair'
+import { autoRepairEligible, claimAutoRepair, themeRepairFindings } from '~/widgets/autoRepair'
 import { hasQueuedPrompts } from '~/widgets/chatComposerState'
 import { useWidgetLogs } from '~/composables/widgets/useWidgetLogs'
 import { useWidgetDeployAttempts } from '~/composables/widgets/useWidgetDeployAttempts'
@@ -195,6 +195,11 @@ function handleLog(entry: WidgetLogEntry): void {
   const message = entry.message?.trim()
   if (!versionId || !message) return
   if (!claimAutoRepair(props.widget.id, versionId)) return
+  runRepairTurn((chat) => chat.autoRepair(message))
+}
+
+type WidgetChat = ReturnType<typeof import('~/composables/widgets/useWidgetChat').useWidgetChat>
+function runRepairTurn(turn: (chat: WidgetChat) => Promise<void>): void {
   void nuxtApp.runWithContext(async () => {
     // Imported HERE, not at the top of the file: useWidgetChat reaches the codegen
     // client and the builder prompt, and this component is mounted once per widget on
@@ -205,11 +210,30 @@ function handleLog(entry: WidgetLogEntry): void {
     const scope = effectScope(true)
     try {
       const chat = scope.run(() => useWidgetChat(() => props.widget.id))
-      await chat?.autoRepair(message)
+      if (chat) await turn(chat)
     } finally {
       scope.stop()
     }
   }).catch((err) => console.warn('[nexow] widget auto-repair turn failed', err))
+}
+
+// Off-theme check for a JUST-BUILT version, once it is on screen: the frame's render audit
+// (contrast, full-bleed background) in the user's current theme. Only eligible versions are
+// probed, and a finding spends the same single auto-repair claim a crash would.
+const runtimeEl = ref<{ probe: () => Promise<{ lowContrast?: number; offThemeBg?: boolean }> } | null>(null)
+const colorMode = useColorMode()
+function onRuntimeRevealed(): void {
+  const versionId = activeVersionId.value
+  if (!versionId || !autoRepairEligible(props.widget.id, versionId)) return
+  // Let a first data paint replace the skeleton before judging what the user sees.
+  setTimeout(async () => {
+    if (activeVersionId.value !== versionId || !runtimeEl.value) return
+    let probe
+    try { probe = await runtimeEl.value.probe() } catch { return }
+    const findings = themeRepairFindings(probe, colorMode.value === 'dark')
+    if (!findings.length || !claimAutoRepair(props.widget.id, versionId)) return
+    runRepairTurn((chat) => chat.autoRepairTheme(findings))
+  }, 1500)
 }
 
 // The "Backend not deployed" strip. Mounted for app widgets only, so a pure-UI widget
@@ -655,7 +679,8 @@ watch(
     await loadCode()
     // A prompt queued behind this build runs next: keep the conversation on screen until
     // the last one lands, as a terminal session would.
-    if (!followUp) view.set(props.widget.id, 'ui')
+    // With the live preview beside the chat the new build is already on screen: stay put.
+    if (!followUp && !editorTabs.isPreviewing(props.widget.id)) view.set(props.widget.id, 'ui')
     // A finished codegen: refresh the library snapshot + rendered preview.
     void refreshLibraryAndPreview()
     void offerRepublish()
@@ -823,6 +848,7 @@ watch(
     />
     <WidgetsRuntime
       v-else-if="activeCode && widgetsActive"
+      ref="runtimeEl"
       class="widget-body-panel"
       :code="activeCode"
       :files="activeFiles"
@@ -838,6 +864,7 @@ watch(
       @log="handleLog"
       @backend-missing="backendMissed = true"
       @open-site="onOpenSite"
+      @revealed="onRuntimeRevealed"
     />
     <!-- Off-screen workspace: keep the box/layout but don't mount the live iframe.
          Only briefly visible during the workspace slide before it activates. -->

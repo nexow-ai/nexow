@@ -24,7 +24,7 @@
 import { useShortcutConfig } from '~/composables/shortcuts/useShortcutConfig'
 import {
   useWidgetEditorTab,
-  WIDGET_EDITOR_TABS,
+  visibleEditorTabs,
   WIDGET_EDITOR_TAB_META,
   type WidgetEditorTab
 } from '~/composables/widgets/useWidgetEditorTab'
@@ -67,9 +67,16 @@ const activeTab = computed(() => editorTabs.get(props.widgetId))
 const appState = useWidgetAppState()
 const isApp = computed(() => !!appState.value[props.widgetId]?.isApp)
 const storesRecords = computed(() => !!appState.value[props.widgetId]?.storesRecords)
+// Same rule as the builder's own tab strip (visibleEditorTabs), so the two can't disagree.
+// WidgetBox mounts this bar for code widgets only: there is always a build.
 const tabButtons = computed(() =>
-  WIDGET_EDITOR_TABS
-    .filter(id => !WIDGET_EDITOR_TAB_META[id].appOnly || isApp.value || (id === 'data' && storesRecords.value))
+  visibleEditorTabs({
+    firstBuild: false,
+    hasCode: true,
+    isApp: isApp.value,
+    storesRecords: storesRecords.value,
+    current: props.isPrompt ? activeTab.value : undefined
+  })
     .map(id => ({
       id,
       icon: WIDGET_EDITOR_TAB_META[id].icon,

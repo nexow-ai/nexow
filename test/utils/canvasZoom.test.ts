@@ -9,6 +9,7 @@ import {
   CANVAS_ZOOM_MIN,
   CANVAS_ZOOM_STEP,
   clampCanvasZoom,
+  fitView,
   steppedCanvasZoom
 } from '~/utils/dashboard/zoom'
 
@@ -26,9 +27,10 @@ describe('clampCanvasZoom', () => {
     expect(clampCanvasZoom(0.01)).toBe(CANVAS_ZOOM_MIN)
   })
 
-  it('snaps to the step grid, so repeated steps cannot drift', () => {
-    expect(clampCanvasZoom(0.8300000000000001)).toBe(0.8)
-    expect(clampCanvasZoom(1.24)).toBe(1.2)
+  it('snaps to the 5% grid, so repeated steps cannot drift', () => {
+    expect(clampCanvasZoom(0.8300000000000001)).toBe(0.85)
+    expect(clampCanvasZoom(1.21)).toBe(1.2)
+    expect(clampCanvasZoom(0.12)).toBe(0.1)
   })
 })
 
@@ -55,5 +57,31 @@ describe('steppedCanvasZoom', () => {
     expect(z).toBe(CANVAS_ZOOM_MIN)
     expect(seen).toContain(CANVAS_ZOOM_DEFAULT)
     for (const v of seen) expect(Number(v.toFixed(2))).toBe(v)
+  })
+})
+
+describe('fitView', () => {
+  const vp = { w: 1000, h: 500 }
+
+  it('frames a far-away cluster by zooming out and scrolling to it', () => {
+    // Two viewports to the right and one down, two viewports wide.
+    const v = fitView([{ fx: 2, fy: 1, fw: 2, fh: 1 }], vp)!
+    expect(v.zoom).toBeLessThanOrEqual(0.5)
+    expect(v.zoom).toBeGreaterThanOrEqual(0.4)
+    // The box's left edge lands inside the viewport, its right edge too.
+    const left = 2000 * v.zoom - v.left
+    const right = 4000 * v.zoom - v.left
+    expect(left).toBeGreaterThanOrEqual(0)
+    expect(right).toBeLessThanOrEqual(vp.w)
+  })
+
+  it('zooms in on a small box, capped at the max', () => {
+    const v = fitView([{ fx: 0.5, fy: 0.5, fw: 0.001, fh: 0.001 }], vp)!
+    expect(v.zoom).toBe(CANVAS_ZOOM_MAX)
+  })
+
+  it('is null with nothing to frame or no viewport', () => {
+    expect(fitView([], vp)).toBeNull()
+    expect(fitView([{ fx: 0, fy: 0, fw: 1, fh: 1 }], { w: 0, h: 0 })).toBeNull()
   })
 })
