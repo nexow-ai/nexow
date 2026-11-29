@@ -40,6 +40,8 @@ const stubs = {
     props: ['widgetId', 'files', 'lineageId', 'activeVersionId'],
     template: '<div class="app-backend-stub" :data-lineage="lineageId" :data-active="activeVersionId"><slot /></div>'
   },
+  // Reads the widget's auto-trade consent from its record; its own test is autoTradeRecord.
+  WidgetsAutoTradeCard: { props: ['widgetId'], template: '<div class="auto-trade-stub" />' },
   WidgetsPublicApiSection: {
     // `legacy` typed Boolean like the real prop, so the bare attribute reads as true.
     props: { widgetId: String, widgetTitle: String, legacy: Boolean },

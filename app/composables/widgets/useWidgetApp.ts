@@ -18,6 +18,10 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { getCurrentInstance, onBeforeUnmount, onMounted, watch } from 'vue'
 import { onWake } from '~/sync/wake'
 import { getWidgetRecord, setWidgetApp } from '~/widgets/db'
+import { hasAutoTrade, stopAutoTrade } from '~/widgets/autoTrade'
+import { manifestTrades } from '~/widgets/apps/manifest'
+import { AGENT_MAX_ORDERS_PER_RUN } from '~/agents/deployContract'
+import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import type { WidgetAppStatusState, WidgetAppTarget } from '~/widgets/apps/record'
 import {
   describeTarget,
@@ -87,6 +91,7 @@ export function useWidgetApp(
 ) {
   const supabase = useSupabaseClient()
   const auth = useAuth()
+  const orderConfirm = useOrderConfirm()
 
   const own = ref<OwnDeployment | null>(null)
   const canonical = ref<CanonicalDeployment | null>(null)
@@ -105,6 +110,21 @@ export function useWidgetApp(
   const jobs = computed(() => own.value?.jobs ?? [])
   const runs = computed(() => own.value?.runs ?? [])
   const secrets = computed(() => own.value?.secrets ?? [])
+  const agentRuns = computed(() => own.value?.agentRuns ?? [])
+  const agentMemory = computed(() => own.value?.agentMemory ?? [])
+
+  /** This widget's auto-trade consent (WidgetRecord.autoTrade); null until read. */
+  const autoTrade = ref<boolean | null>(null)
+  /** The deployed app can place orders unattended — it waits for that consent. */
+  const trades = computed(() => manifestTrades(own.value?.manifest))
+  const needsTradeConsent = computed(() => trades.value && autoTrade.value === false)
+  /** What an automatic deploy held for the owner's yes (jobs and routes). */
+  const heldCount = computed(() =>
+    jobs.value.filter((j) => j.pause_reason === 'approval').length + Object.keys(own.value?.manifest?.heldRoutes ?? {}).length)
+
+  async function readAutoTrade(): Promise<void> {
+    autoTrade.value = await hasAutoTrade(widgetId())
+  }
 
   /** The deployment this copy resolves to, and the state it is in. */
   const resolved = computed(() => describeTarget(target.value, own.value, canonical.value))
@@ -176,7 +196,8 @@ export function useWidgetApp(
     try {
       const [res] = await Promise.all([
         $fetch<AppStatusResponse>('/api/widgets/apps/status', { query: { lineageId: lineage } }),
-        readTarget()
+        readTarget(),
+        readAutoTrade().catch(() => undefined)
       ])
       if (gen !== seq) return
       own.value = res?.own ?? null
@@ -255,10 +276,39 @@ export function useWidgetApp(
     return true
   }
 
-  /** The owner's yes to what an automatic deploy held back. */
+  /**
+   * The trade & risk warning for this widget. On yes the confirm host writes the consent
+   * (WidgetRecord.autoTrade), which the server reads before any of its agents may trade.
+   */
+  async function allowAutoTrading(): Promise<boolean> {
+    const record = await getWidgetRecord(widgetId()).catch(() => undefined)
+    const ok = await orderConfirm.requestOrderConfirm({
+      kind: 'autoTrade',
+      widgetId: widgetId(),
+      widgetTitle: record?.meta?.title?.trim() || own.value?.manifest?.name || 'This widget',
+      maxOrdersPerRun: own.value?.manifest?.permissions?.trading?.maxOrdersPerRun ?? AGENT_MAX_ORDERS_PER_RUN
+    })
+    await readAutoTrade().catch(() => undefined)
+    return ok
+  }
+
+  async function stopAutoTrading(): Promise<void> {
+    await stopAutoTrade(widgetId())
+    autoTrade.value = false
+  }
+
+  /** The owner's yes to what an automatic deploy held back — and, when the app trades,
+   *  to the trade & risk warning first: approving a trading agent IS letting it trade. */
   async function approve(): Promise<boolean> {
     const lineage = lineageId()
     if (!lineage) return false
+    let granted = false
+    if (trades.value && !(await hasAutoTrade(widgetId()))) {
+      if (!(await allowAutoTrading())) return false
+      granted = true
+    }
+    // Only the trade consent was missing: nothing is held on the server.
+    if (granted && heldCount.value === 0) return true
     const out = await act('approve', () =>
       $fetch<{ ok: boolean; error?: string }>('/api/widgets/apps/approve', { method: 'POST', body: { lineageId: lineage } })
     )
@@ -308,6 +358,28 @@ export function useWidgetApp(
     )
     void load()
     return out
+  }
+
+  /** Run one declared agent now (app.json `agents`). */
+  async function runAgent(agent: string): Promise<RunJobResponse | null> {
+    const lineage = lineageId()
+    if (!lineage) return null
+    const out = await act(`agent:${agent}`, () =>
+      $fetch<RunJobResponse>('/api/widgets/apps/agents', { method: 'POST', body: { lineageId: lineage, agent, op: 'run' } })
+    )
+    void load()
+    return out
+  }
+
+  async function clearAgentMemory(agent: string): Promise<boolean> {
+    const lineage = lineageId()
+    if (!lineage) return false
+    const out = await act(`memory:${agent}`, () =>
+      $fetch<{ ok: boolean }>('/api/widgets/apps/agents', { method: 'POST', body: { lineageId: lineage, agent, op: 'clearMemory' } })
+    )
+    if (!out?.ok) return false
+    await load()
+    return true
   }
 
   /** Write (value) or clear (null) a secret. The value goes up once and is never read back. */
@@ -558,6 +630,16 @@ export function useWidgetApp(
     jobs,
     runs,
     secrets,
+    agentRuns,
+    agentMemory,
+    autoTrade,
+    trades,
+    needsTradeConsent,
+    heldCount,
+    allowAutoTrading,
+    stopAutoTrading,
+    runAgent,
+    clearAgentMemory,
     members,
     membersLoading,
     loading,

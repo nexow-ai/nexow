@@ -50,6 +50,11 @@ vi.mock('~/composables/links/useWidgetBus', () => ({
   })
 }))
 
+// The widget's auto-trade consent ("don't ask again") and the trade announcement.
+const auto = vi.hoisted(() => ({ on: false, hasAutoTrade: vi.fn(async () => false), announceTrade: vi.fn() }))
+auto.hasAutoTrade.mockImplementation(async () => auto.on)
+vi.mock('~/widgets/autoTrade', () => ({ hasAutoTrade: auto.hasAutoTrade, announceTrade: auto.announceTrade }))
+
 import { useWidgetBridge } from '~/composables/widgets/useWidgetBridge'
 import { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
 import { widgetTheme } from '~/widgets/theme'
@@ -59,7 +64,7 @@ import { widgetTheme } from '~/widgets/theme'
 // that expect the whole registry. The bridge stays constructible outside a setup
 // (its translator falls back to the app-level one) precisely so a test can isolate
 // it like this.
-function makeBridge() {
+function makeBridge(extra: { title?: () => string; reportActivity?: () => boolean } = {}) {
   const win = { postMessage: vi.fn() }
   const iframe = { contentWindow: win, getBoundingClientRect: () => ({ left: 0, top: 0 }) } as unknown as HTMLIFrameElement
   const bridge = useWidgetBridge({
@@ -71,7 +76,8 @@ function makeBridge() {
     onFocus: vi.fn(),
     onShortcutKey: vi.fn(),
     onLog: vi.fn(),
-    onEmbed: vi.fn()
+    onEmbed: vi.fn(),
+    ...extra
   })
   const evt = (data: unknown) => ({ source: win, data }) as unknown as MessageEvent
   return { bridge, win, evt }
@@ -91,6 +97,8 @@ describe('useWidgetBridge — order consent gate (#6)', () => {
   beforeEach(() => {
     placeOrderSpy.mockClear()
     closePositionSpy.mockClear()
+    auto.on = false
+    auto.announceTrade.mockClear()
     // Drain any leftover pending confirmation from a previous test.
     while (confirm.hasPending.value) confirm.resolveCurrent(false)
   })
@@ -128,6 +136,48 @@ describe('useWidgetBridge — order consent gate (#6)', () => {
         '*'
       )
     )
+    expect(placeOrderSpy).not.toHaveBeenCalled()
+  })
+
+  it('names the asking widget in the request, and announces the trade once it went through', async () => {
+    const h = makeBridge({ title: () => 'BTC Desk' })
+    h.bridge.onMessage(h.evt(orderMsg))
+
+    await vi.waitFor(() => expect(confirm.hasPending.value).toBe(true))
+    expect(confirm.current.value).toMatchObject({ widgetId: 'w1', widgetTitle: 'BTC Desk' })
+    confirm.resolveCurrent(true)
+
+    await vi.waitFor(() => expect(auto.announceTrade).toHaveBeenCalledTimes(1))
+    expect(auto.announceTrade).toHaveBeenCalledWith(expect.objectContaining({
+      widgetId: 'w1', widgetTitle: 'BTC Desk', venue: 'fake', action: 'order', side: 'buy', units: 2, status: 'filled', orderId: 'o1', auto: false, cloud: false
+    }))
+  })
+
+  it('a declined order is not announced', async () => {
+    const h = makeBridge()
+    h.bridge.onMessage(h.evt(orderMsg))
+    await vi.waitFor(() => expect(confirm.hasPending.value).toBe(true))
+    confirm.resolveCurrent(false)
+    await vi.waitFor(() => expect(h.win.postMessage).toHaveBeenCalledWith(expect.objectContaining({ reqId: 7, error: expect.any(String) }), '*'))
+    expect(auto.announceTrade).not.toHaveBeenCalled()
+  })
+
+  it('with the widget\'s auto-trade consent the order goes straight through — and is still announced', async () => {
+    auto.on = true
+    const h = makeBridge()
+    h.bridge.onMessage(h.evt(orderMsg))
+
+    await vi.waitFor(() => expect(placeOrderSpy).toHaveBeenCalledTimes(1))
+    expect(confirm.hasPending.value).toBe(false)
+    expect(auto.announceTrade).toHaveBeenCalledWith(expect.objectContaining({ widgetId: 'w1', auto: true }))
+  })
+
+  it('EXPLOIT: a thumbnail or preview render (stats off) always asks, consent or not', async () => {
+    auto.on = true
+    const h = makeBridge({ reportActivity: () => false })
+    h.bridge.onMessage(h.evt(orderMsg))
+
+    await vi.waitFor(() => expect(confirm.hasPending.value).toBe(true))
     expect(placeOrderSpy).not.toHaveBeenCalled()
   })
 })

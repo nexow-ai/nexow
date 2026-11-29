@@ -9,6 +9,7 @@ import type { WidgetAppStatusState, WidgetAppTarget } from '~/widgets/apps/recor
 
 /** widget_app_deployments.status as the server reports it. */
 import type { AppManifest } from '~/widgets/apps/manifest'
+import type { AgentRunEvent } from '~/agents/runContract'
 
 export type DeploymentStatus = 'deploying' | 'active' | 'failed' | 'paused' | 'removed'
 
@@ -48,6 +49,18 @@ export interface AppRunRow {
   logs: AppRunLog[]
   error: string | null
   caller_id: string | null
+  /** A declared agent's run (trigger 'agent'): its report, step timeline, tokens, model. */
+  summary?: string | null
+  events?: AgentRunEvent[] | null
+  usage?: { inputTokens?: number; outputTokens?: number } | null
+  model?: string | null
+}
+
+/** One declared agent's memory, as the Agents tab shows it. */
+export interface AppAgentMemory {
+  agent: string
+  text: string
+  updatedAt: number | null
 }
 
 export interface AppSecretRow {
@@ -78,6 +91,9 @@ export interface OwnDeployment {
   runs: AppRunRow[]
   secrets: AppSecretRow[]
   membersCount: number
+  /** Declared agents' runs (trigger 'agent'), newest first — kept out of `runs`. */
+  agentRuns?: AppRunRow[]
+  agentMemory?: AppAgentMemory[]
 }
 
 /** The lineage's canonical deployment — the author's — as far as a viewer may know. */

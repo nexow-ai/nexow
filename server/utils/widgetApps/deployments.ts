@@ -10,7 +10,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
-import type { AppManifest } from '~/widgets/apps/manifest'
+import { MAX_JOB_TIMEOUT_MS, agentOfJob, type AppManifest } from '~/widgets/apps/manifest'
 import { widgetAppLimits, type WidgetAppLimits } from '~/widgets/apps/plans'
 import type { AppearanceTier } from '~/billing/entitlements'
 import { widgetAppEngine, type EngineDeployment, type WidgetAppEngine } from './engine'
@@ -163,6 +163,31 @@ export async function loadCanonicalDeployment(supabase: AnyClient, lineageId: st
   return loadDeployment(supabase, data)
 }
 
+/**
+ * Did the deployer accept the trade & risk warning for the widget this deployment serves —
+ * and what is that widget called? Read from their widget head (`WidgetRecord.autoTrade`,
+ * `meta.title`), the one place the browser's "don't ask again" and the agents' Approve
+ * both write. Never cached: a revoke must stop the very next order. A failed read is a no.
+ */
+export async function widgetTradeConsent(
+  supabase: AnyClient,
+  deployment: Pick<DeploymentRow, 'deployer_id' | 'widget_id'>
+): Promise<{ allowed: boolean; title: string | null }> {
+  if (!deployment.widget_id) return { allowed: false, title: null }
+  const { data, error } = await appTable<{ at: unknown; title: unknown }>(supabase, 'user_docs')
+    .select('at:data->autoTrade->at, title:data->meta->>title')
+    .eq('user_id', deployment.deployer_id)
+    .eq('collection', 'widget')
+    .eq('doc_id', deployment.widget_id)
+    .eq('deleted', false)
+    .maybeSingle()
+  const row = (error ? null : data) as { at?: unknown; title?: unknown } | null
+  return {
+    allowed: typeof row?.at === 'number',
+    title: typeof row?.title === 'string' && row.title.trim() ? row.title.trim() : null
+  }
+}
+
 // ── limits ───────────────────────────────────────────────────────────────────
 
 /** The limits snapshotted on the row, falling back to the plan registry per field so a
@@ -250,7 +275,8 @@ export async function invokeDeployment(i: InvokeDeploymentInput): Promise<Invoke
   const token = await mintInvocationToken(payload, keyMaterial, now)
   const deadlineMs = glance ? 3000 : i.deadlineMs
     ?? (i.kind === 'job'
-      ? Math.min(manifest.jobs?.[i.name]?.timeoutMs ?? 30_000, 60_000)
+      // A declared agent's job (`agent:<key>`) is one agent run: give it the agent's clock.
+      ? (agentOfJob(i.name) !== null ? MAX_JOB_TIMEOUT_MS : Math.min(manifest.jobs?.[i.name]?.timeoutMs ?? 30_000, MAX_JOB_TIMEOUT_MS))
       : WA_STEP_BUDGET_MS)
   const deadlineAt = now + deadlineMs
   const request = new Request(`${INTERNAL_HOST}/${i.kind}/${encodeURIComponent(i.name)}`, {
@@ -306,7 +332,8 @@ export interface RunInsert {
   id?: string
   deployment_id: string
   deployer_id: string
-  trigger: RunTrigger
+  /** `agent` = a declared agent's run (agentRun.ts), which has no invocation of its own. */
+  trigger: RunTrigger | 'agent'
   name: string
   status: RunStatus
   started_at: string
@@ -316,6 +343,11 @@ export interface RunInsert {
   logs: InvocationEnvelope['logs']
   error: string | null
   caller_id: string | null
+  /** An AI run's report, timeline, token usage and model (agent runs only). */
+  summary?: string | null
+  events?: unknown
+  usage?: unknown
+  model?: string | null
 }
 
 export function runStatusOf(envelope: InvocationEnvelope): RunStatus {

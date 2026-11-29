@@ -19,6 +19,12 @@ describe('jobsNeedApproval', () => {
     expect(jobsNeedApproval(manifest({ jobs }))).toBe(false)
     expect(jobsNeedApproval(manifest({ permissions: { ai: { maxRounds: 2 } } } as never))).toBe(false)
   })
+
+  it('a SCHEDULED declared agent spends credits unattended too; an on-request one does not', () => {
+    const ai = { ai: { maxRounds: 2 } }
+    expect(jobsNeedApproval(manifest({ permissions: ai, agents: { a: { instructions: 'x', schedule: '1h' } } } as never))).toBe(true)
+    expect(jobsNeedApproval(manifest({ permissions: ai, agents: { a: { instructions: 'x' } } } as never))).toBe(false)
+  })
 })
 
 describe('applyRouteHolds', () => {

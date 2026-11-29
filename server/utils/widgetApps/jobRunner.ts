@@ -30,6 +30,8 @@ import {
   type RunStatus
 } from './deployments'
 import { bumpAppUsage } from './usage'
+import { agentOfJob } from '~/widgets/apps/manifest'
+import { announceToOwner, widgetNoticeUrl } from '../notices'
 import { activityInvocationDetails, logDeploymentLifecycle, logWidgetActivity } from '../widgetActivity'
 
 type Db = SupabaseClient<Database>
@@ -226,11 +228,38 @@ export async function runJobNow(i: RunJobNowInput): Promise<JobRunResult> {
  * Never throws: the pause is already persisted. (The `_wa/notify` route is the
  * other stream's; the row is inserted directly here.)
  */
+/** What a pause means for the owner, in one line. */
+function pauseDescription(detail: { reason?: 'failing' | 'plan' | 'credits'; job?: string; failures?: number; error?: string | null }): string {
+  switch (detail.reason ?? 'failing') {
+    case 'credits': return 'Out of credits: its jobs and agents are stopped until you top up.'
+    case 'plan': return "Your plan's backend limit was reached: upgrade or remove another backend to resume it."
+    default: {
+      const agent = detail.job ? agentOfJob(detail.job) : null
+      const what = agent ? `Agent ${agent}` : detail.job ? `Job ${detail.job}` : 'A job'
+      return `${what} failed ${detail.failures ?? 'several'} times in a row${detail.error ? `: ${detail.error.slice(0, 200)}` : ''}. Fix it, then Run now or redeploy.`
+    }
+  }
+}
+
+/**
+ * A backend stopped on its own (failing, plan, credits): the signal row its history keeps,
+ * and an alert in the owner's Notices plus a push — they may not have the app open, and
+ * a widget whose agents silently stopped is the one thing they must hear about.
+ */
 export async function announceAppPause(
   supabase: Db,
-  deployment: Pick<DeploymentRow, 'id' | 'deployer_id' | 'slug' | 'manifest'>,
+  deployment: Pick<DeploymentRow, 'id' | 'deployer_id' | 'slug' | 'manifest' | 'widget_id'>,
   detail: { reason?: 'failing' | 'plan' | 'credits'; job?: string; failures?: number; error?: string | null }
 ): Promise<void> {
+  const app = deployment.manifest?.name ?? deployment.slug
+  await announceToOwner(supabase, deployment.deployer_id, {
+    level: 'warn',
+    kind: 'alert',
+    source: 'widget-app',
+    title: `${app} paused`,
+    description: pauseDescription(detail),
+    meta: { deploymentId: deployment.id, app: deployment.slug, reason: detail.reason ?? 'failing', ...(detail.job ? { job: detail.job } : {}) }
+  }, { origin: 'server:widget-app', url: widgetNoticeUrl(deployment.widget_id), tag: `app-paused:${deployment.id}`, data: { deploymentId: deployment.id } })
   try {
     const { error } = await appTable<SignalInsert>(supabase, 'widget_app_signals').insert({
       deployment_id: deployment.id,

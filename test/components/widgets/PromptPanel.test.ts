@@ -554,7 +554,9 @@ describe('WidgetPromptPanel app tabs', () => {
     record.value = { id: 'w1', versions: [activeVersion.value], activeVersionId: 'v1' }
     const wrapper = await mount()
     const values = tabValues(wrapper)
-    expect(values.indexOf('backend')).toBe(values.indexOf('links') + 1)
+    // Agents now sits between Wires and Backend, for every code widget.
+    expect(values.indexOf('agents')).toBe(values.indexOf('links') + 1)
+    expect(values.indexOf('backend')).toBe(values.indexOf('agents') + 1)
     expect(values).not.toContain('data')
     expect(values).not.toContain('api')
   })
@@ -564,9 +566,10 @@ describe('WidgetPromptPanel app tabs', () => {
     record.value = { id: 'w1', versions: [activeVersion.value], activeVersionId: 'v1', lineage: { id: 'lin-1', createdAt: 1 } }
     const wrapper = await mount()
     const values = tabValues(wrapper)
-    // Wires between Code and Backend (the footer's order), Data right after Backend.
+    // Wires then Agents between Code and Backend (the footer's order), Data right after Backend.
     expect(values.indexOf('links')).toBe(values.indexOf('code') + 1)
-    expect(values.indexOf('backend')).toBe(values.indexOf('links') + 1)
+    expect(values.indexOf('agents')).toBe(values.indexOf('links') + 1)
+    expect(values.indexOf('backend')).toBe(values.indexOf('agents') + 1)
     expect(values.indexOf('data')).toBe(values.indexOf('backend') + 1)
     expect(values).not.toContain('api')
   })

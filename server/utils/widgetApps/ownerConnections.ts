@@ -7,6 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import { decryptSecret, keyFingerprint } from '../secretBox'
+import { openUserConnection, readUserDoc, type ConnectionMetaDoc } from '../copilotUserData'
 
 /** A stored cloud connection with its credentials decrypted for this call only. */
 export interface OpenedConnection {
@@ -48,4 +49,30 @@ export async function openCloudConnection(
       + 'Reconnect it here, or align NUXT_SECRETS_KEY across deployments.'
     )
   }
+}
+
+/**
+ * Open one of the owner's connections wherever it lives: the legacy cloud store first
+ * (connections made in the retired Bots panel), then the account vault — where every
+ * connection made in the Connections panel is. The vault copy is COMPLETE (venue,
+ * environment and default account come from its `connection` doc), so a cloud agent can
+ * trade on it the same way the browser does. Needs no request event.
+ */
+export async function openAccountConnection(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  connectionId: string
+): Promise<OpenedConnection> {
+  try {
+    return await openCloudConnection(supabase, userId, connectionId)
+  } catch (err) {
+    // A decrypt failure names a misconfigured key and must surface; only "no such row"
+    // falls through to the vault.
+    if (!(err instanceof Error) || !/not found/i.test(err.message)) throw err
+  }
+  const doc = await readUserDoc<ConnectionMetaDoc>(supabase, userId, 'connection', connectionId)
+  if (!doc || typeof doc.venueId !== 'string') {
+    throw new Error(`Connection "${connectionId}" was not found — reconnect it in Connections.`)
+  }
+  return openUserConnection(supabase, userId, { ...doc, id: connectionId })
 }

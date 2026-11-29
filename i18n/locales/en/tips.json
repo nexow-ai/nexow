@@ -381,8 +381,8 @@
         "description": "Live subscriptions pause when a screen is hidden. Use ctx.onResume to refetch history and fill gaps when it shows again."
       },
       "orderConfirmGate": {
-        "title": "Trading always confirms",
-        "description": "Widget bridge and Copilot trade tools call a confirmation gate before placing or closing orders — no silent sends."
+        "title": "Trading confirms unless you say so",
+        "description": "Widget and Copilot orders ask before they are placed or closed. Tick “Don't ask again” for one widget and it trades on its own — here and in the cloud — with every trade notified."
       },
       "databaseUseQuery": {
         "title": "SQL venues use ctx.data.query",

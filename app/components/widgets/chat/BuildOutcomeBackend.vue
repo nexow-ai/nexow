@@ -5,6 +5,7 @@
 // Read from the deployment row, so a reload, another device or a background build all show the
 // same thing. The attempt covers only what comes before a row: a deploy on its way, or a
 // refusal that never reached one.
+import { heldJobName } from '~/widgets/apps/manifest'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useWidgetApp } from '~/composables/widgets/useWidgetApp'
 import { useWidgetDeployAttempts } from '~/composables/widgets/useWidgetDeployAttempts'
@@ -40,7 +41,7 @@ const backendState = computed<'off' | 'deploying' | 'live' | 'failed' | 'none'>(
 })
 const backendError = computed(() => refusal.value?.message ?? (own.value?.status === 'failed' ? own.value.status_error : null) ?? null)
 const missingSecrets = computed(() => app.secrets.value.filter((s) => !s.set).map((s) => s.name))
-const heldJobs = computed(() => app.jobs.value.filter((j) => j.pause_reason === 'approval').map((j) => j.name))
+const heldJobs = computed(() => app.jobs.value.filter((j) => j.pause_reason === 'approval').map((j) => heldJobName(j.name, own.value?.manifest)))
 const heldRoutes = computed(() => Object.keys(own.value?.manifest?.heldRoutes ?? {}))
 
 const publicRoutes = computed(() => {
@@ -117,9 +118,10 @@ async function copy(url: string): Promise<void> {
       </ul>
       <p v-if="needsUsername" class="wc-result wc-result--muted">{{ t('widget.chat.outcome.needsUsername') }}</p>
       <p v-if="missingSecrets.length" class="wc-result wc-result--muted">{{ t('widget.chat.outcome.missingSecrets', { names: missingSecrets.join(', ') }) }}</p>
-      <div v-if="heldJobs.length || heldRoutes.length" class="wc-outcome-hold">
+      <div v-if="heldJobs.length || heldRoutes.length || (backendState === 'live' && app.needsTradeConsent.value)" class="wc-outcome-hold">
         <p v-if="heldJobs.length" class="wc-result">{{ t('widget.chat.outcome.heldJobs', { names: heldJobs.join(', ') }) }}</p>
         <p v-if="heldRoutes.length" class="wc-result">{{ t('widget.chat.outcome.heldRoutes', { names: heldRoutes.join(', ') }) }}</p>
+        <p v-if="app.needsTradeConsent.value" class="wc-result">{{ t('widget.autoTrade.held') }}</p>
         <UButton size="xs" color="primary" variant="soft" icon="i-lucide-check" :loading="app.busy.value === 'approve'" @click="app.approve()">{{ t('widget.chat.outcome.approve') }}</UButton>
       </div>
     </div>

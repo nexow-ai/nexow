@@ -27,6 +27,7 @@ import { validateFiles, versionFiles, type WidgetFile } from '~/widgets/files'
 import { hashWidgetFiles } from '~/widgets/db/codeHash'
 import type { WidgetVersion } from '~/widgets/db'
 import {
+  agentJobName,
   formatManifestIssues,
   lintManifestAgainstExports,
   scheduleToMs,
@@ -310,7 +311,14 @@ export async function syncDeploymentJobs(
   // job they approved stays approved. A person pressing Deploy is their yes to all of it.
   const hold = !!opts.holdRisky && jobsNeedApproval(deployment.manifest)
 
-  const declared = Object.entries(deployment.manifest.jobs ?? {})
+  // A scheduled agent is a job row too (`agent:<key>`); the sweep hands it to the host's
+  // agent runner instead of the backend (jobRunner.ts).
+  const declared: [string, { schedule: string }][] = [
+    ...Object.entries(deployment.manifest.jobs ?? {}),
+    ...Object.entries(deployment.manifest.agents ?? {})
+      .filter(([, a]) => !!a.schedule)
+      .map(([key, a]): [string, { schedule: string }] => [agentJobName(key), { schedule: a.schedule! }])
+  ]
   const rows: Partial<JobRow>[] = []
   for (const [name, spec] of declared) {
     const requested = scheduleToMs(spec.schedule)
