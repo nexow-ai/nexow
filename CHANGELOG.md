@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.83.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.83.1-dev.2...v0.83.1-dev.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **widget-apps:** send the connections a converted agent runs on ([b948327](https://github.com/nexow-ai/nexow/commit/b94832726be940210667df7aaa86666b9ab3bd7e))
+
+
+### Features
+
+* **trading:** name the widget in order confirmations and let one trade without asking ([b3e2ed1](https://github.com/nexow-ai/nexow/commit/b3e2ed16d27edb6d7138b6b3fcc02c7c3a83236a))
+* **trading:** place cloud orders on every connected trading venue ([535b397](https://github.com/nexow-ai/nexow/commit/535b397eb58a3fcf70e91b1f9d0fd22c602edb5a))
+* **widget-apps:** run declared agents and agent teams in the cloud ([a3df931](https://github.com/nexow-ai/nexow/commit/a3df9318196a5aabb174af3fb44d721f1f321ed8))
+* **widget-apps:** tell the owner in Notices when a backend pauses itself ([55508f9](https://github.com/nexow-ai/nexow/commit/55508f90719c1a1cffec912e44552ba9492f36c7))
+
 ## [0.83.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.83.1-dev.1...v0.83.1-dev.2) (2026-11-29)
 
 
