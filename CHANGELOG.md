@@ -2,6 +2,54 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.83.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.83.0...v0.83.1-dev.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **canvas:** count the app's UI zoom in drags and resizes ([49e114a](https://github.com/nexow-ai/nexow/commit/49e114a8f18ea20da6c27480ee9b0ad74bad20c6))
+* **dashboards:** drop board elements with non-finite geometry on load ([e9bc058](https://github.com/nexow-ai/nexow/commit/e9bc058ade74ee28d120321e19510196b827300f))
+* **kwami:** keep the Live view on the thread Kwami last talked in ([b9fdf03](https://github.com/nexow-ai/nexow/commit/b9fdf0342242949af985bf9139ff3b01fc72df92))
+* **phones:** make the handset fill its widget box ([81444f1](https://github.com/nexow-ai/nexow/commit/81444f10baf3e01c3de011dcb26884081611d6d8))
+* **shell:** keep the app inside the viewport under UI zoom ([92e494c](https://github.com/nexow-ai/nexow/commit/92e494ce42db81a0e21b2263b72b33b842b4d216))
+* **ui-zoom:** keep popovers on their trigger under UI zoom ([d25eab8](https://github.com/nexow-ai/nexow/commit/d25eab88e5840f58b07c9a2dcca8c90cded87eed))
+* **widgets:** pick readable text for primary buttons on bright accents ([3ecca06](https://github.com/nexow-ai/nexow/commit/3ecca064ef570e368e92840292953190dbcf0a9a))
+* **widgets:** show an empty state on Backend and Data before the first build ([dcc5718](https://github.com/nexow-ai/nexow/commit/dcc5718a645232a9dd75a0b838b782d37ad2a000))
+
+
+### Features
+
+* **board:** bound connectors, flowchart shapes and content cards ([7b30beb](https://github.com/nexow-ai/nexow/commit/7b30beb537e3e6703b7a0d16d105e3fcdd0790a2))
+* **board:** drag a line's ends onto boxes and keep tools on screen ([1d4f2ce](https://github.com/nexow-ai/nexow/commit/1d4f2ce1f81c2807cb2176a21c88d4bcf11e5292))
+* **board:** grab and pan the empty canvas with a Shift or Ctrl drag ([a6c1a29](https://github.com/nexow-ai/nexow/commit/a6c1a2991eb66f043bba97f62b75611414031aab))
+* **board:** let a board grow past the origin and keep it whole on tidy ([35f4221](https://github.com/nexow-ai/nexow/commit/35f422148e948c35b89983056b31de1fb5e70ef7))
+* **board:** preview link cards with the page's own title and picture ([58358e1](https://github.com/nexow-ai/nexow/commit/58358e10e13f8889a1175763c6695b767e124bd0))
+* **board:** rotate, draw, find, present, minimap and export on the board ([d922589](https://github.com/nexow-ai/nexow/commit/d922589f06a011ac508e80f2ceda0675babfd906))
+* **board:** route connectors orthogonally with rounded corners by default ([4958bd1](https://github.com/nexow-ai/nexow/commit/4958bd12611b0334b3ffd4ae5a25f290c4ebe1c4))
+* **canvas:** pinch and Ctrl+wheel zoom toward the pointer, and zoom to fit ([2e3e027](https://github.com/nexow-ai/nexow/commit/2e3e02763fc7aca5d429ad76b5a1b86ad618ce17))
+* **copilot:** board templates, richer diagrams and focus on what was drawn ([f942f4a](https://github.com/nexow-ai/nexow/commit/f942f4a11c10a2d0c92b5634d4b7d75d4bda20aa))
+* **copilot:** give turns that operate a phone a 60-round budget ([a87a0b8](https://github.com/nexow-ai/nexow/commit/a87a0b81cfe326209656f8dce556c565919093c0))
+* **copilot:** keep the Copilot's widget prompts in the widget thread ([d92b11e](https://github.com/nexow-ai/nexow/commit/d92b11e4f8f03804d6bdaff5be363ecf1fa6737b))
+* **copilot:** let canvas elements be placed past the first viewport ([0272640](https://github.com/nexow-ai/nexow/commit/027264078f317c95becacf17a01a9cd6e07aab94))
+* **copilot:** operate cloud Android phones with a phone tool ([db5eae7](https://github.com/nexow-ai/nexow/commit/db5eae7a3a240011dfaf5c557d3f47c2d913ea99))
+* **copilot:** richer boards: more templates, untangled diagrams, present and a whole-board look ([67bc2e8](https://github.com/nexow-ai/nexow/commit/67bc2e83f650c230fd1771154b371d8dae185c00))
+* **kwami:** voice commands to zoom the board in, out and to fit ([729022e](https://github.com/nexow-ai/nexow/commit/729022e2f141045df5611c4d1e5c1a6556ca1308))
+* **panel-pages:** add UiPanelTitle for page-sized panel headers ([cd1c922](https://github.com/nexow-ai/nexow/commit/cd1c9225bdff5a134d38e791c16e4ab74c358d19))
+* **panel-pages:** drop the title bar from panel pages ([9274d8b](https://github.com/nexow-ai/nexow/commit/9274d8b0f8985123f7333df31d70a96ae098fbb6))
+* **panel-pages:** lay panel pages out full width with a shared inset ([8eaee63](https://github.com/nexow-ai/nexow/commit/8eaee63fcc55129a648724988ec37465991c029a))
+* **panel-pages:** move the strip above the tabs to a left column on wide pages ([3c08fed](https://github.com/nexow-ai/nexow/commit/3c08fed1cd2376882ec008fc947dbb81c104eda7))
+* **panel-pages:** wrap long-form sections side by side on wide pages ([5734102](https://github.com/nexow-ai/nexow/commit/5734102eb83d8efa9177eaf9d3bf055a1f7369d7))
+* **panels:** lay out any wide panel column in two columns ([5334ce6](https://github.com/nexow-ai/nexow/commit/5334ce691f46628fa3fa927c2f1eb482309b6787))
+* **phones:** drop the cap on phones an account keeps ([df8e3f8](https://github.com/nexow-ai/nexow/commit/df8e3f8dbc970543be0cb39098824ac5f0a2f252))
+* **phones:** let code drive a mounted phone: touch, Enter, live registry ([e09ad7b](https://github.com/nexow-ai/nexow/commit/e09ad7bb927282da386e7b6df6db42e049638a60))
+* **screens:** keep connectors attached through share, export and install ([a618bfe](https://github.com/nexow-ai/nexow/commit/a618bfe65ea5d261d89899b60be7efc98093a0bb))
+* **screens:** spring the overflow list open when a widget is dragged onto it ([95a356a](https://github.com/nexow-ai/nexow/commit/95a356a6176e60d39e7ef7c08de10cb91ad183b0))
+* **widgets:** add a phone widget straight onto the active screen ([2eac9a1](https://github.com/nexow-ai/nexow/commit/2eac9a12d494f59b01bc632848fcfeb019fcfe82))
+* **widgets:** auto-repair a fresh build that renders off-theme ([4e161f3](https://github.com/nexow-ai/nexow/commit/4e161f3214e3e8244b7e3d850e33cea67867d411))
+* **widgets:** duplicate, rename and export from the widget context menu ([a938113](https://github.com/nexow-ai/nexow/commit/a938113c9d7d67190d15456ce1750e550c2d22f9))
+* **widgets:** keep the live preview on screen when a build lands ([b5a03cb](https://github.com/nexow-ai/nexow/commit/b5a03cbc89e1cf527acbc0058f61b7b3b25b16fe))
+* **widgets:** style widgets from the app theme and flag off-theme renders ([4715c9e](https://github.com/nexow-ai/nexow/commit/4715c9e9058b8670e4009010dae231cbef417a6a))
+
 # [0.83.0](https://github.com/nexow-ai/nexow/compare/v0.82.0...v0.83.0) (2026-11-27)
 
 
