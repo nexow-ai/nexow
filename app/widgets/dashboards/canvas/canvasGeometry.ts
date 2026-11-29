@@ -28,10 +28,16 @@ export function createCanvasGeometry({ canvasEl, size, zoom }: CanvasGeometryDep
     // the canvas's own coordinate space. This is the single conversion the whole
     // subtree uses (drag, resize, hit-testing, collab cursors), which is why zoom
     // needs no special case anywhere else.
+    //
+    // The app-wide UI zoom (CSS `zoom` on <html>, Settings → General) is one more
+    // scale: clientX and the rect are in zoomed screen pixels, scroll offsets in the
+    // element's own CSS pixels. The rect against the layout width gives that factor
+    // without reaching for the setting, and it is exactly 1 when there's no UI zoom.
     const z = zoom.value
+    const ui = el.offsetWidth ? rect.width / el.offsetWidth : 1
     return {
-      x: (clientX - rect.left + el.scrollLeft) / z,
-      y: (clientY - rect.top + el.scrollTop) / z
+      x: ((clientX - rect.left) / ui + el.scrollLeft) / z,
+      y: ((clientY - rect.top) / ui + el.scrollTop) / z
     }
   }
 

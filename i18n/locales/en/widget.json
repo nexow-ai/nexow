@@ -168,7 +168,10 @@
       "view": "View",
       "zoom": "Zoom",
       "zoomAt": "Zoom ({pct}%)",
-      "share": "Share"
+      "share": "Share",
+      "duplicate": "Duplicate",
+      "rename": "Rename",
+      "export": "Export (.zip)"
     },
     "toPanel": {
       "menu": "Turn into panel",
@@ -199,6 +202,7 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "resetZoom": "Reset zoom ({pct}%)",
+    "zoomToFit": "Zoom to fit",
     "downloadImage": "Download image",
     "downloadImageError": "Couldn't create the image",
     "sendImageToCopilot": "Send image to Copilot",
@@ -331,6 +335,33 @@
       "bigger": "Bigger text",
       "fill": "Toggle fill",
       "rotate": "Rotate",
+      "toFront": "Bring to front",
+      "toBack": "Send to back",
+      "connect": "Drag to connect",
+      "alignLeft": "Align left",
+      "alignCenterX": "Align centres",
+      "alignRight": "Align right",
+      "alignTop": "Align top",
+      "alignCenterY": "Align middles",
+      "alignBottom": "Align bottom",
+      "distributeX": "Distribute horizontally",
+      "distributeY": "Distribute vertically",
+      "duplicate": "Duplicate",
+      "selected": "{count} selected",
+      "diamond": "Diamond",
+      "triangle": "Triangle",
+      "hexagon": "Hexagon",
+      "parallelogram": "Parallelogram",
+      "cylinder": "Cylinder",
+      "frame": "Frame",
+      "link": "Link",
+      "doc": "Markdown doc",
+      "checklist": "Checklist",
+      "mermaid": "Diagram / chart",
+      "route": "Route: straight, elbow, curve",
+      "head": "Arrowheads",
+      "linkUrl": "https://…",
+      "linkPlaceholder": "Untitled link",
       "thinner": "Thinner stroke",
       "thicker": "Thicker stroke",
       "color": "Color",
@@ -338,7 +369,26 @@
       "sendBelow": "Send under widgets",
       "lock": "Lock element",
       "unlock": "Unlock element",
-      "delete": "Delete element"
+      "delete": "Delete element",
+      "wrapInFrame": "Wrap in frame",
+      "connectInOrder": "Connect in order",
+      "rotateHandle": "Rotate (Shift: 15° steps, double-click: straighten)",
+      "find": "Find on board",
+      "findPrev": "Previous match",
+      "findNext": "Next match",
+      "close": "Close",
+      "pen": "Pen",
+      "penHint": "Drawing — Esc to stop",
+      "penDone": "Done",
+      "draw": "Drawing",
+      "present": "Present frames",
+      "prevFrame": "Previous frame",
+      "nextFrame": "Next frame",
+      "stopPresenting": "Stop presenting",
+      "minimap": "Minimap",
+      "export": "Export board",
+      "exportPng": "As image (PNG)",
+      "exportPdf": "As PDF"
     },
     "camera": {
       "local": "Camera stays local to this browser.",
@@ -1069,7 +1119,8 @@
         "slice": "Continued in a fresh worker · part {n}",
         "sliceResumed": "Resumed after an interruption · part {n}",
         "sliceRetried": "Retried — continuing from the saved work · part {n}"
-      }
+      },
+      "viaCopilot": "Sent by Copilot"
     },
     "needKey": {
       "title": "Set up AI to generate",
@@ -1099,11 +1150,15 @@
       "logs": "Terminal",
       "stats": "Stats",
       "backend": "Backend",
-      "data": "Data"
+      "data": "Data",
+      "noBuildTitle": "Nothing built yet",
+      "noBuildBody": "Describe the widget in the chat — this tab fills in once the first version is built."
     },
     "livePreview": {
-      "empty": "Your widget appears here as it's built.",
-      "building": "Building…"
+      "empty": "Your widget appears here when the first build lands.",
+      "building": "Building…",
+      "buildingFrom": "Building… (showing {version})",
+      "viewing": "Viewing {version}"
     },
     "stats": {
       "preview": "Live preview",
@@ -1561,7 +1616,8 @@
       "discardTitle": "Discard unsaved edits?",
       "discardBody": "The editor has changes that were never saved. Opening another version replaces them.",
       "discardConfirm": "Discard and open",
-      "discardCancel": "Keep editing"
+      "discardCancel": "Keep editing",
+      "fetchFailed": "Couldn't fetch that version"
     },
     "versionRun": {
       "title": "You're not on the latest version",

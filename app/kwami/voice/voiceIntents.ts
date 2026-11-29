@@ -40,6 +40,7 @@ export type VoiceIntent =
   | { kind: 'undo' }
   | { kind: 'mode', mode: 'dark' | 'light' }
   | { kind: 'tidy' }
+  | { kind: 'zoom', to: 'in' | 'out' | 'fit' }
 
 // ───────────────────────────── normalisation ─────────────────────────────
 
@@ -269,6 +270,9 @@ const EN: Pattern[] = [
     build: (g) => ({ kind: 'mode', mode: g.m === 'dark' || g.m === 'night' ? 'dark' : 'light' })
   },
   { re: /^(?:tidy|clean|organi[sz]e|arrange|sort|straighten) (?:up )?(?:the |this |my )?(?:screen|canvas|board|layout|dashboard|everything)(?: up)?$|^(?:tidy|clean) (?:it |this |everything )?up$/, build: fixed({ kind: 'tidy' }) },
+  { re: /^zoom (?:(?:the |this |my )?(?:board|canvas|screen) )?(?:to fit|to fit everything|out to fit|to everything)$|^(?:fit|show) (?:everything|it all|the (?:whole|entire) (?:board|canvas))(?: on (?:the )?screen)?$/, build: fixed({ kind: 'zoom', to: 'fit' }) },
+  { re: /^zoom (?:in|closer)(?: (?:a bit|a little|more))?$/, build: fixed({ kind: 'zoom', to: 'in' }) },
+  { re: /^zoom (?:out|back)(?: (?:a bit|a little|more))?$/, build: fixed({ kind: 'zoom', to: 'out' }) },
   { re: new RegExp(`^(?:${EN_GO} )?(?:the )?next screen$`), build: fixed({ kind: 'screen', ref: 'next' }) },
   {
     re: new RegExp(`^(?:(?:${EN_GO} )?(?:the )?previous screen|(?:go )?back (?:a|one) screen|(?:${EN_GO} )?the screen before)$`),
@@ -302,6 +306,9 @@ const ES: Pattern[] = [
     build: (g) => ({ kind: 'mode', mode: g.m === 'claro' || g.m === 'dia' ? 'light' : 'dark' })
   },
   { re: /^(?:ordena|ordenar|organiza|organizar|acomoda|acomodar|arregla|limpia|alinea)(?: (?:la|el|mi|esta))? (?:pantalla|lienzo|canvas|tablero|diseno|escritorio)$|^(?:ordena|organiza|acomoda|limpia)(?:lo)?(?: todo)?$/, build: fixed({ kind: 'tidy' }) },
+  { re: /^(?:muestra|ensena|ajusta)(?:me)? (?:todo|todo el (?:tablero|lienzo)|el (?:tablero|lienzo) entero)(?: en (?:la )?pantalla)?$|^(?:zoom|ajusta) para ver todo$/, build: fixed({ kind: 'zoom', to: 'fit' }) },
+  { re: /^(?:acerca|acercar|amplia|ampliar|aumenta el zoom|haz zoom)(?: (?:un poco|mas))?$/, build: fixed({ kind: 'zoom', to: 'in' }) },
+  { re: /^(?:aleja|alejar|reduce el zoom|quita zoom)(?: (?:un poco|mas))?$/, build: fixed({ kind: 'zoom', to: 'out' }) },
   { re: new RegExp(`^(?:${ES_PREFIX} )?(?:la )?(?:siguiente pantalla|pantalla siguiente|proxima pantalla|pantalla proxima)$`), build: fixed({ kind: 'screen', ref: 'next' }) },
   { re: new RegExp(`^(?:${ES_PREFIX} )?(?:la )?(?:pantalla anterior|anterior pantalla)$`), build: fixed({ kind: 'screen', ref: 'previous' }) },
   { re: /^(?:cierra|cerrar|oculta|quita|esconde)(?:lo)? todo$|^cierra(?:los)? todos(?: los paneles)?$|^(?:cierra|cerrar|oculta) (?:todos )?los paneles$/, build: fixed({ kind: 'close', surface: 'all' }) },

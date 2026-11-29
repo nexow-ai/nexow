@@ -10,6 +10,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const { isPanelExpanded } = usePanelExpand()
 // A page of the app shell (/copilot) instead of a side panel — see usePanelPage.
 const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+const { el: panelColumn, wide: panelWide } = usePanelWide()
 /** On screen: open as a side panel, or always as a page. */
 const copilotOpenShown = computed(() => pagePanel || copilotOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
@@ -35,7 +37,7 @@ const tabItems = computed(() => [
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       copilotOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -48,19 +50,18 @@ const tabItems = computed(() => [
     <UiPanelInfoMenu :panel-id="'copilot'" />
     <div
       class="flex min-h-0 flex-col overflow-hidden"
-      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      ref="panelColumn"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('copilot') + 'px' }"
     >
       <header class="chrome-panel-header">
-        <div class="flex items-center gap-2">
-          <UIcon :name="COPILOT_ICON" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('copilot.title') }}</span>
+        <UiPanelTitle :icon="COPILOT_ICON" :title="$t('copilot.title')" panel-id="copilot">
           <!-- Live "AI active" pulse while any run is streaming (visible or backgrounded). -->
-          <span v-if="anyStreaming" class="relative flex size-2" :aria-label="$t('copilot.active')">
+          <span v-if="anyStreaming" class="relative flex size-2 shrink-0" :aria-label="$t('copilot.active')">
             <span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
             <span class="relative inline-flex size-2 rounded-full bg-primary" />
           </span>
-        </div>
+        </UiPanelTitle>
         <div class="flex items-center gap-0.5">
           <UTooltip v-if="copilotTab === 'chat'" :text="$t('copilot.newChat')" :kbds="newChatKbds">
             <UButton
@@ -91,7 +92,7 @@ const tabItems = computed(() => [
 
       <UiPanelTabs v-model="copilotTab" :items="tabItems" />
 
-      <div class="relative min-h-0 flex-1 overflow-hidden">
+      <div class="relative min-h-0 flex-1 overflow-hidden" :class="pagePanel && copilotTab !== 'chat' && copilotTab !== 'kwami' ? 'panel-page-body' : ''">
         <Transition name="copilot-tab" mode="out-in">
           <div :key="copilotTab" class="h-full min-h-0 overflow-hidden">
             <CopilotChatTab v-if="copilotTab === 'chat'" />

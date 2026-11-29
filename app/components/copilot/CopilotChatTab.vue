@@ -531,7 +531,8 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
 
     <div
       ref="scrollEl"
-      class="copilot-scroll relative min-h-0 flex-1 overflow-y-auto px-3 py-3"
+      class="copilot-scroll relative min-h-0 flex-1 overflow-y-auto py-3"
+      :class="copilotPage.page ? 'copilot-page-measure' : 'px-3'"
       @scroll="onScroll"
       @click="siteLaunch.onLinkClick"
       @auxclick="siteLaunch.onLinkClick"
@@ -704,7 +705,8 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
          (open controls, wrapped attachments): the column never paints past the fold. -->
     <div
       ref="composerEl"
-      class="group/composer relative min-h-0 min-w-0 shrink-0 overflow-y-auto border-t border-default px-3 pb-3 pt-3"
+      class="group/composer relative min-h-0 min-w-0 shrink-0 overflow-y-auto border-t border-default pb-3 pt-3"
+      :class="copilotPage.page ? 'copilot-page-measure' : 'px-3'"
       :style="composerMaxHeight != null ? { maxHeight: `${composerMaxHeight}px` } : undefined"
     >
       <div

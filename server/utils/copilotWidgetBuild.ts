@@ -27,6 +27,7 @@ import { autoLayout, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/
 import type { CopilotReasoningLevel } from '~/copilot/copilotContract'
 import { listServerDocs } from './connectionDocs'
 import { BUILD_LEASE_MS, executeBuildJob, readWidgetDoc, type WidgetBuildPayload } from './widgetBuildJobs'
+import { recordUserTurn } from '../widgetBuild/persist'
 import { pgSafe } from '~/sync/pgSafe'
 import { estimateTokens, openCreditGateForUser } from './billing/credits'
 import { createWidgetHead, listAllWidgets, listConnections, readScreen, updateScreen, type ConnectionMetaDoc, type Dashboard, type Widget } from './copilotUserData'
@@ -264,6 +265,7 @@ export async function runServerWidgetTurn(db: Db, userId: string, input: ServerW
     .single()
   if (error || !job) throw new Error(`could not record the widget build: ${error?.message ?? 'no row'}`)
   input.onJob?.(job.id)
+  await recordUserTurn(db, { userId, widgetId: input.widgetId, text: input.prompt.trim(), turnId, ...(input.copilotRunId ? { via: 'copilot' as const } : {}) })
   if(await copilotBuildParentCancelled(db,userId,input.copilotRunId)) {
     await markJobCancelled(db,job.id)
     throw new Error('Copilot operation cancelled')
@@ -310,6 +312,7 @@ export async function queueServerWidgetTurn(
     .select('id')
     .single()
   if (error || !data) throw new Error(`could not queue the widget build: ${error?.message ?? 'no row'}`)
+  await recordUserTurn(db, { userId, widgetId: input.widgetId, text: input.prompt.trim(), turnId, ...(input.copilotRunId ? { via: 'copilot' as const } : {}) })
   if(await copilotBuildParentCancelled(jobDb,userId,input.copilotRunId)) {
     await markJobCancelled(jobDb,data.id)
     throw new Error('Copilot operation cancelled')

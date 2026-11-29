@@ -23,9 +23,19 @@ const { t } = useI18n({ useScope: 'global' })
 const voice = useKwamiVoice()
 const copilot = useCopilot()
 
-// Kwami's own thread; before its first spoken turn binds one, the thread on screen (the one a
-// session would start in).
-const conversationId = computed(() => voice.conversationId.value ?? copilot.activeId.value ?? null)
+// Kwami's own thread: the call's, else the one it last talked in (still in History, whatever
+// Copilot has opened since; before that was remembered, the newest thread with a spoken turn),
+// else the thread on screen (the one a call would start in).
+const conversationId = computed(() => {
+  const saved = copilot.conversations.value
+  const last = voice.lastConversationId.value
+  const kept = last && saved.some((c) => c.id === last)
+    ? last
+    : saved.find((c) => c.messages?.some((m) => m.via === 'voice'))?.id ?? null
+  return voice.conversationId.value ?? kept ?? copilot.activeId.value ?? null
+})
+// A thread this tab hasn't opened has no transcript in memory yet: load it (not on screen).
+watch(conversationId, (id) => { if (id) void copilot.sessionFor(id) }, { immediate: true })
 const messages = computed<CopilotMessage[]>(() => (conversationId.value ? copilot.messagesOf(conversationId.value) : []))
 const nodes = computed(() => buildChatTree(messages.value))
 const positions = computed(() => layoutChatTree(nodes.value))

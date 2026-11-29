@@ -186,6 +186,10 @@ const liveStatusThinkingId = computed(() => {
           <UIcon name="i-lucide-wrench" class="size-3" />
           {{ t('widget.chat.autoFix') }}
         </p>
+        <p v-else-if="message.via === 'copilot'" class="wc-auto-label wc-dim">
+          <UIcon name="i-lucide-sparkles" class="size-3" />
+          {{ t('widget.chat.viaCopilot') }}
+        </p>
         <p class="wc-user-text">{{ message.content }}</p>
         <div v-if="message.attachments?.length" class="wc-chips">
           <UTooltip v-for="a in message.attachments" :key="a.id" :text="a.assetPath && openWidgetFile ? `${a.name} · ${t('files.chat.open')}` : a.name">

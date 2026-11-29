@@ -52,8 +52,7 @@
     "locked": {
       "title": "Telefone sind Teil von {tier}",
       "body": "Ein Cloud-Android-Gerät – auf Wunsch mit echter Telefonnummer – direkt auf deinem Canvas.",
-      "seePlans": "Tarife ansehen",
-      "cap": "Dein Tarif enthält {count} Telefone – lösche eines, um ein weiteres hinzuzufügen."
+      "seePlans": "Tarife ansehen"
     },
     "terms": {
       "title": "Telefon-Bedingungen",
@@ -131,7 +130,8 @@
         "device_lost": "Das Gerät wurde vom Anbieter verloren.",
         "save_failed": "Das Gerät konnte nicht gespeichert werden.",
         "generic": "Beim Telefon ist ein Problem aufgetreten."
-      }
+      },
+      "copilotDriving": "Copilot bedient dieses Telefon"
     },
     "player": {
       "errors": {

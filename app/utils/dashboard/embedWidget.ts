@@ -93,7 +93,7 @@ export function embedWidgetCode(input: EmbedWidgetInput): string {
 
   return `export async function render(ctx) {
   const embed = ${JSON.stringify(embed)};
-  ctx.mount.innerHTML = '<div style="padding:8px;font:12px ui-sans-serif,system-ui;color:var(--nexow-text,#a1a1aa)">Loading embed…</div>';
+  ctx.mount.innerHTML = '<div style="padding:8px;font:12px var(--nexow-font,system-ui);color:var(--nexow-muted,#a1a1aa)">Loading embed…</div>';
   try {
     try {
       await ctx.embed.media(embed);

@@ -43,10 +43,38 @@ export const WIDGET_EDITOR_TAB_META: Record<
   stats: { icon: 'i-lucide-activity', labelKey: 'widget.tabs.stats' }
 }
 
+/** Which editor tabs a widget offers right now — the one rule the tab strip and the
+ *  footer's icon cluster both read. During the very first build there is nothing to run,
+ *  read or edit yet (no Docs / Code); Wires, Backend, Logs and Stats wait for a build;
+ *  Data exists for an app or a Public API that stores records. The selected tab always
+ *  stays, so the strip and the body can never disagree mid-build. */
+export function visibleEditorTabs(s: {
+  firstBuild: boolean
+  hasCode: boolean
+  isApp: boolean
+  storesRecords: boolean
+  current?: WidgetEditorTab
+}): WidgetEditorTab[] {
+  const show: Record<WidgetEditorTab, boolean> = {
+    prompt: true,
+    docs: !s.firstBuild,
+    code: !s.firstBuild,
+    links: s.hasCode,
+    backend: s.hasCode || s.isApp,
+    data: s.isApp || s.storesRecords,
+    logs: s.hasCode,
+    stats: s.hasCode
+  }
+  return WIDGET_EDITOR_TABS.filter(id => show[id] || id === s.current)
+}
+
 export function useWidgetEditorTab() {
   // Keyed by widget id; absent = default 'prompt'. Reactive object (not a Map)
   // so Vue tracks per-id reads/writes through useState's deep reactivity.
   const tabs = useState<Record<string, WidgetEditorTab>>('nexow-widget-editor-tabs', () => ({}))
+  // Widgets whose editor is currently showing the live preview beside the chat. A build
+  // that lands then stays in the editor (the preview shows it) instead of flipping back.
+  const previewing = useState<Record<string, true>>('nexow-widget-editor-previewing', () => ({}))
   const view = useWidgetView()
 
   function get(widgetId: string): WidgetEditorTab {
@@ -76,5 +104,17 @@ export function useWidgetEditorTab() {
     tabs.value = next
   }
 
-  return { tabs, get, set, open, clear }
+  function isPreviewing(widgetId: string): boolean {
+    return !!previewing.value[widgetId]
+  }
+
+  function setPreviewing(widgetId: string, on: boolean) {
+    if (on === isPreviewing(widgetId)) return
+    const next = { ...previewing.value }
+    if (on) next[widgetId] = true
+    else delete next[widgetId]
+    previewing.value = next
+  }
+
+  return { tabs, get, set, open, clear, isPreviewing, setPreviewing }
 }

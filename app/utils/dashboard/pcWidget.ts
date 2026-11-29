@@ -57,7 +57,7 @@ export function pcWidgetCode(input: PcWidgetInput): string {
 
   return `export async function render(ctx) {
   const pc = ${JSON.stringify(pc)};
-  ctx.mount.innerHTML = '<div style="padding:8px;font:12px ui-sans-serif,system-ui;color:var(--nexow-text,#a1a1aa)">Connecting to your PC…</div>';
+  ctx.mount.innerHTML = '<div style="padding:8px;font:12px var(--nexow-font,system-ui);color:var(--nexow-muted,#a1a1aa)">Connecting to your PC…</div>';
   try {
     await ctx.embed.pc(pc);
   } catch (err) {

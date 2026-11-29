@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { SANDBOX_SRCDOC, SANDBOX_VERSION, frameKey, hash, isMobileReady, replFrameKey, sandboxCsp, sandboxSrcdoc } from '~/widgets/sandbox'
+import { WIDGET_DESIGN_PROMPT } from '~/codegen/widgetDesign'
 
 describe('hash', () => {
   it('is deterministic for the same input', () => {
@@ -132,6 +133,22 @@ describe('SANDBOX_SRCDOC', () => {
     expect(SANDBOX_SRCDOC).toContain("m.type === 'theme:update'") // applies a pushed theme
     expect(SANDBOX_SRCDOC).toContain('onThemeChange') // exposed on the render ctx
     expect(SANDBOX_SRCDOC).toContain('theme: currentTheme') // ctx.theme is the live object
+  })
+
+  it('themes unstyled elements and mirrors ctx.theme into --nexow-* CSS variables', () => {
+    // Zero-specificity base styles, so native controls never render with browser defaults
+    // but any style the widget sets still wins.
+    expect(SANDBOX_SRCDOC).toContain(':where(button,input,select,textarea)')
+    expect(SANDBOX_SRCDOC).toContain('accent-color:var(--nexow-accent)')
+    // setTheme (boot + theme:update) writes the palette onto <html>.
+    expect(SANDBOX_SRCDOC).toContain('applyThemeVars(currentTheme)')
+    expect(SANDBOX_SRCDOC).toContain("accent: '--nexow-accent'")
+  })
+
+  it('documents every nx-* class the frame defines in the design prompt (no drift)', () => {
+    const defined = new Set([...SANDBOX_SRCDOC.matchAll(/:where\(\.(nx-[a-z]+)/g)].map(m => m[1]!))
+    expect(defined.size).toBeGreaterThan(10)
+    for (const cls of defined) expect(WIDGET_DESIGN_PROMPT, cls).toContain(cls)
   })
 
   it('every inline script in the document parses (a syntax error here blanks EVERY widget)', () => {

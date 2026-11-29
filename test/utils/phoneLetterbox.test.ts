@@ -64,6 +64,14 @@ describe('fitHandset', () => {
     expect(frame.w / frame.h).toBeCloseTo(presetAspect('phone')!, 2)
   })
 
+  it('fills any box with the handset body: no margin, the slack goes to bezel and chin', () => {
+    const { frame, screen } = fitHandset({ w: 400, h: 700 })
+    expect(frame).toEqual({ x: 0, y: 0, w: 400, h: 700 })
+    expect(screen.y).toBe(HANDSET.top)
+    expect(screen.x + screen.w).toBeLessThanOrEqual(400 - HANDSET.side)
+    expect(screen.y + screen.h).toBeLessThanOrEqual(700 - HANDSET.chin)
+  })
+
   it('takes the real display aspect when the session reports it', () => {
     const { screen } = fitHandset({ w: 400, h: 900 }, displayAspect({ width: 1080, height: 1920 }))
     expect(screen.w / screen.h).toBeCloseTo(9 / 16, 2)

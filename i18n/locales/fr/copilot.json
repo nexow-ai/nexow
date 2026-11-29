@@ -201,6 +201,7 @@
       "failed": "Impossible de relier ces widgets",
       "listed": "Aucun Wire | 1 Wire | {count} Wires",
       "idle": "{count} ne transportent rien"
-    }
+    },
+    "stepPrompt": "Prompt envoyé au widget | Prompts envoyés aux widgets"
   }
 }

@@ -44,7 +44,7 @@ export function cameraWidgetCode(input: CameraWidgetInput = {}): string {
 
   return `export async function render(ctx) {
   const camera = ${JSON.stringify(camera)};
-  ctx.mount.innerHTML = '<div style="padding:8px;font:12px ui-sans-serif,system-ui;color:var(--nexow-text,#a1a1aa)">Requesting camera…</div>';
+  ctx.mount.innerHTML = '<div style="padding:8px;font:12px var(--nexow-font,system-ui);color:var(--nexow-muted,#a1a1aa)">Requesting camera…</div>';
   try {
     await ctx.embed.camera(camera);
   } catch (err) {

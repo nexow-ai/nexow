@@ -11,6 +11,8 @@
 import { BOARD_INSERT_MENU, type BoardElementKind } from '~/utils/dashboard/boardElement'
 import { pickRandom, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 
+const PALETTE_INSERTS = BOARD_INSERT_MENU.filter((i) => !i.menuOnly)
+
 /** A blank widget whose chat opens immediately — the shape chips insert a board
  *  element instead, and "Add a widget" lands on the welcome hero. */
 export type PaletteStarter = 'camera' | 'website' | 'app' | 'spreadsheet' | 'document'
@@ -110,7 +112,7 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
           @click="$emit('start', kind)"
         />
         <UButton
-          v-for="{ kind, icon } in BOARD_INSERT_MENU"
+          v-for="{ kind, icon } in PALETTE_INSERTS"
           :key="kind"
           :icon="icon"
           size="sm"

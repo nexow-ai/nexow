@@ -32,6 +32,20 @@ watch(
   { immediate: true }
 )
 
+/** What a build was asked to make: the prompt(s) the Copilot wrote for the widget
+ *  builder — one for create/refine, one per widget for a whole dashboard. Shown above
+ *  the code so the user sees what was asked, not just a box thinking. */
+const prompts = computed(() => {
+  const input = (props.event.input ?? {}) as Record<string, unknown>
+  if (typeof input.prompt === 'string' && input.prompt.trim()) return [{ title: '', prompt: input.prompt.trim() }]
+  if (!Array.isArray(input.widgets)) return []
+  return input.widgets.flatMap((w) => {
+    const o = (w ?? {}) as Record<string, unknown>
+    return typeof o.prompt === 'string' && o.prompt.trim() ? [{ title: typeof o.title === 'string' ? o.title : '', prompt: o.prompt.trim() }] : []
+  })
+})
+const isBuildStep = computed(() => !!build.value || ['create_widget', 'refine_widget', 'build_dashboard'].includes(props.event.name))
+
 const icon = computed(() => copilotKindIcon(props.event.kind))
 
 // The wire steps, said in the user's language. Their result body is the text the MODEL
@@ -128,12 +142,23 @@ const resultLang = computed(() => guessCodeLanguage(props.event.resultText ?? ''
     >{{ wireSummary }}</p>
 
     <div v-if="open" class="border-t border-default/60">
+      <!-- What the build was asked: the Copilot's prompt(s) to the widget builder. -->
+      <div v-if="isBuildStep && prompts.length" class="px-2 py-1.5" data-testid="build-prompts">
+        <p class="mb-0.5 text-[10px] uppercase tracking-wide text-dimmed">{{ t('copilot.stepPrompt', prompts.length) }}</p>
+        <div class="max-h-40 space-y-1.5 overflow-auto">
+          <div v-for="(p, i) in prompts" :key="i" class="rounded border border-default/60 bg-default/40 px-2 py-1">
+            <p v-if="p.title" class="font-medium text-highlighted">{{ p.title }}</p>
+            <p class="whitespace-pre-wrap break-words text-muted">{{ p.prompt }}</p>
+          </div>
+        </div>
+      </div>
+
       <!-- Building a widget: the source, live. -->
       <div v-if="build" class="px-2 py-1.5">
         <CopilotBuildStream :build="build" :running="event.status === 'running'" />
       </div>
 
-      <div v-else-if="event.input && Object.keys(event.input).length" class="px-2 py-1.5">
+      <div v-else-if="!(isBuildStep && prompts.length) && event.input && Object.keys(event.input).length" class="px-2 py-1.5">
         <p class="mb-0.5 text-[10px] uppercase tracking-wide text-dimmed">{{ t('copilot.stepInput') }}</p>
         <div class="max-h-40 overflow-auto">
           <CodeBlock :code="inputJson" language="json" />

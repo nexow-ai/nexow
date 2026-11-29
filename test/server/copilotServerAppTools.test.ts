@@ -28,7 +28,6 @@ vi.mock('~~/server/utils/copilotLayoutOps', () => ({
   clearLayoutScreen: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Cleared.' })),
   createLayoutWorkspace: vi.fn(async (_db: unknown, _u: string, input: { name: string }) => ({ rev: 5, changed: true, summary: 'Created.', workspaceId: 'ws-new', screenId: 'sc-new', name: input.name })),
   deleteLayoutWorkspace: vi.fn(async () => ({ rev: 6, changed: true, summary: 'Deleted the workspace.' })),
-  insertLayoutCanvasElement: vi.fn(async (_db: unknown, _u: string, _screen: string, input: Record<string, unknown>) => ({ rev: 5, changed: true, summary: 'Inserted note [board-new].', element: { id: 'board-new', ...input } })),
   moveLayoutScreen: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Moved.' })),
   moveLayoutWidget: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Moved.' })),
   renameLayoutScreen: vi.fn(async () => ({ rev: 2, changed: true, summary: 'Renamed.' })),
@@ -130,17 +129,6 @@ describe('appTreeFromLayout', () => {
 })
 
 describe('makeServerAppExecutor', () => {
-  it('writes native inserts on the server, with shared input validation and no browser layout race', async () => {
-    const browser = makeBrowser()
-    const input = { kind: 'note', content: 'Plan', above: false, geometry: { fx: 0.1, fy: 0.2, fw: 0.3, fh: 0.3 } }
-    const result = await exec(browser).run('insert_canvas_element', input, 'tu-insert')
-    expect(ops.insertLayoutCanvasElement).toHaveBeenCalledWith({}, 'u1', 's1', input, expect.objectContaining({ assertCurrent: expect.any(Function) }))
-    expect(browser.ask).not.toHaveBeenCalled()
-    expect(result).toMatchObject({ meta: { screenId: 's1', element: { id: 'board-new', content: 'Plan' } } })
-    await expect(exec(browser).run('insert_canvas_element', { kind: 'image', src: 'file:///private/photo.png' }, 'tu-bad')).rejects.toThrow(/HTTP/)
-    expect(ops.insertLayoutCanvasElement).toHaveBeenCalledOnce()
-  })
-
   it('sets explicit canvas scroll axes through the single server writer', async () => {
     const browser = makeBrowser()
     await exec(browser).run('manage_screen', { op: 'scroll', screen: 'forex', allowYScroll: false }, 'tu-scroll')

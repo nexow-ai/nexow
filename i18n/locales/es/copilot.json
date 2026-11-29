@@ -219,7 +219,11 @@
       "installAsset": "¿Instalar este anuncio del marketplace ({target})?",
       "widgetAction": "¿Ejecutar {action} en {widget}?",
       "recordStart": "¿Empezar a grabar {scope}, con {audio}? Pulsa Confirmar y elige qué compartir en tu navegador.",
-      "webAct": "En {site}: ¿{what}?"
+      "webAct": "En {site}: ¿{what}?",
+      "phoneControl": "¿Dejar que Copilot use {phone}? Tocará, escribirá y abrirá apps en él para esta tarea.",
+      "phonePower": "¿Encender {phone}? Cuesta unos {credits} créditos por minuto mientras está encendido.",
+      "phoneCreate": "¿Crear un nuevo teléfono Android? Cuesta unos {credits} créditos por minuto mientras está encendido.",
+      "phoneCreateNumber": "¿Crear un teléfono nuevo con un número de {country}? El número cuesta {monthly} créditos al mes, más unos {credits} créditos por minuto encendido. Confirmar acepta las condiciones de los teléfonos."
     },
     "stopRun": "Detener acción",
     "refreshRun": "Actualizar estado",
@@ -233,6 +237,7 @@
     "draftMessage": "Mensaje",
     "editDraft": "Editar borrador",
     "reviewDraft": "Revisar mensaje modificado",
-    "stopping": "Deteniendo: esperando estado del servidor"
+    "stopping": "Deteniendo: esperando estado del servidor",
+    "stepPrompt": "Prompt enviado al widget | Prompts enviados a los widgets"
   }
 }

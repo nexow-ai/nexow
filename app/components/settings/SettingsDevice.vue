@@ -144,7 +144,7 @@ async function writeProfileTag() {
 </script>
 
 <template>
-  <div class="p-2">
+  <div class="panel-page-sections p-2">
     <!-- Install leads the tab: it is the gate that unlocks push and badging on
          iOS, so it sits above even the intro copy rather than below it. -->
     <SettingsInstall />

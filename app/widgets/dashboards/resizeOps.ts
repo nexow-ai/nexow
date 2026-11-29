@@ -155,7 +155,8 @@ export function createResizeOps(ctx: ResizeOpsCtx) {
     if (!aspect) return false
     const b = bounds()
     if (!b.w || !b.h) return false
-    const chrome = w.headerHidden ? 0 : BOX_CHROME_PX
+    // A phone's header floats over the handset (WidgetBox phoneOnly): no strip above it.
+    const chrome = w.headerHidden || preset === 'phone' ? 0 : BOX_CHROME_PX
     const fit = opts.fit ?? 'lifeSize'
     const gesture = !opts.withinGesture
 

@@ -76,23 +76,15 @@ if (import.meta.client) {
     if (route.path !== path) void router.replace({ path, query: route.query })
   })
 }
-
-const widthClass = computed(() => {
-  switch (def.width) {
-    case 'narrow': return 'max-w-5xl'
-    case 'medium': return 'max-w-4xl'
-    default: return ''
-  }
-})
 </script>
 
 <template>
   <ShellFrame :title="title">
-    <div class="flex min-h-0 flex-1 justify-center" :data-panel-page="panelId">
+    <div class="panel-page-backdrop flex min-h-0 flex-1" :data-panel-page="panelId">
       <!-- Client-only: what shows depends on the session, which the server render
            cannot know (it would always draw the busy state and mismatch). -->
       <ClientOnly>
-      <div ref="content" class="flex h-full min-h-0 w-full" :class="widthClass">
+      <div ref="content" class="flex h-full min-h-0 w-full">
         <component :is="panel" v-if="ready && panel" class="h-full" />
 
         <!-- Signed out: what this page is, and the way in. -->
@@ -112,11 +104,11 @@ const widthClass = computed(() => {
 
         <!-- Booting (or the panel's code on its way): the page's own outline, so
              the layout is already where it will be when the panel lands. -->
-        <ShellPageSkeleton v-else :title="title" :icon="action.icon" :sidenav="def.sidenav" :grid="def.width === 'full'" />
+        <ShellPageSkeleton v-else :sidenav="def.sidenav" :grid="!def.sidenav" />
       </div>
         <template #fallback>
-          <div class="flex h-full min-h-0 w-full" :class="widthClass">
-            <ShellPageSkeleton :title="title" :icon="action.icon" :sidenav="def.sidenav" :grid="def.width === 'full'" />
+          <div class="flex h-full min-h-0 w-full">
+            <ShellPageSkeleton :sidenav="def.sidenav" :grid="!def.sidenav" />
           </div>
         </template>
       </ClientOnly>

@@ -4,7 +4,7 @@ import { useConnections } from '~/composables/connections/useConnections'
 import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
-import { useWidgetEditorTab, type WidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
+import { useWidgetEditorTab, visibleEditorTabs, WIDGET_EDITOR_TAB_META, type WidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
 import { versionOrdinals } from '~/widgets/history'
 import { scannableCode, versionFiles } from '~/widgets/files'
@@ -114,7 +114,9 @@ const codeDraft = ref('')
 // Live preview beside the chat, only when the panel is wide enough to afford it. Width is
 // read from the observer (a hidden box reads 0 on mount); mount/unmount rather than hide
 // so the iframe costs nothing when narrow.
+// The version rail (~7.5rem) shares the row, so it raises the bar when it is shown.
 const PREVIEW_MIN_WIDTH = 900
+const PREVIEW_MIN_WIDTH_WITH_RAIL = 1020
 const { isPhone } = usePanelBehavior()
 const panelRoot = ref<HTMLElement | null>(null)
 const panelWidth = ref(0)
@@ -127,7 +129,10 @@ onMounted(() => {
   panelObserver.observe(panelRoot.value)
 })
 onBeforeUnmount(() => panelObserver?.disconnect())
-const showPreview = computed(() => tab.value === 'prompt' && !isPhone.value && panelWidth.value >= PREVIEW_MIN_WIDTH)
+const showPreview = computed(() =>
+  tab.value === 'prompt'
+  && !isPhone.value
+  && panelWidth.value >= (showRail.value ? PREVIEW_MIN_WIDTH_WITH_RAIL : PREVIEW_MIN_WIDTH))
 const previewCode = computed(() => selectedVersion.value?.code ?? '')
 
 // Jump straight to the Links tab when the canvas requests a link to a target.
@@ -139,8 +144,7 @@ watch(
   { immediate: true }
 )
 
-// A brand-new widget has no generated code yet — show only Prompt + Code and
-// hide Links/Logs until there's something to link to or log.
+// A brand-new widget has no generated code yet — most tabs wait for it (visibleEditorTabs).
 const hasCode = computed(() => !!activeVersion.value)
 
 /** The ACTIVE version's whole tree — what a Deploy ships. The Backend and Data tabs read
@@ -196,53 +200,25 @@ const WIDGET_TAB = '__widget__'
 // unmounts this panel. `tab` therefore keeps its value for the next visit.
 const tabItems = computed((): PromptTabItem[] => {
   // While the very first version is still being built there is no running widget to go
-  // back to, so the Widget tab stays away until it lands.
+  // back to, so the Widget tab stays away until it lands. Which editor tabs show is
+  // visibleEditorTabs' call — the footer's icon cluster reads the same rule.
   const firstBuild = generating.value && !hasCode.value
-  const items: PromptTabItem[] = [
+  const ids = visibleEditorTabs({
+    firstBuild,
+    hasCode: hasCode.value,
+    isApp: isApp.value,
+    storesRecords: storesRecords.value,
+    current: tab.value
+  })
+  return [
     ...(firstBuild ? [] : [{ value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' }]),
-    { value: 'prompt', label: t('widget.tabs.prompt'), icon: 'i-lucide-message-square' }
+    ...ids.map((id): PromptTabItem => ({
+      value: id,
+      label: t(WIDGET_EDITOR_TAB_META[id].labelKey),
+      icon: WIDGET_EDITOR_TAB_META[id].icon,
+      ...(id === 'logs' ? { chip: { show: logErrorCount.value > 0, color: 'error' as const } } : {})
+    }))
   ]
-  // Docs before Code, and unconditional like Code: the README is what the widget says
-  // about itself, and for an installed or forked widget it is the cheapest way to find out
-  // what it does. Shown even when empty — the empty state says the next build writes it,
-  // which is truer than hiding the tab and leaving the user to wonder where docs live.
-  // Both wait for the first build, like the Widget tab: nothing to read until it lands.
-  if (!firstBuild) {
-    items.push({ value: 'docs', label: t('widget.tabs.docs'), icon: 'i-lucide-book-open' })
-    items.push({ value: 'code', label: t('widget.tabs.code'), icon: 'i-lucide-code' })
-  }
-  // Wires right before Backend (the footer's order, WIDGET_EDITOR_TABS): both are how
-  // this widget meets the world around it — other widgets, then the outside. Kept
-  // visible when the header (or a link gesture) already opened it, even before the first
-  // build — otherwise the strip and the body disagree.
-  if (hasCode.value || tab.value === 'links') {
-    items.push({ value: 'links', label: t('widget.tabs.links'), icon: 'i-lucide-link' })
-  }
-  // Backend sits right after Wires: it is what this widget IS to the outside world —
-  // an app's deployment (jobs, routes, secrets), or a browser-only widget's Public API —
-  // so it exists once there is a build. Data exists for an APP widget, and for one whose
-  // Public API stores records. Both are kept while already selected, so the strip and the
-  // body cannot disagree mid-build.
-  if (hasCode.value || isApp.value || tab.value === 'backend') {
-    items.push({ value: 'backend', label: t('widget.tabs.backend'), icon: 'i-lucide-server' })
-  }
-  if (isApp.value || storesRecords.value || tab.value === 'data') {
-    items.push({ value: 'data', label: t('widget.tabs.data'), icon: 'i-lucide-database' })
-  }
-  if (hasCode.value || tab.value === 'logs') {
-    items.push({
-      value: 'logs',
-      label: t('widget.tabs.logs'),
-      icon: 'i-lucide-terminal',
-      chip: { show: logErrorCount.value > 0, color: 'error' }
-    })
-  }
-  // Stats watches the RUNNING widget, so like Terminal it only appears once
-  // there is a version to run.
-  if (hasCode.value || tab.value === 'stats') {
-    items.push({ value: 'stats', label: t('widget.tabs.stats'), icon: 'i-lucide-activity' })
-  }
-  return items
 })
 
 function onTabChange(value: string | null) {
@@ -291,6 +267,18 @@ const railProps = computed(() => ({
 /** Nothing committed and nothing inherited: no line to draw. */
 const showRail = computed(() => railProps.value.history.length > 0 || railProps.value.ancestry.length > 0)
 
+// Tell View the preview is on screen: a build that lands then stays here (the preview
+// shows it) rather than flipping the box back to the running widget.
+watch(showPreview, (on) => editorTabs.setPreviewing(props.widgetId, on), { immediate: true })
+onBeforeUnmount(() => editorTabs.setPreviewing(props.widgetId, false))
+
+/** "v3" for the version the preview runs — its badges say which build you are looking at. */
+const previewOrdinal = computed(() => {
+  const id = selectedVersion.value?.id
+  const n = id ? ordinals.value[id] : undefined
+  return n ? `v${n}` : ''
+})
+
 /** A rail click held back by "discard your unsaved edits?". */
 const pendingVersionId = ref<string | null>(null)
 
@@ -305,7 +293,10 @@ const pendingVersionId = ref<string | null>(null)
 /** An inherited commit, fetched from the widget's public history and selected. */
 async function onRailFetch(commit: { lineageId: string; commitId: string }) {
   const { importCommit } = await import('~/composables/widgets/useRepoInstall')
-  const version = await importCommit(props.widgetId, commit.lineageId, commit.commitId).catch(() => null)
+  const version = await importCommit(props.widgetId, commit.lineageId, commit.commitId).catch((err: unknown) => {
+    notify({ level: 'error', title: t('widget.version.fetchFailed'), description: err instanceof Error ? err.message : undefined, force: true })
+    return null
+  })
   if (!version) return
   await versions.refresh()
   onRailSelect(version.id)
@@ -602,12 +593,22 @@ async function onUploadFiles(uploads: UploadedFile[]) {
               <!-- Backend tab: an app widget's deployment (jobs, runs, routes, secrets,
                    members), or a browser-only widget's Public API. Reads the ACTIVE tree
                    (what deploys) and the record's declarative spec; needs no running frame. -->
+              <!-- Backend / Data on a widget with nothing built yet: say so rather than spin. -->
+              <div v-else-if="(tab === 'backend' || tab === 'data') && versions.loaded.value && !activeVersion" class="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+                <WidgetsAppEmptyState
+                  icon="i-lucide-hammer"
+                  :title="t('widget.tabs.noBuildTitle')"
+                  :description="t('widget.tabs.noBuildBody')"
+                >
+                  <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-message-square" :label="t('widget.tabs.prompt')" @click="tab = 'prompt'" />
+                </WidgetsAppEmptyState>
+              </div>
               <div v-else-if="tab === 'backend'" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
                 <WidgetsBackendTab
                   :widget-id="widgetId"
                   :widget-title="widgetTitle"
                   :files="activeFiles"
-                  :loading="!activeVersion"
+                  :loading="!versions.loaded.value"
                   :has-api-spec="!!versions.record.value?.api"
                   :lineage-id="versions.record.value?.lineage?.id"
                   :lineage="versions.record.value?.lineage"
@@ -623,7 +624,7 @@ async function onUploadFiles(uploads: UploadedFile[]) {
                 <WidgetsDataTab
                   :widget-id="widgetId"
                   :files="activeFiles"
-                  :loading="!activeVersion"
+                  :loading="!versions.loaded.value"
                   :lineage-id="versions.record.value?.lineage?.id"
                   :lineage="versions.record.value?.lineage"
                   :api-spec="versions.record.value?.api"
@@ -646,10 +647,14 @@ async function onUploadFiles(uploads: UploadedFile[]) {
             </div>
           </Transition>
         </div>
-        <div v-if="showPreview" class="preview-pane relative min-h-0 w-[45%] shrink-0 overflow-hidden rounded-lg border border-default bg-default">
+        <div v-if="showPreview" class="preview-pane relative min-h-0 w-[clamp(320px,45%,640px)] shrink-0 overflow-hidden rounded-lg border border-default bg-default">
+          <!-- Runs the version the rail points at; a landing build moves the rail to the new
+               head and the key remounts it. Never the half-streamed code: partial JS throws. -->
           <WidgetsRuntime
             v-if="previewCode"
             :key="selectedVersion?.id"
+            class="transition-opacity"
+            :class="generating ? 'opacity-60' : ''"
             :code="previewCode"
             :files="selectedFiles"
             :widget-id="widgetId"
@@ -660,7 +665,10 @@ async function onUploadFiles(uploads: UploadedFile[]) {
             {{ t('widget.livePreview.empty') }}
           </div>
           <div v-if="generating" class="pointer-events-none absolute right-2 top-2 rounded-full bg-default/80 px-2 py-0.5 text-[10px] font-medium text-muted backdrop-blur">
-            {{ t('widget.livePreview.building') }}
+            {{ previewCode && previewOrdinal ? t('widget.livePreview.buildingFrom', { version: previewOrdinal }) : t('widget.livePreview.building') }}
+          </div>
+          <div v-else-if="readingOlder && previewOrdinal" class="pointer-events-none absolute right-2 top-2 rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-medium text-warning backdrop-blur">
+            {{ t('widget.livePreview.viewing', { version: previewOrdinal }) }}
           </div>
         </div>
 

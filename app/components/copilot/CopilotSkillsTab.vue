@@ -65,7 +65,7 @@ function onCardClick(skill: CopilotSkill) {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
+  <div class="panel-page-split flex h-full flex-col">
     <div class="shrink-0 space-y-2 px-3 py-2">
       <div class="flex items-center gap-1.5">
         <UInput
@@ -139,7 +139,7 @@ function onCardClick(skill: CopilotSkill) {
       </div>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
+    <div class="panel-page-main min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
       <div v-if="!filtered.length" class="flex h-full flex-col items-center justify-center gap-2 px-4 text-center" role="status">
         <UIcon name="i-lucide-search-x" class="size-6 text-dimmed" />
         <p class="text-xs text-muted">{{ $t('copilot.skills.empty') }}</p>

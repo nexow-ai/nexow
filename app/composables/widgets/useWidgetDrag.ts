@@ -592,8 +592,14 @@ export function useWidgetDrag(opts: {
       pendingDrag = { x: origX + dx, y: origY + dy, clientX: e.clientX, clientY: e.clientY }
       if (dragRaf == null) dragRaf = requestAnimationFrame(flushDrag)
     } else if (mode === 'resize') {
+      // Measured in content px where the canvas can convert (like a drag): that is the
+      // canvas zoom AND the app's UI zoom, which a screen-px delta over the canvas zoom
+      // alone misses — the grip ran ahead of the pointer by the UI zoom factor.
+      const pt = startContent ? opts.toContentPoint?.(e.clientX, e.clientY) : null
+      const rdx = pt ? pt.x - startContent!.x : dx
+      const rdy = pt ? pt.y - startContent!.y : dy
       // Coalesce border resize work to one geometry update per frame.
-      pendingResize = { dx, dy, edge: resizeEdge }
+      pendingResize = { dx: rdx, dy: rdy, edge: resizeEdge }
       if (resizeRaf == null) resizeRaf = requestAnimationFrame(flushResize)
     }
   }

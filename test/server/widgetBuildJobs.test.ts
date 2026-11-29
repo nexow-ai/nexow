@@ -168,6 +168,30 @@ beforeEach(() => {
   store.jobs = []
 })
 
+describe('recordUserTurn — the prompt shows while the build runs', () => {
+  it('writes the Copilot\'s prompt up front, labelled, and the result does not add it again', async () => {
+    const { recordUserTurn, persistBuildResult } = await import('~~/server/widgetBuild/persist')
+    const db = makeDb()
+    // A widget that exists (its head), as a server-started build finds it.
+    store.docs.push({ user_id: 'u1', collection: 'widget', doc_id: 'w1', data: { widgetId: 'w1', versions: [], activeVersionId: null }, deleted: false } as DocRow)
+
+    await recordUserTurn(db, { userId: 'u1', widgetId: 'w1', text: 'a BTC chart', turnId: 'turn-1', via: 'copilot' })
+    let chat = docsOf('widget-chat').map((d) => (d.data as { message: { role: string, content: string, via?: string } }).message)
+    expect(chat).toEqual([expect.objectContaining({ role: 'user', content: 'a BTC chart', via: 'copilot' })])
+
+    // Twice is once.
+    await recordUserTurn(db, { userId: 'u1', widgetId: 'w1', text: 'a BTC chart', turnId: 'turn-1', via: 'copilot' })
+    expect(docsOf('widget-chat')).toHaveLength(1)
+
+    await persistBuildResult(db, {
+      userId: 'u1', widgetId: 'w1', turnId: 'turn-1', userText: 'a BTC chart', text: 'Built it.',
+      code: 'export async function render(ctx){}', thinking: '', actions: [], usage: null, durationMs: 1
+    })
+    chat = docsOf('widget-chat').map((d) => (d.data as { message: { role: string, content: string } }).message)
+    expect(chat.map((m) => m.role)).toEqual(['user', 'assistant'])
+  })
+})
+
 describe('persistBuildResult — writes the SPLIT form', () => {
   it('creates a head, one version doc and one chat doc per message', async () => {
     const { persistBuildResult } = await import('~~/server/utils/widgetBuildJobs')

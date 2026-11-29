@@ -52,8 +52,7 @@
     "locked": {
       "title": "Les téléphones font partie de {tier}",
       "body": "Un appareil Android dans le cloud — avec un vrai numéro de téléphone si vous le souhaitez — directement sur votre canevas.",
-      "seePlans": "Voir les forfaits",
-      "cap": "Votre forfait inclut {count} téléphones — supprimez-en un pour en ajouter un autre."
+      "seePlans": "Voir les forfaits"
     },
     "terms": {
       "title": "Conditions du téléphone",
@@ -131,7 +130,8 @@
         "device_lost": "L'appareil a été perdu par le fournisseur.",
         "save_failed": "L'appareil n'a pas pu être enregistré.",
         "generic": "Le téléphone a rencontré un problème."
-      }
+      },
+      "copilotDriving": "Copilot utilise ce téléphone"
     },
     "player": {
       "errors": {

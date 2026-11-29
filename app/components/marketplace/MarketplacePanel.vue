@@ -27,6 +27,8 @@ const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior
 const { isPanelExpanded } = usePanelExpand()
 // A page of the app shell (/marketplace) instead of a side panel — see usePanelPage.
 const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
+// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+const { el: panelColumn, wide: panelWide } = usePanelWide()
 /** On screen: open as a side panel, or always as a page. */
 const marketplaceOpenShown = computed(() => pagePanel || marketplaceOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
@@ -65,7 +67,7 @@ function onCatalogueScroll(event: Event) {
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-default' : [
+    :class="pagePanel ? 'w-full bg-transparent' : [
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       marketplaceOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
@@ -78,7 +80,8 @@ function onCatalogueScroll(event: Event) {
     <UiPanelInfoMenu :panel-id="'marketplace'" />
     <div
       class="flex flex-col"
-      :class="expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass]"
+      ref="panelColumn"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('marketplace') + 'px' }"
     >
       <header class="chrome-panel-header">
@@ -97,10 +100,7 @@ function onCatalogueScroll(event: Event) {
           <UIcon name="i-lucide-shopping-bag" class="size-4 shrink-0 text-muted" />
           <span class="truncate text-sm font-semibold text-highlighted">{{ t('marketplace.views.store') }}</span>
         </div>
-        <div v-else class="flex items-center gap-2">
-          <UIcon name="i-lucide-store" class="size-4 text-muted" />
-          <span class="text-sm font-semibold text-highlighted">{{ $t('marketplace.title') }}</span>
-        </div>
+        <UiPanelTitle v-else icon="i-lucide-store" :title="$t('marketplace.title')" panel-id="marketplace" />
         <div class="flex items-center gap-1">
           <UTooltip v-if="view !== 'store'" :text="t('marketplace.views.openStore')">
             <UButton
@@ -153,7 +153,7 @@ function onCatalogueScroll(event: Event) {
            forks, streaming in. Mounted only while the panel is open, like the
            catalogue, so it costs nothing on boot. Browse only — it is about the
            shop, not your ledger. -->
-      <section v-if="marketplaceOpenShown && view === 'browse'" class="flex shrink-0 flex-col">
+      <section v-if="marketplaceOpenShown && view === 'browse'" class="panel-page-aside flex shrink-0 flex-col">
         <!-- Same disclosure as the Account panel's switcher and the Connectors panel's
              connected shelf: a subheader row, a small uppercase title with a turning
              chevron, and the live dot where those put their count. -->
@@ -184,7 +184,7 @@ function onCatalogueScroll(event: Event) {
         >
           <div class="marketplace-live-slot-inner">
             <div class="marketplace-live-body border-b border-default px-1 py-1.5">
-              <div class="max-h-48 overflow-y-auto">
+              <div class="marketplace-live-scroll max-h-48 overflow-y-auto">
                 <MarketplaceActivityFeed dense asset-kind="widget" :limit="12" @open="openMarketItem" />
               </div>
             </div>
@@ -192,7 +192,7 @@ function onCatalogueScroll(event: Event) {
         </div>
       </section>
 
-      <div class="min-h-0 flex-1 overflow-hidden">
+      <div class="panel-page-body panel-page-main min-h-0 flex-1 overflow-hidden">
         <template v-if="marketplaceOpenShown">
           <MarketplaceCatalogue v-if="view === 'browse'" @scroll="onCatalogueScroll" />
           <MarketplaceTemplatesShelf v-else-if="view === 'templates'" />

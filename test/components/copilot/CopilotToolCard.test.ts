@@ -47,6 +47,20 @@ describe('CopilotToolCard', () => {
     // Opened by itself: a card you must expand mid-stream shows you nothing.
     expect(wrapper.findComponent({ name: 'CopilotBuildStream' }).exists()).toBe(true)
     expect(wrapper.text()).not.toContain('"prompt"')
+    // …with the prompt the Copilot sent the builder above it, in full.
+    expect(wrapper.get('[data-testid="build-prompts"]').text()).toContain('chart BTC vs ETH')
+  })
+
+  it('lists every widget prompt of a whole-dashboard build', async () => {
+    const wrapper = await mountSuspended(CopilotToolCard, {
+      props: { event: toolEvent({ name: 'build_dashboard', title: 'build_dashboard', input: { name: 'Markets', widgets: [{ title: 'BTC', prompt: 'BTC candles' }, { prompt: 'ETH depth' }] } }) },
+      global: { stubs }
+    })
+    await wrapper.find('button').trigger('click')
+    const text = wrapper.get('[data-testid="build-prompts"]').text()
+    expect(text).toContain('BTC candles')
+    expect(text).toContain('ETH depth')
+    expect(text).toContain('BTC')
   })
 
   it('renders a build result as a caption, not a second code block', async () => {

@@ -201,6 +201,7 @@
       "failed": "Diese Widgets konnten nicht verbunden werden",
       "listed": "Noch keine Wires | 1 Wire | {count} Wires",
       "idle": "{count} ohne Datenfluss"
-    }
+    },
+    "stepPrompt": "An das Widget gesendeter Prompt | An die Widgets gesendete Prompts"
   }
 }

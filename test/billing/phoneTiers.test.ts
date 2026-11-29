@@ -22,20 +22,18 @@ describe('phoneTiers', () => {
   it('has caps for every tier, and none for the unentitled ones', () => {
     for (const tier of APPEARANCE_TIERS) {
       expect(PHONE_CAPS[tier]).toBeDefined()
-      expect(Number.isFinite(phoneCaps(tier).maxPhones)).toBe(true)
+      expect(phoneCaps(tier).maxPhones).toBeGreaterThanOrEqual(0)
       expect(Number.isFinite(phoneCaps(tier).maxOnline)).toBe(true)
     }
     expect(phoneCaps('free').maxPhones).toBe(0)
     expect(phoneCaps('supporter').maxPhones).toBe(0)
-    expect(phoneCaps('sponsor').maxPhones).toBeGreaterThan(0)
+    expect(phoneCaps('sponsor').maxPhones).toBe(Infinity)
     expect(phoneCaps('sponsor').maxOnline).toBeGreaterThan(0)
   })
 
-  it('lets a Sponsor create up to the cap and no further', () => {
-    const cap = phoneCaps('sponsor').maxPhones
+  it('lets a Sponsor keep as many phones as they like', () => {
     expect(canCreatePhone('sponsor', 0)).toBe(true)
-    expect(canCreatePhone('sponsor', cap - 1)).toBe(true)
-    expect(canCreatePhone('sponsor', cap)).toBe(false)
+    expect(canCreatePhone('sponsor', 50)).toBe(true)
     expect(canCreatePhone('supporter', 0)).toBe(false)
   })
 

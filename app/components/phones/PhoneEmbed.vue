@@ -15,6 +15,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usePhones, type PhoneMessage } from '~/composables/phones/usePhones'
 import { usePhoneWidgets } from '~/composables/phones/usePhoneWidgets'
 import { usePhonePlayer } from '~/composables/phones/usePhonePlayer'
+import { registerPhoneControl } from '~/composables/phones/phoneControlRegistry'
 import { buttonMessages, oneTimeCode, pasteMessages, rotateMessage, simCommands, type DeviceButton } from '~/utils/phones/deviceInput'
 import { uploadToPhone } from '~/utils/phones/fileUpload'
 import { displayAspect, fitHandset, type HandsetLayout } from '~/utils/phones/letterbox'
@@ -71,8 +72,9 @@ let resizeObserver: ResizeObserver | null = null
 function measure(): void {
   const el = rootEl.value
   if (!el) return
-  const rect = el.getBoundingClientRect()
-  layout.value = fitHandset({ w: rect.width, h: rect.height }, aspect.value)
+  // Layout px, not getBoundingClientRect: the canvas zoom scales the rect, and the
+  // frame is positioned inside that scale — a zoomed-in board would overflow the box.
+  layout.value = fitHandset({ w: el.clientWidth, h: el.clientHeight }, aspect.value)
 }
 watch(aspect, measure)
 
@@ -414,8 +416,28 @@ const statusLabel = computed(() => {
 
 let ticker: ReturnType<typeof setInterval> | null = null
 
+// The Copilot's `phone` tool reaches this mount through the registry.
+const driven = ref(false)
+let drivenTimer: ReturnType<typeof setTimeout> | null = null
+let offControl: (() => void) | null = null
+
 onMounted(async () => {
   phoneWidgets.set(props.widgetId, props.phoneId)
+  offControl = registerPhoneControl(props.phoneId, {
+    widgetId: props.widgetId,
+    live: () => live.value,
+    heldElsewhere: () => player.state.value === 'yielded' || player.heldElsewhere.value,
+    streamHere,
+    send: (msgs) => player.send(msgs),
+    video: () => player.video(),
+    touch: noteInput,
+    setDriven: (on) => {
+      // Lingers a few seconds after each action, so a multi-step task reads as one.
+      if (drivenTimer) clearTimeout(drivenTimer)
+      driven.value = true
+      if (!on) drivenTimer = setTimeout(() => { driven.value = false }, 4000)
+    }
+  })
   measure()
   if (typeof ResizeObserver !== 'undefined' && rootEl.value) {
     resizeObserver = new ResizeObserver(measure)
@@ -442,6 +464,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  offControl?.()
+  if (drivenTimer) clearTimeout(drivenTimer)
   player.disconnect()
   offReady()
   stopDriving?.()
@@ -546,6 +570,16 @@ defineExpose({ view, player })
           <UIcon name="i-lucide-loader-circle" class="size-7 animate-spin text-white/70" />
           <p class="text-xs text-white/75">{{ player.state.value === 'loading' ? t('phones.embed.loadingPlayer') : t('phones.embed.connecting') }}</p>
         </template>
+      </div>
+
+      <!-- The Copilot is operating the device. -->
+      <div
+        v-if="driven"
+        class="pointer-events-none absolute inset-x-0 top-2 z-10 mx-auto flex w-fit items-center gap-1.5 rounded-full bg-(--ui-primary)/85 px-3 py-1 text-[11px] font-medium text-white shadow backdrop-blur"
+        data-phone-driven
+      >
+        <span class="size-1.5 animate-pulse rounded-full bg-white" />
+        {{ t('phones.embed.copilotDriving') }}
       </div>
 
       <!-- A dropped socket: a NON-blocking banner — the last frame stays usable. -->
@@ -698,10 +732,10 @@ defineExpose({ view, player })
   inset: -4px -10px;
 }
 .phone-side-key--right {
-  right: -3px;
+  right: 1px;
 }
 .phone-side-key--left {
-  left: -3px;
+  left: 1px;
 }
 .phone-side-key:hover:not(:disabled) {
   background: #5b626c;
