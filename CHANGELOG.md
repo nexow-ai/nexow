@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.83.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.83.1-dev.1...v0.83.1-dev.2) (2026-11-29)
+
+
+### Features
+
+* **community:** add mention highlight layer for draft inputs ([74c46cf](https://github.com/nexow-ai/nexow/commit/74c46cf9422ade84b9af824bf84c387a95e9bbc2))
+* **community:** highlight mentions while typing in composers ([bc70184](https://github.com/nexow-ai/nexow/commit/bc7018404a92b08d36e02ca4004040c2d4493dc6))
+
 ## [0.83.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.83.0...v0.83.1-dev.1) (2026-11-29)
 
 
