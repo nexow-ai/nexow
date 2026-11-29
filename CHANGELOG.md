@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.83.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.83.1-dev.3...v0.83.1-dev.4) (2026-11-29)
+
+
+### Bug Fixes
+
+* **marketplace:** keep the wide-panel filter rail rules on the rail ([f8300fc](https://github.com/nexow-ai/nexow/commit/f8300fc73f914aa0252d6c892cd24983523a110d))
+
+
+### Performance Improvements
+
+* **widgets:** keep the agents' code out of the first-visit bundle ([f9a50bc](https://github.com/nexow-ai/nexow/commit/f9a50bc17e965ea2b1c8b703799c07cc94601c2c))
+
 ## [0.83.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.83.1-dev.2...v0.83.1-dev.3) (2026-11-29)
 
 
