@@ -165,7 +165,7 @@ export function widgetOpPlace(op: string): 'browser' | 'server' {
 }
 
 /** The builder tabs `widget_action op:"open_tab"` can open (useWidgetEditorTab). */
-export const WIDGET_EDITOR_TABS = ['prompt', 'docs', 'code', 'backend', 'data', 'logs', 'links', 'stats'] as const
+export const WIDGET_EDITOR_TABS = ['prompt', 'docs', 'code', 'agents', 'backend', 'data', 'logs', 'links', 'stats'] as const
 
 /** Size presets a widget can be reshaped to. */
 export const WIDGET_RESIZE_PRESETS = ['hero', 'wide', 'tall', 'card', 'phone'] as const

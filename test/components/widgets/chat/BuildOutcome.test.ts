@@ -14,7 +14,7 @@ const engine = ref<string | undefined>('wfp')
 const jobs = ref<unknown[]>([])
 const secrets = ref<unknown[]>([])
 const approve = vi.fn(async () => true)
-const useWidgetAppMock = vi.fn(() => ({ own, engine, jobs: computed(() => jobs.value), secrets: computed(() => secrets.value), busy: ref(null), approve, load: async () => {} }))
+const useWidgetAppMock = vi.fn(() => ({ own, engine, jobs: computed(() => jobs.value), secrets: computed(() => secrets.value), busy: ref(null), approve, load: async () => {}, needsTradeConsent: ref(false) }))
 vi.mock('~/composables/widgets/useWidgetApp', () => ({ useWidgetApp: () => useWidgetAppMock() }))
 
 const live = ref<Record<string, unknown>>({ enabled: false })

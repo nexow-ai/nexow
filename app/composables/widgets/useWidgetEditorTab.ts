@@ -1,23 +1,25 @@
 // Which editor tab a widget's prompt panel is showing — Chat / Docs / Code / Wires /
-// Backend / Data / Terminal / Stats (the old API tab is the Public API section of Backend).
+// Agents / Backend / Data / Terminal / Stats (the old API tab is the Public API section of Backend).
 // Lifted out of PromptPanel into shared state so the widget header (and a group's fan-out)
 // can open a specific tab without prop-drilling.
 // Ephemeral, like useWidgetView: a reload lands every widget on Chat.
 
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 
-export type WidgetEditorTab = 'prompt' | 'docs' | 'code' | 'backend' | 'data' | 'logs' | 'links' | 'stats'
+export type WidgetEditorTab = 'prompt' | 'docs' | 'code' | 'agents' | 'backend' | 'data' | 'logs' | 'links' | 'stats'
 
 // Order IS the tab strip's order (and the footer's icon cluster). Docs sits immediately
 // before Code: it is what the widget says about itself, and reading that first is cheaper
 // than reading the module — especially for a widget you installed or forked. Wires comes
 // right before Backend: both are how this widget meets the world around it — other
-// widgets, then the outside — and Backend keeps its Data right beside it.
+// widgets, then the outside — and Backend keeps its Data right beside it. Agents sits
+// before Backend: they are what the backend runs on its own, in the cloud.
 export const WIDGET_EDITOR_TABS: readonly WidgetEditorTab[] = [
   'prompt',
   'docs',
   'code',
   'links',
+  'agents',
   'backend',
   'data',
   'logs',
@@ -37,6 +39,7 @@ export const WIDGET_EDITOR_TAB_META: Record<
   docs: { icon: 'i-lucide-book-open', labelKey: 'widget.tabs.docs' },
   code: { icon: 'i-lucide-code', labelKey: 'widget.tabs.code' },
   links: { icon: 'i-lucide-link', labelKey: 'widget.tabs.links' },
+  agents: { icon: 'i-lucide-bot', labelKey: 'widget.tabs.agents' },
   backend: { icon: 'i-lucide-server', labelKey: 'widget.tabs.backend' },
   data: { icon: 'i-lucide-database', labelKey: 'widget.tabs.data', appOnly: true },
   logs: { icon: 'i-lucide-terminal', labelKey: 'widget.tabs.logs' },
@@ -60,6 +63,8 @@ export function visibleEditorTabs(s: {
     docs: !s.firstBuild,
     code: !s.firstBuild,
     links: s.hasCode,
+    // Every code widget: one without agents yet is told how to get them.
+    agents: s.hasCode || s.isApp,
     backend: s.hasCode || s.isApp,
     data: s.isApp || s.storesRecords,
     logs: s.hasCode,

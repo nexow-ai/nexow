@@ -1152,7 +1152,8 @@
       "backend": "Backend",
       "data": "Datos",
       "noBuildTitle": "Aún no hay nada compilado",
-      "noBuildBody": "Describe el widget en el chat: esta pestaña se completa cuando se compile la primera versión."
+      "noBuildBody": "Describe el widget en el chat: esta pestaña se completa cuando se compile la primera versión.",
+      "agents": "Agentes"
     },
     "stats": {
       "preview": "Vista en vivo",
@@ -2159,6 +2160,23 @@
         "cloud": "nube",
         "auto": "auto"
       }
+    },
+    "agents": {
+      "emptyTitle": "Aún no hay agentes",
+      "emptyBody": "Cualquier widget puede ejecutar agentes de IA en la nube, con tus créditos, incluso con Nexow cerrado: un agente o un equipo que se consultan entre sí — vigilando mercados, decidiendo y, si lo permites, operando. Pídelo en el chat, p. ej. \"añade un agente analista y un agente trader que se ejecute cada 15 minutos\".",
+      "notLive": "El backend no está desplegado: los agentes se ejecutan en la nube cuando lo esté (pestaña Backend).",
+      "runNow": "Ejecutar ahora",
+      "every": "cada {schedule}",
+      "onRequest": "a petición",
+      "tradingTool": "trading",
+      "consults": "Consulta a: {names}",
+      "memory": "Memoria",
+      "clearMemory": "Borrar",
+      "memoryEmpty": "Aún no recuerda nada.",
+      "editHint": "Los agentes forman parte del código del widget: pide en el chat añadirlos, cambiarlos o quitarlos.",
+      "noRuns": "Aún no hay ejecuciones.",
+      "tokens": "{n} tokens",
+      "consulted": "consultó a {name}"
     }
   }
 }

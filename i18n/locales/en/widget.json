@@ -1152,7 +1152,8 @@
       "backend": "Backend",
       "data": "Data",
       "noBuildTitle": "Nothing built yet",
-      "noBuildBody": "Describe the widget in the chat — this tab fills in once the first version is built."
+      "noBuildBody": "Describe the widget in the chat — this tab fills in once the first version is built.",
+      "agents": "Agents"
     },
     "livePreview": {
       "empty": "Your widget appears here when the first build lands.",
@@ -2159,6 +2160,23 @@
         "cloud": "cloud",
         "auto": "auto"
       }
+    },
+    "agents": {
+      "emptyTitle": "No agents yet",
+      "emptyBody": "Any widget can run AI agents in the cloud, on your credits, even while Nexow is closed: one agent or a team that consult each other — watching markets, deciding and, if you allow it, trading. Ask in chat, e.g. \"add an analyst and a trader agent that runs every 15 minutes\".",
+      "notLive": "The backend is not deployed: agents run in the cloud once it is (Backend tab).",
+      "runNow": "Run now",
+      "every": "every {schedule}",
+      "onRequest": "on request",
+      "tradingTool": "trading",
+      "consults": "Consults: {names}",
+      "memory": "Memory",
+      "clearMemory": "Clear",
+      "memoryEmpty": "Nothing remembered yet.",
+      "editHint": "Agents are part of the widget's code: ask in chat to add, change or remove them.",
+      "noRuns": "No runs yet.",
+      "tokens": "{n} tokens",
+      "consulted": "asked {name}"
     }
   }
 }

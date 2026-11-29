@@ -28,6 +28,11 @@ export const MAX_CHANNELS = 8
 export const MAX_SECRETS = 16
 export const MAX_EGRESS_HOSTS = 16
 export const MAX_CONNECTIONS = 16
+/** Declared agents per app — the Copilot crew's lane cap (MAX_CREW). */
+export const MAX_AGENTS = 8
+/** One agent's instructions. The whole manifest is MAX_MANIFEST_BYTES, so a team of eight
+ *  long briefs runs into that first; this bounds a single runaway one. */
+export const MAX_AGENT_INSTRUCTIONS = 6000
 export const MAX_MANIFEST_BYTES = 32 * 1024
 export const MAX_BACKEND_FILES = 16
 /** Half of MAX_TREE_CHARS: the backend is uploaded as modules of a Worker script, and the
@@ -133,6 +138,66 @@ export interface AppPermissions {
   trading?: TradingPermission
 }
 
+/** The built-in tool sets an agent may hold (served by the host's data executor over the
+ *  deployer's connections). Anything else in `tools` names a declared `tools.*` handler. */
+export const AGENT_TOOL_SETS = ['market', 'account', 'db', 'trading'] as const
+export type AgentToolSet = (typeof AGENT_TOOL_SETS)[number]
+
+/**
+ * A named agent the PLATFORM runs — identity, brief, tools and memory declared as data, so
+ * the host can schedule it, show it in the widget's Agents tab, keep its memory and its run
+ * history, and let its siblings consult it. Backend code may still drive one by name with
+ * `ctx.ai.agent({ agent: '<key>' })`.
+ */
+export interface AgentSpec {
+  /** Display name; the key when absent. */
+  name?: string
+  instructions: string
+  model?: string
+  /** Built-in sets (AGENT_TOOL_SETS) and/or declared `tools.*` names. */
+  tools?: string[]
+  /** Runs on its own on this interval; absent = only when asked (Run now, code, a consult). */
+  schedule?: string
+  /** Sibling agents this one may ask, each offered to it as a `consult_<key>` tool. A
+   *  consulted agent answers with its own brief and read tools only: it never trades and
+   *  never consults further, so one run is one order budget and one level deep. */
+  consults?: string[]
+  /** Which declared connection serves the `account`/`trading` sets and the `db` set. */
+  connections?: { broker?: string; db?: string }
+  /** Keep a memory between runs (default true). */
+  memory?: boolean
+  maxRounds?: number
+}
+
+/** A scheduled agent's row in widget_app_jobs. `:` is outside NAME_RE, so it can never
+ *  collide with a declared job. */
+export const AGENT_JOB_PREFIX = 'agent:'
+export function agentJobName(key: string): string {
+  return `${AGENT_JOB_PREFIX}${key}`
+}
+/** The agent key of an agent job row, or null for a declared job. */
+export function agentOfJob(name: string): string | null {
+  return name.startsWith(AGENT_JOB_PREFIX) ? name.slice(AGENT_JOB_PREFIX.length) : null
+}
+
+/** Can anything in this app place orders unattended? Then it waits for the owner's
+ *  auto-trade consent (the trade & risk warning) before it may. */
+export function manifestTrades(manifest: Pick<AppManifest, 'permissions'> | null | undefined): boolean {
+  return manifest?.permissions?.trading?.unattended === true
+}
+
+export function agentDisplayName(key: string, spec: AgentSpec): string {
+  return spec.name?.trim() || key
+}
+
+/** A job row's name as the owner reads it: a scheduled agent by its agent's name. */
+export function heldJobName(job: string, manifest: Pick<AppManifest, 'agents'> | null | undefined): string {
+  const key = agentOfJob(job)
+  if (key === null) return job
+  const spec = manifest?.agents?.[key]
+  return spec ? agentDisplayName(key, spec) : key
+}
+
 export interface AppLegacy {
   kind: 'bot' | 'agent'
   id: string
@@ -151,6 +216,7 @@ export interface AppManifest {
    *  `install`) and widget-bus topics it is wired to. */
   events?: string[]
   tools?: Record<string, ToolSpec>
+  agents?: Record<string, AgentSpec>
   collections?: Record<string, CollectionSpec>
   membership?: { join: JoinMode }
   channels?: Record<string, ChannelSpec>
@@ -165,6 +231,8 @@ export interface AppManifest {
  *  `_state`). The Data tab hides the `_` prefix and the validator refuses it. */
 export const RESERVED_COLLECTION_PREFIX = '_'
 export const STATE_COLLECTION = '_state'
+/** Each declared agent's memory, one row per agent key (see AgentSpec.memory). */
+export const AGENT_MEMORY_COLLECTION = '_agents'
 /** The host's own channel: a "rows changed" ping for the Data tab. NAME_RE refuses a
  *  leading `_`, so no author can declare it, and CHANNEL_RE in bridgeReplies refuses it,
  *  so no widget can open it. */
@@ -359,6 +427,75 @@ function checkPermissions(raw: unknown, issues: ManifestIssue[]): void {
   }
 }
 
+const MODEL_RE = /^[a-z0-9][a-z0-9.-]{1,63}$/
+
+/** The `agents` block, with the grants each agent's tools need. */
+function checkAgents(raw: Record<string, unknown>, issues: ManifestIssue[]): void {
+  const agents = raw.agents
+  const perms = isPlainObject(raw.permissions) ? raw.permissions : {}
+  const ai = isPlainObject(perms.ai) ? perms.ai : null
+  const models = ai && Array.isArray(ai.models) ? (ai.models as unknown[]) : null
+  const declaredTools = isPlainObject(raw.tools) ? new Set(Object.keys(raw.tools)) : new Set<string>()
+  const connections = Array.isArray(perms.connections) ? (perms.connections as unknown[]) : []
+  const trading = isPlainObject(perms.trading) && perms.trading.unattended === true
+  const siblings = isPlainObject(agents) ? new Set(Object.keys(agents)) : new Set<string>()
+
+  checkNamedMap(agents, 'agents', issues, { max: MAX_AGENTS, nameRe: NAME_RE, what: 'agent' }, (spec, at) => {
+    const key = at.slice('agents.'.length)
+    if (spec.name !== undefined && (typeof spec.name !== 'string' || !spec.name.trim() || spec.name.length > 80)) {
+      issues.push({ at: `${at}.name`, message: 'name must be a non-empty string of at most 80 characters' })
+    }
+    if (typeof spec.instructions !== 'string' || !spec.instructions.trim() || spec.instructions.length > MAX_AGENT_INSTRUCTIONS) {
+      issues.push({ at: `${at}.instructions`, message: `an agent needs instructions of at most ${MAX_AGENT_INSTRUCTIONS} characters` })
+    }
+    if (spec.model !== undefined) {
+      if (typeof spec.model !== 'string' || !MODEL_RE.test(spec.model)) issues.push({ at: `${at}.model`, message: 'model must be a model id' })
+      else if (models && !models.includes(spec.model)) issues.push({ at: `${at}.model`, message: `model '${spec.model}' is not in permissions.ai.models` })
+    }
+    const tools = checkStringList(spec.tools, `${at}.tools`, issues, {
+      max: AGENT_TOOL_SETS.length + MAX_TOOLS,
+      what: 'tools',
+      test: (t) => (AGENT_TOOL_SETS as readonly string[]).includes(t) || declaredTools.has(t)
+    })
+    if (spec.schedule !== undefined && (typeof spec.schedule !== 'string' || scheduleToMs(spec.schedule) === null)) {
+      issues.push({ at: `${at}.schedule`, message: "schedule must be an interval like '15m', '1h' or '1d'" })
+    }
+    checkStringList(spec.consults, `${at}.consults`, issues, {
+      max: MAX_AGENTS - 1,
+      what: 'agents',
+      test: (a) => a !== key && siblings.has(a)
+    })
+    let broker: unknown
+    let db: unknown
+    if (spec.connections !== undefined) {
+      if (!isPlainObject(spec.connections) || Object.keys(spec.connections).some((k) => k !== 'broker' && k !== 'db')) {
+        issues.push({ at: `${at}.connections`, message: 'connections must be { broker?, db? }' })
+      } else {
+        ({ broker, db } = spec.connections)
+        for (const [k, id] of [['broker', broker], ['db', db]] as const) {
+          if (id !== undefined && (typeof id !== 'string' || !connections.includes(id))) {
+            issues.push({ at: `${at}.connections.${k}`, message: `'${String(id)}' is not declared in permissions.connections` })
+          }
+        }
+      }
+    }
+    if ((tools.includes('account') || tools.includes('trading')) && broker === undefined) {
+      issues.push({ at: `${at}.connections.broker`, message: "the 'account' and 'trading' tools need connections.broker" })
+    }
+    if (tools.includes('db') && db === undefined) issues.push({ at: `${at}.connections.db`, message: "the 'db' tools need connections.db" })
+    if (tools.includes('trading') && !trading) {
+      issues.push({ at: `${at}.tools`, message: "the 'trading' tools need permissions.trading.unattended: true" })
+    }
+    if (spec.memory !== undefined && typeof spec.memory !== 'boolean') issues.push({ at: `${at}.memory`, message: 'memory must be a boolean' })
+    const rounds = spec.maxRounds
+    if (rounds !== undefined && (!Number.isInteger(rounds) || (rounds as number) < 1 || (rounds as number) > MAX_AI_MAX_ROUNDS)) {
+      issues.push({ at: `${at}.maxRounds`, message: `maxRounds must be an integer between 1 and ${MAX_AI_MAX_ROUNDS}` })
+    }
+  })
+
+  if (siblings.size && !ai) issues.push({ at: 'agents', message: 'agents run on AI — declare permissions.ai' })
+}
+
 /**
  * Validate a parsed manifest value.
  *
@@ -372,7 +509,7 @@ export function validateManifest(raw: unknown): ManifestValidation {
   if (!isPlainObject(raw)) return { ok: false, issues: [{ at: '', message: 'app.json must be a JSON object' }] }
 
   const known = new Set([
-    'version', 'slug', 'name', 'api', 'jobs', 'events', 'tools', 'collections', 'membership',
+    'version', 'slug', 'name', 'api', 'jobs', 'events', 'tools', 'agents', 'collections', 'membership',
     'channels', 'permissions', 'secrets', 'legacy', 'nativeGlance'
   ])
   for (const key of Object.keys(raw)) {
@@ -433,6 +570,8 @@ export function validateManifest(raw: unknown): ManifestValidation {
     }
     checkFieldMap(spec.input, `${at}.input`, issues)
   })
+
+  checkAgents(raw, issues)
 
   checkNamedMap(raw.collections, 'collections', issues, { max: MAX_COLLECTIONS, nameRe: NAME_RE, what: 'collection' }, (spec, at) => {
     if (at.split('.').pop()!.startsWith(RESERVED_COLLECTION_PREFIX)) {

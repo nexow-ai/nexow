@@ -594,7 +594,7 @@ async function onUploadFiles(uploads: UploadedFile[]) {
                    members), or a browser-only widget's Public API. Reads the ACTIVE tree
                    (what deploys) and the record's declarative spec; needs no running frame. -->
               <!-- Backend / Data on a widget with nothing built yet: say so rather than spin. -->
-              <div v-else-if="(tab === 'backend' || tab === 'data') && versions.loaded.value && !activeVersion" class="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+              <div v-else-if="(tab === 'backend' || tab === 'data' || tab === 'agents') && versions.loaded.value && !activeVersion" class="flex min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
                 <WidgetsAppEmptyState
                   icon="i-lucide-hammer"
                   :title="t('widget.tabs.noBuildTitle')"
@@ -602,6 +602,16 @@ async function onUploadFiles(uploads: UploadedFile[]) {
                 >
                   <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-message-square" :label="t('widget.tabs.prompt')" @click="tab = 'prompt'" />
                 </WidgetsAppEmptyState>
+              </div>
+              <!-- Agents tab: the declared agents (app.json `agents`), their memory and runs,
+                   and the widget's auto-trade consent. -->
+              <div v-else-if="tab === 'agents'" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
+                <WidgetsAppAgentsTab
+                  :widget-id="widgetId"
+                  :files="activeFiles"
+                  :lineage-id="versions.record.value?.lineage?.id"
+                  @chat="tab = 'prompt'"
+                />
               </div>
               <div v-else-if="tab === 'backend'" class="min-h-0 flex-1 overflow-hidden rounded-lg border border-default bg-default/40">
                 <WidgetsBackendTab

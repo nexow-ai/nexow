@@ -11,6 +11,8 @@ import {
   scheduleToMs,
   validateBackendFiles,
   validateManifest,
+  agentJobName,
+  agentOfJob,
   type AppManifest
 } from '~/widgets/apps/manifest'
 import { BACKEND_ENTRY } from '~/widgets/files'
@@ -126,6 +128,44 @@ describe('validateManifest', () => {
     const r = validateManifest({ version: 2, slug: '!', name: '' })
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.issues.map((i) => i.at).sort()).toEqual(['name', 'slug', 'version'])
+  })
+})
+
+describe('validateManifest — agents', () => {
+  const withAgents = (agents: unknown, permissions: Record<string, unknown> = {}) => ({
+    ...base(),
+    permissions: { connections: ['conn-1'], ai: { maxRounds: 8 }, trading: { unattended: true }, ...permissions },
+    agents
+  })
+
+  it('accepts a team: analysts consulted by a trading decider on a schedule', () => {
+    const r = validateManifest(withAgents({
+      analyst: { name: 'Analyst', instructions: 'Read the market.', tools: ['market'] },
+      trader: { instructions: 'Decide.', tools: ['market', 'account', 'trading'], consults: ['analyst'], schedule: '15m', connections: { broker: 'conn-1' }, memory: true, maxRounds: 6 }
+    }))
+    expect(r.ok, JSON.stringify(r.issues)).toBe(true)
+  })
+
+  it('refuses agents without AI, unknown tools, an undeclared or missing broker, a self/ghost consult', () => {
+    expect(issuesAt({ ...base(), agents: { a: { instructions: 'x' } } })).toContain('agents')
+    expect(issuesAt(withAgents({ a: { instructions: 'x', tools: ['teleport'] } }))).toContain('agents.a.tools.0')
+    expect(issuesAt(withAgents({ a: { instructions: 'x', tools: ['trading'] } }))).toContain('agents.a.connections.broker')
+    expect(issuesAt(withAgents({ a: { instructions: 'x', tools: ['market'], connections: { broker: 'nope' } } }))).toContain('agents.a.connections.broker')
+    expect(issuesAt(withAgents({ a: { instructions: 'x', consults: ['a', 'ghost'] } }))).toEqual(expect.arrayContaining(['agents.a.consults.0', 'agents.a.consults.1']))
+    expect(issuesAt(withAgents({ a: { instructions: '' } }))).toContain('agents.a.instructions')
+  })
+
+  it('the trading tools need the author’s unattended opt-in', () => {
+    expect(issuesAt(withAgents({ a: { instructions: 'x', tools: ['trading'], connections: { broker: 'conn-1' } } }, { trading: { unattended: false } })))
+      .toContain('agents.a.tools')
+  })
+})
+
+describe('agent jobs', () => {
+  it('round-trips a key through its job name, which a declared job name can never take', () => {
+    expect(agentOfJob(agentJobName('trader'))).toBe('trader')
+    expect(agentOfJob('poll')).toBeNull()
+    expect(issuesAt({ ...base(), jobs: { [agentJobName('x')]: { schedule: '5m' } } })).toContain(`jobs.${agentJobName('x')}`)
   })
 })
 

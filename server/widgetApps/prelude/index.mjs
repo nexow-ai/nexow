@@ -21,6 +21,8 @@
 import { buildBackendCtx, readTokenBudget } from './ctx.mjs'
 
 export const KINDS = Object.freeze(['api', 'job', 'event', 'tool', 'describe'])
+/** Mirrors AGENT_JOB_PREFIX in app/widgets/apps/manifest.ts (this module imports nothing). */
+const AGENT_JOB_PREFIX = 'agent:'
 
 /** Which export of `backend/index.js` holds each kind's handlers. */
 const EXPORT_OF = Object.freeze({ api: 'api', job: 'jobs', event: 'events', tool: 'tools' })
@@ -150,7 +152,16 @@ export function createHandler(options = {}) {
     }
 
     if (!name) return finish({ ok: false, error: { message: `missing ${kind} name in invocation URL` } })
-    const handler = backend[EXPORT_OF[kind]]?.[name]
+    // A declared agent's scheduled run (`agent:<key>`, app.json `agents`) needs no handler of
+    // the author's: it is one host agent run, made back through ctx.ai.agent so it executes in
+    // the host's request context like any other agent call.
+    // The host builds the URL with encodeURIComponent, so the `:` arrives as %3A.
+    let jobName = name
+    try { jobName = decodeURIComponent(name) } catch { /* not encoded: use as is */ }
+    const agentKey = kind === 'job' && jobName.startsWith(AGENT_JOB_PREFIX) ? jobName.slice(AGENT_JOB_PREFIX.length) : null
+    const handler = agentKey !== null
+      ? (ctx) => ctx.ai.agent({ agent: agentKey })
+      : backend[EXPORT_OF[kind]]?.[name]
     if (typeof handler !== 'function') {
       return finish({ ok: false, error: { message: `no ${kind} handler named ${name}` } })
     }

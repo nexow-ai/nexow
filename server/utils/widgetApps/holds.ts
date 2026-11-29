@@ -27,8 +27,10 @@ export function isKeylessConnectionId(id: string): boolean {
 /** The stored manifest of a deployment with routes waiting: route name → the tier it asked for. */
 export type HeldManifest = AppManifest & { heldRoutes?: Record<string, string> }
 
+/** A scheduled AI job or a scheduled agent spends credits with nobody watching. */
 export function jobsNeedApproval(manifest: AppManifest): boolean {
-  return !!manifest.permissions?.ai && Object.keys(manifest.jobs ?? {}).length > 0
+  if (!manifest.permissions?.ai) return false
+  return Object.keys(manifest.jobs ?? {}).length > 0 || Object.values(manifest.agents ?? {}).some((a) => !!a.schedule)
 }
 
 function holdsOwnerAccounts(manifest: AppManifest): boolean {

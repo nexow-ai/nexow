@@ -233,3 +233,19 @@ describe('prelude entry: failures', () => {
     expect(envelope.error.message).toContain('not JSON-serializable')
   })
 })
+
+describe('prelude entry: declared agents', () => {
+  it('an `agent:<key>` job needs no handler: it is one ctx.ai.agent({ agent }) call back to Nitro', async () => {
+    const calls: NexowCall[] = []
+    const env = { ...fakeEnv(calls, { ok: true, result: { agent: 'trader', text: 'done' } }), WA_MANIFEST: JSON.stringify({ ...MANIFEST, permissions: { ...MANIFEST.permissions, ai: {} } }) }
+    const handler = createHandler({ loadBackend: async () => ({}) })
+    // The host encodes the name (invokeDeployment: encodeURIComponent), so `:` arrives as %3A.
+    const res = await handler(invocation(`/job/${encodeURIComponent('agent:trader')}`, { call: {} }), env)
+    const envelope = await res.json()
+    expect(envelope.ok).toBe(true)
+    expect(envelope.result).toEqual({ agent: 'trader', text: 'done' })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.url).toMatch(/\/_wa\/ai\/agent$/)
+    expect(calls[0]!.body).toEqual({ req: { agent: 'trader' } })
+  })
+})

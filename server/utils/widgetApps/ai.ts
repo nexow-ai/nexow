@@ -239,7 +239,7 @@ export async function bumpWidgetAppAiUsage(
 export async function recordWidgetAppUsageDoc(
   supabase: SupabaseClient<Database>,
   deployment: DeploymentRow,
-  entry: { model: string; usage: TokenUsage; op: 'ai.chat' | 'ai.agent' }
+  entry: { model: string; usage: TokenUsage; op: 'ai.chat' | 'ai.agent' | `agent.${string}` }
 ): Promise<void> {
   if (totalTokens(entry.usage) <= 0) return
   const id = crypto.randomUUID()
