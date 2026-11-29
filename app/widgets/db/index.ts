@@ -538,6 +538,18 @@ export interface WidgetRecord {
    * also means the record must outlive the canvas, because an installed icon points at it.
    */
   pwa?: WidgetPwaIdentity
+  /**
+   * The owner accepted the trade & risk warning for THIS widget: its orders go through
+   * without the confirmation dialog, and its cloud agents may trade unattended (the server
+   * reads this field before it lets a `trading` tool set run). Head-only and per copy, like
+   * `app`: a copy, an install or a shared screen never inherits it. Absent = always ask.
+   */
+  autoTrade?: WidgetAutoTrade
+}
+
+/** See WidgetRecord.autoTrade. `at` is when the owner said yes. */
+export interface WidgetAutoTrade {
+  at: number
 }
 
 /** Discovery metadata: what a widget does, for humans and search. */
@@ -1281,6 +1293,22 @@ export async function setWidgetPwa(widgetId: string, identity: WidgetPwaIdentity
   const tx = database.transaction(STORE, 'readwrite')
   const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
   if (existing) await tx.store.put({ ...existing, pwa: identity ?? undefined })
+  await tx.done
+}
+
+/** Grant (or revoke) this widget's auto-trade consent — see WidgetRecord.autoTrade. Never
+ *  on a shared screen: a collaborator's widget always asks. */
+export async function setWidgetAutoTrade(widgetId: string, on: boolean): Promise<void> {
+  if (_collab(widgetId)) return
+  if (isCloudMode()) return cloud.setWidgetAutoTrade(widgetId, on)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  if (existing) {
+    const next: WidgetRecord = { ...existing, autoTrade: on ? { at: Date.now() } : undefined }
+    if (!on) delete next.autoTrade
+    await tx.store.put(next)
+  }
   await tx.done
 }
 

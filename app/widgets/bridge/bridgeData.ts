@@ -17,6 +17,7 @@ import type {
   DbUpsertParams,
   HttpParams,
   OrderParams,
+  OrderResult,
   QueryParams,
   EconomicParams,
   OptionsChainParams,
@@ -40,6 +41,7 @@ import type { useWidgetConnections } from '~/composables/widgets/useWidgetConnec
 import { useWidgetDataCalls } from '~/composables/widgets/useWidgetDataCalls'
 import { useWidgetDataFeed } from '~/composables/widgets/useWidgetDataFeed'
 import type { useOrderConfirm } from '~/composables/widgets/useOrderConfirm'
+import { announceTrade, hasAutoTrade } from '~/widgets/autoTrade'
 import { demoHistoryFor, recordDemoHistory } from '~/widgets/demoData'
 import { fetchHttpDirect, shouldTryDirect } from '~/widgets/bridge/httpDirect'
 import { demoTreeKey } from '~/widgets/assets'
@@ -374,34 +376,52 @@ export function createBridgeData(ctx: BridgeContext, deps: {
           .then(async (): Promise<unknown> => {
             // Untrusted (LLM-authored) widget code reached a REAL broker action. Gate it
             // behind an explicit host-side confirmation (SCALABILITY_BACKLOG #6) before
-            // any money moves; a decline surfaces as a normal error to the widget.
-            if (m.method === 'order') {
-              const { provider, conn } = resolveCapable(params, 'placeOrder', m)
-              const p = params as OrderParams
+            // any money moves; a decline surfaces as a normal error to the widget. The one
+            // way past the dialog is the owner's auto-trade consent for THIS widget — and
+            // only in its real runtime: a thumbnail or a preview (stats off) always asks,
+            // so a widget's own trading loop can never fire from a hidden render.
+            const widgetId = opts.widgetId()
+            const widgetTitle = opts.title?.()?.trim() || undefined
+            const auto = opts.reportActivity?.() !== false && await hasAutoTrade(widgetId)
+            const isOrder = m.method === 'order'
+            const { provider, conn } = resolveCapable(params, isOrder ? 'placeOrder' : 'closePosition', m)
+            const p = params as OrderParams & ClosePositionParams
+            const side = isOrder ? ((p?.units ?? 0) < 0 ? 'sell' : 'buy') : p?.side
+            const units = isOrder && p?.units != null ? Math.abs(p.units) : undefined
+            if (!auto) {
               const proceed = await orderConfirm.requestOrderConfirm({
-                kind: 'order',
+                kind: isOrder ? 'order' : 'closePosition',
                 venue: provider.id,
                 account: p?.account,
                 symbol: String(p?.symbol ?? ''),
-                side: (p?.units ?? 0) < 0 ? 'sell' : 'buy',
-                units: p?.units != null ? Math.abs(p.units) : undefined,
-                type: p?.type,
-                price: p?.price
+                side,
+                ...(units != null ? { units } : {}),
+                ...(isOrder ? { type: p?.type, price: p?.price } : {}),
+                widgetId,
+                ...(widgetTitle ? { widgetTitle } : {})
               })
-              if (!proceed) throw new Error('Order cancelled: not confirmed by the user')
-              return provider.placeOrder!(p, conn)
+              if (!proceed) throw new Error(isOrder ? 'Order cancelled: not confirmed by the user' : 'Close cancelled: not confirmed by the user')
             }
-            const { provider, conn } = resolveCapable(params, 'closePosition', m)
-            const p = params as ClosePositionParams & { account?: string }
-            const proceed = await orderConfirm.requestOrderConfirm({
-              kind: 'closePosition',
+            const result = isOrder
+              ? await provider.placeOrder!(p, conn)
+              : await provider.closePosition!(params as ClosePositionParams, conn)
+            const r = result as Partial<OrderResult> | undefined
+            announceTrade({
+              widgetId,
+              widgetTitle,
               venue: provider.id,
-              account: p?.account,
-              symbol: String(p?.symbol ?? ''),
-              side: p?.side
+              action: isOrder ? 'order' : 'close',
+              symbol: r?.instrument || String(p?.symbol ?? ''),
+              side,
+              units: r?.units ?? units,
+              status: r?.status,
+              price: r?.price,
+              reason: r?.reason,
+              orderId: r?.orderId,
+              auto,
+              cloud: false
             })
-            if (!proceed) throw new Error('Close cancelled: not confirmed by the user')
-            return provider.closePosition!(params as ClosePositionParams, conn)
+            return result
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => handleDataError(m, err))

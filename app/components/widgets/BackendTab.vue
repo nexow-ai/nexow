@@ -59,6 +59,7 @@ function addBackend(): void {
     :active-version-id="activeVersionId"
     :ordinals="ordinals"
   >
+    <WidgetsAutoTradeCard :widget-id="widgetId" />
     <WidgetsPublicApiSection
       v-if="hasApiSpec"
       :widget-id="widgetId"
@@ -80,6 +81,7 @@ function addBackend(): void {
     </template>
 
     <template v-else>
+      <WidgetsAutoTradeCard :widget-id="widgetId" />
       <!-- What runs where: in the browser, and what a backend would add. -->
       <div class="backend-browser-only flex flex-wrap items-start gap-2.5 rounded-lg border border-default bg-default/60 p-2.5">
         <span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-elevated">

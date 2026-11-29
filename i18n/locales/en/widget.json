@@ -2119,6 +2119,46 @@
     "htmlImport": {
       "added": "“{title}” added from its HTML",
       "failed": "That HTML page could not be added as a widget"
+    },
+    "autoTrade": {
+      "title": "Allow auto-trading?",
+      "allow": "Allow auto-trading",
+      "stop": "Stop auto-trading",
+      "stopped": "Auto-trading is off for this widget. Its next order will ask first.",
+      "untitled": "This widget",
+      "remember": "Don't ask again for this widget",
+      "risk": "{widget} will place and close REAL orders on your connected accounts without asking you first — here, and in the cloud when its agents run while Nexow is closed. Markets move fast and automated decisions can lose money, including more than you expect; you are responsible for every order. Each trade shows a notification and is kept in Account → Notices, and you can turn this off at any time from a trade notification or the widget's Agents and Backend tabs.",
+      "cap": "Each agent run may place at most {n} order(s).",
+      "saveFailed": "Couldn't save the auto-trading choice — this widget will keep asking.",
+      "strip": "This widget's agents can trade: approve the trade & risk warning to let them.",
+      "held": "Its agents can trade — they wait until you accept the trade & risk warning.",
+      "section": "Auto-trading",
+      "on": "ON — this widget trades without asking, here and in the cloud. Every trade is notified and kept in Account → Notices.",
+      "off": "Off — its agents analyse and report, but place no orders until you allow auto-trading.",
+      "whileAway": "Your widgets traded {n} time(s) while Nexow was closed — see Account → Notices.",
+      "notice": {
+        "order": "{who}: {side} {size}{symbol}",
+        "close": "{who}: closed {symbol}",
+        "closeSide": "{who}: closed {side} {symbol}",
+        "someone": "A widget",
+        "side": {
+          "buy": "BUY",
+          "sell": "SELL",
+          "long": "long",
+          "short": "short"
+        },
+        "status": {
+          "filled": "filled",
+          "pending": "pending",
+          "accepted": "accepted",
+          "cancelled": "cancelled",
+          "rejected": "rejected",
+          "unknown": "unknown",
+          "sent": "sent"
+        },
+        "cloud": "cloud",
+        "auto": "auto"
+      }
     }
   }
 }
