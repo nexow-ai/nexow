@@ -86,6 +86,15 @@ mockNuxtImport('useSignupBonus', () => () => signupBonus)
 mockNuxtImport('useStarterPack', () => () => ({ seedStarterPack }))
 mockNuxtImport('useDashboards', () => () => dashboards)
 
+// The dock folds into a puck on idle; the toolbar stop holds it open.
+const dock = {
+  collapsed: ref(false),
+  hold: vi.fn(),
+  wake: vi.fn(() => { dock.collapsed.value = false }),
+  minimize: vi.fn(() => { dock.collapsed.value = true })
+}
+mockNuxtImport('useDock', () => () => dock)
+
 // The template asks for `LazyAccountOnboardingSetup`, which Nuxt resolves through the
 // component's own auto-import — so that source name is the one mocked.
 mockComponent('AccountOnboardingSetup', {
@@ -163,6 +172,7 @@ beforeEach(() => {
   starter.createStarterWidget.mockReturnValue('w1')
   dashboards.activeWorkspaceId.value = 'home'
   dashboards.workspaces.value = [{ id: 'home' }, { id: 'examples' }]
+  dock.collapsed.value = false
 })
 
 afterEach(() => {
@@ -297,6 +307,32 @@ describe('OnboardingTour — act 2, the walkthrough', () => {
     const sp = wrapper.find('.spotlight-stub')
     expect(sp.attributes('data-name')).toBe('Ada')
     expect(sp.attributes('data-accent')).toBe('#10b981')
+  })
+
+  it('unfolds a folded dock for the toolbar stop and folds it back after', async () => {
+    dock.collapsed.value = true
+    const wrapper = await mount()
+    await setPhase(wrapper, 'tour')
+
+    stepIndex.value = TOUR_STOPS.findIndex((s) => s.id === 'toolbar')
+    await wrapper.vm.$nextTick()
+    expect(dock.hold).toHaveBeenLastCalledWith(true)
+    expect(dock.collapsed.value).toBe(false)
+
+    stepIndex.value += 1
+    await wrapper.vm.$nextTick()
+    expect(dock.hold).toHaveBeenLastCalledWith(false)
+    expect(dock.collapsed.value).toBe(true)
+  })
+
+  it('leaves an open dock open after the toolbar stop', async () => {
+    const wrapper = await mount()
+    await setPhase(wrapper, 'tour')
+    stepIndex.value = TOUR_STOPS.findIndex((s) => s.id === 'toolbar')
+    await wrapper.vm.$nextTick()
+    await setPhase(wrapper, 'finale')
+    expect(dock.hold).toHaveBeenLastCalledWith(false)
+    expect(dock.minimize).not.toHaveBeenCalled()
   })
 
   it('opens each stop\'s panel as the robot arrives', async () => {

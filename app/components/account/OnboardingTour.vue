@@ -127,6 +127,24 @@ watch(
   { immediate: true }
 )
 
+// The dock folds into its puck after a few idle seconds, so the stop that talks
+// about it was spotlighting a lone circle. Hold it open while that stop is up and
+// fold it back afterwards if that's how the user had it.
+const dock = useDock()
+let dockWasFolded: boolean | null = null
+function releaseDock() {
+  if (dockWasFolded === null) return
+  dock.hold(false)
+  if (dockWasFolded) dock.minimize()
+  dockWasFolded = null
+}
+watch(() => phase.value === 'tour' && stop.value?.id === 'toolbar', (on) => {
+  if (!on) return releaseDock()
+  dockWasFolded = dock.collapsed.value
+  dock.hold(true)
+  dock.wake()
+}, { immediate: true })
+
 /** Close onboarding and, for a genuinely new account, open the signup-credit
  *  celebration. Capture `pendingNewAccount` BEFORE dismiss clears it. */
 function endOnboarding() {
@@ -166,6 +184,7 @@ function skip() {
 // A tab close or a route change mid-tour must not strand the user's panels.
 onBeforeUnmount(() => {
   if (phase.value === 'tour' || phase.value === 'finale') stage.restore()
+  releaseDock()
 })
 
 // ---- the send-off summary ------------------------------------------------
