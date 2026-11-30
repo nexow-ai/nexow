@@ -24,6 +24,7 @@ const {
   stepIndex,
   stop,
   pendingNewAccount,
+  markNewAccount,
   start,
   beginTour,
   nextStop,
@@ -42,12 +43,28 @@ const signupBonus = useSignupBonus()
 const accent = computed(() => answers.value.color)
 const displayName = computed(() => answers.value.name || t('account.onboarding.friend'))
 
+// markNewAccount() only reaches the tab that ran the signup. The email-confirmation
+// link lands in a NEW tab (or on another device), which booted with no flag: no
+// setup, no examples, just the legacy language prompt. So a brand-new account also
+// counts by its age — old accounts that never saw the tour are still left alone.
+const FRESH_ACCOUNT_MS = 7 * 24 * 60 * 60 * 1000
+const supabase = useSupabaseClient()
+async function isFreshAccount(): Promise<boolean> {
+  const { data } = await supabase.auth.getSession()
+  return Date.now() - Date.parse(data.session?.user?.created_at ?? '') < FRESH_ACCOUNT_MS
+}
+
 // Open once the fresh account's workspace has painted (a beat after 'ready' so
 // the robot greets a visible canvas, not the splash).
 watch(
   () => [bootState.value, pendingNewAccount.value] as const,
-  ([state, pending]) => {
-    if (state !== 'ready' || !pending || seen.value || phase.value !== 'idle') return
+  async ([state, pending]) => {
+    if (state !== 'ready' || seen.value || phase.value !== 'idle') return
+    // Marking re-runs this watcher with pending set (and keeps LanguagePrompt away).
+    if (!pending) {
+      if (await isFreshAccount()) markNewAccount()
+      return
+    }
     setTimeout(() => {
       if (pendingNewAccount.value && !seen.value && phase.value === 'idle') start()
     }, 800)
@@ -110,6 +127,24 @@ watch(
   { immediate: true }
 )
 
+// The dock folds into its puck after a few idle seconds, so the stop that talks
+// about it was spotlighting a lone circle. Hold it open while that stop is up and
+// fold it back afterwards if that's how the user had it.
+const dock = useDock()
+let dockWasFolded: boolean | null = null
+function releaseDock() {
+  if (dockWasFolded === null) return
+  dock.hold(false)
+  if (dockWasFolded) dock.minimize()
+  dockWasFolded = null
+}
+watch(() => phase.value === 'tour' && stop.value?.id === 'toolbar', (on) => {
+  if (!on) return releaseDock()
+  dockWasFolded = dock.collapsed.value
+  dock.hold(true)
+  dock.wake()
+}, { immediate: true })
+
 /** Close onboarding and, for a genuinely new account, open the signup-credit
  *  celebration. Capture `pendingNewAccount` BEFORE dismiss clears it. */
 function endOnboarding() {
@@ -149,6 +184,7 @@ function skip() {
 // A tab close or a route change mid-tour must not strand the user's panels.
 onBeforeUnmount(() => {
   if (phase.value === 'tour' || phase.value === 'finale') stage.restore()
+  releaseDock()
 })
 
 // ---- the send-off summary ------------------------------------------------

@@ -46,14 +46,20 @@ const emit = defineEmits<{ next: [], back: [], skip: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const { isPhone } = usePanelBehavior()
+const { kbdsFor } = useShortcutConfig()
 const reduced = prefersReducedMotion()
+// The UI zoom lives on <html>: getBoundingClientRect and innerWidth/Height are
+// visual px, but the left/top we write get multiplied by the zoom on the way to
+// the screen. Every measurement is divided by it, or a zoomed-in app parks the
+// bubble (and its Next button) past the bottom edge — see useUiZoomFactor.
+const uiZoom = useUiZoomFactor()
 
 // ---- anchor tracking -----------------------------------------------------
 
 interface Box { top: number, left: number, width: number, height: number, radius: number }
 
 const box = ref<Box | null>(null)
-let timers: ReturnType<typeof setTimeout>[] = []
+let tracker: ReturnType<typeof setInterval> | null = null
 
 /** The first anchor match that is laid out AND inside the viewport. Plain
  *  querySelector isn't enough: screens and workspaces off to the side keep their
@@ -81,26 +87,41 @@ function measure() {
     box.value = null
     return
   }
-  const { el, rect: r } = found
+  const { el, rect } = found
+  let r = { top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom }
+  // A panel stop is about the panel as much as its button: light both, so the robot
+  // isn't describing something sitting in the dark. (Phones draw no darkness.)
+  const panel = props.stop.panel && !isPhone.value ? document.querySelector('.chrome-panel-stack')?.getBoundingClientRect() : null
+  if (panel?.width && panel.height) {
+    r = {
+      top: Math.min(r.top, panel.top),
+      left: Math.min(r.left, panel.left),
+      right: Math.max(r.right, panel.right),
+      bottom: Math.max(r.bottom, panel.bottom)
+    }
+  }
+  const z = uiZoom.value || 1
   const radius = Number.parseFloat(getComputedStyle(el).borderRadius) || 8
-  box.value = { top: r.top, left: r.left, width: r.width, height: r.height, radius }
+  const next = { top: r.top / z, left: r.left / z, width: (r.right - r.left) / z, height: (r.bottom - r.top) / z, radius }
+  const b = box.value
+  if (b && b.top === next.top && b.left === next.left && b.width === next.width && b.height === next.height) return
+  box.value = next
 }
 
-/** Panels animate open over ~200ms and the header reflows behind them, so a
- *  single measurement at step change lands on a moving target. Re-measure across
- *  the settle window instead of guessing one delay. */
+/** The anchor keeps moving for as long as the stop is up: panels animate open and
+ *  the header reflows behind them, and the dock folds into its puck on idle. One
+ *  measurement at step change leaves the ring around empty space, so poll — the
+ *  hole's CSS transition smooths the steps. */
 function trackAnchor() {
-  clearTimers()
+  stopTracking()
   if (disposed) return
   measure()
-  for (const delay of [80, 240, 420, 640]) {
-    timers.push(setTimeout(measure, delay))
-  }
+  tracker = setInterval(measure, 200)
 }
 
-function clearTimers() {
-  for (const id of timers) clearTimeout(id)
-  timers = []
+function stopTracking() {
+  if (tracker) clearInterval(tracker)
+  tracker = null
 }
 
 // ---- narration -----------------------------------------------------------
@@ -114,10 +135,17 @@ const typing = ref(false)
 const rushing = ref(false)
 let disposed = false
 
+const isLast = computed(() => props.index === props.total - 1)
+
 const robotState = computed(() => {
   if (typing.value) return 'talking'
+  // The last stop gets a little cheer instead of another point.
+  if (isLast.value && props.total > 1) return 'happy'
   return box.value ? 'pointing' : 'idle'
 })
+
+/** The user's own key combo for what this stop shows (customised ones included). */
+const kbds = computed(() => (props.stop.shortcut ? kbdsFor(props.stop.shortcut) : []))
 
 /** Point toward the spotlight: the robot lives in the bubble, so compare centres. */
 const pointDir = computed<'left' | 'right'>(() => {
@@ -258,9 +286,14 @@ let ro: ResizeObserver | null = null
 let focusOrigin: HTMLElement | null = null
 
 function syncViewport() {
-  viewport.w = window.innerWidth
-  viewport.h = window.innerHeight
+  const z = uiZoom.value || 1
+  viewport.w = window.innerWidth / z
+  viewport.h = window.innerHeight / z
 }
+watch(uiZoom, () => {
+  syncViewport()
+  measure()
+})
 
 /** Move focus into the bubble so keyboard and screen-reader users land on the
  *  narration rather than being left behind on whatever they last touched. */
@@ -282,7 +315,7 @@ onMounted(() => {
   focusBubble()
 
   window.addEventListener('resize', syncViewport, { passive: true })
-  window.addEventListener('resize', trackAnchor, { passive: true })
+  window.addEventListener('resize', measure, { passive: true })
   window.addEventListener('scroll', measure, { passive: true, capture: true })
   window.addEventListener('keydown', onKey)
 
@@ -302,7 +335,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true
-  clearTimers()
+  stopTracking()
   ro?.disconnect()
   // Hand focus back where it came from — but only if it's still ours to give, so
   // we never yank it away from something the user has since clicked into.
@@ -310,7 +343,7 @@ onBeforeUnmount(() => {
     focusOrigin.focus({ preventScroll: true })
   }
   window.removeEventListener('resize', syncViewport)
-  window.removeEventListener('resize', trackAnchor)
+  window.removeEventListener('resize', measure)
   window.removeEventListener('scroll', measure, { capture: true })
   window.removeEventListener('keydown', onKey)
 })
@@ -321,8 +354,6 @@ watch(() => props.stop.id, () => {
   void narrate()
   focusBubble()
 })
-
-const isLast = computed(() => props.index === props.total - 1)
 </script>
 
 <template>
@@ -335,7 +366,9 @@ const isLast = computed(() => props.index === props.total - 1)
            Dropped on phones: the panel a stop opens fills the screen there, and
            dimming the very thing we're describing would be self-defeating. -->
       <div v-if="!isPhone" class="tour-hole" :style="holeStyle" />
-      <div v-if="box" class="tour-ring" :style="holeStyle" />
+      <!-- Tapping the glowing spot moves on too: a mouse shortcut for Next (the
+           button and → stay the accessible routes, so the ring itself is hidden). -->
+      <div v-if="box" class="tour-ring" :style="holeStyle" aria-hidden="true" @click="emit('next')" />
 
       <aside
         ref="bubbleEl"
@@ -363,16 +396,29 @@ const isLast = computed(() => props.index === props.total - 1)
         </p>
         <p class="sr-only" aria-live="polite">{{ spoken }}</p>
 
+        <!-- The fast way back here next time. Phones have no keyboard to speak of. -->
+        <p v-if="kbds.length && !isPhone" class="tour-kbd">
+          <UIcon name="i-lucide-keyboard" class="size-3.5" aria-hidden="true" />
+          <span>{{ t('account.onboarding.shortcut') }}</span>
+          <UKbd v-for="(k, i) in kbds" :key="i" :value="k" size="sm" />
+        </p>
+
         <footer class="tour-foot">
           <!-- A one-stop walk-through (most tip demos) has no progress to show and
                nothing to skip past — its only button already closes it, as does Esc. -->
-          <div v-if="total > 1" class="tour-dots" :aria-label="t('account.onboarding.stepLabel', { n: index + 1, total })">
-            <span
-              v-for="i in total"
-              :key="i"
-              class="tour-dot"
-              :class="{ 'tour-dot--on': i - 1 === index }"
-            />
+          <div
+            v-if="total > 1"
+            class="tour-progress"
+            role="progressbar"
+            aria-valuemin="1"
+            :aria-valuemax="total"
+            :aria-valuenow="index + 1"
+            :aria-label="t('account.onboarding.stepLabel', { n: index + 1, total })"
+          >
+            <span class="tour-progress-count">{{ index + 1 }}<span class="opacity-50">/{{ total }}</span></span>
+            <span class="tour-progress-track">
+              <span class="tour-progress-fill" :style="{ width: `${((index + 1) / total) * 100}%` }" />
+            </span>
           </div>
           <span v-else />
 
@@ -425,6 +471,11 @@ const isLast = computed(() => props.index === props.total - 1)
 .tour-hole {
   position: fixed;
   box-shadow: 0 0 0 9999px rgb(4 6 12 / 62%);
+}
+
+/* Both glide after the anchor (it's re-measured while it moves). */
+.tour-hole,
+.tour-ring {
   transition:
     top 0.42s cubic-bezier(0.2, 0.7, 0.2, 1),
     left 0.42s cubic-bezier(0.2, 0.7, 0.2, 1),
@@ -441,7 +492,8 @@ const isLast = computed(() => props.index === props.total - 1)
   box-shadow:
     0 0 0 1px color-mix(in oklch, var(--a) 40%, transparent),
     0 0 26px color-mix(in oklch, var(--a) 55%, transparent);
-  transition: inherit;
+  pointer-events: auto;
+  cursor: pointer;
   animation: tour-pulse 2.2s ease-in-out infinite;
 }
 
@@ -462,6 +514,10 @@ const isLast = computed(() => props.index === props.total - 1)
     left 0.42s cubic-bezier(0.2, 0.7, 0.2, 1),
     top 0.42s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+/* Focus is moved here programmatically for screen readers; Chrome's ring would
+   otherwise wrap the bubble AND the robot poking out of it in a white outline.
+   The buttons inside keep their own focus-visible rings. */
+.tour-bubble:focus { outline: none; }
 
 .tour-robot {
   display: flex;
@@ -568,16 +624,46 @@ const isLast = computed(() => props.index === props.total - 1)
   border-top: 1px solid var(--ui-border);
 }
 
-.tour-dots { display: flex; gap: 5px; }
-
-.tour-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 9999px;
-  background: color-mix(in oklch, var(--ui-text-dimmed) 45%, transparent);
-  transition: background 0.2s, transform 0.2s;
+.tour-kbd {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 0.7rem;
+  color: var(--ui-text-dimmed);
 }
-.tour-dot--on { background: var(--a); transform: scale(1.4); }
+.tour-kbd > span { margin-right: 2px; }
+
+.tour-progress {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  max-width: 8.5rem;
+}
+
+.tour-progress-count {
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-text-muted);
+}
+
+.tour-progress-track {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-text-dimmed) 25%, transparent);
+}
+
+.tour-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--a);
+  box-shadow: 0 0 10px var(--a);
+  transition: width 0.42s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
 
 .tour-actions { display: flex; align-items: center; gap: 6px; }
 
@@ -606,10 +692,10 @@ const isLast = computed(() => props.index === props.total - 1)
 @media (prefers-reduced-motion: reduce) {
   .tour-hole,
   .tour-ring,
-  .tour-bubble { transition: none; }
+  .tour-bubble,
+  .tour-progress-fill { transition: none; }
   .tour-ring,
   .tour--phone .tour-bubble { animation: none; }
   .tour-caret { animation: none; opacity: 1; }
-  .tour-chip:hover:not(:disabled) { transform: none; }
 }
 </style>
