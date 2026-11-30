@@ -28,6 +28,7 @@ const onboarding = {
   stepIndex,
   stop: computed(() => TOUR_STOPS[stepIndex.value] ?? null),
   pendingNewAccount: ref(false),
+  markNewAccount: vi.fn(() => { onboarding.pendingNewAccount.value = true }),
   start: vi.fn(),
   beginTour: vi.fn(),
   nextStop: vi.fn(),
@@ -67,13 +68,32 @@ const signupBonus = {
   amount: 100_000
 }
 
+// When the session's account was created — the fallback "is this a new account?"
+// signal for tabs that never ran the signup (the email-confirmation link's tab).
+const accountCreatedAt = ref<string | undefined>('2020-01-01T00:00:00Z')
+const supabase = {
+  auth: {
+    getSession: vi.fn(async () => ({ data: { session: { user: { created_at: accountCreatedAt.value } } } }))
+  }
+}
+
 mockNuxtImport('useOnboarding', () => () => onboarding)
+mockNuxtImport('useSupabaseClient', () => () => supabase)
 mockNuxtImport('useAppBoot', () => () => ({ bootState }))
 mockNuxtImport('useOnboardingStage', () => () => stage)
 mockNuxtImport('useOnboardingStarter', () => () => starter)
 mockNuxtImport('useSignupBonus', () => () => signupBonus)
 mockNuxtImport('useStarterPack', () => () => ({ seedStarterPack }))
 mockNuxtImport('useDashboards', () => () => dashboards)
+
+// The dock folds into a puck on idle; the toolbar stop holds it open.
+const dock = {
+  collapsed: ref(false),
+  hold: vi.fn(),
+  wake: vi.fn(() => { dock.collapsed.value = false }),
+  minimize: vi.fn(() => { dock.collapsed.value = true })
+}
+mockNuxtImport('useDock', () => () => dock)
 
 // The template asks for `LazyAccountOnboardingSetup`, which Nuxt resolves through the
 // component's own auto-import — so that source name is the one mocked.
@@ -143,6 +163,7 @@ beforeEach(() => {
   onboarding.phase.value = 'idle'
   stepIndex.value = 0
   onboarding.pendingNewAccount.value = false
+  accountCreatedAt.value = '2020-01-01T00:00:00Z'
   bootState.value = 'ready'
   signupBonus.seen.value = false
   signupBonus.open.value = false
@@ -151,6 +172,7 @@ beforeEach(() => {
   starter.createStarterWidget.mockReturnValue('w1')
   dashboards.activeWorkspaceId.value = 'home'
   dashboards.workspaces.value = [{ id: 'home' }, { id: 'examples' }]
+  dock.collapsed.value = false
 })
 
 afterEach(() => {
@@ -170,6 +192,21 @@ describe('OnboardingTour — auto-open', () => {
     onboarding.pendingNewAccount.value = true
     await mount()
     await vi.waitFor(() => expect(onboarding.start).toHaveBeenCalledTimes(1), { timeout: 3000 })
+  })
+
+  // The confirmation link opens a fresh tab: no signup ran there, so no flag.
+  it('greets a just-created account even when this tab never ran the signup', async () => {
+    accountCreatedAt.value = new Date().toISOString()
+    await mount()
+    await vi.waitFor(() => expect(onboarding.start).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    expect(onboarding.markNewAccount).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves an old account that never saw the tour alone', async () => {
+    await mount()
+    await new Promise((r) => setTimeout(r, 1000))
+    expect(onboarding.markNewAccount).not.toHaveBeenCalled()
+    expect(onboarding.start).not.toHaveBeenCalled()
   })
 
   it('waits for boot to settle before greeting', async () => {
@@ -270,6 +307,32 @@ describe('OnboardingTour — act 2, the walkthrough', () => {
     const sp = wrapper.find('.spotlight-stub')
     expect(sp.attributes('data-name')).toBe('Ada')
     expect(sp.attributes('data-accent')).toBe('#10b981')
+  })
+
+  it('unfolds a folded dock for the toolbar stop and folds it back after', async () => {
+    dock.collapsed.value = true
+    const wrapper = await mount()
+    await setPhase(wrapper, 'tour')
+
+    stepIndex.value = TOUR_STOPS.findIndex((s) => s.id === 'toolbar')
+    await wrapper.vm.$nextTick()
+    expect(dock.hold).toHaveBeenLastCalledWith(true)
+    expect(dock.collapsed.value).toBe(false)
+
+    stepIndex.value += 1
+    await wrapper.vm.$nextTick()
+    expect(dock.hold).toHaveBeenLastCalledWith(false)
+    expect(dock.collapsed.value).toBe(true)
+  })
+
+  it('leaves an open dock open after the toolbar stop', async () => {
+    const wrapper = await mount()
+    await setPhase(wrapper, 'tour')
+    stepIndex.value = TOUR_STOPS.findIndex((s) => s.id === 'toolbar')
+    await wrapper.vm.$nextTick()
+    await setPhase(wrapper, 'finale')
+    expect(dock.hold).toHaveBeenLastCalledWith(false)
+    expect(dock.minimize).not.toHaveBeenCalled()
   })
 
   it('opens each stop\'s panel as the robot arrives', async () => {

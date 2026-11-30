@@ -910,6 +910,7 @@
     "onboarding": {
       "robotAlt": "NEXO, votre robot d'accueil",
       "skip": "Passer",
+      "shortcut": "Raccourci",
       "next": "Suivant",
       "back": "Retour",
       "start": "Commencer à explorer",
@@ -978,39 +979,47 @@
         "finish": "Terminer",
         "canvas": {
           "title": "Votre canevas",
-          "body": "Voici le canevas, {name}. Chaque boîte ici est un vrai widget en direct : ouvrez-en un pour lire le chat qui l'a construit, ou demandez-lui une modification. Faites-les glisser n'importe où ; rien ne s'aligne sur une grille que vous n'avez pas choisie."
+          "body": "Bonjour {name}, voici votre canevas ! Chaque boîte est une mini-app en direct : ouvrez-en une pour voir le chat qui l'a construite, retoucher son code ou demander une modification. Déplacez-les où vous voulez. Psst : touchez la zone lumineuse ou appuyez sur → pour continuer."
         },
         "screens": {
           "title": "Écrans",
-          "body": "Chaque catégorie choisie a reçu son propre écran. Passez de l'un à l'autre depuis ces onglets, et ajoutez-en autant que vous voulez."
+          "body": "Les écrans sont les pages de votre canevas, un par catégorie choisie. Passez de l'un à l'autre ici, et ajoutez-en un dès qu'un écran est trop chargé."
         },
         "workspaces": {
           "title": "Espaces de travail",
-          "body": "Cette barre contient vos espaces de travail, chacun un monde distinct d'écrans : le trading dans l'un, la recherche dans l'autre. Vos exemples vivent dans celui appelé Exemples. Cliquez sur un carré pour voler de l'un à l'autre."
+          "body": "Envie de repartir de zéro sans rien perdre ? Les espaces de travail sont des mondes d'écrans séparés : le trading dans l'un, la recherche dans l'autre. Vos exemples vivent dans « Exemples ». Cliquez sur un carré pour y sauter."
+        },
+        "toolbar": {
+          "title": "Barre d'outils et dock",
+          "body": "Votre ceinture d'actions rapides : ajouter un widget, annuler, disposition auto, captures d'écran et plus. Placez-la sur n'importe quel bord et ne gardez que les boutons utiles."
         },
         "library": {
           "title": "Widgets",
-          "body": "Tout ce que vous construisez arrive dans le panneau Widgets — widgets, écrans, espaces de travail entiers. Faites-en glisser un sur le canevas quand vous voulez."
+          "body": "Tout ce que vous construisez est rangé ici : widgets, groupes, connexions, écrans, et même des espaces de travail entiers. Faites-en glisser un sur le canevas quand vous voulez."
         },
         "connections": {
           "title": "Connecteurs",
-          "body": "C'est ici que vous branchez des bourses, des courtiers, des bases de données et des données publiques. Beaucoup n'ont besoin d'aucune clé — vous pouvez récupérer des données en direct en quelques secondes."
+          "body": "Branchez des marchés, des fournisseurs d'IA, des wallets, des bases de données et des API publiques. Beaucoup ne demandent aucune clé : vos données en direct arrivent en quelques secondes."
         },
         "copilot": {
           "title": "Copilot",
-          "body": "Je suis le comité d'accueil ; le Copilot, lui, travaille vraiment. Demandez-lui de construire un widget, de câbler un bot ou d'expliquer ce qu'il vient de faire — il peut agir directement dans l'application."
+          "body": "Moi, je ne suis que le comité d'accueil ; le Copilot fait le gros du travail. Demandez-lui de construire un widget, de réorganiser un écran ou d'expliquer ce qu'il vient de faire, et il le fait directement dans l'app. Vous préférez parler ? Son onglet Kwami vous écoute."
         },
         "marketplace": {
           "title": "Marketplace",
-          "body": "Des widgets, écrans, thèmes, bots et agents construits par d'autres. Installez-en un et il arrive directement dans votre espace de travail — certains sont gratuits, d'autres payants."
+          "body": "Des widgets construits par d'autres, à un clic de votre espace. Certains sont gratuits, d'autres payants. Vous avez créé une pépite ? Ouvrez votre Boutique avec le bouton du sac dans l'en-tête et vendez-la."
         },
         "community": {
           "title": "Communauté",
-          "body": "Le côté social : suivez des créateurs, partagez ce que vous faites et enregistrez ce que vous aimez dans des tableaux."
+          "body": "Le côté social : suivez des créateurs, partagez ce que vous faites et rangez vos trouvailles préférées dans des tableaux."
+        },
+        "account": {
+          "title": "Compte",
+          "body": "Votre profil, votre offre et vos crédits, votre messagerie, vos contacts et votre réputation, plus la sécurité et la synchro cloud. Tout au même endroit."
         },
         "themes": {
           "title": "Thèmes",
-          "body": "Vous vous souvenez de la couleur que vous avez choisie ? Elle vit ici. Composez un style complet, enregistrez-le et publiez-le si vous en êtes fier."
+          "body": "Vous vous souvenez de la couleur choisie ? Elle vit ici. Composez un style complet, enregistrez-le et publiez-le si vous en êtes fier. C'est tout, {name}. Prêt à construire ?"
         }
       },
       "finale": {

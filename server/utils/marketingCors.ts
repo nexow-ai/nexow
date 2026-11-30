@@ -15,8 +15,12 @@ const ALLOWED_ORIGINS = new Set([
   'http://127.0.0.1:4321',
 ])
 
+// Cloudflare Pages previews of the marketing site: branch aliases (dev., stg.) and
+// per-deploy hashes, all under the nexow-web project, which only we can publish to.
+const PREVIEW_ORIGIN_RE = /^https:\/\/([a-z0-9-]+\.)?nexow-web\.pages\.dev$/
+
 export function isMarketingAllowedOrigin(origin: string | undefined | null): origin is string {
-  return !!origin && ALLOWED_ORIGINS.has(origin)
+  return !!origin && (ALLOWED_ORIGINS.has(origin) || PREVIEW_ORIGIN_RE.test(origin))
 }
 
 /** Reflect CORS headers when the request Origin is allow-listed. */

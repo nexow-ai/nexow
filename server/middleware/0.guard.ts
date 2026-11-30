@@ -32,6 +32,7 @@
 import type { H3Event } from 'h3'
 import { guardScope, MAX_BODY_BYTES, RATE_RULES, type GuardScope } from '../utils/requestGuards'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../utils/rateLimit'
+import { applyMarketingCors } from '../utils/marketingCors'
 import { readBoolEnv, readBoolEnvDefault, readIntEnv, readEventEnv } from '../utils/runtimeEnv'
 
 // In-memory, per-process store keyed by `${scope}:${ip}`. Coarse by design and
@@ -94,6 +95,11 @@ export default defineEventHandler((event) => {
   // skipping other methods avoids 401'ing a CORS preflight (OPTIONS can't carry
   // the secret header) and leaves method handling to the route itself.
   if (event.method !== 'POST') return
+
+  // The marketing-site forms post cross-origin: their CORS headers must go on before
+  // any throw below, or the browser can't read a 429/411/413 and sees a network error.
+  const p = (event.path || '').split('?')[0]
+  if (p === '/api/newsletter' || p === '/api/contact') applyMarketingCors(event)
 
   // 0 + 1. Gates for the key-spending routes (codegen + title — both spend the
   //    operator's Anthropic key).

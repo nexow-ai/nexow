@@ -910,6 +910,7 @@
     "onboarding": {
       "robotAlt": "NEXO, tu robot de bienvenida",
       "skip": "Saltar",
+      "shortcut": "Atajo",
       "next": "Siguiente",
       "back": "Atrás",
       "start": "Empezar a explorar",
@@ -978,47 +979,47 @@
         "finish": "Terminar",
         "canvas": {
           "title": "Tu lienzo",
-          "body": "Este es el lienzo, {name}. Cada caja es un widget real y en vivo, y una app completa: abre uno para leer el chat que lo construyó, o pídele un cambio. Sus pestañas guardan Docs, Código, Wires, Stats, Backend y Datos. Arrástralos donde quieras: nada se ajusta a una rejilla que no hayas elegido."
+          "body": "¡Hola, {name}! Este es tu lienzo. Cada caja es una mini-app en vivo: ábrela para ver el chat que la creó, retocar su código o pedirle un cambio. Arrástralas donde quieras. Psst: toca el punto que brilla o pulsa → para seguir."
         },
         "screens": {
           "title": "Pantallas",
-          "body": "Cada categoría que elegiste tiene su propia pantalla. Cambia entre ellas desde estas pestañas y añade tantas tuyas como quieras."
+          "body": "Las pantallas son las páginas de tu lienzo, una por cada categoría que elegiste. Cambia entre ellas desde aquí arriba y añade otra cuando una se llene."
         },
         "workspaces": {
           "title": "Espacios",
-          "body": "Esta barra guarda tus espacios de trabajo, cada uno un mundo aparte de pantallas: trading en uno, investigación en otro. Tus ejemplos viven en el llamado Ejemplos. Pulsa un cuadro para volar entre ellos."
+          "body": "¿Quieres empezar de cero sin perder nada? Los espacios de trabajo son mundos aparte de pantallas: trading en uno, investigación en otro. Tus ejemplos viven en «Ejemplos». Pulsa un cuadro para saltar."
         },
         "toolbar": {
           "title": "Barra y dock",
-          "body": "La barra de herramientas y el dock guardan tus acciones rápidas: añadir un widget, deshacer, auto-distribución, capturas y más. Acóplalos a cualquier borde y elige qué se muestra."
+          "body": "Tu cinturón de acciones rápidas: añadir un widget, deshacer, auto-distribución, capturas y más. Acóplalo a cualquier borde y deja solo los botones que de verdad usas."
         },
         "library": {
           "title": "Widgets",
-          "body": "Todo lo que creas acaba en el panel de Widgets: widgets, grupos, conexiones entre widgets, pantallas y espacios de trabajo enteros. Arrastra uno de vuelta al lienzo cuando lo necesites."
+          "body": "Todo lo que creas se guarda aquí: widgets, grupos, conexiones, pantallas e incluso espacios de trabajo enteros. Arrastra cualquier cosa de vuelta al lienzo cuando la necesites."
         },
         "connections": {
           "title": "Conectores",
-          "body": "Aquí enchufas mercados, proveedores de IA, wallets, bases de datos, APIs públicas y otros servicios. Muchos no necesitan ninguna clave: puedes tener datos en vivo en segundos."
+          "body": "Conecta mercados, proveedores de IA, wallets, bases de datos y APIs públicas. Muchos no necesitan ninguna clave, así que puedes tener datos en vivo en segundos."
         },
         "copilot": {
           "title": "Copilot",
-          "body": "Yo soy el comité de bienvenida; el Copilot es el que de verdad trabaja. Pídele que construya un widget, reorganice una pantalla o te explique qué acaba de hacer: puede meter mano en la app. Su pestaña Kwami te deja hablarle por voz."
+          "body": "Yo solo soy el comité de bienvenida; el Copilot hace el trabajo duro. Pídele que cree un widget, reorganice una pantalla o te explique qué acaba de hacer, y lo hace dentro de la app. ¿Prefieres hablar? Su pestaña Kwami te escucha."
         },
         "marketplace": {
           "title": "Mercado",
-          "body": "Widgets creados por otras personas. Instala uno y cae directo en tu espacio: unos son gratis, otros de pago. Explora aquí y usa el botón de la bolsa en la cabecera para abrir tu Tienda y vender los tuyos."
+          "body": "Widgets creados por otras personas, a un clic de tu espacio. Unos son gratis, otros de pago. ¿Has hecho algo genial? Abre tu Tienda con el botón de la bolsa en la cabecera y véndelo."
         },
         "community": {
           "title": "Comunidad",
-          "body": "El lado social: sigue a creadores, comparte lo que haces y guarda en tableros lo que te gusta."
+          "body": "El lado social: sigue a creadores, comparte lo que haces y guarda tus hallazgos favoritos en tableros."
         },
         "account": {
           "title": "Cuenta",
-          "body": "Tu perfil, plan y créditos, bandeja, contactos y reputación viven aquí, junto con la seguridad y la sincronización en la nube."
+          "body": "Tu perfil, plan y créditos, bandeja de entrada, contactos y reputación, además de seguridad y sincronización en la nube. Todo bajo el mismo techo."
         },
         "themes": {
           "title": "Temas",
-          "body": "¿Recuerdas el color que elegiste? Vive en Ajustes → Temas. Monta un look entero, guárdalo y publícalo si estás orgulloso. Reputación y Monitor son pestañas de Cuenta y Ajustes."
+          "body": "¿Recuerdas el color que elegiste? Vive aquí. Monta un look entero, guárdalo y publícalo si estás orgulloso. Eso es todo, {name}. ¿Listo para crear?"
         }
       },
       "finale": {
