@@ -264,4 +264,29 @@ describe('server guard middleware', () => {
       expect([hit(), hit(), hit()]).toEqual([undefined, undefined, 429])
     })
   })
+
+  describe('marketing forms (/api/newsletter, /api/contact)', () => {
+    const allowOrigin = (path: string, origin: string, ip: string) => {
+      for (const k of Object.keys(responseHeaders)) delete responseHeaders[k]
+      const status = statusOf(() => guard(event(path, { ip, headers: { origin } })))
+      return { status, allow: responseHeaders['access-control-allow-origin'] }
+    }
+
+    it('puts CORS headers on a guard 429, so the browser can read it', () => {
+      for (let i = 0; i < 10; i++) allowOrigin('/api/newsletter', 'https://nexow.ai', 'mkt-flood')
+      expect(allowOrigin('/api/newsletter', 'https://nexow.ai', 'mkt-flood')).toEqual({ status: 429, allow: 'https://nexow.ai' })
+    })
+
+    it('allows the nexow-web Pages previews and nothing that merely looks like them', () => {
+      expect(allowOrigin('/api/contact', 'https://dev.nexow-web.pages.dev', 'mkt-a').allow).toBe('https://dev.nexow-web.pages.dev')
+      expect(allowOrigin('/api/contact', 'https://nexow-web.pages.dev', 'mkt-b').allow).toBe('https://nexow-web.pages.dev')
+      for (const bad of ['https://evil-nexow-web.pages.dev', 'https://nexow-web.pages.dev.evil.com', 'http://dev.nexow-web.pages.dev', 'https://a.b.nexow-web.pages.dev']) {
+        expect(allowOrigin('/api/contact', bad, `mkt-${bad}`).allow).toBeUndefined()
+      }
+    })
+
+    it('leaves other guarded routes without marketing CORS', () => {
+      expect(allowOrigin('/api/community/report', 'https://nexow.ai', 'mkt-c').allow).toBeUndefined()
+    })
+  })
 })
