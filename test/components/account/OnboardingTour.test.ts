@@ -28,6 +28,7 @@ const onboarding = {
   stepIndex,
   stop: computed(() => TOUR_STOPS[stepIndex.value] ?? null),
   pendingNewAccount: ref(false),
+  markNewAccount: vi.fn(() => { onboarding.pendingNewAccount.value = true }),
   start: vi.fn(),
   beginTour: vi.fn(),
   nextStop: vi.fn(),
@@ -67,7 +68,17 @@ const signupBonus = {
   amount: 100_000
 }
 
+// When the session's account was created — the fallback "is this a new account?"
+// signal for tabs that never ran the signup (the email-confirmation link's tab).
+const accountCreatedAt = ref<string | undefined>('2020-01-01T00:00:00Z')
+const supabase = {
+  auth: {
+    getSession: vi.fn(async () => ({ data: { session: { user: { created_at: accountCreatedAt.value } } } }))
+  }
+}
+
 mockNuxtImport('useOnboarding', () => () => onboarding)
+mockNuxtImport('useSupabaseClient', () => () => supabase)
 mockNuxtImport('useAppBoot', () => () => ({ bootState }))
 mockNuxtImport('useOnboardingStage', () => () => stage)
 mockNuxtImport('useOnboardingStarter', () => () => starter)
@@ -143,6 +154,7 @@ beforeEach(() => {
   onboarding.phase.value = 'idle'
   stepIndex.value = 0
   onboarding.pendingNewAccount.value = false
+  accountCreatedAt.value = '2020-01-01T00:00:00Z'
   bootState.value = 'ready'
   signupBonus.seen.value = false
   signupBonus.open.value = false
@@ -170,6 +182,21 @@ describe('OnboardingTour — auto-open', () => {
     onboarding.pendingNewAccount.value = true
     await mount()
     await vi.waitFor(() => expect(onboarding.start).toHaveBeenCalledTimes(1), { timeout: 3000 })
+  })
+
+  // The confirmation link opens a fresh tab: no signup ran there, so no flag.
+  it('greets a just-created account even when this tab never ran the signup', async () => {
+    accountCreatedAt.value = new Date().toISOString()
+    await mount()
+    await vi.waitFor(() => expect(onboarding.start).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    expect(onboarding.markNewAccount).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves an old account that never saw the tour alone', async () => {
+    await mount()
+    await new Promise((r) => setTimeout(r, 1000))
+    expect(onboarding.markNewAccount).not.toHaveBeenCalled()
+    expect(onboarding.start).not.toHaveBeenCalled()
   })
 
   it('waits for boot to settle before greeting', async () => {
