@@ -910,6 +910,7 @@
     "onboarding": {
       "robotAlt": "NEXO, dein Onboarding-Roboter",
       "skip": "Überspringen",
+      "shortcut": "Tastenkürzel",
       "next": "Weiter",
       "back": "Zurück",
       "start": "Loslegen und erkunden",
@@ -978,39 +979,47 @@
         "finish": "Fertig",
         "canvas": {
           "title": "Deine Arbeitsfläche",
-          "body": "Das ist die Arbeitsfläche, {name}. Jede Box hier ist ein echtes, lebendiges Widget: Öffne eines, um den Chat zu lesen, der es gebaut hat, oder bitte um eine Änderung. Zieh sie überallhin; nichts rastet an einem Raster ein, das du nicht gewählt hast."
+          "body": "Hey {name}, das ist deine Arbeitsfläche! Jede Box hier ist eine lebendige Mini-App: Öffne eine, um den Chat zu sehen, der sie gebaut hat, ihren Code anzupassen oder um eine Änderung zu bitten. Zieh sie, wohin du willst. Psst: Tippe auf die leuchtende Stelle oder drücke →, um weiterzumachen."
         },
         "screens": {
           "title": "Bildschirme",
-          "body": "Jede Kategorie, die du gewählt hast, hat einen eigenen Bildschirm bekommen. Wechsle über diese Tabs zwischen ihnen und füge beliebig viele eigene hinzu."
+          "body": "Bildschirme sind die Seiten deiner Arbeitsfläche, einer pro gewählter Kategorie. Wechsle hier oben zwischen ihnen und füge einen neuen hinzu, wenn es eng wird."
         },
         "workspaces": {
           "title": "Arbeitsbereiche",
-          "body": "Diese Leiste enthält deine Arbeitsbereiche, jeder eine eigene Welt aus Bildschirmen: Trading im einen, Recherche im anderen. Deine Beispiele leben in dem namens Examples. Klicke auf ein Quadrat, um zwischen ihnen zu fliegen."
+          "body": "Neu anfangen, ohne etwas zu verlieren? Arbeitsbereiche sind getrennte Welten aus Bildschirmen: Trading im einen, Recherche im anderen. Deine Beispiele wohnen in „Beispiele“. Klicke auf ein Quadrat, um zu wechseln."
+        },
+        "toolbar": {
+          "title": "Toolbar und Dock",
+          "body": "Dein Gürtel für Schnellaktionen: Widget hinzufügen, Rückgängig, Auto-Layout, Screenshots und mehr. Docke ihn an jeden Rand und behalte nur die Knöpfe, die du wirklich nutzt."
         },
         "library": {
           "title": "Widgets",
-          "body": "Alles, was du baust, landet im Widgets-Panel – Widgets, Bildschirme, ganze Arbeitsbereiche. Zieh eines jederzeit zurück auf die Arbeitsfläche."
+          "body": "Alles, was du baust, wird hier aufbewahrt: Widgets, Gruppen, Verbindungen, Bildschirme, sogar ganze Arbeitsbereiche. Zieh davon jederzeit etwas zurück auf die Arbeitsfläche."
         },
         "connections": {
           "title": "Verbindungen",
-          "body": "Hier schließt du Börsen, Broker, Datenbanken und öffentliche Daten an. Viele davon brauchen gar keinen Schlüssel – du kannst in Sekunden Live-Daten abrufen."
+          "body": "Schließe Märkte, KI-Anbieter, Wallets, Datenbanken und öffentliche APIs an. Viele brauchen gar keinen Schlüssel, so fließen Live-Daten in Sekunden."
         },
         "copilot": {
           "title": "Copilot",
-          "body": "Ich bin das Empfangskomitee; der Copilot ist derjenige, der wirklich arbeitet. Bitte ihn, ein Widget zu bauen, einen Bot zu verdrahten oder zu erklären, was er gerade getan hat – er greift in die App und erledigt es."
+          "body": "Ich bin nur das Empfangskomitee; der Copilot macht die echte Arbeit. Bitte ihn, ein Widget zu bauen, einen Bildschirm umzuräumen oder zu erklären, was er gerade getan hat, und er erledigt es direkt in der App. Lieber reden? Sein Kwami-Tab hört dir zu."
         },
         "marketplace": {
           "title": "Marktplatz",
-          "body": "Widgets, Bildschirme, Designs, Bots und Agents, die andere gebaut haben. Installiere eines und es landet direkt in deinem Arbeitsbereich – manche sind kostenlos, manche kostenpflichtig."
+          "body": "Widgets, die andere gebaut haben, nur einen Klick entfernt. Manche sind kostenlos, manche kostenpflichtig. Selbst etwas Tolles gebaut? Öffne deinen Store über den Taschen-Knopf in der Kopfzeile und verkaufe es."
         },
         "community": {
           "title": "Community",
-          "body": "Die soziale Seite: Folge Machern, teile, was du erschaffst, und speichere Dinge, die dir gefallen, auf Boards."
+          "body": "Die soziale Seite: Folge Buildern, teile, was du machst, und sammle deine Lieblingsfunde auf Boards."
+        },
+        "account": {
+          "title": "Konto",
+          "body": "Dein Profil, Plan und Guthaben, Posteingang, Kontakte und Reputation, dazu Sicherheit und Cloud-Sync. Alles unter einem Dach."
         },
         "themes": {
           "title": "Designs",
-          "body": "Erinnerst du dich an die Farbe, die du gewählt hast? Sie lebt hier. Baue einen ganzen Look, speichere ihn und veröffentliche ihn, wenn du stolz darauf bist."
+          "body": "Erinnerst du dich an die Farbe, die du gewählt hast? Sie wohnt hier. Baue einen ganzen Look, speichere ihn und veröffentliche ihn, wenn du stolz darauf bist. Das war's, {name}. Bereit zum Bauen?"
         }
       },
       "finale": {

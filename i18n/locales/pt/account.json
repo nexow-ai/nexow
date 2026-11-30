@@ -910,6 +910,7 @@
     "onboarding": {
       "robotAlt": "NEXO, seu robô de boas-vindas",
       "skip": "Pular",
+      "shortcut": "Atalho",
       "next": "Próximo",
       "back": "Voltar",
       "start": "Começar a explorar",
@@ -978,39 +979,47 @@
         "finish": "Concluir",
         "canvas": {
           "title": "Seu canvas",
-          "body": "Este é o canvas, {name}. Cada caixa aqui é um widget de verdade, ao vivo: abra um para ler o chat que o criou ou peça uma mudança. Arraste-os para qualquer lugar; nada se encaixa numa grade que você não escolheu."
+          "body": "Oi, {name}! Este é o seu canvas. Cada caixa é um mini-app ao vivo: abra uma para ver o chat que a criou, ajustar o código ou pedir uma mudança. Arraste para onde quiser. Psiu: toque no ponto que brilha ou aperte → para continuar."
         },
         "screens": {
           "title": "Telas",
-          "body": "Cada categoria que você escolheu ganhou sua própria tela. Alterne entre elas por estas abas e adicione quantas quiser."
+          "body": "Telas são as páginas do seu canvas, uma para cada categoria que você escolheu. Alterne entre elas aqui em cima e crie outra quando uma ficar cheia."
         },
         "workspaces": {
           "title": "Espaços de trabalho",
-          "body": "Esta barra guarda seus espaços de trabalho, cada um um mundo separado de telas: trading em um, pesquisa em outro. Seus exemplos ficam no chamado Exemplos. Clique em um quadrado para voar entre eles."
+          "body": "Quer começar do zero sem perder nada? Espaços de trabalho são mundos separados de telas: trading em um, pesquisa em outro. Seus exemplos ficam em “Exemplos”. Clique em um quadrado para pular."
+        },
+        "toolbar": {
+          "title": "Barra e dock",
+          "body": "Seu cinto de ações rápidas: adicionar um widget, desfazer, layout automático, capturas de tela e mais. Encaixe em qualquer borda e deixe só os botões que você usa."
         },
         "library": {
           "title": "Widgets",
-          "body": "Tudo o que você cria vai para o painel Widgets — widgets, telas, espaços de trabalho inteiros. Arraste um de volta ao canvas quando quiser."
+          "body": "Tudo o que você cria fica guardado aqui: widgets, grupos, conexões, telas e até espaços de trabalho inteiros. Arraste qualquer um de volta ao canvas quando quiser."
         },
         "connections": {
           "title": "Conectores",
-          "body": "É aqui que você conecta corretoras, bancos de dados e dados públicos. Muitos não precisam de chave nenhuma — dá para começar a puxar dados ao vivo em segundos."
+          "body": "Conecte mercados, provedores de IA, carteiras, bancos de dados e APIs públicas. Muitos não precisam de chave nenhuma, então dá para ter dados ao vivo em segundos."
         },
         "copilot": {
           "title": "Copilot",
-          "body": "Eu sou o comitê de boas-vindas; o Copilot é quem realmente trabalha. Peça a ele para criar um widget, ligar um bot ou explicar o que acabou de fazer — ele consegue entrar no app e fazer."
+          "body": "Eu sou só o comitê de boas-vindas; o Copilot faz o trabalho pesado. Peça para ele criar um widget, reorganizar uma tela ou explicar o que acabou de fazer, e ele faz direto no app. Prefere falar? A aba Kwami ouve a sua voz."
         },
         "marketplace": {
           "title": "Marketplace",
-          "body": "Widgets, telas, temas, bots e agentes que outras pessoas criaram. Instale um e ele cai direto no seu espaço de trabalho — alguns são grátis, outros pagos."
+          "body": "Widgets que outras pessoas criaram, a um clique do seu espaço. Alguns são grátis, outros pagos. Criou algo incrível? Abra sua Loja pelo botão da sacola no cabeçalho e venda."
         },
         "community": {
           "title": "Comunidade",
-          "body": "O lado social: siga criadores, compartilhe o que você faz e salve o que gosta em quadros."
+          "body": "O lado social: siga criadores, compartilhe o que você faz e salve seus achados favoritos em quadros."
+        },
+        "account": {
+          "title": "Conta",
+          "body": "Seu perfil, plano e créditos, caixa de entrada, contatos e reputação, além de segurança e sincronização na nuvem. Tudo num só lugar."
         },
         "themes": {
           "title": "Temas",
-          "body": "Lembra da cor que você escolheu? Ela mora aqui. Monte um visual completo, salve e publique se estiver orgulhoso dele."
+          "body": "Lembra da cor que você escolheu? Ela mora aqui. Monte um visual completo, salve e publique se estiver orgulhoso. É isso, {name}. Pronto para criar?"
         }
       },
       "finale": {

@@ -133,6 +133,9 @@ export interface TourStop {
    *  stage puts the user's own tab back when the tour ends. */
   tab?: SettingsTab
   icon: string
+  /** A useShortcutConfig id: the bubble shows the user's own combo for it, so the
+   *  tour doubles as a cheat sheet. */
+  shortcut?: string
   /** Preferred side for the robot's speech bubble relative to the spotlight.
    *  'auto' takes whichever side has the most room — for chrome the user can
    *  move (the toolbar docks to any edge), where no fixed side is right. */
@@ -168,12 +171,14 @@ export const TOUR_STOPS: readonly TourStop[] = [
     id: 'canvas',
     anchor: ['[data-widget-id] .widget-hdr', '[data-widget-id]', '[data-tour="canvas"]'],
     icon: 'i-lucide-layout-dashboard',
+    shortcut: 'add-widget',
     side: 'bottom'
   },
   {
     id: 'screens',
     anchor: ['.chrome-tab-screen--active', '[data-tour="screen-tabs"]'],
     icon: 'i-lucide-layers',
+    shortcut: 'next-screen',
     side: 'bottom'
   },
   {
@@ -189,6 +194,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     id: 'toolbar',
     anchor: ['[data-tour="dock"]', '[data-tour="toolbar"]'],
     icon: 'i-lucide-panel-bottom',
+    shortcut: 'toggle-toolbar',
     side: 'auto'
   },
   {
@@ -196,6 +202,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     anchor: panelAnchors('library'),
     panel: 'library',
     icon: 'i-lucide-box',
+    shortcut: 'toggle-library',
     side: 'left'
   },
   {
@@ -203,6 +210,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     anchor: panelAnchors('connectors'),
     panel: 'connectors',
     icon: 'i-lucide-plug',
+    shortcut: 'toggle-connectors',
     side: 'left'
   },
   {
@@ -210,6 +218,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     anchor: panelAnchors('copilot'),
     panel: 'copilot',
     icon: 'i-lucide-sparkles',
+    shortcut: 'toggle-copilot',
     side: 'left'
   },
   {
@@ -217,6 +226,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     anchor: panelAnchors('marketplace'),
     panel: 'marketplace',
     icon: 'i-lucide-store',
+    shortcut: 'toggle-marketplace',
     side: 'left'
   },
   {
@@ -224,6 +234,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     anchor: panelAnchors('community'),
     panel: 'community',
     icon: 'i-lucide-users',
+    shortcut: 'toggle-community',
     side: 'left'
   },
   {
@@ -231,6 +242,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     anchor: panelAnchors('account'),
     panel: 'account',
     icon: 'i-lucide-user-round',
+    shortcut: 'toggle-account',
     side: 'left'
   },
   {
@@ -241,6 +253,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
     panel: 'settings',
     tab: 'themes',
     icon: 'i-lucide-swatch-book',
+    shortcut: 'toggle-themes',
     side: 'left'
   }
 ]

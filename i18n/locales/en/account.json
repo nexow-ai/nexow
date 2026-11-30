@@ -910,6 +910,7 @@
     "onboarding": {
       "robotAlt": "NEXO, your onboarding robot",
       "skip": "Skip",
+      "shortcut": "Shortcut",
       "next": "Next",
       "back": "Back",
       "start": "Start exploring",
@@ -978,47 +979,47 @@
         "finish": "Finish",
         "canvas": {
           "title": "Your canvas",
-          "body": "This is the canvas, {name}. Every box here is a real, live widget, and a full app: open one to read the chat that built it, or ask it for a change. Its tabs hold the Docs, Code, Wires, Stats, Backend and Data. Drag them anywhere; nothing snaps to a grid you didn't choose."
+          "body": "Hey {name}, this is your canvas! Every box on it is a live mini-app: open one to see the chat that built it, tweak its code or ask for a change. Drag them anywhere you like. Psst: tap the glowing spot or press → to keep going."
         },
         "screens": {
           "title": "Screens",
-          "body": "Each category you picked got its own screen. Switch between them from these tabs, and add as many of your own as you like."
+          "body": "Screens are the pages of your canvas, one for each category you picked. Flip between them up here, and add a new one whenever a screen gets crowded."
         },
         "workspaces": {
           "title": "Workspaces",
-          "body": "This rail holds your workspaces, each a separate world of screens: trading in one, research in another. Your examples live in the one called Examples. Click a square to fly between them."
+          "body": "Want a clean slate without losing a thing? Workspaces are separate worlds of screens: trading in one, research in another. Your examples live in “Examples”. Click a square to jump."
         },
         "toolbar": {
           "title": "Toolbar and dock",
-          "body": "The toolbar and the dock hold your quick actions: add a widget, undo, auto-layout, screenshots and more. Dock them on any edge and trim what shows."
+          "body": "Your quick-action belt: add a widget, undo, auto-layout, screenshots and more. Park it on any edge and keep only the buttons you actually use."
         },
         "library": {
           "title": "Widgets",
-          "body": "Everything you build lands in the Widgets panel: widgets, groups, wires, screens and whole workspaces. Drag one back onto the canvas whenever you want it."
+          "body": "Everything you build is kept here: widgets, groups, wires, screens, even whole workspaces. Drag any of it back onto the canvas whenever you want it."
         },
         "connections": {
           "title": "Connectors",
-          "body": "This is where you plug in markets, AI providers, wallets, databases, public APIs and other services. Plenty of them need no key at all, so you can start pulling live data in seconds."
+          "body": "Plug in markets, AI providers, wallets, databases and public APIs. Plenty of them need no key at all, so live data can be flowing in seconds."
         },
         "copilot": {
           "title": "Copilot",
-          "body": "I'm the welcome committee; the Copilot is the one that actually works. Ask it to build a widget, rearrange a screen or explain what it just did: it can reach into the app and do it. Its Kwami tab lets you talk to it by voice."
+          "body": "I'm just the welcome committee; Copilot does the heavy lifting. Ask it to build a widget, rearrange a screen or explain what it just did, and it does it right in the app. Rather talk? Its Kwami tab takes your voice."
         },
         "marketplace": {
           "title": "Marketplace",
-          "body": "Widgets that other people built. Install one and it drops straight into your workspace; some are free, some are paid. Browse here, and use the bag button in the header to open your Store and sell your own."
+          "body": "Widgets other people built, one click from your workspace. Some are free, some are paid. Made something great? Open your Store from the bag button in the header and sell it."
         },
         "community": {
           "title": "Community",
-          "body": "The social side: follow builders, share what you make, and save things you like to boards."
+          "body": "The social side: follow builders, share what you make and save your favourite finds to boards."
         },
         "account": {
           "title": "Account",
-          "body": "Your profile, plan and credits, inbox, contacts and reputation live here, along with security and cloud sync."
+          "body": "Your profile, plan and credits, inbox, contacts and reputation, plus security and cloud sync. All under one roof."
         },
         "themes": {
           "title": "Themes",
-          "body": "Remember that colour you picked? It lives in Settings → Themes. Build a whole look, save it, and publish it if you're proud of it. Reputation and Monitor are tabs in Account and Settings."
+          "body": "Remember the colour you picked? It lives here. Build a whole look, save it, and publish it if you're proud of it. That's everything, {name}. Ready to build?"
         }
       },
       "finale": {

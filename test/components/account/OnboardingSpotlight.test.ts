@@ -12,9 +12,9 @@ function stopById(id: string) {
   return stop
 }
 
-// Tracked so each test tears its component down: the spotlight schedules anchor
-// re-measures across a ~640ms settle window, and leaving those pending past the
-// end of a test fires them into a torn-down environment.
+// Tracked so each test tears its component down: the spotlight re-measures its
+// anchor on an interval while mounted, and leaving that running past the end of a
+// test fires it into a torn-down environment.
 const mounted: { unmount: () => void }[] = []
 
 async function mountStop(id: string, extra: Record<string, unknown> = {}) {
@@ -58,7 +58,7 @@ describe('OnboardingSpotlight', () => {
 
     // …and the live region carries the whole line, without waiting on typing.
     const live = body().querySelector('[aria-live="polite"]')
-    expect(live?.textContent).toContain('This is the canvas, Alex')
+    expect(live?.textContent).toContain('Hey Alex, this is your canvas!')
   })
 
   it('is a labelled modal dialog that can take focus', async () => {
@@ -113,16 +113,72 @@ describe('OnboardingSpotlight', () => {
     expect(buttons.at(-1)?.textContent).toContain('Got it')
   })
 
-  it('drops the progress dots and Skip on a one-stop walk-through', async () => {
+  it('drops the progress bar and Skip on a one-stop walk-through', async () => {
     await mountStop('canvas', { total: 1 })
-    expect(body().querySelector('.tour-dots')).toBeNull()
+    expect(body().querySelector('.tour-progress')).toBeNull()
     expect(body().querySelector('.tour-text-btn')).toBeNull()
   })
 
   it('keeps them on a multi-stop one', async () => {
-    await mountStop('canvas')
-    expect(body().querySelector('.tour-dots')).not.toBeNull()
+    await mountStop('canvas', { index: 2 })
+    const progress = body().querySelector('[role="progressbar"]')
+    expect(progress?.getAttribute('aria-valuenow')).toBe('3')
+    expect(progress?.getAttribute('aria-valuemax')).toBe(String(TOUR_STOPS.length))
     expect(body().querySelector('.tour-text-btn')).not.toBeNull()
+  })
+
+  it("shows the user's own combo for the stop's shortcut, customised or not", async () => {
+    const { setCombo, resetOne } = useShortcutConfig()
+    setCombo('toggle-library', 'alt_9')
+    try {
+      await mountStop('library')
+      // UKbd renders a key per combo part (stubbed here as an element carrying `value`).
+      const keys = [...body().querySelectorAll('.tour-kbd [value]')].map(k => k.getAttribute('value'))
+      expect(keys).toEqual(['alt', '9'])
+    }
+    finally { resetOne('toggle-library') }
+  })
+
+  // The zoom lives on <html>, so rects and innerWidth are visual px while the
+  // left/top we write get scaled again. Unconverted, a zoomed-in app parked the
+  // bubble — and its Next button — past the bottom of the window.
+  it('keeps the ring on its anchor and the bubble on screen under UI zoom', async () => {
+    const zoom = useState<number>('nexow-ui-zoom')
+    zoom.value = 1.25
+    // A known bubble size (the test DOM lays nothing out), so the clamp is checkable.
+    const RealRO = window.ResizeObserver
+    window.ResizeObserver = class {
+      constructor(private cb: ResizeObserverCallback) {}
+      observe(el: HTMLElement) {
+        Object.defineProperty(el, 'offsetWidth', { value: 340 })
+        Object.defineProperty(el, 'offsetHeight', { value: 240 })
+        this.cb([{ target: el } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver)
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    try {
+      // A dock in the bottom-right corner, in visual (zoomed) px.
+      const el = document.createElement('div')
+      el.className = 'zoom-anchor'
+      const left = window.innerWidth - 60
+      const top = window.innerHeight - 60
+      el.getBoundingClientRect = () => ({ top, left, width: 40, height: 40, right: left + 40, bottom: top + 40, x: left, y: top, toJSON: () => ({}) }) as DOMRect
+      document.body.appendChild(el)
+
+      await mountStop('canvas', { stop: { ...stopById('canvas'), anchor: '.zoom-anchor', side: 'right' } })
+      await new Promise(r => setTimeout(r, 30))
+
+      const ring = body().querySelector<HTMLElement>('.tour-ring')!
+      expect(ring.style.left).toBe(`${left / 1.25 - 6}px`)
+      const bubble = body().querySelector<HTMLElement>('.tour-bubble')!
+      expect(Number.parseFloat(bubble.style.top) + 240).toBeLessThanOrEqual(window.innerHeight / 1.25)
+      expect(Number.parseFloat(bubble.style.left) + 340).toBeLessThanOrEqual(window.innerWidth / 1.25)
+    }
+    finally {
+      zoom.value = 1
+      window.ResizeObserver = RealRO
+    }
   })
 
   it('spotlights the first anchor that is actually on screen', async () => {
