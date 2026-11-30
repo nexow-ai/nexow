@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.85.0](https://github.com/nexow-ai/nexow/compare/v0.84.0...v0.85.0) (2026-11-30)
+
+
+### Bug Fixes
+
+* **marketing:** accept the nexow-web Pages previews on the form endpoints ([b03b08e](https://github.com/nexow-ai/nexow/commit/b03b08ed48643028e05be1df1bbe48c169301d04))
+* **marketing:** send CORS headers on guard rejections of the form endpoints ([105d9ad](https://github.com/nexow-ai/nexow/commit/105d9adcbc86f0025fdc1f826c7ea2c17baff83f))
+* **onboarding:** greet new accounts opened from the confirmation link ([83d6317](https://github.com/nexow-ai/nexow/commit/83d6317a8a5f2f78ffb4b23df19ae613cbfeb018))
+* **onboarding:** keep the dock unfolded during the toolbar stop ([69867b1](https://github.com/nexow-ai/nexow/commit/69867b1d433d5eef52cd95b01c1f1d4f58f3cb0d))
+
+
+### Features
+
+* **onboarding:** show shortcuts and a progress bar in the tour spotlight ([9a6a664](https://github.com/nexow-ai/nexow/commit/9a6a664cc086ebe640feeacb2a559b2298b9d92d))
+
 ## [0.84.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.84.1-dev.1...v0.84.1-dev.2) (2026-11-30)
 
 
