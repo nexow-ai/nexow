@@ -18,7 +18,8 @@ beforeEach(() => {
   rpc.mockResolvedValue({ data: true, error: null })
   fetchMock.mockClear()
   vi.stubGlobal('$fetch', fetchMock)
-  useApiKey().setMode('platform')
+  // The default builder pick is a Nexow model, so builds run on the platform.
+  expect(useApiKey().mode.value).toBe('platform')
 })
 
 afterEach(() => {
