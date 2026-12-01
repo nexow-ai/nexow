@@ -42,7 +42,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>Nexow uses the microphone for voice (Kwami) and recordings.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Nexow uses the microphone for voice and recordings.</string>
   <key>NSCameraUsageDescription</key><string>Nexow uses the camera for camera widgets and recordings.</string>
 </dict>
 </plist>

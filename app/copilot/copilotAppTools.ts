@@ -270,7 +270,7 @@ export function copilotAppToolDefs(): ToolDef[] {
     },
     {
       name: 'open_surface',
-      description: `Open a panel or popover of the app, optionally on a tab. Surfaces: ${surfaceDoc}. "kwami" is the Copilot's voice avatar tab. Use \`item\` for a connection venue id (connectors), a marketplace listing id (marketplace) or "@username" (a person's profile); \`query\` searches the marketplace or connections.`,
+      description: `Open a panel or popover of the app, optionally on a tab. Surfaces: ${surfaceDoc}. "kwami" is the Copilot's voice avatar tab, shown to the user as "Nexow" (so "open the Nexow tab" means surface "kwami"). Use \`item\` for a connection venue id (connectors), a marketplace listing id (marketplace) or "@username" (a person's profile); \`query\` searches the marketplace or connections.`,
       input_schema: {
         type: 'object',
         properties: {
