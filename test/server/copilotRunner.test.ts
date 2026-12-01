@@ -161,7 +161,7 @@ function makeDb() {
 }
 
 const payload = (): CopilotRunPayload => ({
-  model: 'claude-sonnet-5',
+  model: 'anthropic/claude-opus-5.5',
   reasoningLevel: 'fast',
   webSearch: false,
   scope: { connectors: true, widgets: true, trading: false },
@@ -375,11 +375,11 @@ describe('executeCopilotRun — a director with a crew', () => {
 
     // The director was offered run_agents; the lanes ran on the crew model.
     expect((sdkState.calls[0]!.tools as { name: string }[]).map((t) => t.name)).toContain('run_agents')
-    expect(sdkState.calls[1]!.model).toBe('claude-sonnet-5-5')
-    expect(sdkState.calls[2]!.model).toBe('claude-sonnet-5-5')
+    expect(sdkState.calls[1]!.model).toBe('anthropic/claude-sonnet-5.5')
+    expect(sdkState.calls[2]!.model).toBe('anthropic/claude-sonnet-5.5')
     // One hold for the director and one per lane, each living as long as a run attempt.
     expect(gateState.opened).toHaveLength(3)
-    expect(gateState.opened.map((o) => o.model)).toEqual(['claude-sonnet-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5'])
+    expect(gateState.opened.map((o) => o.model)).toEqual(['anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5.5'])
     expect(gateState.opened.every((o) => (o.ttlSeconds as number) > 300)).toBe(true)
 
     // The director read every report back.
@@ -395,7 +395,7 @@ describe('executeCopilotRun — a director with a crew', () => {
     expect(step?.type === 'tool' && step.crew?.lanes.map((l) => l.status)).toEqual(['done', 'done'])
     // The crew's spend is its own usage row (it ran on another model).
     const usage = store.docs.filter((d) => d.collection === 'usage').map((d) => (d.data as { model: string }).model)
-    expect(usage.sort()).toEqual(['claude-sonnet-5', 'claude-sonnet-5-5'])
+    expect(usage.sort()).toEqual(['anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5'])
   })
 
   it('a detach mid-crew requeues at the crew; the resume keeps finished lanes and continues the rest', async () => {

@@ -21,7 +21,7 @@ import {
   TOKENS_PER_CREDIT,
   CREDITS_PER_WIDGET_BUILD
 } from '~/codegen/credits'
-import { CODEGEN_MAX_TOKENS } from '~/codegen/config'
+import { CODEGEN_MAX_TOKENS, FAST_BILLING_MODEL, FAST_CODEGEN_MODEL } from '~/codegen/config'
 import { SIGNUP_BONUS_CREDITS } from '~/billing/plans'
 import type { TokenUsage } from '~/codegen/usage'
 
@@ -33,26 +33,30 @@ const u = (p: Partial<TokenUsage>): TokenUsage => ({
   ...p
 })
 
-describe('creditsFor — the peg (1 credit = 50 Sonnet output tokens)', () => {
-  it('prices 50 Sonnet output tokens at exactly 1 credit', () => {
+// Gemini 4 Neon is priced like the Sonnet 4.6 the peg was set on ($3 in / $15 out per
+// MTok on OpenRouter), so it buys exactly 50 output tokens per credit.
+const PEG_MODEL = 'google/gemini-4-neon'
+
+describe('creditsFor — the peg (1 credit = $0.00075 = 50 output tokens at $15/MTok)', () => {
+  it('prices 50 output tokens at $15/MTok at exactly 1 credit', () => {
     expect(TOKENS_PER_CREDIT).toBe(50)
-    expect(creditsFor(u({ outputTokens: 50 }), 'claude-sonnet-4-6')).toBe(1)
-    expect(creditsFor(u({ outputTokens: 1500 }), 'claude-sonnet-4-6')).toBe(30)
+    expect(creditsFor(u({ outputTokens: 50 }), PEG_MODEL)).toBe(1)
+    expect(creditsFor(u({ outputTokens: 1500 }), PEG_MODEL)).toBe(30)
   })
-  it('prices Sonnet input at 0.004 credits/token (250 tokens per credit)', () => {
-    expect(creditsFor(u({ inputTokens: 1000 }), 'claude-sonnet-4-6')).toBe(4)
+  it('prices $3/MTok input at 0.004 credits/token (250 tokens per credit)', () => {
+    expect(creditsFor(u({ inputTokens: 1000 }), PEG_MODEL)).toBe(4)
   })
-  it('prices Opus output ~1.667× Sonnet (cost-normalised)', () => {
-    // 150 output tokens × 25e-6 / (50 × 15e-6) = 5.0
-    expect(creditsFor(u({ outputTokens: 150 }), 'claude-opus-4-8')).toBe(5)
+  it('prices Opus 5.5 output at its own rate ($20/MTok, cost-normalised)', () => {
+    // 150 output tokens × 20e-6 / 0.00075 = 4.0
+    expect(creditsFor(u({ outputTokens: 150 }), 'anthropic/claude-opus-5.5')).toBe(4)
   })
-  it('prices Haiku output ~0.333× Sonnet', () => {
-    // 150 output tokens × 5e-6 / (50 × 15e-6) = 1.0
-    expect(creditsFor(u({ outputTokens: 150 }), 'claude-haiku-4-5')).toBe(1)
+  it('prices Haiku 5.5 output at a fortieth of Opus', () => {
+    // 150 output tokens × 0.5e-6 / 0.00075 = 0.1 → ceil 1
+    expect(creditsFor(u({ outputTokens: 150 }), 'anthropic/claude-haiku-5.5')).toBe(1)
   })
   it('ceils so a sub-credit generation still charges ≥ 1 (never under-charges)', () => {
-    expect(creditsFor(u({ inputTokens: 1 }), 'claude-haiku-4-5')).toBe(1)
-    expect(creditsFor(u({}), 'claude-sonnet-4-6')).toBe(0) // truly zero usage → 0
+    expect(creditsFor(u({ inputTokens: 1 }), 'anthropic/claude-haiku-5.5')).toBe(1)
+    expect(creditsFor(u({}), PEG_MODEL)).toBe(0) // truly zero usage → 0
   })
   it('lands a real widget build around a thousand credits — the scale the grant is sized on', () => {
     // A first build turn on a fresh widget: ~100k prompt tokens written to the cache,
@@ -72,30 +76,29 @@ describe('creditsFor — the peg (1 credit = 50 Sonnet output tokens)', () => {
 })
 
 describe('rateFor — model-id normalisation', () => {
-  it('maps the dated title model to the Haiku rate', () => {
-    expect(rateFor('claude-haiku-4-5-20251001')).toBe(MODEL_RATES['claude-haiku-4-5'])
+  it('maps a legacy dated Claude id to its family in the catalog', () => {
+    expect(rateFor('claude-haiku-4-5-20251001')).toBe(MODEL_RATES['anthropic/claude-haiku-5.5'])
   })
-  it('falls back to the most-expensive rate for an unknown model', () => {
-    expect(rateFor('some-future-model').output).toBe(MODEL_RATES['claude-opus-4-8']!.output)
+  it('falls back to at least the most-expensive catalog rate for an unknown model', () => {
+    const top = Math.max(...Object.values(MODEL_RATES).map((r) => r.output))
+    expect(rateFor('some-future-model').output).toBeGreaterThanOrEqual(top)
   })
 })
 
-// Cents per million tokens, as Anthropic's pricing page lists them (checked 2026-11-09).
+// Cents per million tokens, as OpenRouter lists them (snapshot 2026-12-01).
 describe('MODEL_RATES — the Sonnet line', () => {
-  it('bills Sonnet 5 at its standard $2 / $10: the rise to $3 / $15 was called off', () => {
-    expect(MODEL_RATES['claude-sonnet-5']).toEqual({ input: 200, output: 1000, cacheRead: 20, cacheWrite: 250 })
-  })
-  it('keeps Sonnet 5.5 apart from Sonnet 5: its cache hits are 0.05x input, not 0.1x', () => {
-    expect(rateFor('claude-sonnet-5-5')).toEqual({ input: 200, output: 1000, cacheRead: 10, cacheWrite: 250 })
+  it('bills Sonnet 5.5 at $2 / $10 with 0.05x cache hits, under its slug and its old id', () => {
+    expect(rateFor('anthropic/claude-sonnet-5.5')).toEqual({ input: 200, output: 1000, cacheRead: 10, cacheWrite: 250 })
+    expect(rateFor('claude-sonnet-5-5')).toEqual(rateFor('anthropic/claude-sonnet-5.5'))
   })
 })
 
 describe('reserveBreakdown — worst-case hold', () => {
-  const base = { model: 'claude-sonnet-4-6', maxTokens: CODEGEN_MAX_TOKENS, inputCap: 1000, rounds: 4 }
+  const base = { model: PEG_MODEL, maxTokens: CODEGEN_MAX_TOKENS, inputCap: 1000, rounds: 4 }
   it('soft reserve counts a single output turn (tool turns are silent)', () => {
-    // 64000 output × 1500 / 75000 = 1280; input = ceil((1000 input×300 + 1000 cacheWrite×375
-    // + 3000 cacheRead×30) / 75000) = ceil(10.2) = 11
-    expect(reserveBreakdown({ ...base, strict: false }).total).toBe(1280 + 11)
+    // 64000 output × 1500 / 75000 = 1280; input = ceil((1000 input×300 + 1000 cacheWrite×300
+    // + 3000 cacheRead×15) / 75000) = ceil(8.6) = 9
+    expect(reserveBreakdown({ ...base, strict: false }).total).toBe(1280 + 9)
   })
   it('strict reserve counts every round of output and is strictly larger', () => {
     expect(reserveBreakdown({ ...base, strict: true }).total)
@@ -122,7 +125,8 @@ describe('reserveBreakdown — worst-case hold', () => {
     // credits on its own. More than the entire hold, so nothing was left to buy output
     // with: max_tokens collapsed to 1 and the turn came back as "insufficient credits"
     // on an account with credit to spare.
-    const opus = { model: 'claude-opus-4-8', maxTokens: CODEGEN_MAX_TOKENS, inputCap: 36_769, rounds: 7 }
+    // GPT-6.2 Astra ($8 / $40) is the catalog's dearest, priced like the Opus of that day.
+    const opus = { model: 'openai/gpt-6.2-astra', maxTokens: CODEGEN_MAX_TOKENS, inputCap: 36_769, rounds: 7 }
     const granted = Math.round(97_419 / TOKENS_PER_CREDIT)
     const oldInputReserve = creditsFor(
       { inputTokens: opus.inputCap * opus.rounds, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: opus.inputCap },
@@ -139,23 +143,23 @@ describe('reserveBreakdown — worst-case hold', () => {
 
 describe('affordableMaxTokens — low-balance cap', () => {
   it('is capped at CODEGEN_MAX_TOKENS when the balance is ample', () => {
-    expect(affordableMaxTokens('claude-sonnet-4-6', 10_000_000, 0)).toBe(CODEGEN_MAX_TOKENS)
+    expect(affordableMaxTokens(PEG_MODEL, 10_000_000, 0)).toBe(CODEGEN_MAX_TOKENS)
   })
-  it('buys 50 output tokens per credit on Sonnet (perTok = 1/50)', () => {
-    expect(affordableMaxTokens('claude-sonnet-4-6', 100, 0)).toBe(5000)
+  it('buys 50 output tokens per credit at $15/MTok (perTok = 1/50)', () => {
+    expect(affordableMaxTokens(PEG_MODEL, 100, 0)).toBe(5000)
   })
   it('subtracts the reserved input portion before buying output', () => {
-    expect(affordableMaxTokens('claude-sonnet-4-6', 100, 20)).toBe(4000)
+    expect(affordableMaxTokens(PEG_MODEL, 100, 20)).toBe(4000)
   })
   it('never goes negative', () => {
-    expect(affordableMaxTokens('claude-sonnet-4-6', 10, 1000)).toBe(0)
+    expect(affordableMaxTokens(PEG_MODEL, 10, 1000)).toBe(0)
   })
 })
 
 describe('minReserve', () => {
   it('is a small positive floor (~MIN_OUTPUT_TOKENS of output)', () => {
-    const m = minReserve('claude-sonnet-4-6', 1000)
-    const outputOnly = creditsFor(u({ outputTokens: MIN_OUTPUT_TOKENS }), 'claude-sonnet-4-6')
+    const m = minReserve(PEG_MODEL, 1000)
+    const outputOnly = creditsFor(u({ outputTokens: MIN_OUTPUT_TOKENS }), PEG_MODEL)
     expect(m).toBeGreaterThanOrEqual(outputOnly)
     expect(m).toBeLessThan(outputOnly + 1000 / TOKENS_PER_CREDIT) // input cheap + small output
   })
@@ -276,6 +280,6 @@ describe('aiFailureDetail', () => {
 describe('Turbo pricing', () => {
   it('charges a fast turn twice what the same tokens cost at standard speed', () => {
     const usage = { inputTokens: 1000, outputTokens: 3500, cacheReadTokens: 80_000, cacheWriteTokens: 6000 }
-    expect(creditsFor(usage, 'claude-opus-5-5-fast')).toBe(creditsFor({ ...usage }, 'claude-opus-5-5') * 2)
+    expect(creditsFor(usage, FAST_BILLING_MODEL)).toBe(creditsFor({ ...usage }, FAST_CODEGEN_MODEL) * 2)
   })
 })

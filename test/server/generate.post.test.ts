@@ -270,9 +270,11 @@ describe('POST /api/widgets/generate', () => {
     bodyToReturn = { prompt: 'a clock', model: 'claude-sonnet-4-6', speed: 'fast' }
     streamState.deltas = ['export async function render(){}']
     await drain(await handler(fakeEvent()) as ReadableStream)
-    expect(streamState.streamArgs).toMatchObject({ model: 'claude-opus-5-5', speed: 'fast', betas: ['fast-mode-2026-02-01'] })
+    // OpenRouter takes `speed` on its plain Messages endpoint; the beta flag is dropped.
+    expect(streamState.streamArgs).toMatchObject({ model: 'anthropic/claude-opus-5.5', speed: 'fast' })
+    expect(streamState.streamArgs).not.toHaveProperty('betas')
     const { openCreditGate } = await import('~~/server/utils/billing/credits')
-    expect(vi.mocked(openCreditGate).mock.calls.at(-1)![1]).toMatchObject({ model: 'claude-opus-5-5-fast' })
+    expect(vi.mocked(openCreditGate).mock.calls.at(-1)![1]).toMatchObject({ model: 'anthropic/claude-opus-5.5:fast' })
   })
 
   // An attached slice runs well past the default 5-minute hold; an expired hold settles

@@ -424,10 +424,10 @@ describe('POST /api/links/generate', () => {
     })
 
     it('prices the reservation against the SAME model it then calls', async () => {
-      bodyToReturn = { prompt: 'wire it', model: 'claude-opus-4-8' }
+      bodyToReturn = { prompt: 'wire it', model: 'anthropic/claude-opus-5.5' }
       await drain(await generate(fakeEvent()))
-      expect(gate.opens[0]!.model).toBe('claude-opus-4-8')
-      expect(streamArgs().model).toBe('claude-opus-4-8')
+      expect(gate.opens[0]!.model).toBe('anthropic/claude-opus-5.5')
+      expect(streamArgs().model).toBe('anthropic/claude-opus-5.5')
     })
 
     it('ignores a model that is not on the allow-list rather than forwarding it', async () => {

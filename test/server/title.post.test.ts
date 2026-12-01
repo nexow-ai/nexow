@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
+import { TITLE_MODEL } from '~/codegen/titleContract'
 
 // ---- Nuxt runtime-config mock -----------------------------------------------
 const cfgState = vi.hoisted(() => ({ runtimeConfig: {} as Record<string, unknown> }))
@@ -98,7 +99,7 @@ describe('POST /api/widgets/title', () => {
     const result = await handler(fakeEvent())
     expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-test-key' })
     const args = sdkState.createArgs as { model: string; messages: { role: string; content: string }[] }
-    expect(args.model).toBe('claude-haiku-4-5-20251001')
+    expect(args.model).toBe(TITLE_MODEL)
     expect(args.messages[0]).toMatchObject({ role: 'user', content: 'a btc candlestick chart' })
     expect(result).toEqual({ title: 'BTC Candles' })
   })

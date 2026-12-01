@@ -496,7 +496,7 @@ describe('executeNexowReply', () => {
     expect(out).toEqual({ outcome: 'done', commentId: expect.any(String), declined: false })
 
     const [params] = call.mock.calls[0] as unknown as [Anthropic.MessageCreateParamsNonStreaming]
-    expect(params.model).toBe('claude-sonnet-5')
+    expect(params.model).toBe('anthropic/claude-haiku-5.5')
     expect(params.output_config).toEqual({ effort: 'low' })
     expect(params.thinking).toEqual({ type: 'adaptive' })
     expect(params.tools).toEqual([expect.objectContaining({ name: 'web_search', max_uses: 3, allowed_callers: ['direct'] })])
@@ -513,7 +513,7 @@ describe('executeNexowReply', () => {
     const store = freshStore()
     const openGate = vi.fn(async () => gate())
     await executeNexowReply(makeDb(store), asJob(store), signal(), { call: async () => message([text('ok')]), openGate })
-    expect(openGate).toHaveBeenCalledWith('bob', expect.objectContaining({ kind: 'nexow', model: 'claude-sonnet-5', maxTokens: 2000, minOutputTokens: 1024 }))
+    expect(openGate).toHaveBeenCalledWith('bob', expect.objectContaining({ kind: 'nexow', model: 'anthropic/claude-haiku-5.5', maxTokens: 2000, minOutputTokens: 1024 }))
   })
 
   it('ends out-of-credits without calling the model', async () => {
