@@ -860,34 +860,31 @@ export function useWidgetAI(widgetId: string) {
    * cold, ~1 s warm. The toggles must be the ones the turn will run with: thinking,
    * effort and the tool list are all part of the cached prefix. Returns the usage
    * spent (a cache write; no output), or null when nothing was sent.
+   *
+   * Only on a private Claude key: the platform runs on OpenRouter, which does not honour
+   * `max_tokens: 0` (it would answer, and bill, a whole reply), so there is nothing to warm.
    */
   async function prewarm(input: { stable: string; fast?: boolean; deepThink?: boolean; webSearch?: boolean; speed?: 'fast' }): Promise<TokenUsage | null> {
+    if (mode.value !== 'private') return null
     const run = turnModel(model.value, input.speed)
-    if (mode.value === 'private') {
-      // A prewarm only writes ANTHROPIC's prompt cache — another builder provider has
-      // nothing to warm (useBuilderProvider).
-      const builder = useBuilderProvider()
-      await builder.whenProviderReady()
-      if (!builder.isClaude.value || !builder.privateReady.value) return null
-      const client = await builder.createPrivateClient()
-      const base = widgetRequestBase({
-        model: run.model,
-        speed: run.speed,
-        thinking: !input.fast,
-        effort: buildTurnEffort({ fast: input.fast, deep: input.deepThink }),
-        system: WIDGET_CHAT_SYSTEM,
-        tools: WIDGET_CHAT_TOOLS,
-        serverTools: input.webSearch ? [WEB_SEARCH_TOOL] : undefined,
-        // chat() arms write_api_spec in the browser loop (useWidgetChat passes onApiSpec).
-        apiSpec: true
-      })
-      return usageFromMessage(await widgetMessagesApi(client, base).create(widgetPrewarmRequest(base, input.stable) as never) as { usage?: unknown })
-    }
-    const res = await $fetch<{ usage?: TokenUsage }>('/api/widgets/prewarm', {
-      method: 'POST',
-      body: { stable: input.stable, model: model.value, fast: input.fast, deep: input.deepThink, webSearch: input.webSearch, speed: run.speed, widgetId }
+    // A prewarm only writes ANTHROPIC's prompt cache — another builder provider has
+    // nothing to warm (useBuilderProvider).
+    const builder = useBuilderProvider()
+    await builder.whenProviderReady()
+    if (!builder.isClaude.value || !builder.privateReady.value) return null
+    const client = await builder.createPrivateClient()
+    const base = widgetRequestBase({
+      model: run.model,
+      speed: run.speed,
+      thinking: !input.fast,
+      effort: buildTurnEffort({ fast: input.fast, deep: input.deepThink }),
+      system: WIDGET_CHAT_SYSTEM,
+      tools: WIDGET_CHAT_TOOLS,
+      serverTools: input.webSearch ? [WEB_SEARCH_TOOL] : undefined,
+      // chat() arms write_api_spec in the browser loop (useWidgetChat passes onApiSpec).
+      apiSpec: true
     })
-    return res.usage ?? null
+    return usageFromMessage(await widgetMessagesApi(client, base).create(widgetPrewarmRequest(base, input.stable) as never) as { usage?: unknown })
   }
 
   return {
