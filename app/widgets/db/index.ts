@@ -545,6 +545,12 @@ export interface WidgetRecord {
    * `app`: a copy, an install or a shared screen never inherits it. Absent = always ask.
    */
   autoTrade?: WidgetAutoTrade
+  /**
+   * The owner's model pick per declared agent (app.json `agents` key → model ref, see
+   * ~/ai/models): it wins over the agent's `model` in the manifest. Head-only and per
+   * copy, like `autoTrade`: the server reads it before each agent run.
+   */
+  agentModels?: Record<string, string>
 }
 
 /** See WidgetRecord.autoTrade. `at` is when the owner said yes. */
@@ -1309,6 +1315,17 @@ export async function setWidgetAutoTrade(widgetId: string, on: boolean): Promise
     if (!on) delete next.autoTrade
     await tx.store.put(next)
   }
+  await tx.done
+}
+
+/** Replace the owner's per-agent model picks — see WidgetRecord.agentModels. */
+export async function setWidgetAgentModels(widgetId: string, models: Record<string, string>): Promise<void> {
+  if (_collab(widgetId)) return
+  if (isCloudMode()) return cloud.setWidgetAgentModels(widgetId, models)
+  const database = await db()
+  const tx = database.transaction(STORE, 'readwrite')
+  const existing = (await tx.store.get(widgetId)) as WidgetRecord | undefined
+  if (existing) await tx.store.put({ ...existing, agentModels: Object.keys(models).length ? models : undefined })
   await tx.done
 }
 

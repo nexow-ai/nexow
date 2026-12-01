@@ -298,6 +298,13 @@ export async function setWidgetAutoTrade(widgetId: string, on: boolean): Promise
   patchHead(widgetId, { autoTrade: on ? { at: Date.now() } : undefined })
 }
 
+/** Replace the owner's per-agent model picks — see WidgetRecord.agentModels. Head-only. */
+export async function setWidgetAgentModels(widgetId: string, models: Record<string, string>): Promise<void> {
+  await prep(widgetId)
+  if (!cacheGet<WidgetRecord>('widget', widgetId)) return
+  patchHead(widgetId, { agentModels: Object.keys(models).length ? { ...models } : undefined })
+}
+
 /** Replace (or clear) the icon the owner chose — see WidgetRecord.icon. Head-only. */
 export async function setWidgetIcon(widgetId: string, icon: WidgetIconSpec | null): Promise<void> {
   await prep(widgetId)

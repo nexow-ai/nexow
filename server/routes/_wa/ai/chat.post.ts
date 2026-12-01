@@ -14,7 +14,7 @@
 //
 // Result: `{ text, stopReason, model, usage }` (plus `provider` on a provider call).
 
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import { defineEventHandler } from 'h3'
 import { usageFromMessage, totalTokens, zeroUsage } from '~/codegen/usage'
 import { quietThinkingParams } from '~/codegen/config'
@@ -38,6 +38,8 @@ import { logWidgetActivity } from '../../../utils/widgetActivity'
 import { AiProviderChatError, completeWithProvider, toChatTurns, type ChatTurn, type ProviderCompletion } from '../../../utils/aiProviderChat'
 import { RATE_BUCKET, hitSharedRateLimit } from '../../../utils/sharedRateLimit'
 import type { RateLimitState } from '../../../utils/rateLimit'
+import { platformClient } from '../../../utils/platformAi'
+import { NEXOW_SOURCE, parseModelRef } from '~/ai/models'
 
 /** Provider calls per deployment per hour on the deployer's own key. Generous for
  *  an app answering its users; a public route being hammered stops here. */
@@ -48,9 +50,12 @@ const byokFallback = new Map<string, RateLimitState>()
 export default defineEventHandler(defineWaRoute('ai/chat', async ({ body, deployment, manifest, payload, userId, supabase }, event) => {
   const req = body.req && typeof body.req === 'object' && !Array.isArray(body.req) ? (body.req as Record<string, unknown>) : {}
 
-  const provider = resolveWidgetAppProvider(manifest, req.provider)
+  // `model: '<venue>:<model>'` means the same as `{ provider, model }`.
+  const ref = !req.provider && typeof req.model === 'string' ? parseModelRef(req.model) : null
+  const byRef = ref && ref.source !== NEXOW_SOURCE ? ref : null
+  const provider = resolveWidgetAppProvider(manifest, byRef ? byRef.source : req.provider)
   if (provider) {
-    const model = resolveProviderModel(provider, req.model)
+    const model = resolveProviderModel(provider, byRef ? byRef.model : req.model)
     const system = normalizeWidgetAppSystem(req.system)
     const { messages } = normalizeWidgetAppMessages(req.messages)
     const maxTokens = normalizeWidgetAppMaxTokens(req.maxTokens)
@@ -132,7 +137,7 @@ export default defineEventHandler(defineWaRoute('ai/chat', async ({ body, deploy
     throw new WaRefusal(503, 'billing is temporarily unavailable', 'unavailable')
   }
 
-  const client = new Anthropic({ apiKey })
+  const client = platformClient(apiKey)
   let message: Anthropic.Message
   try {
     message = await client.messages.create({
