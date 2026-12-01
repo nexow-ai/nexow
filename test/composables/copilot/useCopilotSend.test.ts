@@ -528,7 +528,8 @@ async function seedLongThread(turns = 8, chars = 90_000) {
   // These sizes are measured against a 200k window. Catalog models have 1M, so pin
   // an own-key model id (outside the catalog: the conservative 200k) to keep the
   // ceiling where these tests put it.
-  c.model.value = 'deepseek-chat'
+  // useCopilot types `model` as a read-only computed; the mock above makes it a plain ref.
+  ;(c.model as unknown as { value: string }).value = 'deepseek-chat'
   const session = ensureSession(c.activeId.value!)
   bigThread(session, turns, chars)
   await nextTick()
