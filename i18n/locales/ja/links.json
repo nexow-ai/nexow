@@ -102,10 +102,7 @@
       "deliveredOffscreen": "「{topic}」を{name}へ転送しましたが、そのウィジェットは画面上になく、受け取れません。"
     },
     "iframeTitle": "Wire",
-    "aiUnavailable": "AIサービスは一時的に利用できません。これは当社側の問題で、クレジットの問題ではありません（請求はされていません）。しばらくしてからもう一度お試しいただくか、コネクタ → AI → Claudeでご自身のAnthropicキーを追加してください。",
     "aiInterrupted": "AIが何かを書く前に、AIへの接続が切れました。請求はされていません。もう一度お試しください。",
-    "needCredits": "AIクレジットがなくなりました。Wireの生成を続けるには、チャージするかプランをアップグレードするか、コネクタ → AI → Claudeでご自身のAnthropicキーを追加してください。",
-    "needAuth": "プラットフォームのクレジットでWireを生成するにはサインインしてください。または、コネクタ → AI → Claudeでご自身のAnthropicキーを追加してください。",
     "wiredCount": "{count}件とWireでつながっています | {count}件とWireでつながっています",
     "nothingWiredYet": "まだ何ともつながっていません",
     "addWiring": "Wireを追加",

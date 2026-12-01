@@ -40,15 +40,12 @@ import { resetVaultSecretsCache, syncVaultNow } from '~/sync/vaultCache'
 import { META_VAULT_REV_DOC_ID } from '~/sync/docTypes'
 import { cacheHas } from '~/sync/cache'
 import { flushOutbox } from '~/sync/outbox'
-import {
-  reloadPersistedBooleanState,
-  reloadPersistedStringState
-} from '~/composables/ui-chrome/usePersistedState'
+import { reloadPersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
+import { reloadAiDefaults } from '~/composables/ai/useAiModel'
 import { reloadDockPrefs } from '~/composables/ui-chrome/useDock'
 import { reloadCopilotPrefs } from '~/composables/copilot/useCopilotPrefs'
 import { reloadWidgetChatPrefs } from '~/composables/widgets/useWidgetChatPrefs'
 import { reloadUiZoom } from '~/composables/settings/useUiZoom'
-import { DEFAULT_COPILOT_MODEL, isCopilotModel } from '~/copilot/copilotContract'
 
 // privacyMode / rehydrateWorkspace / useDashboards are imported DYNAMICALLY below:
 // each statically pulls a huge slice of the app graph (backup → every store;
@@ -68,7 +65,6 @@ export default defineNuxtPlugin((nuxtApp) => {
   const session = useSupabaseSession()
   const { loadProfile, profile } = useAuth()
   const { open, openAuth } = useAuthModal()
-  const aiProvider = useAiProviderPrompt()
   const accounts = useAccounts()
   const toast = useToast()
 
@@ -292,9 +288,6 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (has('nexow-widget-chat-prefs')) reloadWidgetChatPrefs()
       if (has('nexow-copilot-prefs')) reloadCopilotPrefs()
       if (has('nexow-copilot-crt')) reloadPersistedBooleanState('nexow-copilot-crt', true)
-      if (has('nexow-copilot-model')) {
-        reloadPersistedStringState('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
-      }
       if (keys.some((k) => k.startsWith('nexow-appearance'))) {
         useAppearance().reloadPrefsFromStorage()
       }
@@ -306,13 +299,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (has('nexow-shortcut-overrides')) {
         useShortcutConfig().reloadFromStorage()
       }
-      if (has('nexow-ai-mode') || has('nexow-ai-model')) {
-        // Mode/model are localStorage prefs — the vault didn't move, so don't drop
-        // it. A reset here would blank the shared cache (every connection's
-        // credentials, not just the BYOK key) for a full round trip over a
-        // preference change. The vault-rev marker owns secret freshness.
-        useApiKey().reloadFromStorage({ keepSecretsCache: true })
-      }
+      if (keys.some((k) => k.startsWith('nexow-ai-default-'))) reloadAiDefaults()
       if (has('nexow-locale')) {
         const locale = localStorage.getItem('nexow-locale')
         if (locale) {
@@ -743,11 +730,7 @@ export default defineNuxtPlugin((nuxtApp) => {
             // swap; double-hydrating here would race it. The RESET path boots too:
             // the set-password modal overlays the hydrating/ready app — without a
             // boot the splash never settles and the modal has no mounted host.
-            const alreadyLive = !!uid && bootedUid === uid && bootState() === 'ready'
             await bootWithContext(u)
-            // Claims flickers re-enter this branch; don't re-queue the AI-provider
-            // prompt for an account that is already up.
-            if (!alreadyLive && !isWidgetAppRoute(window.location.pathname)) aiProvider.queueOnSignIn()
           }
 
           if (!owesCode) {

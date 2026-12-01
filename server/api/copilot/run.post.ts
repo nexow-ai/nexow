@@ -20,8 +20,8 @@
 import { validateCopilotRunBody, type CopilotRunFrame } from '../../../app/copilot/copilotRun'
 import { requestClient, requestUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { readEventEnv } from '../../utils/runtimeEnv'
 import { COPILOT_RUN_LEASE_MS, createCopilotRun, executeCopilotRun, requeueCopilotRun, runWasCancelled, type AbortReason } from '../../utils/copilotRunner'
+import { platformAiKey } from '../../utils/platformAi'
 
 /** How long a disconnected attempt keeps running before it is handed to the sweep.
  *  Inside Workers' ~30s waitUntil extension, with room for the checkpoint write. */
@@ -31,10 +31,9 @@ export default defineEventHandler(async (event) => {
   const userId = await requestUserId(event)
   if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
 
-  const config = useRuntimeConfig(event)
-  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
+  const apiKey = platformAiKey(event)
   if (!apiKey) {
-    throw createError({ statusCode: 500, statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)' })
+    throw createError({ statusCode: 500, statusMessage: 'AI platform key not configured (set NUXT_OPENROUTER_API_KEY)' })
   }
 
   const parsed = validateCopilotRunBody(await readBody(event))

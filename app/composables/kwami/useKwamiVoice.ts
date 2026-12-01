@@ -25,7 +25,7 @@
 
 import { shallowRef, ref, computed, watch, effectScope, getCurrentInstance } from 'vue'
 import { VOICE_MAX_SESSION_MINUTES } from '~/codegen/credits'
-import { useApiKey } from '~/composables/codegen/useApiKey'
+import { useAiModel } from '~/composables/ai/useAiModel'
 import { useCopilot } from '~/composables/copilot/useCopilot'
 import { useKwamiVoiceSettings } from '~/composables/kwami/useKwamiVoiceSettings'
 import { isCloudMode } from '~/sync/mode'
@@ -142,7 +142,7 @@ let endAfterSpeech = false
 let endFallback: ReturnType<typeof setTimeout> | null = null
 /** When the user last started speaking — a spoken yes must START after the read-back. */
 let lastSpeechStartAt = 0
-/** Said in the same breath as the wake word ("Hey Kwami, open settings"): handled as
+/** Said in the same breath as the wake word ("Hey Nexow, open settings"): handled as
  *  the first utterance once the session is ready. */
 let firstUtterance = ''
 /** A confirmation Kwami read back and is listening for a yes/no to. */
@@ -173,7 +173,8 @@ let _wired = false
 export function useKwamiVoice() {
   const copilot = useCopilot()
   const { voiceSettings } = useKwamiVoiceSettings()
-  const { mode } = useApiKey()
+  // Kwami speaks through the Copilot: its pick decides platform vs own key.
+  const { isPlatform } = useAiModel('copilot')
   // Outside a component (an account-switch continuation, a test harness) useI18n()
   // throws; the app has no component-local messages, so the global instance is the same.
   const i18n = getCurrentInstance()
@@ -759,7 +760,7 @@ export function useKwamiVoice() {
       const userKey = key && !key.credentialsUnavailable ? key.apiKey : ''
       const support = browserSpeechSupport()
       const pick = pickVoiceEngine({
-        mode: mode.value,
+        mode: isPlatform.value ? 'platform' : 'private',
         cloud: isCloudMode(),
         hasOpenAiKey: !!userKey,
         preference: s.engine,

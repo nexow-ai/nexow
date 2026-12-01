@@ -1,8 +1,5 @@
-// The messages of a chat turn the server assembles from `turn` (the mobile app),
-// shared by the two routes that must agree on them byte for byte:
-// /api/widgets/generate, which runs the turn, and /api/widgets/prewarm, which writes
-// the prompt cache for its leading context block while the user is still typing.
-// Built in two places, the blocks drifted and every pre-warm missed.
+// The messages of a chat turn the server assembles from `turn` (the mobile app), for
+// /api/widgets/generate, which runs the turn.
 
 import type { H3Event } from 'h3'
 import type { GenProvider } from '../../app/codegen/widgetPrompt'
@@ -57,12 +54,4 @@ export async function applyWidgetTurn(event: H3Event, body: TurnCarrier, deps: T
   body.messages ??= messagesForTurn(turn, previous, { providers: body.providers, docIndex: body.docIndex })
   body.userText ??= turn.text
   body.label ??= turn.text.slice(0, 200)
-}
-
-/** The cached leading block of a chat turn's messages — what a pre-warm writes. */
-export function leadingContextBlock(messages: readonly ChatTurn[] | undefined): string | null {
-  const first = messages?.[0]?.content
-  if (!Array.isArray(first)) return null
-  const block = first[0] as { type?: string; text?: unknown } | undefined
-  return block?.type === 'text' && typeof block.text === 'string' ? block.text : null
 }

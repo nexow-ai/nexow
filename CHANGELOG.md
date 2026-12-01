@@ -2,6 +2,44 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.85.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.85.1-dev.1...v0.85.1-dev.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **test:** pin the Copilot model through the mocked ref so typecheck passes ([299de9d](https://github.com/nexow-ai/nexow/commit/299de9d1b03042c7b42734f3ce9896e22802a548))
+
+## [0.85.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.85.0...v0.85.1-dev.1) (2026-12-01)
+
+
+* feat(ai)!: run platform AI on OpenRouter with live-priced credits ([01667f6](https://github.com/nexow-ai/nexow/commit/01667f6b8fa9a0c490565a73456d91ecf75869aa))
+
+
+### Bug Fixes
+
+* **kwami-call:** do not wake on the Spanish word "nexo" ([1ffd683](https://github.com/nexow-ai/nexow/commit/1ffd6831456cb9cefd78b01ca3d7cf6b885501d1))
+* **kwami:** finish the Nexow rename in the Copilot tool docs and macOS mic prompt ([9dc60bd](https://github.com/nexow-ai/nexow/commit/9dc60bd0e2ac4278f56d3cf0c4d9f8c6308ab9b0))
+* **widgets:** stop the platform cache pre-warm on OpenRouter ([a3066dd](https://github.com/nexow-ai/nexow/commit/a3066ddca70c2dfb474191516e2dd90357cc0a50))
+
+
+### Features
+
+* **ai:** add one model selector to every AI surface, with Settings defaults ([0b4a935](https://github.com/nexow-ai/nexow/commit/0b4a935ad733536071b5f3499947becd8c31d9d5))
+* **ai:** generate images and videos on OpenRouter models ([2cc7026](https://github.com/nexow-ai/nexow/commit/2cc702614d6b7308466094f1967caffe250a5571))
+* **ai:** pin OpenRouter prices to the snapshot with NEXOW_OPENROUTER_LIVE_RATES=0 ([7a75401](https://github.com/nexow-ai/nexow/commit/7a75401be0f8c8f37813bc7d5b3279ad2ff474e0))
+* **connections:** make Claude a regular bring-your-own-key connector ([b432119](https://github.com/nexow-ai/nexow/commit/b4321196cb519bdd01bbbb683ca4a84c00c24033))
+* **i18n:** copy for model selection, own-key connectors and media generation ([a373f42](https://github.com/nexow-ai/nexow/commit/a373f4240d335339f93921d79daaa187ac707dd5))
+* **i18n:** rename Kwami to Nexow in user-facing copy ([bf4ef13](https://github.com/nexow-ai/nexow/commit/bf4ef1318e3d9b086879740f2e3abe7288f24123))
+* **kwami:** rename the voice assistant to Nexow ([b6d55a1](https://github.com/nexow-ai/nexow/commit/b6d55a1f6f56b487b39752df464ad7373484e037))
+* **voice:** wake on "Hey Nexow" and keep "Kwami" as a legacy name ([c2b8ff1](https://github.com/nexow-ai/nexow/commit/c2b8ff132bbd325b9e36b4a7b3ea08a94cedb97d))
+* **widgets:** let app agents and ctx.ai pick any Nexow or own-key model ([ca44739](https://github.com/nexow-ai/nexow/commit/ca4473918f960ccd5d836f14000577ecf0adb082))
+
+
+### BREAKING CHANGES
+
+* NUXT_ANTHROPIC_API_KEY (runtimeConfig.anthropicApiKey) is
+replaced by NUXT_OPENROUTER_API_KEY (runtimeConfig.openrouterApiKey).
+
 # [0.85.0](https://github.com/nexow-ai/nexow/compare/v0.84.0...v0.85.0) (2026-11-30)
 
 

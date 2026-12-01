@@ -322,7 +322,7 @@ beforeEach(() => {
   makeAccountFetcherMock.mockClear()
   claimBotMock.mockClear()
   releaseBotMock.mockClear()
-  cfgState.runtimeConfig = { anthropicApiKey: 'sk-test-key' }
+  cfgState.runtimeConfig = { openrouterApiKey: 'sk-test-key' }
   gateState.capped = null
   gateState.opts = []
   gateMock.mockClear()
@@ -334,8 +334,8 @@ beforeEach(() => {
   streamFn.mockClear()
   setHeaderMock.mockClear()
   process.env.NUXT_SECRETS_KEY = SECRETS_KEY
-  delete process.env.ANTHROPIC_API_KEY
-  delete process.env.NUXT_ANTHROPIC_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
   bodyToReturn = {}
 })
 

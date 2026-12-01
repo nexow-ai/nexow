@@ -31,8 +31,14 @@ describe('upstreamAiError', () => {
 
   it('tells the OPERATOR what to do, in the server log', () => {
     upstreamAiError(apiError(400, 'Your credit balance is too low'), '/api/copilot/stream')
-    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/OUT OF FUNDS/))
-    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/NUXT_ANTHROPIC_API_KEY/))
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/OUT OF CREDITS/))
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/NUXT_OPENROUTER_API_KEY/))
+  })
+
+  it("maps OpenRouter's 402 (the operator's account is empty) to a 503, never to the user's credits", () => {
+    const mapped = h3(upstreamAiError(apiError(402, 'Insufficient credits'), '/api/copilot/stream'))
+    expect(mapped.statusCode).toBe(503)
+    expect(mapped.statusMessage).toBe('ai_provider_unavailable')
   })
 
   it.each([401, 403])('maps a rejected key (%i) to a 503', (status) => {

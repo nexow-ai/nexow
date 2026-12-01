@@ -8,14 +8,15 @@
 // transcript. This mirrors title.post.ts — a small, single-turn, credit-gated call that
 // keeps the operator key server-side.
 
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_SUMMARY_MAX_TOKENS, WIDGET_SUMMARY_SYSTEM } from '../../../app/codegen/widgetPrompt'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, quietThinkingParams } from '../../../app/codegen/config'
+import { quietThinkingParams } from '../../../app/codegen/config'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateWidgetSummarizeBody } from '../../utils/requestGuards'
-import { readEventEnv } from '../../utils/runtimeEnv'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { gateActivityFor } from '../../utils/widgetActivity'
+import { platformAiKey, platformClient } from '../../utils/platformAi'
+import { resolveNexowModel } from '~/ai/models'
 
 interface SummarizeBody {
   transcript?: string
@@ -26,11 +27,11 @@ interface SummarizeBody {
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
+  const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({
       statusCode: 500,
-      statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)'
+      statusMessage: 'AI platform key not configured (set NUXT_OPENROUTER_API_KEY)'
     })
   }
 
@@ -47,9 +48,7 @@ export default defineEventHandler(async (event) => {
 
   // The caller's own codegen model: a build conversation is technical, and the summary
   // is the only record of it that survives. Guarded against an arbitrary id.
-  const model = typeof body?.model === 'string' && isCodegenModel(body.model)
-    ? body.model
-    : DEFAULT_CODEGEN_MODEL
+  const model = resolveNexowModel(body?.model)
 
   const gate = await openCreditGate(event, {
     model,
@@ -61,7 +60,7 @@ export default defineEventHandler(async (event) => {
     ...gateActivityFor(body?.widgetId, 'summarize', event)
   })
 
-  const client = new Anthropic({ apiKey })
+  const client = platformClient(apiKey)
   let message: Anthropic.Message
   try {
     message = await client.messages.create({

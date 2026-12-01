@@ -5,7 +5,19 @@
 // so those modules work without mocking when a test exercises them directly.
 import 'fake-indexeddb/auto'
 
-import { afterEach, beforeEach } from 'vitest'
+// Credit gates price holds from OpenRouter's live /models list; tests use the
+// built-in snapshot and never reach the network for it (server/utils/platformAi.ts).
+process.env.NEXOW_OPENROUTER_LIVE_RATES = '0'
+
+import { afterEach, beforeEach, vi } from 'vitest'
+
+// Nuxt 4.7 auto-imports `$fetch` from #build/fetch, which copies globalThis.$fetch once
+// at load — so a suite's vi.stubGlobal('$fetch', …) never reached the code under test.
+// Read the global on every call instead.
+vi.mock('#build/fetch', async (importOriginal) => {
+  const real = await importOriginal<{ $fetch: unknown }>()
+  return { get $fetch() { return (globalThis as { $fetch?: unknown }).$fetch ?? real.$fetch } }
+})
 import { IDBFactory } from 'fake-indexeddb'
 import { config } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'

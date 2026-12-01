@@ -2,7 +2,7 @@
 //
 // Continuous recognition with interim results: the moment a line contains "Kwami"
 // (matchWakeWord), the engine stops and reports the wake — with what was said after the
-// name once that line is final, so "Hey Kwami, open settings" arrives whole.
+// name once that line is final, so "Hey Nexow, open settings" arrives whole.
 //
 // Honest limits, shown to the user before they turn it on:
 //   - the browser sends the audio to its speech service while the engine is armed;

@@ -38,7 +38,7 @@ type Db = SupabaseClient<Database>
 
 // ───────────────────────────── contract ─────────────────────────────
 
-export const NEXOW_REPLY_MODEL = 'claude-sonnet-5'
+export const NEXOW_REPLY_MODEL = 'anthropic/claude-haiku-5.5'
 export const NEXOW_REPLY_EFFORT = 'low' as const
 export const NEXOW_REPLY_MAX_TOKENS = 2000
 /** The gate refuses a hold that cannot buy at least this much output. */
@@ -520,8 +520,8 @@ export function defaultModelCall(apiKey: string): NexowModelCall {
   let client: Anthropic | null = null
   return async (params, signal) => {
     if (!client) {
-      const { default: AnthropicSdk } = await import('@anthropic-ai/sdk')
-      client = new AnthropicSdk({ apiKey, maxRetries: 1 })
+      const { platformClient } = await import('./platformAi')
+      client = platformClient(apiKey)
     }
     return client.messages.create(params, { signal })
   }

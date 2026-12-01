@@ -29,7 +29,7 @@ const store = vi.hoisted(() => ({
   gateOpen: vi.fn()
 }))
 
-vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: '' }) }))
+vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ openrouterApiKey: '' }) }))
 vi.mock('~~/server/utils/billing/credits', () => ({
   estimateTokens: (n: number) => Math.ceil(n / 4),
   openCreditGateForUser: async (...args: unknown[]) => {

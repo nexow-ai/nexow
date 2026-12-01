@@ -47,14 +47,12 @@ const emit = defineEmits<{
 
 const { ensureLoaded } = useConnections()
 
-// In the default (private/BYOK) AI mode, codegen needs the user's own Anthropic
-// key — nothing runs on our server. In platform mode, sign-in is required for
-// credits. Surface a guided nudge with two paths: add a key locally, or sign in.
+// A Nexow model needs sign-in (credits); a model on the user's own key needs that key
+// on this device. Surface a guided nudge with both paths: add a key, or sign in.
 const { mode } = useApiKey()
-// Private mode is ready on an Anthropic key OR on the chosen builder provider's key.
 const { privateReady } = useBuilderProvider()
 const auth = useAuth()
-const needsKey = computed(() => mode.value === 'private' && !privateReady.value && !auth.isAuthenticated.value)
+const needsKey = computed(() => mode.value === 'private' && !privateReady.value)
 const needsAuth = computed(() => mode.value === 'platform' && !auth.isAuthenticated.value)
 const needsAiGate = computed(() => needsKey.value || needsAuth.value)
 

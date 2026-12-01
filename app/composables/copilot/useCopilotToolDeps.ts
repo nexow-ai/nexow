@@ -14,6 +14,11 @@ import { useLinks } from '~/composables/links/useLinks'
 import { activeLinkCode } from '~/widgets/db/linkDb'
 import type { CopilotProviderCard, CopilotToolDeps } from '~/copilot/copilotTools'
 import { useCopilotAppDeps } from '~/composables/copilot/useCopilotAppDeps'
+import { generateMedia } from '~/ai/media'
+import { DEFAULT_MODELS, parseModelRef, NEXOW_SOURCE } from '~/ai/models'
+import { useAiDefaults } from '~/composables/ai/useAiModel'
+import { recordUsage } from '~/composables/account/useUsage'
+import { zeroUsage } from '~/codegen/usage'
 
 export function useCopilotToolDeps() {
   const nuxtApp = useNuxtApp()
@@ -83,6 +88,7 @@ export function useCopilotToolDeps() {
    * own turns, never the Agents test tab. `signal` withdraws any confirmation those
    * tools leave open when the turn is stopped or abandoned.
    */
+  const aiDefaults = useAiDefaults()
   function buildDeps(opts: { app?: boolean, signal?: AbortSignal, conversationId?: string } = {}): CopilotToolDeps {
     async function sendWidgetTurn(chat:Awaited<ReturnType<typeof widgetChatFor>>,text:string){
       opts.signal?.throwIfAborted()
@@ -97,6 +103,15 @@ export function useCopilotToolDeps() {
     }
     return {
       ...(opts.app ? { app: appDeps.buildAppDeps({ signal: opts.signal, conversationId: opts.conversationId }) } : {}),
+      // Nexow models only: the default when it is one, else the catalog's.
+      generateMedia: async (req) => {
+        const pick = parseModelRef(aiDefaults[req.kind].value)
+        const model = req.model ?? (pick.source === NEXOW_SOURCE ? pick.model : DEFAULT_MODELS[req.kind])
+        const media = await generateMedia({ ...req, model }, { signal: opts.signal })
+        void recordUsage({ kind: 'media', mode: 'platform', model, label: req.prompt, usage: zeroUsage(), credits: media.credits })
+        useCredits().refresh()
+        return { url: media.url, model, credits: media.credits }
+      },
       providerInfo: toCopilotProviderCards,
       runtimeConnFor: (venueId, opts) => conns.runtimeConnFor(venueId, opts),
       providers: PROVIDERS,

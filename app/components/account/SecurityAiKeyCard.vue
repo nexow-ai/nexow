@@ -2,16 +2,15 @@
 // Where your prompts go, and who holds the key that pays for them.
 //
 // This is the question people actually mean when they open a security panel in an
-// AI app, and until now the answer was scattered across the provider switch (now
-// Connections → AI → Claude) and the privacy section (where data lives). This card states it
-// in one place, for the mode the account is ACTUALLY in, and links to the control
-// that changes it rather than duplicating it.
+// AI app. This card states it in one place, for the model the builder ACTUALLY runs
+// (a Nexow model or one on the user's own key from Connections → AI), and links to
+// the controls that change it rather than duplicating them.
 //
 // Two independent axes, deliberately drawn apart because conflating them is the
 // usual source of confusion:
 //
-//   AI processing   private (your own Anthropic key, browser → Anthropic) vs
-//                   platform (our key, our server, metered in credits).
+//   AI processing   private (your own provider key, browser → provider) vs
+//                   platform (our account, our server, metered in credits).
 //   Data storage    local (privacy mode — this device only) vs cloud (replicated,
 //                   which is what makes other devices, bots and agents work).
 //
@@ -20,11 +19,11 @@
 // wins teaches people to trust it for things it never claimed.
 import { computed } from 'vue'
 import { storageModeRef } from '~/sync/mode'
-import { CLAUDE_KEY_VENUE_ID } from '~/connections/connectionCatalog'
 
 const { t } = useI18n({ useScope: 'global' })
-const { mode, hasKey } = useApiKey()
-const { openVenueConnector } = useVenueConnectorLink()
+const { mode } = useApiKey()
+const { privateReady: hasKey } = useBuilderProvider()
+const { openConnectorsTab } = useVenueConnectorLink()
 const appLock = useAppLock()
 const storage = storageModeRef()
 
@@ -102,8 +101,8 @@ const keyHome = computed(() =>
       <span>{{ t('account.security.ai.pinNudge') }}</span>
     </p>
 
-    <!-- One control per axis. The AI provider lives on the Claude connector
-         (Connections → AI); the storage switch is the privacy section right below
+    <!-- One control per axis. Own model keys live in Connections → AI; the
+         storage switch is the privacy section right below
          this card — sending people to General for it left them hunting for a
          setting General does not have. -->
     <div class="flex flex-wrap gap-2">
@@ -113,7 +112,7 @@ const keyHome = computed(() =>
         color="neutral"
         variant="subtle"
         size="xs"
-        @click="openVenueConnector(CLAUDE_KEY_VENUE_ID)"
+        @click="openConnectorsTab('ai')"
       />
       <UButton
         :label="t('account.security.ai.manageStorage')"

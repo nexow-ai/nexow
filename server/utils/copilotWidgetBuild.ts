@@ -12,13 +12,13 @@
 // started, and if this worker dies mid-build the widgets:build sweep finishes the
 // job on its own lease.
 
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import type { WidgetChatMessage } from '~/widgets/db'
 import { buildChatTurnParts, type GenProvider } from '~/codegen/widgetPrompt'
 import type { ChatTurn } from '~/codegen/widgetToolLoop'
-import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
+
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle } from '~/codegen/titleContract'
 import { usageFromMessage, zeroUsage } from '~/codegen/usage'
 import { versionFiles } from '~/widgets/files'
@@ -33,6 +33,8 @@ import { estimateTokens, openCreditGateForUser } from './billing/credits'
 import { createWidgetHead, listAllWidgets, listConnections, readScreen, updateScreen, type ConnectionMetaDoc, type Dashboard, type Widget } from './copilotUserData'
 import { copilotBuildParentCancelled } from './copilotBuildCancellation'
 import { markJobCancelled } from '../widgetBuild/jobs'
+import { platformAiKey, platformClient } from './platformAi'
+import { resolveNexowModel } from '~/ai/models'
 
 type Db = SupabaseClient<Database>
 
@@ -54,9 +56,8 @@ export interface ServerBuildOutcome {
 }
 
 function anthropicKey(): string {
-  const config = useRuntimeConfig() as { anthropicApiKey?: string }
-  const apiKey = config.anthropicApiKey || process.env.NUXT_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY
-  if (!apiKey) throw new Error('Anthropic API key not configured')
+  const apiKey = platformAiKey()
+  if (!apiKey) throw new Error('AI platform key not configured (set NUXT_OPENROUTER_API_KEY)')
   return apiKey
 }
 
@@ -71,7 +72,7 @@ export async function generateServerTitle(userId: string, prompt: string, signal
     kind: 'title',
     route: 'task:copilot:run'
   })
-  const client = new Anthropic({ apiKey: anthropicKey() })
+  const client = platformClient(anthropicKey())
   try {
     const message = await client.messages.create({
       model: TITLE_MODEL,
@@ -357,7 +358,7 @@ async function serverTurnPayload(
     fast: input.reasoningLevel === 'fast',
     deep: input.reasoningLevel === 'deep',
     webSearch: input.webSearch,
-    model: input.model && typeof input.model === 'string' ? input.model : DEFAULT_CODEGEN_MODEL,
+    model: resolveNexowModel(input.model),
     label: text.slice(0, 200),
     userText: text,
     turnId,

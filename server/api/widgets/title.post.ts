@@ -2,13 +2,13 @@
 // for it. Keeps the Anthropic key server-side and uses a small/fast model since
 // the task is trivial compared to codegen.
 
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseNameAndIcon } from '../../../app/codegen/titleContract'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateTitleBody } from '../../utils/requestGuards'
-import { readEventEnv } from '../../utils/runtimeEnv'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { gateActivityFor } from '../../utils/widgetActivity'
+import { platformAiKey, platformClient } from '../../utils/platformAi'
 
 interface TitleBody {
   prompt?: string
@@ -17,12 +17,11 @@ interface TitleBody {
 }
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig(event)
-  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
+  const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({
       statusCode: 500,
-      statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)'
+      statusMessage: 'AI platform key not configured (set NUXT_OPENROUTER_API_KEY)'
     })
   }
 
@@ -50,7 +49,7 @@ export default defineEventHandler(async (event) => {
     ...gateActivityFor(body?.widgetId, 'title', event)
   })
 
-  const client = new Anthropic({ apiKey })
+  const client = platformClient(apiKey)
   let message: Anthropic.Message
   try {
     message = await client.messages.create({

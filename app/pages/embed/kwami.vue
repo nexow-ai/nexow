@@ -16,7 +16,7 @@ import type { AvatarVoiceState } from '~/kwami/voice/voiceMachine'
 
 definePageMeta({ layout: false })
 useHead({
-  title: 'Kwami · Nexow',
+  title: 'Nexow',
   meta: [
     { name: 'viewport', content: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover' },
     { name: 'referrer', content: 'no-referrer' },
@@ -89,7 +89,7 @@ const onFailed = (reason: string) => report({ type: 'error', reason })
 </script>
 
 <template>
-  <main class="kwami-embed" aria-label="Kwami">
+  <main class="kwami-embed" aria-label="Nexow">
     <ClientOnly>
       <KwamiEmbedStage
         :blob="blob"

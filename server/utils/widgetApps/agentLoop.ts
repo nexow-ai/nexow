@@ -15,7 +15,6 @@
 // trading set is withheld and the agent is told so; it still runs and reports. Every
 // order that goes out is announced: a Notices row and a push, both naming the widget.
 
-import Anthropic from '@anthropic-ai/sdk'
 import type { H3Event } from 'h3'
 import type { Json } from '~/types/database.types'
 import { runCopilotAgentLoop, type AnthropicLike, type LoopEvent, type ToolDef, type ToolExecutor, type ToolResult } from '~/copilot/copilotAgentLoop'
@@ -30,11 +29,20 @@ import { AI_PROVIDER_RATE_LIMITED, AI_PROVIDER_UNAVAILABLE, upstreamAiError } fr
 import { makeServerDataExecutor, type ServerTrade } from '../agentData'
 import { announceToOwner, widgetNoticeUrl } from '../notices'
 import { activityInvocationDetails, logWidgetActivity } from '../widgetActivity'
-import { backendToolDef, bumpWidgetAppAiUsage, pauseDeploymentForCredits, recordWidgetAppUsageDoc, WA_AGENT_TIMEOUT_MS } from './ai'
+import { backendToolDef, bumpWidgetAppAiUsage, deployerModelClient, pauseDeploymentForCredits, recordWidgetAppUsageDoc, WA_AGENT_TIMEOUT_MS } from './ai'
+import { NEXOW_SOURCE, parseModelRef } from '~/ai/models'
+import { RATE_BUCKET, hitSharedRateLimit } from '../sharedRateLimit'
+import type { RateLimitState } from '../rateLimit'
 import { WA_STEP_BUDGET_MS, appTable, invokeDeployment, runStatusOf, widgetTradeConsent } from './deployments'
 import { WaRefusal, type WaInvocation } from './waAuth'
+import { platformClient } from '../platformAi'
 
 const TOOL_RESULT_MAX_CHARS = 6000
+
+/** Agent runs on the deployer's own key, per deployment per hour (shared with ai.chat's). */
+const BYOK_LIMIT = 300
+const BYOK_WINDOW_MS = 3_600_000
+const byokFallback = new Map<string, RateLimitState>()
 
 /** What the agent is told when it asked for trading the owner has not allowed. */
 export const TRADING_OFF_NOTE = 'Trading is OFF for this widget: its owner has not allowed auto-trading yet, so you have no order tools. Analyse as usual and say plainly which orders you would have placed and why.'
@@ -136,9 +144,18 @@ export async function runAppAgent(ctx: WaInvocation, event: H3Event, apiKey: str
   const cfg = toolsConfig(builtin, req, ctx)
   const label = `${manifest.name} · ${req.agent ? req.agent.name : 'ai.agent'}`
 
-  let gate: Awaited<ReturnType<typeof openCreditGateForUser>>
+  // `<venue>:<model>`: the deployer's own key — no credits, the shared BYOK budget instead.
+  const ref = parseModelRef(req.model)
+  const own = ref.source !== NEXOW_SOURCE
+  if (own) {
+    const budget = await hitSharedRateLimit(supabase, RATE_BUCKET.widgetAppAiProvider, deployment.id, BYOK_LIMIT, BYOK_WINDOW_MS, byokFallback)
+    if (!budget.allowed) throw new WaRefusal(429, `AI provider budget exhausted for this deployment — retry in ${budget.retryAfter}s`, 'rateLimited')
+  }
+  const client = own ? await deployerModelClient(supabase, userId, ref) : platformClient(apiKey) as unknown as AnthropicLike
+
+  let gate: Pick<Awaited<ReturnType<typeof openCreditGateForUser>>, 'cappedMaxTokens' | 'finish'>
   try {
-    gate = await openCreditGateForUser(userId, {
+    gate = own ? { cappedMaxTokens: AGENT_RUN_MAX_TOKENS, finish: async () => null } : await openCreditGateForUser(userId, {
       model: req.model,
       maxTokens: AGENT_RUN_MAX_TOKENS,
       inputCap: estimateTokens(system.length + req.kickoff.length),
@@ -271,8 +288,8 @@ export async function runAppAgent(ctx: WaInvocation, event: H3Event, apiKey: str
   let failure: WaRefusal | null = null
   try {
     await runCopilotAgentLoop({
-      client: new Anthropic({ apiKey }) as unknown as AnthropicLike,
-      model: req.model,
+      client,
+      model: own ? ref.model : req.model,
       maxTokens: Math.min(AGENT_RUN_MAX_TOKENS, gate.cappedMaxTokens),
       system: cachedSystem(system),
       messages: [{ role: 'user', content: req.kickoff }],
@@ -323,7 +340,7 @@ export async function runAppAgent(ctx: WaInvocation, event: H3Event, apiKey: str
   }
   await bumpWidgetAppAiUsage(supabase, deployment, payload.t, totalTokens(usage))
   // Recorded even when the loop failed part-way: those tokens were spent.
-  await recordWidgetAppUsageDoc(supabase, deployment, { model: req.model, usage, op: req.agent ? `agent.${req.agent.key}` : 'ai.agent' })
+  await recordWidgetAppUsageDoc(supabase, deployment, { model: req.model, usage, op: req.agent ? `agent.${req.agent.key}` : 'ai.agent', own })
 
   return { text, rounds, usage, memoryText, memoryWritten, toolCalls, failure, tradingOff }
 }

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 // The General tab body: app language (i18n), color mode + canvas/panel behavior
-// (the theme LOOK itself lives in the Themes tab next door). The AI provider mode, model and
-// the user's own Anthropic key moved to Connections → AI → Claude
-// (ConnectionsClaudeKeySettings); this tab only points there.
+// (the theme LOOK itself lives in the Themes tab next door), and the default AI models
+// every chat, widget and the Copilot start from (each can switch at any time).
 
-import { CLAUDE_KEY_VENUE_ID } from '~/connections/connectionCatalog'
+import { useAiDefaults } from '~/composables/ai/useAiModel'
 
 const { t, locale, locales } = useI18n({ useScope: 'global' })
 const auth = useAuth()
-const { openVenueConnector } = useVenueConnectorLink()
+const { openConnectorsTab } = useVenueConnectorLink()
+const aiDefaults = useAiDefaults()
 const { prefs, setMode: setColorMode } = useAppearance()
 const { label: uiZoomLabel, canZoomIn, canZoomOut, zoomIn, zoomOut, resetZoom } = useUiZoom()
 
@@ -337,19 +337,26 @@ const selectedLocale = computed({
       </div>
     </section>
 
-    <!-- AI provider: moved to Connections → AI → Claude (mode, model, your own key) -->
+    <!-- Default AI models (text / image / video); every surface can switch from them. -->
     <section class="mb-3">
       <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.ai.title') }}</div>
-      <div class="flex items-start justify-between gap-2 px-1">
-        <p class="min-w-0 text-xs text-dimmed">{{ t('settings.general.ai.moved') }}</p>
+      <p class="px-1 pb-2 text-xs text-dimmed">{{ t('settings.general.ai.hint') }}</p>
+      <div class="flex flex-col gap-2 px-1">
+        <div v-for="category in (['text', 'image', 'video'] as const)" :key="category" class="flex items-center justify-between gap-2">
+          <span class="text-xs text-highlighted">{{ t(`settings.general.ai.${category}`) }}</span>
+          <AiModelSelect v-model="aiDefaults[category].value" :category="category" class="w-56 max-w-[60%]" />
+        </div>
+      </div>
+      <div class="mt-2 flex items-start justify-between gap-2 px-1">
+        <p class="min-w-0 text-[11px] text-dimmed">{{ t('settings.general.ai.keysHint') }}</p>
         <UButton
-          :label="t('settings.general.ai.openConnector')"
-          icon="i-lucide-sparkles"
+          :label="t('settings.general.ai.openConnectors')"
+          icon="i-lucide-key-round"
           size="xs"
           color="neutral"
           variant="subtle"
           class="shrink-0"
-          @click="openVenueConnector(CLAUDE_KEY_VENUE_ID)"
+          @click="openConnectorsTab('ai')"
         />
       </div>
     </section>

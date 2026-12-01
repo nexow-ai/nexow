@@ -102,10 +102,7 @@
       "deliveredOffscreen": "„{topic}“ an {name} weitergeleitet, aber dieses Widget ist nicht auf dem Bildschirm, um es zu empfangen."
     },
     "iframeTitle": "Wire",
-    "aiUnavailable": "Der KI-Dienst ist vorübergehend nicht verfügbar – das liegt an uns, nicht an deinen Credits (es wurde nichts abgebucht). Versuche es gleich erneut oder füge unter Konnektoren → KI → Claude deinen eigenen Anthropic-Schlüssel hinzu.",
     "aiInterrupted": "Die Verbindung zur KI ist abgebrochen, bevor sie etwas geschrieben hat. Es wurde nichts abgebucht – versuche es erneut.",
-    "needCredits": "Deine KI-Credits sind aufgebraucht. Lade auf oder upgrade deinen Tarif, um weiter Wires zu generieren – oder füge unter Konnektoren → KI → Claude deinen eigenen Anthropic-Schlüssel hinzu.",
-    "needAuth": "Melde dich an, um Wires mit Plattform-Credits zu generieren – oder füge unter Konnektoren → KI → Claude deinen eigenen Anthropic-Schlüssel hinzu.",
     "wiredCount": "Mit {count} Ding verbunden | Mit {count} Dingen verbunden",
     "nothingWiredYet": "Noch nichts verbunden",
     "addWiring": "Wire hinzufügen",

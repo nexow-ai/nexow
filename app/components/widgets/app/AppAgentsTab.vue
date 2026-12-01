@@ -4,12 +4,15 @@
 //
 // The agents themselves are code: the list comes from the ACTIVE version's manifest (what
 // a deploy ships), and they are changed by asking the builder in chat. What lives here is
-// what the platform keeps for them: memory, runs, Run now, and whether they may trade.
+// what the platform keeps for them: memory, runs, Run now, whether they may trade, and the
+// owner's model pick for each (WidgetRecord.agentModels — it wins over the manifest's).
 import type { WidgetFile } from '~/widgets/files'
 import { appManifestOf } from '~/widgets/apps/tree'
 import { agentDisplayName, type AgentSpec } from '~/widgets/apps/manifest'
 import type { RunJobResponse } from '~/widgets/apps/api'
 import { useWidgetApp } from '~/composables/widgets/useWidgetApp'
+import { DEFAULT_MODELS, modelRef, NEXOW_SOURCE, parseModelRef } from '~/ai/models'
+import { getWidgetRecord, setWidgetAgentModels } from '~/widgets/db'
 
 const props = defineProps<{
   widgetId: string
@@ -29,6 +32,21 @@ const manifest = computed(() => {
 const agents = computed(() => Object.entries(manifest.value?.agents ?? {}) as [string, AgentSpec][])
 const live = computed(() => app.status.value === 'live')
 const booting = computed(() => agents.value.length > 0 && (!props.lineageId || (!app.loaded.value && !app.error.value)))
+
+// The owner's per-agent picks; an agent without one shows the manifest's model.
+const picks = ref<Record<string, string>>({})
+watch(() => props.widgetId, async (id) => {
+  picks.value = (await getWidgetRecord(id).catch(() => undefined))?.agentModels ?? {}
+}, { immediate: true })
+function modelOf(key: string, spec: AgentSpec): string {
+  if (picks.value[key]) return picks.value[key]!
+  const ref = parseModelRef(spec.model || DEFAULT_MODELS.text)
+  return ref.source === NEXOW_SOURCE ? modelRef(NEXOW_SOURCE, ref.model) : spec.model!
+}
+function setModel(key: string, ref: string) {
+  picks.value = { ...picks.value, [key]: ref }
+  void setWidgetAgentModels(props.widgetId, picks.value)
+}
 
 const results = ref<Record<string, RunJobResponse | null>>({})
 async function onRun(key: string) {
@@ -128,8 +146,13 @@ function chips(spec: AgentSpec): string[] {
 
         <div class="flex flex-wrap gap-1">
           <span v-for="chip in chips(spec)" :key="chip" class="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-muted">{{ chip }}</span>
-          <span v-if="spec.model" class="rounded bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-dimmed">{{ spec.model.replace(/^claude-/, '') }}</span>
         </div>
+        <AiModelSelect
+          :model-value="modelOf(key, spec)"
+          variant="subtle"
+          class="w-full max-w-64"
+          @update:model-value="(v: string) => setModel(key, v)"
+        />
         <p v-if="spec.consults?.length" class="text-[11px] text-muted">
           {{ t('widget.agents.consults', { names: spec.consults.map(nameOf).join(', ') }) }}
         </p>

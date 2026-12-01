@@ -15,21 +15,17 @@ beforeEach(() => {
   vi.stubGlobal('$fetch', fetchMock)
 })
 
-const KEYED_AI = ['openai', 'gemini', 'xai', 'deepseek', 'kimi', 'openrouter', 'higgsfield']
+const KEYED_AI = ['anthropic', 'openai', 'gemini', 'xai', 'deepseek', 'kimi', 'openrouter', 'higgsfield']
 
 describe('AI provider adapters', () => {
   it('registers every AI venue, keyed, with no data surface', () => {
-    for (const id of [...KEYED_AI, 'anthropic']) {
+    for (const id of KEYED_AI) {
       const p = PROVIDERS[id]
       expect(p, id).toBeTruthy()
       expect(getVenue(id)?.kind, id).toBe('ai')
       expect(p!.requiresKey, id).toBe(true)
       expect(() => p!.fetchHistory({ symbol: 'X', interval: '1h' } as never, null), id).toThrow(/AI model provider|codegen key/)
     }
-  })
-
-  it('Claude runs no connect-time check of its own — its panel tests the BYOK key', () => {
-    expect(PROVIDERS.anthropic!.validate).toBeUndefined()
   })
 
   it.each(KEYED_AI.filter((id) => id !== 'higgsfield'))('%s: Add checks the trimmed key through /api/connections/ai', async (id) => {

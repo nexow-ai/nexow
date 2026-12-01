@@ -30,10 +30,10 @@
 // verifier snapshot. If that route's wiring drifts, this test should drift with it.
 //
 // GATED TWICE, and unlike the rest of test/live this one SPENDS MONEY: it needs
-// NEXOW_LIVE=1 *and* an exported NUXT_ANTHROPIC_API_KEY. Vitest does not load .env,
+// NEXOW_LIVE=1 *and* an exported NUXT_OPENROUTER_API_KEY. Vitest does not load .env,
 // so the key only reaches this file when someone deliberately exports it. Run with:
 //
-//   NEXOW_LIVE=1 NUXT_ANTHROPIC_API_KEY=$(grep -m1 ^NUXT_ANTHROPIC_API_KEY= .env | cut -d= -f2-) \
+//   NEXOW_LIVE=1 NUXT_OPENROUTER_API_KEY=$(grep -m1 ^NUXT_OPENROUTER_API_KEY= .env | cut -d= -f2-) \
 //     bunx vitest run test/live/live-codegen.test.ts
 //
 // It also needs a Chrome binary (CHROME_PATH, or /usr/bin/google-chrome) — the same
@@ -53,7 +53,7 @@ import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import { LIVE } from './liveHelpers'
 
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome'
-const KEY = process.env.NUXT_ANTHROPIC_API_KEY
+const KEY = process.env.NUXT_OPENROUTER_API_KEY
 const CAN_RUN = LIVE && !!KEY && existsSync(CHROME)
 
 /** A build turn is a handful of model round-trips; give it real headroom. */

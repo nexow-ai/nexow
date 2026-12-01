@@ -1,33 +1,28 @@
-// Credit accounting for platform-mode codegen — the shared vocabulary for how many
-// credits a generation costs. DOM-free and SDK-free so the client composables, the
-// server proxy routes and the reconcile task all agree (mirrors config.ts / usage.ts).
+// Credit accounting for platform AI — the shared vocabulary for how many credits a
+// generation costs. DOM-free and SDK-free so the client composables, the server proxy
+// routes and the reconcile task all agree (mirrors config.ts / usage.ts).
 //
-// A "credit" is COST-NORMALISED: 1 credit ≡ the operator's Anthropic cost of FIFTY
-// Sonnet-4.6 output tokens ($15 / 1M tokens → $0.00075 per credit). Every model×bucket
-// therefore debits credits in exact proportion to what it costs Nexow, so the dollar cost
-// of burning N credits is constant regardless of which model the user picks — margin is
-// locked by construction (Opus just burns credits faster because it costs more). Update
-// MODEL_RATES whenever Anthropic's price list changes; that is the single source of truth
-// for cost.
+// A "credit" is COST-NORMALISED: 1 credit ≡ $0.00075 of what the provider (OpenRouter)
+// bills Nexow — historically fifty Sonnet-4.6 output tokens, and kept at that value so
+// every stored balance, plan and pack means what it always did. Every model therefore
+// debits credits in exact proportion to what it costs; the margin is locked by
+// construction (a dearer model just burns credits faster).
 //
-// WHY 50 TOKENS AND NOT 1: a credit is a product unit, not a token. A widget turn re-sends
-// ~100k prompt tokens (contract, capability cards, the current module) and writes several
-// thousand, so at one token per credit a single build cost 40–60k credits and the 100k
-// welcome grant was gone after two conversations. At fifty tokens per credit a build lands
-// around 600–1,200 credits — "1k credits ≈ one build, 100k ≈ a hundred" — which is the
-// scale the grant, the plans and the balance chip are all written against. Changing
-// TOKENS_PER_CREDIT re-denominates EVERY stored amount; see 0165_credit_repeg_50x.sql for
-// the one-off rescale that went with the 1 → 50 move.
+// The SOURCE of cost is OpenRouter's own accounting: per-token prices from its live
+// /models list (server/utils/platformAi.ts → setModelRates, refreshed hourly; the table
+// below is a snapshot that serves the browser and a cold server), and `usage.cost` in USD
+// whenever a response carries it (TokenUsage.costUsd → creditsForCostUsd).
 //
-// Rates are held as INTEGER cents per million tokens and the credit cost is
-// `ceil(Σ(tokens × cents) / PEG_CENTS)` — pure integer arithmetic in the numerator, so a
-// clean-multiple generation costs an exact integer (no floating-point overshoot bumping
-// the ceil up by one and over-charging).
+// WHY 50 TOKENS AND NOT 1 (the historical peg): a credit is a product unit, not a token.
+// A widget turn re-sends ~100k prompt tokens and writes several thousand, so at one token
+// per credit a single build cost 40–60k credits. Changing PEG_CENTS re-denominates EVERY
+// stored amount; see 0165_credit_repeg_50x.sql for the one-off rescale of the 1 → 50 move.
 
 import type { TokenUsage } from './usage'
 import { CODEGEN_MAX_TOKENS } from './config'
+import { normalizeModelId } from '~/ai/models'
 
-/** Anthropic list price in integer cents per 1M tokens, per bucket. */
+/** Provider price in cents per 1M tokens, per bucket (fractional for cheap models). */
 export interface ModelRate {
   input: number
   output: number
@@ -35,53 +30,59 @@ export interface ModelRate {
   cacheWrite: number
 }
 
-// $/MTok × 100. Cache-read ≈ 0.1× input, cache-write(5m) ≈ 1.25× input — except Opus 5.5,
-// whose cache hits are 0.05× input.
+// OpenRouter list prices, $/MTok × 100 (snapshot 2026-12-01). The server replaces these
+// with the live list; a model missing from both is priced at FALLBACK_RATE.
 export const MODEL_RATES: Record<string, ModelRate> = {
-  'claude-fable-5': { input: 1000, output: 5000, cacheRead: 100, cacheWrite: 1250 },
-  'claude-opus-5-5': { input: 400, output: 2000, cacheRead: 20, cacheWrite: 500 },
-  // Turbo: Opus 5.5 at fast speed — 2× the standard rate, cache multipliers on top. A
-  // billing id only (FAST_BILLING_MODEL); the API is sent claude-opus-5-5 + speed:"fast".
-  'claude-opus-5-5-fast': { input: 800, output: 4000, cacheRead: 40, cacheWrite: 1000 },
-  'claude-opus-4-8': { input: 500, output: 2500, cacheRead: 50, cacheWrite: 625 },
-  // Listed BEFORE 'claude-sonnet-5': rateFor's prefix fallback would otherwise match a dated
-  // Sonnet 5.5 id to Sonnet 5. Cache hits are 0.05× input here too (live pricing, 2026-11-06).
-  'claude-sonnet-5-5': { input: 200, output: 1000, cacheRead: 10, cacheWrite: 250 },
-  // $2 / $10 is its standard price: the rise to $3 / $15 planned for 2026-09-01 was called
-  // off (live pricing, 2026-11-09). Cache hits are the usual 0.1× input.
-  'claude-sonnet-5': { input: 200, output: 1000, cacheRead: 20, cacheWrite: 250 },
-  'claude-sonnet-4-6': { input: 300, output: 1500, cacheRead: 30, cacheWrite: 375 },
-  // Prompts up to 100k tokens, which every use here is. Write rounded up from $0.125.
-  'claude-haiku-5-5': { input: 10, output: 50, cacheRead: 1, cacheWrite: 13 },
-  'claude-haiku-4-5': { input: 100, output: 500, cacheRead: 10, cacheWrite: 125 }
+  'anthropic/claude-opus-5.5': { input: 400, output: 2000, cacheRead: 20, cacheWrite: 500 },
+  'anthropic/claude-sonnet-5.5': { input: 200, output: 1000, cacheRead: 10, cacheWrite: 250 },
+  'anthropic/claude-haiku-5.5': { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+  'google/gemini-4-neon': { input: 300, output: 1500, cacheRead: 15, cacheWrite: 300 },
+  'google/gemini-4-carbon': { input: 200, output: 1000, cacheRead: 10, cacheWrite: 200 },
+  'google/gemini-3.8-flash': { input: 82.5, output: 412.5, cacheRead: 8.25, cacheWrite: 82.5 },
+  'openai/gpt-6.2-astra': { input: 800, output: 4000, cacheRead: 40, cacheWrite: 1000 },
+  'openai/gpt-6.2-sol': { input: 200, output: 1000, cacheRead: 10, cacheWrite: 250 },
+  'openai/gpt-6-luna': { input: 10, output: 50, cacheRead: 1, cacheWrite: 12.5 },
+  'deepseek/deepseek-v4-pro-0813': { input: 11.1, output: 430, cacheRead: 9.7, cacheWrite: 11.1 },
+  'deepseek/deepseek-v4.1-flash': { input: 5.1, output: 56.7, cacheRead: 1.8, cacheWrite: 5.1 },
+  'moonshotai/kimi-k3.1-pro': { input: 25.3, output: 880, cacheRead: 18, cacheWrite: 25.3 },
+  'moonshotai/kimi-k2.6': { input: 65, output: 341, cacheRead: 15, cacheWrite: 65 },
+  'x-ai/grok-4.7': { input: 200, output: 600, cacheRead: 50, cacheWrite: 200 },
+  'qwen/qwen4-max': { input: 142.5, output: 427.5, cacheRead: 7.125, cacheWrite: 178.125 },
+  'z-ai/glm-5.3': { input: 6.99, output: 140, cacheRead: 6.89, cacheWrite: 6.99 },
+  'minimax/minimax-m3': { input: 30, output: 120, cacheRead: 6, cacheWrite: 30 }
 }
 
-// Unknown/unlisted model ⇒ price at the most-expensive rate so a model we forgot to add
-// can never under-charge (fail-safe).
-const FALLBACK_RATE = MODEL_RATES['claude-opus-4-8']!
+/** Merge live prices over the snapshot (server: the hourly OpenRouter refresh). */
+export function setModelRates(rates: Record<string, ModelRate>): void {
+  Object.assign(MODEL_RATES, rates)
+}
 
-/** How many Sonnet-4.6 output tokens one credit buys — the coarseness of the unit. */
+// Unknown/unlisted model ⇒ price at a top-tier rate so a model we forgot can never
+// under-charge (fail-safe).
+const FALLBACK_RATE: ModelRate = { input: 800, output: 4000, cacheRead: 80, cacheWrite: 1000 }
+
+/** How many Sonnet-4.6 output tokens one credit bought when the peg was set. */
 export const TOKENS_PER_CREDIT = 50
 
-// The peg: 1 credit == TOKENS_PER_CREDIT Sonnet-4.6 output tokens, expressed in cents per
-// MTok so the 1e6 in "per MTok" cancels between numerator and peg:
-// credits = Σ(tokens × cents) / PEG_CENTS. Exported as the single anchor for the USD value
-// of a credit (see app/billing/pricing.ts, which turns this at-cost peg into the sale
-// price via the operator's profit margin).
-export const PEG_CENTS = MODEL_RATES['claude-sonnet-4-6']!.output * TOKENS_PER_CREDIT // 75_000
+// The peg: 1 credit == $0.00075 == 75_000 cents per MTok-of-cost ÷ 1e6, so
+// credits = Σ(tokens × cents/MTok) / PEG_CENTS. The single anchor for the USD value of a
+// credit (app/billing/pricing.ts turns this at-cost peg into the sale price via margin).
+export const PEG_CENTS = 75_000
 
 // Optional COST cushion over raw at-cost — NOT the profit margin. 1.0 keeps a burned
-// credit denominated in exactly one Sonnet-output-token of Anthropic cost (so the ledger
-// records true cost). The profit MARGIN is a buy-side concept and lives entirely in
-// app/billing/pricing.ts: we sell each credit at cost × (1 + margin) but still BURN it at
-// cost, so the ledger can never overspend a user's paid budget. Bump this only to pad the
-// recorded cost for thinking-token drift / provider price moves.
+// credit denominated in exactly its provider cost (so the ledger records true cost). The
+// profit MARGIN is a buy-side concept and lives entirely in app/billing/pricing.ts.
 export const CREDIT_MARGIN = 1.0
 
-/** Rough credit cost of one widget build turn (first prompt on a fresh widget, Opus-class
- *  model, ~100k prompt tokens cached + a few thousand written). A display heuristic for
- *  "how many builds is this balance" copy — never used to charge anything. */
+/** Rough credit cost of one widget build turn. A display heuristic for "how many builds
+ *  is this balance" copy — never used to charge anything. */
 export const CREDITS_PER_WIDGET_BUILD = 1_000
+
+/** Credits for a provider-reported USD cost (OpenRouter `usage.cost`). Ceil: never under. */
+export function creditsForCostUsd(usd: number): number {
+  if (!(usd > 0)) return 0
+  return Math.ceil((CREDIT_MARGIN * usd * 100 * 1_000_000) / PEG_CENTS)
+}
 
 // ── Virtual machine (Insert PC) time-metered pricing ──
 // VMs are billed by wall-clock time, not tokens. A credit is still worth PEG_CENTS/1e6
@@ -136,18 +137,17 @@ export function creditsForVmStorageMinutes(centsPerGbMonth: number, gb: number, 
   return Math.ceil((costCents * markup * 1_000_000) / PEG_CENTS)
 }
 
-/** Resolve the rate for a model id, tolerating dated suffixes (e.g. the title model
- *  `claude-haiku-4-5-20251001` maps to the `claude-haiku-4-5` rate). */
+/** The rate for a model id. A `:fast` id (FAST_BILLING_MODEL) is the model at fast
+ *  speed: 2× its standard rate. Legacy Claude API ids resolve through normalizeModelId. */
 export function rateFor(model: string): ModelRate {
-  const exact = MODEL_RATES[model]
-  if (exact) return exact
-  for (const key of Object.keys(MODEL_RATES)) {
-    if (model.startsWith(key)) return MODEL_RATES[key]!
+  if (model.endsWith(':fast')) {
+    const r = rateFor(model.slice(0, -':fast'.length))
+    return { input: r.input * 2, output: r.output * 2, cacheRead: r.cacheRead * 2, cacheWrite: r.cacheWrite * 2 }
   }
-  return FALLBACK_RATE
+  return MODEL_RATES[model] ?? MODEL_RATES[normalizeModelId(model)] ?? FALLBACK_RATE
 }
 
-/** Σ(tokens × cents/MTok) — the integer numerator of the credit cost. */
+/** Σ(tokens × cents/MTok) — the numerator of the credit cost. */
 export function costCents(usage: TokenUsage, model: string): number {
   const r = rateFor(model)
   return (
@@ -158,8 +158,10 @@ export function costCents(usage: TokenUsage, model: string): number {
   )
 }
 
-/** Credits a generation costs, from its real TokenUsage. Ceil so we never under-charge. */
+/** Credits a generation costs: the provider's reported USD when the usage carries it,
+ *  else its tokens at the model's rate. Ceil so we never under-charge. */
 export function creditsFor(usage: TokenUsage, model: string): number {
+  if (usage.costUsd !== undefined && usage.costUsd > 0) return creditsForCostUsd(usage.costUsd)
   return Math.ceil((CREDIT_MARGIN * costCents(usage, model)) / PEG_CENTS)
 }
 

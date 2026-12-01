@@ -32,7 +32,7 @@ const POLL_MS = 250
 export function recordingToolDef(): ToolDef {
   return {
     name: 'screen_recording',
-    description: 'Record the screen with the app\'s own recorder. Ops: start {scope?, mic?, tabAudio?, camera?} asks the user to press Confirm on a "Start recording" card — a browser rule: a screen capture can only begin from a real click, never from you or a spoken yes — then their browser asks which screen to share; stop ends the take and leaves it in the review panel (the user saves or publishes it themselves); pause / resume; status says whether it is recording and for how long. scope: "tab" (default: the whole app with its panels and the Copilot — use this to record a conversation or a tour), "canvas" (just the screen the user is on), or "screen" (a whole monitor or another app). mic (default on) records the user\'s voice; tabAudio (default on) records the app\'s own sound, which is Kwami\'s voice — the user must keep "Also share tab audio" ticked in the browser\'s picker; camera (default off) adds the draggable camera bubble. After start, tell the user to press Confirm on the card and pick THIS tab. Only start one take at a time.',
+    description: 'Record the screen with the app\'s own recorder. Ops: start {scope?, mic?, tabAudio?, camera?} asks the user to press Confirm on a "Start recording" card — a browser rule: a screen capture can only begin from a real click, never from you or a spoken yes — then their browser asks which screen to share; stop ends the take and leaves it in the review panel (the user saves or publishes it themselves); pause / resume; status says whether it is recording and for how long. scope: "tab" (default: the whole app with its panels and the Copilot — use this to record a conversation or a tour), "canvas" (just the screen the user is on), or "screen" (a whole monitor or another app). mic (default on) records the user\'s voice; tabAudio (default on) records the app\'s own sound, which is Nexow\'s voice — the user must keep "Also share tab audio" ticked in the browser\'s picker; camera (default off) adds the draggable camera bubble. After start, tell the user to press Confirm on the card and pick THIS tab. Only start one take at a time.',
     input_schema: {
       type: 'object',
       properties: {
@@ -93,7 +93,7 @@ export function makeRecordingExecutor(host: RecordingHost) {
 
         const scope = (['canvas', 'tab', 'screen'] as const).find((x) => x === input.scope) ?? 'tab'
         const prefs = { scope, mic: bool(input.mic) ?? true, tabAudio: bool(input.tabAudio) ?? true, camera: bool(input.camera) ?? false }
-        const heard = [prefs.mic ? 'your microphone' : '', prefs.tabAudio ? 'the app\'s sound (Kwami\'s voice)' : ''].filter(Boolean)
+        const heard = [prefs.mic ? 'your microphone' : '', prefs.tabAudio ? 'the app\'s sound (Nexow\'s voice)' : ''].filter(Boolean)
         // The click on THIS confirmation is the user gesture the browser needs. clickOnly keeps
         // a spoken "yes" from answering it — a spoken yes cannot start a capture.
         const answer = await host.confirm({
@@ -113,7 +113,7 @@ export function makeRecordingExecutor(host: RecordingHost) {
         if (now !== 'recording') {
           return { content: 'Recording did not start: the screen picker was closed, or the browser refused (it must be opened by a direct click). Ask the user to try again, or to press Record in the toolbar\'s capture menu.', isError: true }
         }
-        const tabHint = prefs.tabAudio ? ' If Kwami\'s voice should be in the recording, "Also share tab audio" must be ticked in the picker.' : ''
+        const tabHint = prefs.tabAudio ? ' If Nexow\'s voice should be in the recording, "Also share tab audio" must be ticked in the picker.' : ''
         return { content: `Recording ${SCOPE_WORDS[scope]}${heard.length ? ` with ${heard.join(' and ')}` : ''}.${tabHint} Say stop (or call stop) to finish.`, meta: { state: now, scope } }
       }
 

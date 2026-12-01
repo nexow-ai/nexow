@@ -11,12 +11,12 @@
 // {ok|error}, never throws.
 
 import { scheduleToMs } from '~/bots/contract'
+import { normalizeModelId } from '~/ai/models'
 import { MAX_ORDERS_PER_RUN } from '~/widgets/apps/manifest'
 import {
   AGENT_TRIGGERS,
   isAgentModel,
   type Agent,
-  type AgentModel,
   type AgentTrigger,
   type HarnessConfig
 } from './contract'
@@ -164,7 +164,7 @@ export interface AgentDeploySpec {
   agentId: string
   name: string
   instructions: string
-  model: AgentModel
+  model: string
   cadence: AgentTrigger
   tools: AgentToolsConfig
   /** Memory harness enabled → the runner reads/writes the agent-memory doc. */
@@ -207,7 +207,7 @@ export function validateAgentDeploySpec(
   if (!name) return { ok: false, error: 'name is required' }
 
   const model = typeof raw.model === 'string' && isAgentModel(raw.model)
-    ? raw.model
+    ? normalizeModelId(raw.model)
     : DEFAULT_AGENT_RUN_MODEL
 
   const cadence = typeof raw.cadence === 'string' && (AGENT_TRIGGERS as readonly string[]).includes(raw.cadence)
@@ -262,7 +262,7 @@ export function buildDeploySpec(agent: Agent): AgentDeploySpec {
     agentId: agent.id,
     name: agent.name.trim() || 'Agent',
     instructions: agent.spec.instructions?.trim() ?? '',
-    model: resolveRunModel(agent) as AgentModel,
+    model: resolveRunModel(agent),
     cadence: on('triggers')
       ? ((): AgentTrigger => {
           const c = strField(h.triggers, 'cadence')

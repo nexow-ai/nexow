@@ -47,6 +47,9 @@ export const MAX_AI_MAX_ROUNDS = 12
 /** The AI-tab connections `ctx.ai.chat({ provider })` may spend — the deployer's
  *  OWN model keys (server/utils/aiProviderChat.ts serves exactly these ids). */
 export const AI_CHAT_PROVIDER_IDS = ['openai', 'gemini', 'xai', 'deepseek', 'kimi', 'openrouter'] as const
+/** Every own-key provider `permissions.ai.providers` may list: the chat ones, plus Claude
+ *  (an agent's `anthropic:<model>`). */
+export const AI_PROVIDER_IDS = [...AI_CHAT_PROVIDER_IDS, 'anthropic'] as const
 export const MAX_TTL_SECONDS = 3600
 export const MAX_NAME_LEN = 48
 
@@ -395,12 +398,12 @@ function checkPermissions(raw: unknown, issues: ManifestIssue[]): void {
       checkStringList(raw.ai.models, `${at}.ai.models`, issues, {
         max: 8,
         what: 'model ids',
-        test: (m) => /^[a-z0-9][a-z0-9.-]{1,63}$/.test(m)
+        test: (m) => MODEL_RE.test(m)
       })
       checkStringList(raw.ai.providers, `${at}.ai.providers`, issues, {
-        max: AI_CHAT_PROVIDER_IDS.length,
+        max: AI_PROVIDER_IDS.length,
         what: 'AI providers',
-        test: (p) => (AI_CHAT_PROVIDER_IDS as readonly string[]).includes(p)
+        test: (p) => (AI_PROVIDER_IDS as readonly string[]).includes(p)
       })
       if (raw.ai.webSearch !== undefined && typeof raw.ai.webSearch !== 'boolean') {
         issues.push({ at: `${at}.ai.webSearch`, message: 'webSearch must be a boolean' })
@@ -431,7 +434,8 @@ function checkPermissions(raw: unknown, issues: ManifestIssue[]): void {
   }
 }
 
-const MODEL_RE = /^[a-z0-9][a-z0-9.-]{1,63}$/
+/** A catalog slug (`vendor/model`), an own-key ref (`<provider>:<model>`) or a legacy id. */
+const MODEL_RE = /^[a-z0-9][a-z0-9._:/-]{1,127}$/
 
 /** The `agents` block, with the grants each agent's tools need. */
 function checkAgents(raw: Record<string, unknown>, issues: ManifestIssue[]): void {

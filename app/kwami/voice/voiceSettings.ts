@@ -31,7 +31,7 @@ export type VoiceMode = 'handsFree' | 'pushToTalk'
 export const VOICE_INSTRUCTIONS_MAX = 500
 
 /** Quick replies: the fast Copilot model + the fast dial, for a snappy spoken answer. */
-export const VOICE_QUICK_MODEL = 'claude-sonnet-5-5'
+export const VOICE_QUICK_MODEL = 'anthropic/claude-haiku-5.5'
 
 /** Recognition language → BCP-47 for the browser engine ('auto' follows the UI locale). */
 export function voiceBcp47(language: VoiceLanguage, uiLocale: string): string {

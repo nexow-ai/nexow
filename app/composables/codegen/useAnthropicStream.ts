@@ -1,10 +1,10 @@
 // The codegen transport shared by useWidgetAI and useLinkAI. It hides the one
 // thing that differs between the two AI modes (see useApiKey):
 //
-//   - private:   talk to api.anthropic.com directly from the browser with the
-//                user's own key. The key never touches our server.
+//   - private:   talk to the provider (Anthropic, DeepSeek, xAI, OpenRouter) directly
+//                from the browser with the user's own key. It never touches our server.
 //   - platform:  POST to the existing Nitro proxy route, which streams back the
-//                model output using the deployment's server-side key.
+//                model output from Nexow's account (OpenRouter), metered in credits.
 //
 // Both branches converge on the same contract: stream text deltas to `onText`
 // (with the full buffer so far) and resolve with the final raw text.
@@ -12,7 +12,6 @@
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
-import { settleAiMode } from '~/composables/codegen/useAiProviderPrompt'
 import type { WidgetFile } from '~/widgets/files'
 import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseIconFromReply, parseNameAndIcon, titleFromPrompt } from '~/codegen/titleContract'
 import type { WidgetIconPending } from '~/widgets/iconChoice'
@@ -197,14 +196,10 @@ export interface StreamOptions {
 }
 
 export async function streamCompletion(opts: StreamOptions): Promise<string> {
-  // Signed-in users with no key run on platform credits. Skipping this left the
-  // builder on the anonymous default and every turn died before a request existed.
-  await settleAiMode()
-  const { mode, apiKey } = useApiKey()
+  const { mode } = useApiKey()
 
   if (mode.value === 'private') {
-    // Claude on the user's Anthropic key, or another provider's model on its own key
-    // (Connections → AI) — see useBuilderProvider.
+    // A model on the user's own key (Connections → AI) — see useBuilderProvider.
     const builder = useBuilderProvider()
     await builder.whenProviderReady()
     if (!builder.privateReady.value) {
@@ -212,7 +207,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       // "Couldn't reach the AI — check your connection", which is a different failure.
       throw new AuthRequiredError()
     }
-    const client = await builder.createPrivateClient(apiKey.value)
+    const client = await builder.createPrivateClient()
 
     // Tool-using path: run the SAME loop the platform proxy runs, but execute tool
     // calls in the browser (reads docs from the client glob). Key never leaves the
@@ -513,8 +508,7 @@ export async function generateNameAndIcon(prompt: string, opts: { widgetId?: str
   const text = prompt.trim()
   if (!text) return { title: '', icon: null }
   const fallback = (): GeneratedName => ({ title: titleFromPrompt(text), icon: null })
-  await settleAiMode()
-  const { mode, apiKey } = useApiKey()
+  const { mode } = useApiKey()
   const logUsage = (usage: TokenUsage | null) => {
     if (!usage || totalTokens(usage) === 0) return
     void recordUsage({ kind: 'title', mode: mode.value, model: TITLE_MODEL, label: text, usage, ...(opts.widgetId ? { widgetId: opts.widgetId } : {}) })
@@ -525,7 +519,7 @@ export async function generateNameAndIcon(prompt: string, opts: { widgetId?: str
       const builder = useBuilderProvider()
       await builder.whenProviderReady()
       if (!builder.privateReady.value) return fallback()
-      const client = await builder.createPrivateClient(apiKey.value)
+      const client = await builder.createPrivateClient()
       const message = await client.messages.create(
         {
           model: TITLE_MODEL,
@@ -592,15 +586,14 @@ export async function summarizeWidgetChat(opts: {
 }): Promise<{ summary: string, usage: TokenUsage | null }> {
   const transcript = opts.transcript.trim()
   if (!transcript) return { summary: '', usage: null }
-  await settleAiMode()
-  const { mode, apiKey } = useApiKey()
+  const { mode } = useApiKey()
   const deadline = deadlineSignal(opts.signal, SUMMARIZE_TIMEOUT_MS)
   try {
     if (mode.value === 'private') {
       const builder = useBuilderProvider()
       await builder.whenProviderReady()
       if (!builder.privateReady.value) return { summary: '', usage: null }
-      const client = await builder.createPrivateClient(apiKey.value)
+      const client = await builder.createPrivateClient()
       const message = await client.messages.create(
         {
           model: opts.model,

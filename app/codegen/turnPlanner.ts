@@ -20,7 +20,7 @@ import { usageFromMessage, type TokenUsage } from './usage'
 import { MANIFEST_PATH, type WidgetFile } from '~/widgets/files'
 import { MODULE_MAX_LINES, MODULE_TARGET_LINES } from './granularity'
 
-export const PLANNER_MODEL = 'claude-haiku-5-5'
+export const PLANNER_MODEL = 'anthropic/claude-haiku-5.5'
 /** No first byte in this long: give up, the builder is already the answer. */
 export const PLANNER_FIRST_BYTE_MS = 8_000
 /** The most an acknowledgement alone may take (it runs alongside the builder). */

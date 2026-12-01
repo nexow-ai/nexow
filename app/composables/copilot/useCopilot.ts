@@ -23,10 +23,11 @@ import { abortAllBrowserCalls, abortRunBrowserCalls, useCopilotBrowserCalls } fr
 import { onAppLocked } from '~/composables/account/useAppLock'
 import { formatAppState } from '~/copilot/appStateSummary'
 import { originId } from '~/sync/outbox'
-import { useApiKey, createBrowserAnthropic } from '~/composables/codegen/useApiKey'
+import type { AiMode } from '~/composables/codegen/useApiKey'
+import { useAiDefaults, useAiModel } from '~/composables/ai/useAiModel'
+import { parseModelRef } from '~/ai/models'
 import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
 import { generateTitle } from '~/composables/codegen/useAnthropicStream'
-import { ensurePlatformAiWhenSignedIn } from '~/composables/codegen/useAiProviderPrompt'
 import { createPlatformAnthropic } from '~/copilot/copilotPlatformClient'
 import { cachedSystem } from '~/codegen/config'
 import { addUsage, usageForAnswerDisplay, zeroUsage, type TokenUsage } from '~/codegen/usage'
@@ -54,10 +55,8 @@ import {
   CREW_LANE_MAX_TOKENS,
   CREW_MODEL,
   CREW_TUNING,
-  DEFAULT_COPILOT_MODEL,
   isCopilotModel,
   withSpokenTurn,
-  type CopilotModelId,
   type CopilotReasoningLevel
 } from '~/copilot/copilotContract'
 import {
@@ -156,31 +155,12 @@ function baseSystemTokens(): number {
   return systemTokensApprox
 }
 
-// How long send() will wait on its AI-mode pre-flight before going without it. See the
-// call site: the pre-flight is tolerated, not required, and it can HANG rather than
-// fail, which no catch can see.
-const PREFLIGHT_TIMEOUT_MS = 4000
-
-/**
- * `p`, but settled either way within `ms`.
- *
- * A rejection still reaches the caller; a timeout resolves, because "it didn't answer
- * in time" is not an error anyone can act on — it just means stop waiting. Used to put
- * a ceiling on awaits whose underlying promise has no timeout of its own.
- */
-function withDeadline(p: Promise<unknown>, ms: number): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms)
-    p.then(() => resolve(), reject).finally(() => clearTimeout(timer))
-  })
-}
-
 /** How a turn is sent. Typed turns pass nothing; a turn spoken to Kwami passes all of it. */
 export interface CopilotSendOptions {
   /** Stamped on the user message (a mic badge on its bubble). */
   via?: 'voice'
   /** Model for this turn only (Kwami's quick replies); ignored when not a Copilot model. */
-  model?: CopilotModelId
+  model?: string
   reasoningLevel?: CopilotReasoningLevel
   /** Answer for the ear: adds the spoken-turn addendum with this persona. */
   spoken?: { persona: string }
@@ -206,8 +186,12 @@ export function useCopilot() {
     ? useI18n({ useScope: 'global' }).t
     : (useNuxtApp().$i18n as { t: (key: string, named?: Record<string, unknown>) => string }).t
   const { copilotOpen, copilotTab } = useCopilotPanel()
-  const { apiKey, hasKey, mode, whenHydrated } = useApiKey()
-  const builder = useBuilderProvider()
+  // The Copilot's own pick in the shared selector (follows the account's default).
+  const selection = useAiModel('copilot', 'text')
+  const aiDefaults = useAiDefaults()
+  const mode = computed<AiMode>(() => (selection.isPlatform.value ? 'platform' : 'private'))
+  const model = selection.model
+  const builder = useBuilderProvider('copilot')
   const auth = useAuth()
   const credits = useCredits()
   const capture = useWidgetCapture()
@@ -222,9 +206,6 @@ export function useCopilot() {
   const dashboards = useDashboards()
   const runsState = useCopilotRunState()
   const runsReady = useCopilotRunsReady()
-
-  // The Copilot's own model preference (independent of the codegen model).
-  const model = usePersistedStringState<CopilotModelId>('nexow-copilot-model', DEFAULT_COPILOT_MODEL, isCopilotModel)
 
   const pending = useState<CopilotAttachment[]>('nexow-copilot-pending', () => [])
   // History: the saved conversation list + the active thread id.
@@ -841,7 +822,7 @@ export function useCopilot() {
     try {
       const client = mode.value === 'platform'
         ? createPlatformAnthropic()
-        : await builder.createPrivateClient(apiKey.value)
+        : await builder.createPrivateClient()
       // Always the fast dial: this turn writes prose from material already in front of
       // it. Thinking about it would cost more than the compaction saves.
       const tuning = copilotTuningFor(model.value, 'fast')
@@ -1037,41 +1018,7 @@ export function useCopilot() {
     // that isn't loaded is read from storage first — sending into an empty session
     // would ship the model a history of nothing.
     const session = opts.conversationId ? await sessionFor(opts.conversationId) : activeSession()
-    // Hold the run lock across the awaited pre-flight. That window can last
-    // seconds; without it a second Enter starts a parallel turn in the same
-    // thread (consecutive user bubbles, two Anthropic calls, the follow-up
-    // looking like "AI unavailable"). Released before auto-compact, which
-    // takes the same lock for itself.
     const stopEpoch = session.stopEpoch ?? 0
-    markRunning(session.id)
-
-    // Pre-flight, tolerated rather than required. Both read storage — the second also
-    // re-reads the account vault — so on a flaky connection either can reject, and a
-    // rejection HERE happened before the user's message was appended: they tapped send
-    // and nothing whatsoever occurred. No bubble, no error, no spinner, their text gone
-    // from the composer. Whatever these two would have refreshed is already in memory
-    // from boot, so the turn goes out on that.
-    //
-    // ON A DEADLINE for the same reason, because tolerating a rejection only covers half
-    // of it: in cloud mode the key lives in the account vault, whenHydrated() resolves
-    // off `$fetch('/api/vault/list')`, and that fetch carries no timeout of its own. A
-    // request that stalls rather than fails leaves the promise pending FOREVER — an
-    // await no catch can reach, holding the turn one line above the point where the
-    // user's bubble gets appended. That is the same symptom as the rejection above, in
-    // its worst form: it is latched (whenHydrated hands every later caller the same
-    // dead promise), so every message for the rest of the session dissolves into
-    // silence until a reload. Waiting is optional; answering is not.
-    try {
-      await withDeadline((async () => {
-        await whenHydrated()
-        await ensurePlatformAiWhenSignedIn()
-      })(), PREFLIGHT_TIMEOUT_MS)
-    } catch (err) {
-      console.warn('[nexow] copilot AI-mode pre-flight failed — sending with the loaded settings', err)
-    }
-    markStopped(session.id)
-    if ((session.stopEpoch ?? 0) !== stopEpoch) return false
-
     // Nearly full: fold the old turns away BEFORE this question is appended, so the
     // summary card lands above it in the timeline rather than between the user and the
     // answer. Single-shot and tolerated — a compaction that fails or is declined just
@@ -1234,21 +1181,15 @@ export function useCopilot() {
       }
 
       const runLocalLoop = async () => {
-        // Browser-owned loop: BYOK talks to Anthropic directly; platform without a
-        // local key relays each round through /api/copilot/stream. Used for private
-        // mode and as a fallback when the durable run cannot even start.
-        // Private mode runs on the chosen builder provider (Claude, or DeepSeek / Grok /
-        // OpenRouter on their own key); the platform fallback with a local Anthropic key
-        // stays on Claude.
+        // Browser-owned loop: an own-key model talks to its provider directly (Claude,
+        // DeepSeek, Grok, OpenRouter); a Nexow model relays each round through
+        // /api/copilot/stream. Used for private mode and as a fallback when the durable
+        // run cannot even start.
         // A crew needs a direct connection to the model: the platform relay
         // (/api/copilot/stream) is one credit-gated POST per round, and eight lanes
         // would run into the codegen rate limit. The user's own key talks direct.
-        const direct = mode.value === 'private' || hasKey.value
-        const client = mode.value === 'private'
-          ? await builder.createPrivateClient(apiKey.value)
-          : hasKey.value
-            ? await createBrowserAnthropic(apiKey.value)
-            : createPlatformAnthropic()
+        const direct = mode.value === 'private'
+        const client = direct ? await builder.createPrivateClient() : createPlatformAnthropic()
         const connectionsSummary = toolDeps.connectionsSummary()
         // The widget list lives in the turn's <app_state> block when the app group is
         // on — in the cached system prompt it re-wrote the cache on every screen switch.
@@ -1333,6 +1274,11 @@ export function useCopilot() {
           activeScreenId: active?.id,
           workspaceId: dashboards.activeWorkspaceId.value,
           ...(opts.spoken ? { spoken: opts.spoken } : {}),
+          // generate_media without a model runs the user's defaults (Nexow ones only).
+          mediaModels: {
+            image: parseModelRef(aiDefaults.image.value).model,
+            video: parseModelRef(aiDefaults.video.value).model
+          },
           // This tab can answer the app tools' browser calls; the server offers the
           // app group only when a client says so (an older tab never could).
           ...(appEnabled ? { browserTools: true, originTab: originId(), ...(context ? { context } : {}) } : {})
@@ -1796,6 +1742,8 @@ export function useCopilot() {
     isRunning,
     isRemoteRun,
     model,
+    /** The selector's v-model ('nexow:<slug>' or '<venue>:<model>'). */
+    modelRef: selection.ref,
     copilotPrefs,
     conversations,
     activeId,
@@ -1823,7 +1771,6 @@ export function useCopilot() {
     stageImage,
     sendWidgetImage,
     sendWidgetData,
-    hasKey,
     reloadFromStorage
   }
 }

@@ -8276,7 +8276,7 @@
       "modalities": [
         "text"
       ],
-      "notes": "Anthropic's Claude models — the AI that builds your widgets, wires and Copilot answers. Bring your own Anthropic API key to run generation privately from this browser (the key goes straight to Anthropic), or use Nexow's platform credits.",
+      "notes": "Anthropic's Claude models on your own account. Add your Anthropic API key and its models appear in every model selector — calls go straight from this browser to Anthropic and spend no Nexow credits.",
       "status": "available",
       "logo": "anthropic/claude-icon.png",
       "bannerLogo": "anthropic/claude-banner.webp",
@@ -8304,7 +8304,14 @@
         "byok"
       ],
       "auth": {
-        "fields": []
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "sk-ant-…"
+          }
+        ]
       }
     },
     {

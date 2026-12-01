@@ -1,23 +1,25 @@
-// "Hey Kwami" — recognising the wake word in a line of speech-to-text.
+// "Hey Nexow" — recognising the wake word in a line of speech-to-text.
 //
-// Speech recognisers spell a word they don't know however it sounds: "Kwami" comes back
-// as kwami, quami, kuami, kwame, qwami, guami, cuami (Spanish), and the greeting in
-// front of it as hey / hi / ok / oye / hola. The matcher accepts the name on its own or
-// after a greeting, anywhere in the line, and hands back whatever was said AFTER it — so
-// "Hey Kwami, open settings" wakes Kwami and carries "open settings" in as the first
-// thing it hears.
+// Speech recognisers spell a word they don't know however it sounds: "Nexow" comes back
+// as nexow, nexo, nexxo, nexou, and the greeting in front of it as hey / hi / ok / oye /
+// hola. The old name "Kwami" (kwami, quami, kuami, kwame, guami, cuami…) still wakes it.
+// The matcher accepts the name on its own or after a greeting, anywhere in the line, and
+// hands back whatever was said AFTER it — so "Hey Nexow, open settings" wakes Nexow and
+// carries "open settings" in as the first thing it hears.
 //
 // Plain module (no DOM): the browser engine (wakeWordBrowser.ts) and any future
 // on-device engine feed it transcripts.
 
 import { editDistance } from '~/copilot/appActions'
 
-/** How the recogniser spells "Kwami" (lower case, accents stripped). */
+/** How the recogniser spells "Nexow" — and the legacy "Kwami" (lower case, accents stripped).
+ *  ponytail: one-word spellings only; join a split like "next oh" in norm() if Chrome hears it so. */
 export const WAKE_NAME_VARIANTS = [
+  'nexow', 'nexo', 'nexou', 'nexxo', 'nexoh', 'nexso', 'neckso',
   'kwami', 'quami', 'kuami', 'kwame', 'kwamy', 'kwamie', 'qwami', 'qwamy', 'guami', 'cuami', 'cuamy', 'kuamy', 'kwammy', 'quamy', 'kwani'
 ] as const
 
-/** Greetings that may come before the name ("hey kwami"). */
+/** Greetings that may come before the name ("hey nexow"). */
 const GREETINGS = new Set(['hey', 'hi', 'hello', 'ok', 'okay', 'yo', 'oye', 'hola', 'ey', 'eh', 'ei', 'a'])
 
 /** Short, common words that sit one edit away from the name and must NOT wake it. */
@@ -39,8 +41,8 @@ export function isWakeName(word: string): boolean {
   if (!w) return false
   if ((WAKE_NAME_VARIANTS as readonly string[]).includes(w)) return true
   if (NOT_THE_NAME.has(w)) return false
-  // One edit away from "kwami" (kwuami, kwamii), never for very short words.
-  return w.length >= 4 && w.length <= 7 && editDistance(w, 'kwami', 1) <= 1
+  // One edit away from the name (nexoww, kwamii), never for very short words.
+  return w.length >= 4 && w.length <= 7 && (editDistance(w, 'nexow', 1) <= 1 || editDistance(w, 'kwami', 1) <= 1)
 }
 
 export interface WakeMatch {
@@ -50,7 +52,7 @@ export interface WakeMatch {
 
 /**
  * Find the wake word in a transcript. Null when it isn't there. The name must be the
- * first word, or follow a greeting — "I told Kwami yesterday" is talk ABOUT Kwami, not
+ * first word, or follow a greeting — "I told Nexow yesterday" is talk ABOUT Nexow, not
  * to it — unless the name is the whole line.
  */
 export function matchWakeWord(transcript: string): WakeMatch | null {

@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
+import { TITLE_MODEL } from '~/codegen/titleContract'
 
 // ---- Nuxt runtime-config mock -----------------------------------------------
 const cfgState = vi.hoisted(() => ({ runtimeConfig: {} as Record<string, unknown> }))
@@ -68,13 +69,13 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  cfgState.runtimeConfig = { anthropicApiKey: 'sk-test-key' }
+  cfgState.runtimeConfig = { openrouterApiKey: 'sk-test-key' }
   bodyToReturn = { prompt: 'a btc candlestick chart' }
   sdkState.ctorArgs = undefined
   sdkState.createArgs = undefined
   sdkState.response = { content: [{ type: 'text', text: 'BTC Candles' }] }
   createFn.mockClear()
-  delete process.env.ANTHROPIC_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
 })
 
 const fakeEvent = () => ({}) as unknown
@@ -96,9 +97,9 @@ describe('POST /api/widgets/title', () => {
 
   it('builds a small-model request and returns the title text', async () => {
     const result = await handler(fakeEvent())
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-test-key' })
+    expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-test-key' })
     const args = sdkState.createArgs as { model: string; messages: { role: string; content: string }[] }
-    expect(args.model).toBe('claude-haiku-4-5-20251001')
+    expect(args.model).toBe(TITLE_MODEL)
     expect(args.messages[0]).toMatchObject({ role: 'user', content: 'a btc candlestick chart' })
     expect(result).toEqual({ title: 'BTC Candles' })
   })
@@ -121,10 +122,10 @@ describe('POST /api/widgets/title', () => {
     expect(result).toEqual({ title: 'BTC Price Chart' })
   })
 
-  it('falls back to ANTHROPIC_API_KEY env when runtimeConfig has none', async () => {
+  it('falls back to NUXT_OPENROUTER_API_KEY env when runtimeConfig has none', async () => {
     cfgState.runtimeConfig = {}
-    process.env.ANTHROPIC_API_KEY = 'sk-env-key'
+    process.env.NUXT_OPENROUTER_API_KEY = 'sk-env-key'
     await handler(fakeEvent())
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-env-key' })
+    expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-env-key' })
   })
 })

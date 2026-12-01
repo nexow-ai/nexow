@@ -621,9 +621,7 @@
         "strip": "Auch eine leere Panel-Leiste hat ein Menü – klicke mit rechts auf die Stelle, um Schaltflächen zurückzuholen.",
         "toolbar": "Genauso bei der Symbolleiste: Rechtsklick darauf stellt jede ausgeblendete Aktion wieder her."
       },
-      "codegenPrivateKey": {
-        "setting": "Wähle unter Konnektoren → KI → Claude die Option Privat – dein API-Schlüssel. Builds laufen dann in diesem Browser, und der Schlüssel verlässt ihn nie."
-      }
+      "codegenPrivateKey": {}
     }
   }
 }

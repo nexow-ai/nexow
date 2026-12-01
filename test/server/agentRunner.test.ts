@@ -17,10 +17,10 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
+vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ openrouterApiKey: 'test-key' }) }))
 // The bare useRuntimeConfig() auto-import resolves to #app/nuxt in vitest
 // (title.post.test.ts precedent).
-vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => ({ openrouterApiKey: 'test-key' }) }))
 
 // agentData (the deployed delegate executor) imports the pg driver at module
 // scope; it must never touch the network here (postgres.post.test.ts precedent).

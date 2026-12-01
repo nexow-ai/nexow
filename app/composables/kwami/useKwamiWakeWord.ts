@@ -1,4 +1,4 @@
-// "Hey Kwami" — start a voice session without touching the screen.
+// "Hey Nexow" — start a voice session without touching the screen.
 //
 // OFF by default and DEVICE-LOCAL (`nexow-kwami-wake` is not a synced settings key): a
 // microphone permission belongs to one device, and turning listening on on a laptop must
