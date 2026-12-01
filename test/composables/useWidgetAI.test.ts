@@ -1,13 +1,11 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
-import { useApiKey } from '~/composables/codegen/useApiKey'
+import { useAiModel } from '~/composables/ai/useAiModel'
 
-// These cases exercise the platform (Nitro proxy / fetch) codegen path. The app
-// now defaults to private/BYOK mode (the local, no-auth path), so select platform
-// mode explicitly here — otherwise streamCompletion takes the private branch and
-// throws "no API key" before the fetch mock is reached.
+// These cases exercise the platform (Nitro proxy / fetch) codegen path: pin the
+// builder's pick to a Nexow model (another test may have left an own-key pick).
 beforeEach(() => {
-  useApiKey().setMode('platform')
+  useAiModel('builder').ref.value = 'nexow:anthropic/claude-haiku-5.5'
 })
 
 // Build a fake Response whose body streams the given string chunks, mirroring the

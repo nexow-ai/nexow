@@ -4,18 +4,13 @@
 // the loop from there — files, rows and all — instead of paying for the whole turn again.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { useApiKey } from '~/composables/codegen/useApiKey'
+import { useAiModel } from '~/composables/ai/useAiModel'
 import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { clearLocalBuildResume, hasLocalBuildResume, loadLocalBuildResume } from '~/widgets/buildResume'
 import type { LoopCheckpoint } from '~/codegen/widgetToolLoop'
 
 mockNuxtImport('useSupabaseClient', () => () => ({ rpc: vi.fn(async () => ({ data: null, error: null })) }))
-// The mode stays what the test set: a BYOK turn.
-vi.mock('~/composables/codegen/useAiProviderPrompt', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('~/composables/codegen/useAiProviderPrompt')>()),
-  settleAiMode: vi.fn(async () => {})
-}))
 
 type StreamOpts = {
   executeTool: (name: string, input: Record<string, unknown>) => Promise<unknown>
@@ -43,7 +38,7 @@ const WID = 'w-byok-resume'
 const request = [{ role: 'user' as const, content: 'a crypto punk city' }]
 
 beforeEach(async () => {
-  useApiKey().setMode('private')
+  useAiModel('builder').ref.value = 'anthropic:claude-sonnet-5-5'
   script.runs = []
   script.seen = []
   await clearLocalBuildResume(WID)
@@ -108,7 +103,7 @@ describe('useWidgetAI.chat — BYOK saved work', () => {
   })
 
   it('a platform turn saves nothing here — the server keeps it', async () => {
-    useApiKey().setMode('platform')
+    useAiModel('builder').ref.value = 'nexow:anthropic/claude-haiku-5.5'
     const ai = useWidgetAI(WID)
     script.runs.push(async (o) => {
       expect(o.slice).toBeUndefined()

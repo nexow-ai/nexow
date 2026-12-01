@@ -9,13 +9,11 @@
 // say why. That is the reported break, pinned here at the composable level rather than
 // inferred from a screenshot.
 //
-// The three windows that matter, in the order send() walks them:
-//   1. PRE-FLIGHT — whenHydrated / ensurePlatformAiWhenSignedIn, which run BEFORE the
-//      user's message is appended. A rejection here reaches the user as: tap send, the
-//      text disappears from the composer, and nothing whatsoever happens.
-//   2. SETUP — everything between painting the spinner and entering runSend's try.
-//   3. THE RUN — already covered by typed error branches; asserted here to prove the
+// The two windows that matter, in the order send() walks them:
+//   1. SETUP — everything between painting the spinner and entering runSend's try.
+//   2. THE RUN — already covered by typed error branches; asserted here to prove the
 //      outer wrapper stays inert on a turn that settled by itself.
+// (There is no pre-flight any more: the model pick is a plain pref, nothing to await.)
 //
 // The transport (runCopilotAgentLoop), the tool surface, persistence and the account
 // composables are all mocked to the smallest thing that keeps send() honest; the Nuxt
@@ -35,12 +33,7 @@ const en = JSON.parse(
 
 // Plain values only: vi.hoisted runs before any import, so nothing reactive here.
 const h = vi.hoisted(() => ({
-  /** Reject the two pre-flight awaits (window 1). */
-  breakPreflight: false,
-  /** HANG the pre-flight: never resolve, never reject. What a stalled
-   *  `$fetch('/api/vault/list')` does to whenHydrated() — an await no catch can see. */
-  hangPreflight: false,
-  /** Throw SYNCHRONOUSLY from per-turn setup, after the spinner is painted (window 2).
+  /** Throw SYNCHRONOUSLY from per-turn setup, after the spinner is painted (window 1).
    *  Sync on purpose: `ensureConnectionsLoaded().catch(…)` only catches a REJECTION —
    *  a synchronous throw happens before `.catch` is ever attached to anything. */
   breakSetup: false,
@@ -48,7 +41,7 @@ const h = vi.hoisted(() => ({
    *  markRunning() — so `runningIds` never records the turn and the run registry
    *  alone cannot tell that anything is stuck. */
   breakBeforeLock: false,
-  /** Throw from inside the run's own try (window 3). */
+  /** Throw from inside the run's own try (window 2). */
   breakRun: false,
   /** What the agent loop emits before returning; 'nothing' = a turn with no output. */
   emit: 'answer' as 'answer' | 'nothing' | 'thinking',
@@ -84,28 +77,31 @@ const h = vi.hoisted(() => ({
   docs: {} as Record<string, unknown>
 }))
 
-vi.mock('~/composables/codegen/useApiKey', async () => {
+// The Copilot's pick: a Nexow model (platform) or one on the user's own key (private),
+// following h.mode. The model is a plain ref so a case can pin its context window.
+vi.mock('~/composables/ai/useAiModel', async () => {
   const { ref, computed } = await import('vue')
+  const model = ref('anthropic/claude-haiku-5.5')
   return {
-    createBrowserAnthropic: async () => ({}),
-    useApiKey: () => ({
-      apiKey: ref('sk-test'),
-      hasKey: ref(true),
-      mode: computed(() => h.mode),
-      whenHydrated: async () => {
-        if (h.hangPreflight) await new Promise(() => {})
-        if (h.breakPreflight) throw new Error('key store never hydrated')
-      }
-    })
+    useAiModel: () => ({
+      ref: computed(() => (h.mode === 'platform' ? 'nexow:' : 'anthropic:') + model.value),
+      source: computed(() => (h.mode === 'platform' ? 'nexow' : 'anthropic')),
+      model,
+      isPlatform: computed(() => h.mode === 'platform')
+    }),
+    useAiDefaults: () => ({ text: ref('nexow:anthropic/claude-haiku-5.5'), image: ref('nexow:google/gemini-nano-banana-2.1'), video: ref('nexow:google/veo-3.1-lite') }),
+    reloadAiDefaults: () => {}
   }
 })
 
-vi.mock('~/composables/codegen/useAiProviderPrompt', () => ({
-  ensurePlatformAiWhenSignedIn: async () => {
-    if (h.breakPreflight) throw new Error('vault unreachable')
-  },
-  // Not used by send(), but the client plugin that runs at app init imports it.
-  initAiProviderPrompt: () => {}
+// Private mode's client: the own key is always readable here.
+vi.mock('~/composables/codegen/useBuilderProvider', () => ({
+  useBuilderProvider: () => ({
+    privateReady: { value: true },
+    isClaude: { value: true },
+    whenProviderReady: async () => {},
+    createPrivateClient: async () => ({})
+  })
 }))
 
 vi.mock('~/copilot/copilotPlatformClient', () => ({ createPlatformAnthropic: () => ({}) }))
@@ -294,8 +290,6 @@ const INTERRUPTED = en.copilot.streamInterruptedInline
 beforeEach(() => {
   resetSessions()
   runningIds.clear()
-  h.breakPreflight = false
-  h.hangPreflight = false
   h.breakSetup = false
   h.breakBeforeLock = false
   h.breakRun = false
@@ -365,20 +359,6 @@ describe('useCopilot.send — a turn that answers', () => {
     await useCopilot().send('did you update the widgets?')
     expect(h.lastMessages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
     expect(h.lastMessages[1]?.content).toBe('I should list the widgets first.')
-  })
-})
-
-describe('useCopilot.send — a turn that dies in pre-flight', () => {
-  it('still sends when the key store and the vault are both unreachable', async () => {
-    // Before this, the user got: text gone from the composer, no bubble, no spinner,
-    // no error. Whatever these two would have refreshed is already in memory from
-    // boot, so the turn goes out on that rather than not going out at all.
-    h.breakPreflight = true
-    await expect(quietly(() => useCopilot().send('still works?'))).resolves.toBe(true)
-
-    expect(transcript().filter((m) => m.role === 'user')).toHaveLength(1)
-    expect(assistant()?.status).toBe('done')
-    expect(frozen().composer).toBe(false)
   })
 })
 
@@ -463,7 +443,6 @@ describe('useCopilot.send — a turn that produces nothing', () => {
 
 describe('useCopilot.send — totality', () => {
   it('is TOTAL: no combination of broken collaborators makes send() reject', async () => {
-    h.breakPreflight = true
     h.breakSetup = true
     h.breakRun = true
     h.mode = 'platform'
@@ -484,50 +463,6 @@ describe('useCopilot.send — totality', () => {
     expect(assistants).toHaveLength(2)
     expect(assistants.at(-1)?.status).toBe('done')
     expect(frozen().composer).toBe(false)
-  })
-})
-
-describe('useCopilot.send — a pre-flight that never answers', () => {
-  it('Stop during pending pre-flight prevents the delayed send from starting a turn', async () => {
-    h.hangPreflight=true
-    vi.useFakeTimers()
-    try {
-      const c=useCopilot()
-      const pending=c.send('do not execute after stop')
-      await nextTick()
-      c.stop()
-      await vi.advanceTimersByTimeAsync(30_000)
-      await expect(pending).resolves.toBe(false)
-      expect(transcript()).toEqual([])
-      expect(c.isStreaming.value).toBe(false)
-    } finally { vi.useRealTimers() }
-  })
-
-  it('goes out on the settings already in memory rather than waiting forever', async () => {
-    // Window 1 again, but a HANG rather than a rejection — which the catch there cannot
-    // see. In cloud mode the key lives in the account vault, so whenHydrated() resolves
-    // off `$fetch('/api/vault/list')`, and that fetch has no timeout of its own: a
-    // request that stalls instead of failing leaves the promise pending for good, on the
-    // line directly above the one that appends the user's bubble.
-    //
-    // And it is LATCHED — whenHydrated() hands every later caller that same dead promise
-    // — so the cost is not one lost message. It is every message for the rest of the
-    // session dissolving out of the composer into nothing, until the user reloads. This
-    // is the reported break ("I send a message, it vanishes, nothing happens").
-    h.hangPreflight = true
-    vi.useFakeTimers()
-    let inFlight: Promise<unknown>
-    try {
-      inFlight = useCopilot().send('does this ever land?')
-      await vi.advanceTimersByTimeAsync(30_000)
-    } finally {
-      vi.useRealTimers()
-    }
-
-    await expect(inFlight!).resolves.toBe(true)
-    expect(transcript().filter((m) => m.role === 'user')).toHaveLength(1)
-    expect(assistant()?.status).toBe('done')
-    expect(frozen()).toEqual({ composer: false, spinner: false, status: 'ready' })
   })
 })
 
@@ -590,9 +525,10 @@ function bigThread(session: { messages: { value: CopilotMessage[] } }, turns = 8
  *  it (see sessionContextRatio), but the assertions here read the displayed figure. */
 async function seedLongThread(turns = 8, chars = 90_000) {
   const c = useCopilot()
-  // These sizes are measured against a 200k window. The default director (Opus 5.5)
-  // has 1M, so pin a 200k model to keep the ceiling where these tests put it.
-  c.model.value = 'claude-opus-4-8'
+  // These sizes are measured against a 200k window. Catalog models have 1M, so pin
+  // an own-key model id (outside the catalog: the conservative 200k) to keep the
+  // ceiling where these tests put it.
+  c.model.value = 'deepseek-chat'
   const session = ensureSession(c.activeId.value!)
   bigThread(session, turns, chars)
   await nextTick()
