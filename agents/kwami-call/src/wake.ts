@@ -6,8 +6,9 @@
 
 export type KwamiMode = 'off' | 'talk' | 'notes' | 'silent'
 
-// Speech-to-text spells the name many ways; the old name "Kwami" still counts.
-const WAKE_RE = /\b(nexow|nexo|nexxo|kwami|kuami|quami|kwammi|kawami|kuwami|cuami)\b/i
+// Speech-to-text spells the name many ways; the old name "Kwami" still counts. Not bare
+// "nexo": it's a Spanish word ("link") and this matches anywhere in the line.
+const WAKE_RE = /\b(nexow|nexxo|kwami|kuami|quami|kwammi|kawami|kuwami|cuami)\b/i
 
 /** How long after Kwami speaks the same person can answer without saying its name again. */
 export const FOLLOW_UP_MS = 15_000
