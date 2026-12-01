@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.85.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.85.1-dev.1...v0.85.1-dev.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **test:** pin the Copilot model through the mocked ref so typecheck passes ([299de9d](https://github.com/nexow-ai/nexow/commit/299de9d1b03042c7b42734f3ce9896e22802a548))
+
 ## [0.85.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.85.0...v0.85.1-dev.1) (2026-12-01)
 
 
