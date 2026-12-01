@@ -68,8 +68,10 @@ const RATES_RETRY_MS = 5 * 60_000
 let ratesAt = 0
 
 /** Merge OpenRouter's live prices into the credit table, at most hourly per isolate. A
- *  failed fetch keeps the last prices (or the snapshot) and retries in 5 minutes. */
+ *  failed fetch keeps the last prices (or the snapshot) and retries in 5 minutes.
+ *  NEXOW_OPENROUTER_LIVE_RATES=0 pins the snapshot (tests; an operator freezing prices). */
 export async function refreshPlatformRates(): Promise<void> {
+  if (process.env.NEXOW_OPENROUTER_LIVE_RATES === '0') return
   if (Date.now() - ratesAt < RATES_TTL_MS) return
   ratesAt = Date.now()
   try {

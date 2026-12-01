@@ -5,6 +5,10 @@
 // so those modules work without mocking when a test exercises them directly.
 import 'fake-indexeddb/auto'
 
+// Credit gates price holds from OpenRouter's live /models list; tests use the
+// built-in snapshot and never reach the network for it (server/utils/platformAi.ts).
+process.env.NEXOW_OPENROUTER_LIVE_RATES = '0'
+
 import { afterEach, beforeEach } from 'vitest'
 import { IDBFactory } from 'fake-indexeddb'
 import { config } from '@vue/test-utils'
