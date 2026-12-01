@@ -150,7 +150,7 @@ describe('order', () => {
     expect(input.userId).toBe(B)
     expect(input.conversationId).toBe(`kwami-call-${CALL}-${B}`)
     expect(input.payload.scope.trading).toBe(false)
-    expect(input.payload.spoken).toEqual({ persona: 'Kwami' })
+    expect(input.payload.spoken).toEqual({ persona: 'Nexow' })
   })
 
   it('refuses an order from someone who is not joined', async () => {

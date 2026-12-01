@@ -27,7 +27,7 @@ const SECRET_TTL_S = 60
 
 export default defineEventHandler(async (event) => {
   const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to talk to Kwami' })
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to talk to Nexow' })
 
   const apiKey = readEventEnv(event, 'NUXT_OPENAI_API_KEY') || readEventEnv(event, 'OPENAI_API_KEY') || process.env.NUXT_OPENAI_API_KEY || process.env.OPENAI_API_KEY
   if (!apiKey) throw createError({ statusCode: 503, statusMessage: 'voice_unavailable', message: 'Voice is not configured on this server' })
@@ -87,7 +87,7 @@ export default defineEventHandler(async (event) => {
     usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, voiceMinutes: VOICE_PREPAID_MINUTES } as unknown as Json
   })
   if (charge.insufficient) {
-    throw createError({ statusCode: 402, statusMessage: 'insufficient_credits', message: 'Not enough credits to talk to Kwami' })
+    throw createError({ statusCode: 402, statusMessage: 'insufficient_credits', message: 'Not enough credits to talk to Nexow' })
   }
 
   setResponseHeader(event, 'Cache-Control', 'no-store')

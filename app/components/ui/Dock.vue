@@ -641,7 +641,7 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
           @click="tapKwami"
         >
           <span v-if="kwamiVoiceLive" class="dock-kwami-live pointer-events-none absolute inset-0 rounded-full" aria-hidden="true" />
-          <!-- Listening for "Hey Kwami": a dot, so an armed microphone is never invisible. -->
+          <!-- Listening for "Hey Nexow": a dot, so an armed microphone is never invisible. -->
           <span v-else-if="kwamiWakeArmed" class="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary ring-2 ring-default" aria-hidden="true" />
           <UIcon name="i-lucide-audio-lines" :class="iconSize" />
         </button>
