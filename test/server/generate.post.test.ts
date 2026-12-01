@@ -191,7 +191,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  cfgState.runtimeConfig = { anthropicApiKey: 'sk-test-key' }
+  cfgState.runtimeConfig = { openrouterApiKey: 'sk-test-key' }
   bodyToReturn = { prompt: 'a BTC chart' }
   streamState.ctorArgs = undefined
   streamState.streamArgs = undefined
@@ -209,7 +209,7 @@ beforeEach(() => {
     }
   })
   setHeaderMock.mockClear()
-  delete process.env.ANTHROPIC_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
   delete process.env.NEXOW_DETACH_WIDGET_BUILD
   delete process.env.NEXOW_WIDGET_BUILD_STALL_MS
   jobFns.createBuildJob.mockClear().mockResolvedValue('job-1')
@@ -289,7 +289,7 @@ describe('POST /api/widgets/generate', () => {
 
   it('rejects with 500 when no API key is configured', async () => {
     cfgState.runtimeConfig = {}
-    delete process.env.ANTHROPIC_API_KEY
+    delete process.env.NUXT_OPENROUTER_API_KEY
     await expect(handler(fakeEvent())).rejects.toMatchObject({
       statusCode: 500
     })
@@ -332,7 +332,7 @@ describe('POST /api/widgets/generate', () => {
     const streamed = await drain(result)
 
     // Client constructed with the configured key.
-    expect(streamState.ctorArgs).toMatchObject({ apiKey: 'sk-test-key' })
+    expect(streamState.ctorArgs).toMatchObject({ authToken: 'sk-test-key' })
 
     // Request carries the contract as the system prompt + the built user message.
     const args = streamState.streamArgs as {
@@ -582,12 +582,12 @@ describe('POST /api/widgets/generate', () => {
     expect(tools?.map((t) => t.name)).toEqual(['probe_url', 'search_public_apis'])
   })
 
-  it('falls back to ANTHROPIC_API_KEY env when runtimeConfig has none', async () => {
+  it('falls back to NUXT_OPENROUTER_API_KEY env when runtimeConfig has none', async () => {
     cfgState.runtimeConfig = {}
-    process.env.ANTHROPIC_API_KEY = 'sk-env-key'
+    process.env.NUXT_OPENROUTER_API_KEY = 'sk-env-key'
     const result = await handler(fakeEvent())
     await drain(result)
-    expect(streamState.ctorArgs).toMatchObject({ apiKey: 'sk-env-key' })
+    expect(streamState.ctorArgs).toMatchObject({ authToken: 'sk-env-key' })
   })
 
   it('surfaces an Anthropic failure as a terminal error record, not a truncated stream', async () => {

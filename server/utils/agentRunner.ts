@@ -13,7 +13,6 @@
 // propagates, leaving the lease to expire so the sweep retries; the attempts cap
 // then bounds how often a chronically dying claim is retried.
 
-import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import { runCopilotAgentLoop, type AnthropicLike } from '~/copilot/copilotAgentLoop'
@@ -36,6 +35,7 @@ import { makeRunEventRecorder } from './runEvents'
 import { AI_PROVIDER_RATE_LIMITED, AI_PROVIDER_UNAVAILABLE, upstreamAiError } from './aiProviderError'
 import { estimateTokens, openCreditGateForUser } from './billing/credits'
 import { CODEGEN_TIMEOUT_MS } from './requestGuards'
+import { platformAiKey, platformClient } from './platformAi'
 
 type Db = SupabaseClient<Database>
 type DeploymentRow = Database['public']['Tables']['agent_deployments']['Row']
@@ -231,9 +231,8 @@ async function runDeployment(db: Db, row: DeploymentRow): Promise<void> {
   }
   const spec = validated.spec
 
-  const config = useRuntimeConfig() as { anthropicApiKey?: string }
-  const apiKey = config.anthropicApiKey || process.env.NUXT_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY
-  if (!apiKey) throw new Error('Anthropic API key not configured')
+  const apiKey = platformAiKey()
+  if (!apiKey) throw new Error('AI platform key not configured (set NUXT_OPENROUTER_API_KEY)')
 
   const agent = agentFromDeploySpec(spec)
   const memoryText = spec.memoryEnabled ? await readMemoryDoc(db, row.user_id, row.id) : ''
@@ -319,7 +318,7 @@ async function runDeployment(db: Db, row: DeploymentRow): Promise<void> {
   let outcome: RunOutcome
   try {
     await runCopilotAgentLoop({
-      client: new Anthropic({ apiKey }) as unknown as AnthropicLike,
+      client: platformClient(apiKey) as unknown as AnthropicLike,
       model: spec.model,
       maxTokens: Math.min(AGENT_RUN_MAX_TOKENS, gate.cappedMaxTokens),
       system: cachedSystem(system),

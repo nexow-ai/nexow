@@ -28,6 +28,7 @@ import { totalTokens } from '~/codegen/usage'
 import { reserveBreakdown, minReserve, affordableMaxTokens, creditsFor } from '~/codegen/credits'
 import { readBoolEnv, readBoolEnvDefault } from '../runtimeEnv'
 import { logWidgetActivity } from '../widgetActivity'
+import { refreshPlatformRates } from '../platformAi'
 
 // Hold TTL. Must exceed CODEGEN_TIMEOUT_MS (120s) by a wide margin so the reconcile
 // sweep never expires a hold whose generation is still legitimately streaming.
@@ -220,6 +221,8 @@ export async function openCreditGateForUser(userId: string, opts: CreditGateOpti
   if (['0', 'false', 'no'].includes((process.env.NEXOW_CREDIT_GATE || '').trim().toLowerCase())) {
     return ungatedCreditGate(userId, opts)
   }
+  // The hold is priced at OpenRouter's current rates (hourly refresh, cheap when warm).
+  await refreshPlatformRates()
   const rounds = opts.rounds ?? 1
   const strict =
     opts.strict ?? ['1', 'true', 'yes'].includes((process.env.NEXOW_STRICT_RESERVE || '').trim().toLowerCase())
@@ -374,16 +377,66 @@ export async function chargeFlatCredits(
   input: FlatChargeInput
 ): Promise<FlatChargeResult> {
   if (input.credits <= 0) return { charged: 0, granted: 0, insufficient: false }
-  if (['0', 'false', 'no'].includes((process.env.NEXOW_CREDIT_GATE || '').trim().toLowerCase())) {
-    return { charged: 0, granted: input.credits, insufficient: false }
+  if (creditGateOff()) return { charged: 0, granted: input.credits, insufficient: false }
+  const hold = await reserveFlat(db, userId, input, HOLD_TTL_SECONDS)
+  if (!hold) return { charged: 0, granted: 0, insufficient: true }
+  await settleFlat(db, hold.holdId, hold.granted, input)
+  return { charged: hold.granted, granted: hold.granted, insufficient: hold.granted < input.credits }
+}
+
+/** A flat hold whose real price is known only later (a video renders for minutes). */
+export interface FlatHold {
+  holdId: string
+  granted: number
+}
+
+/**
+ * Reserve `input.credits` (all-or-nothing at `input.min`) for up to `ttlSeconds`, to be
+ * settled with settleFlatHold at the real price, or released. null = the account cannot
+ * pay. With metering off (NEXOW_CREDIT_GATE=0) the hold is a no-op placeholder.
+ */
+export async function holdFlatCredits(
+  db: SupabaseClient<Database>,
+  userId: string,
+  input: Omit<FlatChargeInput, 'usage'>,
+  ttlSeconds = HOLD_TTL_SECONDS
+): Promise<FlatHold | null> {
+  if (creditGateOff()) return { holdId: 'ungated', granted: input.credits }
+  return reserveFlat(db, userId, input, Math.min(HOLD_TTL_MAX_SECONDS, Math.max(HOLD_TTL_SECONDS, ttlSeconds)))
+}
+
+/** Charge `actual` (clamped to the hold) and settle; a zero charge releases it. */
+export async function settleFlatHold(
+  db: SupabaseClient<Database>,
+  hold: FlatHold,
+  actual: number,
+  input: Pick<FlatChargeInput, 'model' | 'kind' | 'label' | 'usage'>
+): Promise<void> {
+  if (hold.holdId === 'ungated') return
+  if (actual <= 0) {
+    await db.rpc('release_hold', { p_hold_id: hold.holdId })
+    return
   }
+  await settleFlat(db, hold.holdId, Math.min(actual, hold.granted), input)
+}
+
+function creditGateOff(): boolean {
+  return ['0', 'false', 'no'].includes((process.env.NEXOW_CREDIT_GATE || '').trim().toLowerCase())
+}
+
+async function reserveFlat(
+  db: SupabaseClient<Database>,
+  userId: string,
+  input: Pick<FlatChargeInput, 'credits' | 'min' | 'idempotencyKey' | 'route'>,
+  ttlSeconds: number
+): Promise<FlatHold | null> {
   const { data, error } = await db.rpc('reserve_credits', {
     p_user_id: userId,
     p_estimate: input.credits,
     p_min: Math.max(1, Math.min(input.min, input.credits)),
     p_idempotency_key: input.idempotencyKey,
     p_route: input.route,
-    p_ttl_seconds: HOLD_TTL_SECONDS
+    p_ttl_seconds: ttlSeconds
   })
   if (error) {
     console.error('[credits] flat reserve failed', error)
@@ -392,23 +445,30 @@ export async function chargeFlatCredits(
   const row = Array.isArray(data) ? data[0] : undefined
   const granted = Number(row?.granted ?? 0)
   const holdId = row?.hold_id ?? null
-  if (!holdId || granted <= 0) return { charged: 0, granted: 0, insufficient: true }
+  return holdId && granted > 0 ? { holdId: holdId as string, granted } : null
+}
+
+async function settleFlat(
+  db: SupabaseClient<Database>,
+  holdId: string,
+  actual: number,
+  input: Pick<FlatChargeInput, 'model' | 'kind' | 'label' | 'usage'>
+): Promise<void> {
   try {
     await db.rpc('record_pending', {
-      p_hold_id: holdId as string,
-      p_actual: granted,
+      p_hold_id: holdId,
+      p_actual: actual,
       p_usage: input.usage,
       p_model: input.model,
       p_kind: input.kind,
       p_label: input.label.slice(0, 200)
     })
-    await db.rpc('settle_credits', { p_hold_id: holdId as string })
+    await db.rpc('settle_credits', { p_hold_id: holdId })
   } catch (err) {
     // A replayed key lands on an already-settled hold; a genuine failure leaves
     // pending_* for the sweep. Neither should fail the caller's step.
     console.error('[credits] flat settle failed; sweep will reconcile hold', holdId, err)
   }
-  return { charged: granted, granted, insufficient: granted < input.credits }
 }
 
 /** Give credits back (a purchase that failed after its rent was taken). Idempotent

@@ -23,6 +23,7 @@ import {
   runClaimedNexowJob,
   type NexowJob
 } from '../../../utils/nexowReplies'
+import { platformAiKey } from '../../../utils/platformAi'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -38,8 +39,7 @@ export default defineEventHandler(async (event) => {
   if (!nexowRepliesEnabled(readEventEnv(event, 'NEXOW_REPLIES_ENABLED') ?? process.env.NEXOW_REPLIES_ENABLED)) {
     return { jobId: null }
   }
-  const config = useRuntimeConfig(event)
-  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
+  const apiKey = platformAiKey(event)
   if (!apiKey) return { jobId: null }
 
   let db

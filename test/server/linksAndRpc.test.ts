@@ -194,7 +194,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  cfgState.runtimeConfig = { anthropicApiKey: 'sk-test-key' }
+  cfgState.runtimeConfig = { openrouterApiKey: 'sk-test-key' }
   bodyToReturn = undefined
   gate.opens = []
   gate.events = []
@@ -211,8 +211,8 @@ beforeEach(() => {
   sdk.final = null
   streamFn.mockClear()
   setHeaderMock.mockClear()
-  delete process.env.ANTHROPIC_API_KEY
-  delete process.env.NUXT_ANTHROPIC_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
 })
 
 afterEach(() => {
@@ -754,36 +754,36 @@ describe('POST /api/links/generate', () => {
       bodyToReturn = { prompt: 'wire it' }
       // All three present AT ONCE — otherwise this test passes for any ordering of the
       // `||` chain, including one that leaks a stale process.env key on Workers.
-      cfgState.runtimeConfig = { anthropicApiKey: 'sk-config-key' }
-      process.env.ANTHROPIC_API_KEY = 'sk-env-key'
-      const cfEvent = { context: { cloudflare: { env: { NUXT_ANTHROPIC_API_KEY: 'sk-cf-key' } } } } as unknown
+      cfgState.runtimeConfig = { openrouterApiKey: 'sk-config-key' }
+      process.env.NUXT_OPENROUTER_API_KEY = 'sk-env-key'
+      const cfEvent = { context: { cloudflare: { env: { NUXT_OPENROUTER_API_KEY: 'sk-cf-key' } } } } as unknown
 
       await drain(await generate(cfEvent))
-      expect(sdk.ctorArgs).toMatchObject({ apiKey: 'sk-config-key' })
+      expect(sdk.ctorArgs).toMatchObject({ authToken: 'sk-config-key' })
 
       // Cloudflare delivers vars as a request-scoped binding, not on process.env — so
       // with runtimeConfig empty the binding still has to beat the process fallback.
       cfgState.runtimeConfig = {}
       await drain(await generate(cfEvent))
-      expect(sdk.ctorArgs).toMatchObject({ apiKey: 'sk-cf-key' })
+      expect(sdk.ctorArgs).toMatchObject({ authToken: 'sk-cf-key' })
 
       // No binding on this runtime: process.env is the last resort, not the first.
       await drain(await generate(fakeEvent()))
-      expect(sdk.ctorArgs).toMatchObject({ apiKey: 'sk-env-key' })
+      expect(sdk.ctorArgs).toMatchObject({ authToken: 'sk-env-key' })
     })
 
     it('treats an empty configured key as no key at all rather than authing with ""', async () => {
       bodyToReturn = { prompt: 'wire it' }
       // An operator who sets the var to an empty string in the dashboard must fall
       // through, not send `Authorization: Bearer ` and get an opaque 401 from upstream.
-      cfgState.runtimeConfig = { anthropicApiKey: '' }
-      process.env.ANTHROPIC_API_KEY = 'sk-env-key'
-      const blankBinding = { context: { cloudflare: { env: { NUXT_ANTHROPIC_API_KEY: '' } } } } as unknown
+      cfgState.runtimeConfig = { openrouterApiKey: '' }
+      process.env.NUXT_OPENROUTER_API_KEY = 'sk-env-key'
+      const blankBinding = { context: { cloudflare: { env: { NUXT_OPENROUTER_API_KEY: '' } } } } as unknown
       await drain(await generate(blankBinding))
-      expect(sdk.ctorArgs).toMatchObject({ apiKey: 'sk-env-key' })
+      expect(sdk.ctorArgs).toMatchObject({ authToken: 'sk-env-key' })
 
       // ...and with nothing anywhere it is a 500 before the gate opens, not a call.
-      delete process.env.ANTHROPIC_API_KEY
+      delete process.env.NUXT_OPENROUTER_API_KEY
       await expect(generate(blankBinding)).rejects.toMatchObject({ statusCode: 500 })
       expect(gate.opens).toHaveLength(1) // only the successful first request
     })
@@ -793,14 +793,14 @@ describe('POST /api/links/generate', () => {
       // may appear in exactly one place — the Anthropic client — and in none of the
       // four things a caller or the ledger can read back.
       const KEY = 'sk-ant-operator-DO-NOT-LEAK'
-      cfgState.runtimeConfig = { anthropicApiKey: KEY }
+      cfgState.runtimeConfig = { openrouterApiKey: KEY }
       sdk.deltas = ['export function connect(){}']
       sdk.final = async () => ({ id: 'msg_link', usage: { input_tokens: 9, output_tokens: 3 } })
       bodyToReturn = { prompt: 'wire it', model: DEFAULT_CODEGEN_MODEL }
 
       const streamed = await drain(await generate(fakeEvent()))
 
-      expect(sdk.ctorArgs).toMatchObject({ apiKey: KEY })
+      expect(sdk.ctorArgs).toMatchObject({ authToken: KEY })
       expect(streamed).not.toContain(KEY) // not in the module source, not in the trailer
       expect(streamed).toContain('\x1f') // (and a trailer really was written)
       expect(JSON.stringify(setHeaderMock.mock.calls)).not.toContain(KEY) // no response header

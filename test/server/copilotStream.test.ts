@@ -245,7 +245,7 @@ const parkUntilAborted: ScriptStep = (signal) => new Promise<void>((_resolve, re
 })
 
 beforeEach(() => {
-  cfgState.runtimeConfig = { anthropicApiKey: 'sk-operator-key' }
+  cfgState.runtimeConfig = { openrouterApiKey: 'sk-operator-key' }
   bodyToReturn = { model: 'claude-opus-4-8', messages: [{ role: 'user', content: 'what is the BTC price?' }] }
   gateState.opened = []
   gateState.events = []
@@ -263,8 +263,8 @@ beforeEach(() => {
   }
   sdkState.finalError = null
   setHeaderMock.mockClear()
-  delete process.env.ANTHROPIC_API_KEY
-  delete process.env.NUXT_ANTHROPIC_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
 })
 
 // ─────────────────────────────── the operator key ───────────────────────────────
@@ -282,37 +282,29 @@ describe('POST /api/copilot/stream — the operator key', () => {
 
   it('prefers the runtimeConfig key over every env source', async () => {
     // Ordering matters in production: the operator rotates the key through
-    // runtimeConfig/NUXT_*, and a stale ANTHROPIC_API_KEY left in the environment
-    // must never win over it.
-    process.env.NUXT_ANTHROPIC_API_KEY = 'sk-process-nuxt'
-    process.env.ANTHROPIC_API_KEY = 'sk-process-legacy'
-    const event = { context: { cloudflare: { env: { NUXT_ANTHROPIC_API_KEY: 'sk-worker-binding' } } } }
+    // runtimeConfig, and a stale key left in the environment must never win over it.
+    process.env.NUXT_OPENROUTER_API_KEY = 'sk-process-nuxt'
+    const event = { context: { cloudflare: { env: { NUXT_OPENROUTER_API_KEY: 'sk-worker-binding' } } } }
     await framesOf(await handler(event as unknown))
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-operator-key' })
+    expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-operator-key' })
   })
 
-  it('reads NUXT_ANTHROPIC_API_KEY off the Cloudflare env binding when runtimeConfig has none', async () => {
+  it('reads NUXT_OPENROUTER_API_KEY off the Cloudflare env binding when runtimeConfig has none', async () => {
     // On the Workers preset the dashboard secrets arrive request-scoped and are NOT
     // mirrored onto process.env — a bare process.env read there is empty. The binding
     // also outranks anything left in process.env.
     cfgState.runtimeConfig = {}
-    process.env.ANTHROPIC_API_KEY = 'sk-process-legacy'
-    const event = { context: { cloudflare: { env: { NUXT_ANTHROPIC_API_KEY: 'sk-worker-binding' } } } }
+    process.env.NUXT_OPENROUTER_API_KEY = 'sk-process-legacy'
+    const event = { context: { cloudflare: { env: { NUXT_OPENROUTER_API_KEY: 'sk-worker-binding' } } } }
     await framesOf(await handler(event as unknown))
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-worker-binding' })
+    expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-worker-binding' })
   })
 
-  it('falls back to ANTHROPIC_API_KEY in process.env last — behind NUXT_ANTHROPIC_API_KEY', async () => {
+  it('falls back to NUXT_OPENROUTER_API_KEY in process.env last', async () => {
     cfgState.runtimeConfig = {}
-    process.env.ANTHROPIC_API_KEY = 'sk-process-env'
+    process.env.NUXT_OPENROUTER_API_KEY = 'sk-process-env'
     await framesOf(await handler(fakeEvent()))
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-process-env' })
-
-    // With both present the NUXT_-prefixed one wins (readEventEnv's process.env leg),
-    // so "last" is really last rather than merely "the only one set".
-    process.env.NUXT_ANTHROPIC_API_KEY = 'sk-process-nuxt'
-    await framesOf(await handler(fakeEvent()))
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-process-nuxt' })
+    expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-process-env' })
   })
 
   it('never echoes the operator key back to the browser', async () => {
@@ -322,7 +314,7 @@ describe('POST /api/copilot/stream — the operator key', () => {
     sdkState.script = [BLOCK_START, delta('hi'), { type: 'message_stop', key: 'not-the-secret' }]
     const raw = (await chunksOf(await handler(fakeEvent()))).join('')
 
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-operator-key' }) // it really was used
+    expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-operator-key' }) // it really was used
     expect(raw).not.toContain('sk-operator-key')
     expect(JSON.stringify(setHeaderMock.mock.calls)).not.toContain('sk-operator-key')
   })

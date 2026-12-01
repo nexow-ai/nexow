@@ -1,5 +1,6 @@
 // Native clients consume the same model contract as the web selector.
-import { COPILOT_MODELS, DEFAULT_COPILOT_MODEL, COPILOT_MAX_ROUNDS, COPILOT_MAX_TOKENS } from '../../../app/copilot/copilotContract'
+import { DEFAULT_COPILOT_MODEL, COPILOT_MAX_ROUNDS, COPILOT_MAX_TOKENS } from '../../../app/copilot/copilotContract'
+import { nexowModels } from '../../../app/ai/models'
 import { COPILOT_MAX_HISTORY_MESSAGES } from '../../../app/copilot/copilotRun'
 import { creditsForVoiceMinutes, VOICE_MAX_SESSION_MINUTES, VOICE_PREPAID_MINUTES } from '../../../app/codegen/credits'
 import { requestUserId } from '../../utils/requestUser'
@@ -13,7 +14,8 @@ export default defineEventHandler(async (event) => {
   // route only answers once it has charged the first minutes.
   const voiceKey = readEventEnv(event, 'NUXT_OPENAI_API_KEY') || readEventEnv(event, 'OPENAI_API_KEY')
   return {
-    models: COPILOT_MODELS,
+    // The text catalog the web selector offers (ids are OpenRouter slugs).
+    models: nexowModels('text'),
     defaultModel: DEFAULT_COPILOT_MODEL,
     maxHistoryMessages: COPILOT_MAX_HISTORY_MESSAGES,
     maxRounds: COPILOT_MAX_ROUNDS,

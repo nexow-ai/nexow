@@ -4,16 +4,16 @@
 import { describe, expect, it } from 'vitest'
 import {
   COPILOT_MAX_TOKENS,
-  COPILOT_MODELS,
   copilotContextLimit,
   copilotTuningFor,
   buildCopilotSystemPrompt,
   isAdaptiveCopilotModel,
   type CopilotReasoningLevel
 } from '../../app/copilot/copilotContract'
+import { nexowModels } from '../../app/ai/models'
 
 const LEVELS: CopilotReasoningLevel[] = ['fast', 'balanced', 'deep']
-const ADAPTIVE = COPILOT_MODELS.filter((m) => m.adaptive).map((m) => m.id)
+const ADAPTIVE = nexowModels('text').filter((m) => isAdaptiveCopilotModel(m.id)).map((m) => m.id)
 
 describe('widget view guidance', () => {
   it('teaches explicit tile states separately from title-only collapse and minimizing', () => {
@@ -29,7 +29,7 @@ describe('widget view guidance', () => {
 
 describe('copilotTuningFor', () => {
   it('never sends temperature — the models reject a non-default one', () => {
-    for (const m of COPILOT_MODELS) {
+    for (const m of nexowModels('text')) {
       for (const level of LEVELS) {
         expect(copilotTuningFor(m.id, level)).not.toHaveProperty('temperature')
       }
@@ -80,7 +80,7 @@ describe('copilotTuningFor', () => {
 
 describe('copilot context helpers', () => {
   it('maps every offered model to a context limit', () => {
-    for (const m of COPILOT_MODELS) {
+    for (const m of nexowModels('text')) {
       expect(copilotContextLimit(m.id)).toBeGreaterThan(0)
     }
   })

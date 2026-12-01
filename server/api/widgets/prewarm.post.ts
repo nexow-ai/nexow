@@ -11,18 +11,19 @@
 // Credit-gated like every operator-keyed call; the cache write it bills is the one the
 // turn would otherwise make itself, moved earlier.
 
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CHAT_SYSTEM } from '../../../app/codegen/widgetPrompt'
 import { WEB_SEARCH_TOOL, WIDGET_CHAT_TOOLS, widgetMessagesApi, widgetPrewarmRequest, widgetRequestBase } from '../../../app/codegen/widgetToolLoop'
-import { DEFAULT_CODEGEN_MODEL, buildTurnEffort, isCodegenModel, turnModel } from '../../../app/codegen/config'
+import { buildTurnEffort, turnModel } from '../../../app/codegen/config'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { buildEffortOverride, buildModelOverride, validateWidgetPrewarmBody } from '../../utils/requestGuards'
-import { readEventEnv } from '../../utils/runtimeEnv'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { gateActivityFor } from '../../utils/widgetActivity'
 import { applyWidgetTurn, leadingContextBlock, type TurnCarrier } from '../../utils/turnRequest'
 import type { WidgetTurnRequest } from '../../utils/widgetTurn'
 import type { WidgetFile } from '../../../app/widgets/files'
+import { platformAiKey, platformClient } from '../../utils/platformAi'
+import { resolveNexowModel } from '~/ai/models'
 
 interface PrewarmBody {
   stable?: string
@@ -42,9 +43,9 @@ interface PrewarmBody {
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
+  const apiKey = platformAiKey(event)
   if (!apiKey) {
-    throw createError({ statusCode: 500, statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)' })
+    throw createError({ statusCode: 500, statusMessage: 'AI platform key not configured (set NUXT_OPENROUTER_API_KEY)' })
   }
 
   const body = await readBody<PrewarmBody>(event)
@@ -64,7 +65,7 @@ export default defineEventHandler(async (event) => {
   if (violation) throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
 
   const { model, billingModel, speed } = turnModel(
-    buildModelOverride() ?? (typeof body.model === 'string' && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL),
+    buildModelOverride() ?? resolveNexowModel(body.model),
     body.speed
   )
   // Exactly the prefix /api/widgets/generate sends for a chat turn with these toggles —
@@ -91,7 +92,7 @@ export default defineEventHandler(async (event) => {
     ...gateActivityFor(body?.widgetId, 'prewarm', event)
   })
 
-  const client = new Anthropic({ apiKey })
+  const client = platformClient(apiKey)
   let message: Anthropic.Message
   try {
     message = await widgetMessagesApi(client, base).create(widgetPrewarmRequest(base, stable) as never) as Anthropic.Message

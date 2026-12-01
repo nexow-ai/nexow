@@ -7,7 +7,8 @@
 // crypto/Date/network); useAgentRun drives the interactive loop with these and
 // server/utils/agentRunner.ts drives the deployed one.
 
-import { AGENT_MODELS, HARNESSES, type Agent, type AgentModel, type HarnessConfig } from './contract'
+import { HARNESSES, isAgentModel, type Agent, type HarnessConfig } from './contract'
+import { DEFAULT_MODELS, normalizeModelId } from '~/ai/models'
 import type { AgentToolsConfig } from './deployContract'
 import type { TokenUsage } from '~/codegen/usage'
 
@@ -17,7 +18,7 @@ export const AGENT_RUN_MAX_TOKENS = 4096
 
 /** Model used when the Model harness isn't wired — a capable, cost-sensible middle
  *  (mirrors codegen's "don't default new users to Opus rates" philosophy). */
-export const DEFAULT_AGENT_RUN_MODEL: AgentModel = 'claude-sonnet-5'
+export const DEFAULT_AGENT_RUN_MODEL = DEFAULT_MODELS.text
 
 export type AgentChatRole = 'user' | 'assistant'
 
@@ -79,7 +80,7 @@ function on(agent: Agent, key: (typeof HARNESSES)[number]['key']): boolean {
 export function resolveRunModel(agent: Agent): string {
   if (on(agent, 'model')) {
     const picked = str(agent.spec.harness.model, 'model')
-    if ((AGENT_MODELS as readonly string[]).includes(picked)) return picked
+    if (isAgentModel(picked)) return normalizeModelId(picked)
   }
   return DEFAULT_AGENT_RUN_MODEL
 }

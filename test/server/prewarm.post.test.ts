@@ -66,7 +66,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  cfgState.runtimeConfig = { anthropicApiKey: 'sk-test-key' }
+  cfgState.runtimeConfig = { openrouterApiKey: 'sk-test-key' }
   bodyToReturn = { stable: 'capability cards…', model: 'claude-sonnet-4-6', fast: false, deep: false, webSearch: true }
   sdkState.createArgs = undefined
   sdkState.fail = false
@@ -74,7 +74,7 @@ beforeEach(() => {
   createFn.mockClear()
   contextState.context = null
   contextState.relevantTo = []
-  delete process.env.ANTHROPIC_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
 })
 
 describe('POST /api/widgets/prewarm', () => {

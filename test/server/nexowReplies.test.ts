@@ -14,7 +14,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type Anthropic from '@anthropic-ai/sdk'
 
-vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: '' }) }))
+vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ openrouterApiKey: '' }) }))
 vi.mock('~~/server/utils/billing/credits', () => ({
   estimateTokens: (n: number) => Math.ceil(n / 3.5),
   openCreditGateForUser: vi.fn(),

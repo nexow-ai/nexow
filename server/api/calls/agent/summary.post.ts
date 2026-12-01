@@ -3,13 +3,12 @@
 // the platform key, so the agent process never holds a model key for it. A call with almost
 // nothing said gets no summary rather than an invented one.
 
-import Anthropic from '@anthropic-ai/sdk'
 import { requireAgent, agentCallId, loadAgentCall } from '../../../utils/callAgent'
 import { readJsonBody } from '../../../utils/roomLive'
-import { readEventEnv } from '../../../utils/runtimeEnv'
 import { serviceRoleClient } from '../../../utils/supabaseService'
+import { platformAiKey, platformClient } from '../../../utils/platformAi'
 
-const MODEL = 'claude-haiku-5-5'
+const MODEL = 'anthropic/claude-haiku-5.5'
 const MIN_SEGMENTS = 3
 const MAX_SEGMENTS = 1500
 const PROMPT_CHARS = 60_000
@@ -31,15 +30,14 @@ export default defineEventHandler(async (event) => {
   const ids = [...new Set(segs.map((s) => s.speaker_id).filter((x): x is string => !!x))]
   const { data: profiles } = ids.length ? await db.from('profiles').select('id, display_name, username').in('id', ids) : { data: [] }
   const nameOf = new Map((profiles ?? []).map((p) => [p.id, p.display_name || p.username || 'Someone']))
-  const transcript = segs.map((s) => `${s.is_kwami ? 'Kwami' : nameOf.get(s.speaker_id ?? '') ?? 'Someone'}: ${s.text}`).join('\n').slice(0, PROMPT_CHARS)
+  const transcript = segs.map((s) => `${s.is_kwami ? 'Nexow' : nameOf.get(s.speaker_id ?? '') ?? 'Someone'}: ${s.text}`).join('\n').slice(0, PROMPT_CHARS)
 
-  const config = useRuntimeConfig(event) as { anthropicApiKey?: string }
-  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
+  const apiKey = platformAiKey(event)
   if (!apiKey) throw createError({ statusCode: 503, statusMessage: 'summary_unavailable' })
 
   let parsed: { summary: string, action_items: string[] } | null = null
   try {
-    const res = await new Anthropic({ apiKey }).messages.create({
+    const res = await platformClient(apiKey).messages.create({
       model: MODEL,
       max_tokens: 1024,
       system: SYSTEM,

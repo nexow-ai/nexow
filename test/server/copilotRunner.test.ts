@@ -19,8 +19,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
-vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
+vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ openrouterApiKey: 'test-key' }) }))
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => ({ openrouterApiKey: 'test-key' }) }))
 
 // ---- credit gate mock -------------------------------------------------------
 const gateState = vi.hoisted(() => ({

@@ -1,7 +1,7 @@
 // The real widget build turn, wired exactly as server/api/widgets/generate.post.ts wires it
 // (same system prompt, chat tools, repo draft, lint and verifier snapshot). Shared by the
 // live codegen and design evals; spends money, so only gated live tests import it.
-import Anthropic from '@anthropic-ai/sdk'
+import { platformClient } from '~~/server/utils/platformAi'
 import { PLAN_MODE_ADDENDUM, WIDGET_CHAT_SYSTEM, buildVerifierLint } from '~/codegen/widgetPrompt'
 import { runWidgetToolLoop, WIDGET_CHAT_TOOLS, type ChatTurn } from '~/codegen/widgetToolLoop'
 import { createRepoDraft, isRepoTool } from '~/codegen/repoDraft'
@@ -12,7 +12,7 @@ import { openHttpFetch } from '~~/server/utils/openHttp'
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
 
-const KEY = process.env.NUXT_ANTHROPIC_API_KEY
+const KEY = process.env.NUXT_OPENROUTER_API_KEY
 
 export interface BuildResult {
   files: WidgetFile[]
@@ -38,7 +38,7 @@ export async function build(
   previous: { code: string, files?: WidgetFile[] },
   opts: { plan?: boolean; agents?: boolean; system?: string } = {}
 ): Promise<BuildResult> {
-  const client = new Anthropic({ apiKey: KEY })
+  const client = platformClient(KEY!)
   const draft = createRepoDraft(versionFiles({ code: previous.code, files: previous.files }))
   const probedUrls = new Set<string>()
   let probeWarned = false

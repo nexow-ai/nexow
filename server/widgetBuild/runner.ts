@@ -3,7 +3,6 @@
 // See server/utils/widgetBuildJobs.ts.
 
 import { createLaneStops } from '~/crew/crewStops'
-import Anthropic from '@anthropic-ai/sdk'
 import type { WidgetVersion } from '~/widgets/db'
 import { WIDGET_CHAT_SYSTEM, buildVerifierLint } from '../../app/codegen/widgetPrompt'
 import { CHAT_MAX_ROUNDS, CHAT_SLICE_ROUNDS, LoopYield, runWidgetToolLoop, SUBAGENT_ROUND_BUDGET, WIDGET_CHAT_TOOLS, WEB_SEARCH_TOOL, type ChatTurn, type LoopCheckpoint } from '../../app/codegen/widgetToolLoop'
@@ -15,7 +14,7 @@ import { formatProbeFailure, formatProbeResult, probeRequestFrom, unprobedHttpUr
 import { openHttpFetch } from '../utils/openHttp'
 import { changeMeta, createRepoDraft, isRepoTool } from '../../app/codegen/repoDraft'
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../app/widgets/files'
-import { CODEGEN_MAX_TOKENS, DEFAULT_CODEGEN_MODEL, buildJobReasoning, codegenMinOutputTokens, isCodegenModel, turnModel } from '../../app/codegen/config'
+import { CODEGEN_MAX_TOKENS, buildJobReasoning, codegenMinOutputTokens, turnModel } from '../../app/codegen/config'
 import { addUsage, zeroUsage } from '../../app/codegen/usage'
 import { loadServerDoc } from '../utils/connectionDocs'
 import { loadServerPublicApiDirectory } from '../utils/publicApiDirectory'
@@ -36,6 +35,8 @@ import { BUILD_MAX_REPAIR_ROUNDS, ESCALATE_AFTER_IDLE_SLICES, buildHoldTtlSecond
 import { jobWasCancelled, markJobCancelled, markJobError, pushPhase, pushProgress, requeueContinuation, startLeaseHeartbeat } from './jobs'
 import { copilotBuildParentCancelled } from '../utils/copilotBuildCancellation'
 import { finishGenerationResult, readWidgetDoc } from './persist'
+import { platformAiKey, platformClient } from '../utils/platformAi'
+import { resolveNexowModel } from '~/ai/models'
 
 const MAX_DOC_CHARS = 16000
 
@@ -102,12 +103,11 @@ async function runBuildJob(
 
   const resume = isBuildCheckpoint(payload.resume) ? payload.resume : null
 
-  const config = useRuntimeConfig() as { anthropicApiKey?: string }
-  const apiKey = config.anthropicApiKey || process.env.NUXT_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY
-  if (!apiKey) throw new Error('Anthropic API key not configured')
+  const apiKey = platformAiKey()
+  if (!apiKey) throw new Error('AI platform key not configured (set NUXT_OPENROUTER_API_KEY)')
 
   const { model, billingModel, speed } = turnModel(
-    buildModelOverride() ?? (payload.model && isCodegenModel(payload.model) ? payload.model : DEFAULT_CODEGEN_MODEL),
+    buildModelOverride() ?? resolveNexowModel(payload.model),
     payload.speed
   )
   const inputChars = chatInputChars(messages)
@@ -359,7 +359,7 @@ async function runBuildJob(
   try {
     const text = await runWidgetToolLoop({
       requireDesign: true,
-      client: new Anthropic({ apiKey }) as never,
+      client: platformClient(apiKey) as never,
       model,
       speed,
       team,

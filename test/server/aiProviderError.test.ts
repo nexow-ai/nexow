@@ -32,7 +32,7 @@ describe('upstreamAiError', () => {
   it('tells the OPERATOR what to do, in the server log', () => {
     upstreamAiError(apiError(400, 'Your credit balance is too low'), '/api/copilot/stream')
     expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/OUT OF FUNDS/))
-    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/NUXT_ANTHROPIC_API_KEY/))
+    expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/NUXT_OPENROUTER_API_KEY/))
   })
 
   it.each([401, 403])('maps a rejected key (%i) to a 503', (status) => {

@@ -20,7 +20,6 @@
 // error event the user can read and retry. Only an infrastructure failure propagates
 // (a DB write failing), leaving the lease to expire so the sweep retries.
 
-import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import { pendingToolUses, runCopilotAgentLoop, type AnthropicLike, type LoopEvent, type MessageParam, type ToolExecutor } from '~/copilot/copilotAgentLoop'
@@ -37,8 +36,6 @@ import {
   CREW_LANE_MIN_TOKENS,
   CREW_MODEL,
   CREW_TUNING,
-  DEFAULT_COPILOT_MODEL,
-  isCopilotModel,
   withSpokenTurn
 } from '~/copilot/copilotContract'
 import { compactCrewEvents, createCopilotEventRecorder, crewUsageOf, eventsForResume, settleOpenSteps } from '~/copilot/copilotEvents'
@@ -64,6 +61,8 @@ import { listConnections, readScreen, readUserDoc, resolveActiveScreen, withLayo
 import { aiErrorFrame } from './aiProviderError'
 import { estimateTokens, openCreditGateForUser, type CreditGate } from './billing/credits'
 import { pushToUser } from './pushSender'
+import { platformAiKey, platformClient } from './platformAi'
+import { resolveNexowModel } from '~/ai/models'
 
 type Db = SupabaseClient<Database>
 export type CopilotRunRow = Database['public']['Tables']['copilot_runs']['Row']
@@ -121,9 +120,8 @@ export type CopilotRunOutcome =
   | { status: 'requeued' }
 
 function anthropicKey(): string {
-  const config = useRuntimeConfig() as { anthropicApiKey?: string }
-  const apiKey = config.anthropicApiKey || process.env.NUXT_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY
-  if (!apiKey) throw new Error('Anthropic API key not configured')
+  const apiKey = platformAiKey()
+  if (!apiKey) throw new Error('AI platform key not configured (set NUXT_OPENROUTER_API_KEY)')
   return apiKey
 }
 
@@ -404,7 +402,7 @@ export async function executeCopilotRun(db: Db, run: CopilotRunRow, exec: RunExe
 async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promise<CopilotRunOutcome> {
   const userId = run.user_id
   const payload = run.payload as unknown as CopilotRunPayload
-  const model = isCopilotModel(payload.model) ? payload.model : DEFAULT_COPILOT_MODEL
+  const model = resolveNexowModel(payload.model)
   const startedAt = Date.now()
   const label = (payload.userText || 'Copilot').slice(0, 200)
 
@@ -667,7 +665,7 @@ async function runAttempt(db: Db, run: CopilotRunRow, exec: RunExecution): Promi
     toolCtx.appTools = makeServerAppExecutor(appCtx)
   }
   const directorTools = makeCopilotServerExecutor(toolCtx)
-  const client = new Anthropic({ apiKey: anthropicKey() }) as unknown as AnthropicLike
+  const client = platformClient(anthropicKey()) as unknown as AnthropicLike
 
   // ── The crew (run_agents) ──────────────────────────────────────────────
   const onCrewOp = (toolUseId: string, op: CopilotCrewOp) => {
