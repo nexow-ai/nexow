@@ -11,7 +11,7 @@ import { isCloudMode } from '~/sync/mode'
 const { t } = useI18n({ useScope: 'global' })
 const { voiceSettings, patchVoice, setPersona, editVoice } = useKwamiVoiceSettings()
 const voice = useKwamiVoice()
-const { mode } = useApiKey()
+const { isPlatform } = useAiModel('copilot')
 const { runtimeConnFor } = useConnections()
 
 const support = import.meta.client ? browserSpeechSupport() : { stt: false, tts: false }
@@ -20,7 +20,7 @@ const hasKey = computed(() => {
   return !!c?.apiKey && !c.credentialsUnavailable
 })
 const pick = computed(() => pickVoiceEngine({
-  mode: mode.value,
+  mode: isPlatform.value ? 'platform' : 'private',
   cloud: isCloudMode(),
   hasOpenAiKey: hasKey.value,
   preference: voiceSettings.value.engine,
@@ -91,7 +91,7 @@ const idleItems = computed(() => VOICE_IDLE_MINUTES.map((n): { value: number, la
   label: n === 0 ? t('kwami.voice.idle.never') : t('kwami.voice.idle.minutes', { n })
 })))
 
-// "Hey Kwami": device-local and off by default; the toggle is the click the browser may
+// "Hey Nexow": device-local and off by default; the toggle is the click the browser may
 // ask for the microphone on.
 const wake = useKwamiWakeWord()
 const wakeNote = computed(() => {

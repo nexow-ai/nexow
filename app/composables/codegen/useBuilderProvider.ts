@@ -1,88 +1,62 @@
-// The builder provider for PRIVATE mode — Claude (the default) or a model from
-// DeepSeek, Grok or OpenRouter on the user's own key for it (Connections → AI). See
-// ~/codegen/builderProviders for which providers qualify and what the compatibility
-// client strips, and ~/codegen/builderProviderState for the stored choice.
+// The client a PRIVATE-mode turn talks to: the model a surface picked on the user's own
+// key from Connections → AI. See ~/codegen/builderProviders for which providers qualify
+// (an Anthropic-compatible Messages API a browser may call) and what the compatibility
+// client strips. Platform mode never comes here.
 //
-// The KEY for a non-Claude provider is that provider's stored Connection, so it is
-// sealed, synced and removed exactly like any other connection.
-//
-// Platform mode is untouched: it always runs Claude through Nexow's servers, and
-// `createPrivateClient` is only reached from private-mode branches.
+// The KEY is that provider's stored Connection, so it is sealed, synced and removed
+// exactly like any other connection.
 
 import { computed } from 'vue'
-import { BUILDER_PROVIDERS, builderClientOptions, compatClient } from '~/codegen/builderProviders'
-import {
-  builderModels,
-  builderProvider,
-  builderProviderModel,
-  initBuilderProviderState,
-  setBuilderModel,
-  setBuilderProvider
-} from '~/codegen/builderProviderState'
-import { createBrowserAnthropic, useApiKey } from '~/composables/codegen/useApiKey'
+import type Anthropic from '@anthropic-ai/sdk'
+import { BUILDER_PROVIDERS, builderClientOptions, compatClient, isBuilderProviderId } from '~/codegen/builderProviders'
+import { useAiModel } from '~/composables/ai/useAiModel'
 import { useConnections } from '~/composables/connections/useConnections'
 
-type BrowserAnthropic = Awaited<ReturnType<typeof createBrowserAnthropic>>
-
-export function useBuilderProvider() {
-  initBuilderProviderState()
-  const { hasKey } = useApiKey()
+/** `surface` is the useAiModel surface whose pick runs ('builder' by default). */
+export function useBuilderProvider(surface = 'builder') {
+  const sel = useAiModel(surface, 'text')
   const { connectionsForVenue, runtimeConnFor, ensureLoaded } = useConnections()
 
-  const spec = computed(() => (builderProvider.value === 'anthropic' ? null : BUILDER_PROVIDERS[builderProvider.value]))
+  const spec = computed(() => (isBuilderProviderId(sel.source.value) ? BUILDER_PROVIDERS[sel.source.value] : null))
 
-  /** The model a non-Claude provider runs (Claude's model is useApiKey().model). */
-  const providerModel = computed(() => {
-    // Read the refs so the computed tracks them; the helper resolves the default.
-    void builderProvider.value
-    void builderModels.value
-    return builderProviderModel()
-  })
-
-  /** Private mode can send a turn: Claude has a key, or the chosen provider has a
-   *  stored connection this device can read. */
+  /** The pick is an own-key model and this device can read that key. */
   const privateReady = computed(() => {
     const s = spec.value
-    if (!s) return hasKey.value
+    if (!s) return false
     const conn = connectionsForVenue(s.venueId)[0]
     return !!conn && !conn.credentialsUnavailable && !!conn.credentials.apiKey
   })
 
-  /** Before reading privateReady for a non-Claude provider: its key is a stored
-   *  connection, which may not have loaded yet on a fresh tab. */
+  /** Before reading privateReady: the key is a stored connection, which may not have
+   *  loaded yet on a fresh tab. */
   async function whenProviderReady(): Promise<void> {
     if (spec.value) await ensureLoaded()
   }
 
   /**
-   * The client a PRIVATE-mode turn talks to. Claude: the Anthropic SDK on the user's
-   * Anthropic key, exactly as before. Another provider: the SDK pointed at that
-   * provider's Anthropic-compatible endpoint, behind the compatibility wrapper.
+   * The SDK pointed at the provider's Anthropic-compatible endpoint. On Claude's own API
+   * each request keeps its model (titles stay on the small one); elsewhere every request
+   * runs the picked model.
    */
-  async function createPrivateClient(anthropicKey: string): Promise<BrowserAnthropic> {
+  async function createPrivateClient(): Promise<Anthropic> {
     const s = spec.value
-    if (!s) return createBrowserAnthropic(anthropicKey)
+    if (!s) throw new Error('No own-key model is selected')
     const conn = runtimeConnFor(s.venueId)
     if (!conn?.apiKey || conn.credentialsUnavailable) {
       throw new Error(`No readable ${s.label} key — add one in Connectors → AI → ${s.label}`)
     }
-    const { default: Anthropic } = await import('@anthropic-ai/sdk')
-    const inner = new Anthropic(builderClientOptions(s, conn.apiKey) as ConstructorParameters<typeof Anthropic>[0])
+    const { default: AnthropicSdk } = await import('@anthropic-ai/sdk')
+    const inner = new AnthropicSdk(builderClientOptions(s, conn.apiKey) as ConstructorParameters<typeof AnthropicSdk>[0])
     // Typed as the SDK client its callers already use: the wrapper forwards to one,
     // so `stream()` hands back the SDK's own MessageStream and `create()` its Message.
-    return compatClient(inner as never, s, providerModel.value ?? s.defaultModel) as unknown as BrowserAnthropic
+    return compatClient(inner as never, s, s.native ? undefined : sel.model.value) as unknown as Anthropic
   }
 
   return {
-    builderProvider,
-    providerModel,
-    providerModels: builderModels,
     privateReady,
-    setBuilderProvider,
-    setProviderModel: setBuilderModel,
     whenProviderReady,
     createPrivateClient,
-    /** Claude-only work (the prompt-cache prewarm) is worth sending. */
-    isClaude: computed(() => builderProvider.value === 'anthropic')
+    /** Claude's own API — Claude-only work (the prompt-cache prewarm) is worth sending. */
+    isClaude: computed(() => !!spec.value?.native)
   }
 }

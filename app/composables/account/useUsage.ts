@@ -7,7 +7,6 @@ import { computed, ref } from 'vue'
 import { addUsageEvent, clearUsageEvents, getUsageEvents, type UsageEvent } from '~/account/usageDb'
 import { addUsage, zeroUsage } from '~/codegen/usage'
 import { registerCollectionApplier } from '~/sync/replicator'
-import { builderUsageModel } from '~/codegen/builderProviderState'
 
 const _events = ref<UsageEvent[]>([])
 const _loaded = ref(false)
@@ -22,11 +21,9 @@ let _remoteApplierRegistered = false
 export async function recordUsage(input: Omit<UsageEvent, 'id' | 'time'>): Promise<void> {
   if (!import.meta.client) return
   try {
-    // A private-mode turn on another builder provider (DeepSeek, Grok, OpenRouter)
-    // ran THAT model, whatever Claude id the caller named — record it, and record no
-    // Nexow credits: the Claude rate card would price someone else's bill.
-    const elsewhere = input.mode === 'private' && !input.credits ? builderUsageModel() : null
-    const event = await addUsageEvent(elsewhere ? { ...input, model: elsewhere, credits: 0 } : input)
+    // A private turn ran on the user's own key: no Nexow credits — our rate card would
+    // price someone else's bill.
+    const event = await addUsageEvent(input.mode === 'private' ? { ...input, credits: 0 } : input)
     if (_loaded.value) _events.value = [event, ..._events.value]
   } catch (err) {
     console.warn('[nexow] could not record token usage', err)

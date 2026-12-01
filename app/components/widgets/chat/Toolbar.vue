@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // The composer's control row: the "+" menu (attachments + pinned connections), the
-// Web / Reasoning / Turbo toggles, the context meter and Compact, emoji, dictation,
+// model picker, the Web / Reasoning / Turbo toggles, the context meter and Compact, emoji, dictation,
 // and Send ⇄ Stop. Always rendered — a running turn disables the controls rather
 // than hiding them, so the row never reflows mid-build.
 import { computed, nextTick, ref, watch } from 'vue'
 import { CONTEXT_COMPACT_AUTO, CONTEXT_COMPACT_WARN } from '~/codegen/aiContext'
 import { formatTokens } from '~/codegen/usage'
 import { ATTACHMENT_ACCEPT, type AttachmentPicker } from '~/composables/widgets/useWidgetChatAttachments'
+import { useAiModel } from '~/composables/ai/useAiModel'
 
 const props = defineProps<{
   busy?: boolean
@@ -37,6 +38,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
+// The builder's model (starts at the account default, switchable per session).
+const { ref: builderModel } = useAiModel('builder')
 
 const toggleButtons = computed(() => [
   { key: 'webSearch' as const, icon: 'i-lucide-globe', on: props.webSearch, label: t('widget.chat.toggles.web'), hint: t('widget.chat.toggles.webHint'), onClick: () => emit('toggle', 'webSearch') },
@@ -163,6 +166,8 @@ const compactTip = computed(() => `${t('widget.chat.toggles.compact')} — ${t('
           </div>
         </template>
       </UPopover>
+
+      <AiModelSelect v-model="builderModel" variant="ghost" :disabled="busy" class="max-w-44" />
 
       <UTooltip v-for="b in toggleButtons" :key="b.key" :text="`${b.label} — ${b.hint}`">
         <button

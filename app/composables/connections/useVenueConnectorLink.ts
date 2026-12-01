@@ -25,5 +25,13 @@ export function useVenueConnectorLink() {
     if (route.path !== '/') void navigateTo('/')
   }
 
-  return { openVenueConnector }
+  /** The connections panel on one tab's catalog (e.g. 'ai' to add a model key). */
+  function openConnectorsTab(tab: ConnectionsTab): void {
+    connectionsTab.value = tab
+    selectedVenueId.value = null
+    connectionsOpen.value = true
+    if (route.path !== '/') void navigateTo('/')
+  }
+
+  return { openVenueConnector, openConnectorsTab }
 }

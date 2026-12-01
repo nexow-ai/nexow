@@ -42,9 +42,8 @@ import { loadPublicApiDirectory } from '~/connections/publicApiDirectory'
 import { formatApiSearchResults, searchPublicApis } from '~/codegen/publicApiSearch'
 import { streamCompletion, generateTitle, generateNameAndIcon } from '~/composables/codegen/useAnthropicStream'
 import { AI_STREAM_BUILD_STALL_MS } from '~/codegen/streamWatchdog'
-import { createBrowserAnthropic, useApiKey } from '~/composables/codegen/useApiKey'
+import { useApiKey } from '~/composables/codegen/useApiKey'
 import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
-import { settleAiMode } from '~/composables/codegen/useAiProviderPrompt'
 import {
   useWidgetGeneration,
   beginWidgetAbort,
@@ -210,7 +209,7 @@ async function cancelPlatformBuild(turnId: string): Promise<void> {
 }
 
 export function useWidgetAI(widgetId: string) {
-  const { model, mode, apiKey } = useApiKey()
+  const { model, mode } = useApiKey()
   // Streaming state is shared (keyed by widget id) so it survives the prompt
   // panel unmounting when the user toggles to the running-widget view mid-run.
   const { generating, streamedCode, streamPath, error, phase, thinking, docReads, searches, probes, agents, startedAt, events, outputChars } = useWidgetGeneration(widgetId)
@@ -538,19 +537,12 @@ export function useWidgetAI(widgetId: string) {
     let usage: TokenUsage | null = null
     const trackUsage = (u: TokenUsage) => { usage = usage ? addUsage(usage, u) : u }
 
-    // BYOK/private mode talks to Anthropic straight from the browser, so no server route
+    // BYOK/private mode talks to the provider straight from the browser, so no server route
     // ever sees this turn and no build job is created. Announce it ourselves: without a job
     // row, `useWidgetBuildState()` stays empty on every device, so a peer not only fails to
     // see the build — it synthesizes a FALSE "interrupted — Retry" card (the stored thread
     // ends on a user message with nothing to explain it), and tapping Retry starts a second
     // separately-paid turn. The marker is presence only; the sweep never claims it.
-    //
-    // SETTLE THE MODE FIRST. Read before settleAiMode(), `mode` can still hold its signed-out
-    // default ('private') on a fresh session; the turn then announced a BYOK marker for a
-    // build that actually ran on the platform — and that marker took the turn's unique
-    // (user_id, turn_id) slot, so the route could not create the durable job: no checkpoints,
-    // no slices, back to one request with a hard limit.
-    await settleAiMode()
     const byokTurn = mode.value === 'private' && !!input.turnId
     if (byokTurn && input.turnId) {
       void announceByokBuild(widgetId, input.turnId)
@@ -870,13 +862,14 @@ export function useWidgetAI(widgetId: string) {
    * spent (a cache write; no output), or null when nothing was sent.
    */
   async function prewarm(input: { stable: string; fast?: boolean; deepThink?: boolean; webSearch?: boolean; speed?: 'fast' }): Promise<TokenUsage | null> {
-    await settleAiMode()
     const run = turnModel(model.value, input.speed)
     if (mode.value === 'private') {
       // A prewarm only writes ANTHROPIC's prompt cache — another builder provider has
       // nothing to warm (useBuilderProvider).
-      if (!apiKey.value || !useBuilderProvider().isClaude.value) return null
-      const client = await createBrowserAnthropic(apiKey.value)
+      const builder = useBuilderProvider()
+      await builder.whenProviderReady()
+      if (!builder.isClaude.value || !builder.privateReady.value) return null
+      const client = await builder.createPrivateClient()
       const base = widgetRequestBase({
         model: run.model,
         speed: run.speed,

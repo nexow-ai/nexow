@@ -52,7 +52,7 @@ startScreenPictures()
 
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const kwamiTabVisible = computed(() => copilotOpen.value && copilotTab.value === 'kwami')
-// "Hey Kwami" re-arms on every visit where the user turned it on (and the mic is granted).
+// "Hey Nexow" re-arms on every visit where the user turned it on (and the mic is granted).
 useKwamiWakeWord()
 
 // Layout reads only. The coordinator's global watches are wired at the app root
@@ -158,7 +158,6 @@ watch(
     <UiChromeAccent />
 
     <!-- First-sign-in AI provider choice when a local key already exists. -->
-    <SettingsAiProviderChoiceModal />
 
     <!-- Post-signup tour — once per NEW account (the signup flows mark it). -->
     <AccountOnboardingTour />
