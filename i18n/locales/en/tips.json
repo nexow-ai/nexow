@@ -425,8 +425,8 @@
         "description": "Room owners can go live from Community: share a screen with the room, take reactions and chat, and pin a screen for everyone."
       },
       "kwamiVoice": {
-        "title": "Talk to Kwami",
-        "description": "Copilot has a Kwami tab: speak and it drives the app for you — open panels, move widgets, build things — all by voice."
+        "title": "Talk to Nexow",
+        "description": "Copilot has a Nexow tab: speak and it drives the app for you — open panels, move widgets, build things — all by voice."
       },
       "appLock": {
         "title": "Lock Nexow with a PIN",

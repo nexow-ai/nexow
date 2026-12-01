@@ -1,10 +1,10 @@
 {
   "kwami": {
     "title": "Nexow",
-    "loading": "正在唤醒你的 Kwami…",
+    "loading": "正在唤醒你的 Nexow…",
     "failed": "此处无法启动 3D 渲染器。你的设置仍已保存。",
     "cpuBadge": "CPU 预览",
-    "cpuTooltip": "此浏览器无法访问 GPU（WebGL2），因此这是粗略的软件预览。请在浏览器设置中开启硬件加速，以查看真正的 Kwami。",
+    "cpuTooltip": "此浏览器无法访问 GPU（WebGL2），因此这是粗略的软件预览。请在浏览器设置中开启硬件加速，以查看真正的 Nexow。",
     "cpuHint": "软件预览 · 你的设置仍然生效",
     "hintClick": "单击：{action}",
     "hintDrag": "拖动以旋转",
@@ -15,7 +15,7 @@
     "randomizeAll": "随机生成整体外观",
     "randomizeSection": "随机{section}",
     "reset": "重置",
-    "resetTitle": "将所有内容重置为默认 Kwami",
+    "resetTitle": "将所有内容重置为默认 Nexow",
     "skin": "表面样式",
     "skinDesc": "绘制表面的着色器。",
     "currentSkin": "当前：{name}",
@@ -79,7 +79,7 @@
     "actions": {
       "none": "无",
       "pulse": "脉冲",
-      "toggleListening": "与 Kwami 对话",
+      "toggleListening": "与 Nexow 对话",
       "think": "思考",
       "randomize": "随机"
     },
@@ -108,7 +108,7 @@
     "followEnable": "跟随光标",
     "stageLabel": "Nexow。双击或按“对话”即可说话；按住空格键说话，按 Esc 打断。",
     "avatar": "头像",
-    "avatarDesc": "住在这里的 Kwami",
+    "avatarDesc": "住在这里的 Nexow",
     "rendererNeedsUpdate": "需要更新版本的 kwami 库",
     "hintTalk": "双击即可对话",
     "renderers": {
@@ -262,7 +262,7 @@
     "voice": {
       "title": "语音",
       "desc": "与 Copilot 对话并听取它的回答",
-      "talk": "与 Kwami 对话",
+      "talk": "与 Nexow 对话",
       "talkToCopilot": "与 Copilot 对话",
       "end": "结束对话",
       "hold": "按住说话",
@@ -271,8 +271,8 @@
       "unmute": "取消麦克风静音",
       "interrupt": "停止说话",
       "queued": "已听到，将在当前回答结束后发送",
-      "openKwami": "打开 Kwami",
-      "endedIdle": "安静 {minutes} 分钟后，Kwami 已挂断",
+      "openKwami": "打开 Nexow",
+      "endedIdle": "安静 {minutes} 分钟后，Nexow 已挂断",
       "restInChat": "其余内容在聊天中。",
       "confirmOnScreen": "这需要你在屏幕上确认。",
       "price": "连接期间约每分钟 {credits} 积分。",
@@ -305,7 +305,7 @@
       "delivery": "表达方式",
       "systemVoice": "系统语音",
       "systemDefault": "系统默认",
-      "sample": "你好，我是 Kwami。你可以问我关于市场、小组件，或屏幕上任何内容的问题。",
+      "sample": "你好，我是 Nexow。你可以问我关于市场、小组件，或屏幕上任何内容的问题。",
       "speed": "语速",
       "language": "语言",
       "languages": {
@@ -332,7 +332,7 @@
         "pushToTalk": "按键说话"
       },
       "bargeIn": "说话打断",
-      "bargeInDesc": "盖过 Kwami 说话会让它停下",
+      "bargeInDesc": "盖过 Nexow 说话会让它停下",
       "phase": {
         "off": "按“对话”即可与 Copilot 交谈",
         "starting": "正在连接…",
@@ -421,9 +421,9 @@
       "title": "指标",
       "desc": "Nexow 的回答速度",
       "clear": "清除指标",
-      "empty": "与 Kwami 对话，即可查看每个步骤耗时多久。",
+      "empty": "与 Nexow 对话，即可查看每个步骤耗时多久。",
       "stages": {
-        "total": "你停下 → Kwami 开口",
+        "total": "你停下 → Nexow 开口",
         "stt": "语音转文字",
         "llm": "Copilot 的第一句话",
         "tts": "文字转语音"

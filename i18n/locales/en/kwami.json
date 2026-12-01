@@ -1,10 +1,10 @@
 {
   "kwami": {
     "title": "Nexow",
-    "loading": "Waking your Kwami…",
+    "loading": "Waking your Nexow…",
     "failed": "The 3D renderer could not start here. Your settings are still saved.",
     "cpuBadge": "CPU preview",
-    "cpuTooltip": "This browser has no GPU access (WebGL2), so this is a rough software preview. Turn on hardware acceleration in your browser settings to see the real Kwami.",
+    "cpuTooltip": "This browser has no GPU access (WebGL2), so this is a rough software preview. Turn on hardware acceleration in your browser settings to see the real Nexow.",
     "cpuHint": "Software preview · your settings still apply",
     "hintClick": "Click: {action}",
     "hintDrag": "Drag to turn",
@@ -15,7 +15,7 @@
     "randomizeAll": "Randomize the whole look",
     "randomizeSection": "Randomize {section}",
     "reset": "Reset",
-    "resetTitle": "Reset everything to the default Kwami",
+    "resetTitle": "Reset everything to the default Nexow",
     "skin": "Skin style",
     "skinDesc": "The shader that paints the surface.",
     "currentSkin": "Current: {name}",
@@ -79,7 +79,7 @@
     "actions": {
       "none": "Nothing",
       "pulse": "Pulse",
-      "toggleListening": "Talk to Kwami",
+      "toggleListening": "Talk to Nexow",
       "think": "Think",
       "randomize": "Randomize"
     },
@@ -108,7 +108,7 @@
     "followEnable": "Follow the cursor",
     "stageLabel": "Nexow. Double-click or press Talk to speak; Space holds to talk, Esc interrupts.",
     "avatar": "Avatar",
-    "avatarDesc": "Which Kwami lives here",
+    "avatarDesc": "Which Nexow lives here",
     "experimental": "Experimental",
     "rendererNeedsUpdate": "Needs a newer kwami library",
     "hintTalk": "Double-click to talk",
@@ -263,7 +263,7 @@
     "voice": {
       "title": "Voice",
       "desc": "Talk to the Copilot and hear it answer",
-      "talk": "Talk to Kwami",
+      "talk": "Talk to Nexow",
       "talkToCopilot": "Talk to the Copilot",
       "end": "End the conversation",
       "hold": "Hold to talk",
@@ -272,7 +272,7 @@
       "unmute": "Unmute the microphone",
       "interrupt": "Stop voice and current action",
       "queued": "Heard you, sending when this answer is done",
-      "openKwami": "Open Kwami",
+      "openKwami": "Open Nexow",
       "endedIdle": "Nexow hung up after {minutes} quiet minutes",
       "restInChat": "The rest is in the chat.",
       "confirmOnScreen": "This needs your confirmation on screen.",
@@ -306,7 +306,7 @@
       "delivery": "Delivery",
       "systemVoice": "System voice",
       "systemDefault": "System default",
-      "sample": "Hi, I'm Kwami. Ask me about your markets, your widgets, or anything on your screen.",
+      "sample": "Hi, I'm Nexow. Ask me about your markets, your widgets, or anything on your screen.",
       "speed": "Speed",
       "language": "Language",
       "languages": {
@@ -333,7 +333,7 @@
         "pushToTalk": "Push to talk"
       },
       "bargeIn": "Interrupt by talking",
-      "bargeInDesc": "Talking over Kwami stops it",
+      "bargeInDesc": "Talking over Nexow stops it",
       "phase": {
         "off": "Press Talk to speak with the Copilot",
         "starting": "Connecting…",
@@ -383,14 +383,14 @@
       },
       "orb": {
         "label": "Nexow",
-        "open": "Open Kwami",
+        "open": "Open Nexow",
         "end": "End the conversation",
         "working": "Working: {step}",
         "drag": "Drag to move"
       },
       "dock": {
-        "start": "Talk to Kwami",
-        "end": "End the conversation with Kwami"
+        "start": "Talk to Nexow",
+        "end": "End the conversation with Nexow"
       },
       "idle": {
         "label": "Hang up after",
@@ -402,11 +402,11 @@
       "signInNeeded": "You need to sign in on screen for that.",
       "turnFailed": "That didn't work — the details are in the chat.",
       "wake": {
-        "label": "Wake word: \"Hey Kwami\"",
-        "desc": "Say \"Hey Kwami\" to start talking, without a tap. Only on this device, and only in Chrome or Edge: while it waits for the name, your browser sends what the microphone hears to its speech service.",
-        "armed": "Listening for \"Hey Kwami\".",
+        "label": "Wake word: \"Hey Nexow\"",
+        "desc": "Say \"Hey Nexow\" to start talking, without a tap. Only on this device, and only in Chrome or Edge: while it waits for the name, your browser sends what the microphone hears to its speech service.",
+        "armed": "Listening for \"Hey Nexow\".",
         "unsupported": "This browser has no speech recognition for a wake word. Use Chrome or Edge, or tap the mic in the dock.",
-        "denied": "The microphone is blocked for this site, so Kwami can't listen for its name.",
+        "denied": "The microphone is blocked for this site, so Nexow can't listen for its name.",
         "failed": "Speech recognition kept failing, so the wake word stopped. Toggle it to try again."
       },
       "sayAgain": "I didn't catch that. Please say yes or no again.",
@@ -415,7 +415,7 @@
     },
     "soul": {
       "title": "Soul",
-      "desc": "Who Kwami is when it speaks",
+      "desc": "Who Nexow is when it speaks",
       "kwamiPreset": "kwami",
       "name": "Name",
       "personality": "Personality",
@@ -449,7 +449,7 @@
     },
     "scene": {
       "title": "Scene",
-      "desc": "What sits behind Kwami",
+      "desc": "What sits behind Nexow",
       "kinds": {
         "stage": "Stage",
         "gradient": "Gradient",
@@ -477,11 +477,11 @@
     },
     "metrics": {
       "title": "Metrics",
-      "desc": "How fast Kwami answers",
+      "desc": "How fast Nexow answers",
       "clear": "Clear the metrics",
-      "empty": "Talk to Kwami to see how long each step takes.",
+      "empty": "Talk to Nexow to see how long each step takes.",
       "stages": {
-        "total": "You stop → Kwami speaks",
+        "total": "You stop → Nexow speaks",
         "stt": "Speech to text",
         "llm": "Copilot's first words",
         "tts": "Text to speech"
@@ -493,7 +493,7 @@
     "live": {
       "title": "Live",
       "open": "Live view",
-      "empty": "Talk to Kwami — every turn, and every action it takes, grows here as a tree.",
+      "empty": "Talk to Nexow — every turn, and every action it takes, grows here as a tree.",
       "failed": "The live view needs WebGL, and this browser could not start it.",
       "follow": "Follow",
       "following": "Following",

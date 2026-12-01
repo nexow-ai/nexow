@@ -626,7 +626,7 @@
           "talk": "Nexow: join and talk",
           "notes": "Nexow: take notes",
           "silent": "Nexow: listen silently",
-          "off": "Send Kwami away"
+          "off": "Send Nexow away"
         },
         "kwamiBanner": {
           "talk": "Nexow is in this call and can speak. Everyone can hear it.",
@@ -1004,7 +1004,7 @@
         },
         "copilot": {
           "title": "Copilot",
-          "body": "I'm just the welcome committee; Copilot does the heavy lifting. Ask it to build a widget, rearrange a screen or explain what it just did, and it does it right in the app. Rather talk? Its Kwami tab takes your voice."
+          "body": "I'm just the welcome committee; Copilot does the heavy lifting. Ask it to build a widget, rearrange a screen or explain what it just did, and it does it right in the app. Rather talk? Its Nexow tab takes your voice."
         },
         "marketplace": {
           "title": "Marketplace",

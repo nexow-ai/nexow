@@ -626,7 +626,7 @@
           "talk": "Nexow : rejoindre et parler",
           "notes": "Nexow : prendre des notes",
           "silent": "Nexow : écouter en silence",
-          "off": "Renvoyer Kwami"
+          "off": "Renvoyer Nexow"
         },
         "kwamiBanner": {
           "talk": "Nexow est dans cet appel et peut parler. Tout le monde l’entend.",
@@ -1003,7 +1003,7 @@
         },
         "copilot": {
           "title": "Copilot",
-          "body": "Moi, je ne suis que le comité d'accueil ; le Copilot fait le gros du travail. Demandez-lui de construire un widget, de réorganiser un écran ou d'expliquer ce qu'il vient de faire, et il le fait directement dans l'app. Vous préférez parler ? Son onglet Kwami vous écoute."
+          "body": "Moi, je ne suis que le comité d'accueil ; le Copilot fait le gros du travail. Demandez-lui de construire un widget, de réorganiser un écran ou d'expliquer ce qu'il vient de faire, et il le fait directement dans l'app. Vous préférez parler ? Son onglet Nexow vous écoute."
         },
         "marketplace": {
           "title": "Marketplace",

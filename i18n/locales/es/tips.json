@@ -425,8 +425,8 @@
         "description": "Quien administra una sala puede emitir desde Comunidad: comparte una pantalla, recibe reacciones y chat, y fija una pantalla para todos."
       },
       "kwamiVoice": {
-        "title": "Habla con Kwami",
-        "description": "El Copilot tiene una pestaña Kwami: habla y maneja la app por ti — abre paneles, mueve widgets, construye cosas — todo por voz."
+        "title": "Habla con Nexow",
+        "description": "El Copilot tiene una pestaña Nexow: habla y maneja la app por ti — abre paneles, mueve widgets, construye cosas — todo por voz."
       },
       "appLock": {
         "title": "Bloquea Nexow con un PIN",

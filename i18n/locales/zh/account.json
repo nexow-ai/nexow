@@ -626,7 +626,7 @@
           "talk": "Nexow：加入并发言",
           "notes": "Nexow：做笔记",
           "silent": "Nexow：静默旁听",
-          "off": "请 Kwami 离开"
+          "off": "请 Nexow 离开"
         },
         "kwamiBanner": {
           "talk": "Nexow 已加入通话并可以发言，所有人都能听到。",
@@ -1003,7 +1003,7 @@
         },
         "copilot": {
           "title": "Copilot",
-          "body": "我只是迎宾委员会；真正干重活的是 Copilot。让它构建小组件、整理屏幕或解释刚做了什么，它会直接在应用里完成。更想用说的？它的 Kwami 标签页能听你说话。"
+          "body": "我只是迎宾委员会；真正干重活的是 Copilot。让它构建小组件、整理屏幕或解释刚做了什么，它会直接在应用里完成。更想用说的？它的 Nexow 标签页能听你说话。"
         },
         "marketplace": {
           "title": "市场",

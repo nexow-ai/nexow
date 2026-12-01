@@ -626,12 +626,12 @@
           "talk": "Nexow: entrar e falar",
           "notes": "Nexow: tomar notas",
           "silent": "Nexow: ouvir em silêncio",
-          "off": "Dispensar o Kwami"
+          "off": "Dispensar o Nexow"
         },
         "kwamiBanner": {
-          "talk": "O Kwami está nesta chamada e pode falar. Todos o ouvem.",
-          "notes": "O Kwami está a tomar notas — esta chamada está a ser transcrita.",
-          "silent": "O Kwami está a ouvir em silêncio e a transcrever esta chamada."
+          "talk": "O Nexow está nesta chamada e pode falar. Todos o ouvem.",
+          "notes": "O Nexow está a tomar notas — esta chamada está a ser transcrita.",
+          "silent": "O Nexow está a ouvir em silêncio e a transcrever esta chamada."
         },
         "errors": {
           "unavailable": "As chamadas não estão disponíveis neste momento.",
@@ -656,7 +656,7 @@
           "incoming": "Recebida",
           "outgoing": "Efetuada",
           "group": "Chamada de grupo",
-          "withKwami": "O Kwami esteve presente",
+          "withKwami": "O Nexow esteve presente",
           "summary": "Resumo",
           "actionItems": "Tarefas",
           "callBack": "Ligar de volta",
@@ -1003,7 +1003,7 @@
         },
         "copilot": {
           "title": "Copilot",
-          "body": "Eu sou só o comitê de boas-vindas; o Copilot faz o trabalho pesado. Peça para ele criar um widget, reorganizar uma tela ou explicar o que acabou de fazer, e ele faz direto no app. Prefere falar? A aba Kwami ouve a sua voz."
+          "body": "Eu sou só o comitê de boas-vindas; o Copilot faz o trabalho pesado. Peça para ele criar um widget, reorganizar uma tela ou explicar o que acabou de fazer, e ele faz direto no app. Prefere falar? A aba Nexow ouve a sua voz."
         },
         "marketplace": {
           "title": "Marketplace",
