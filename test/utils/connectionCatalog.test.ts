@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import {
   AI_VENUE_TYPES,
   CAPABILITIES,
-  CLAUDE_KEY_VENUE_ID,
   FINANCE_CAPABILITIES,
   FINANCE_VENUE_TYPES,
   SERVICE_VENUE_TYPES,
@@ -580,10 +579,8 @@ describe('the AI tab', () => {
     expect(new Set(banners).size).toBe(banners.length)
   })
 
-  it('collects a key for every venue but Claude, whose key is the BYOK codegen key', () => {
-    expect(CLAUDE_KEY_VENUE_ID).toBe('anthropic')
-    expect(getVenue('anthropic')!.auth.fields).toEqual([])
-    for (const id of Object.keys(AI_VENUES).filter((id) => id !== 'anthropic')) {
+  it('collects a key for every AI venue, Claude included', () => {
+    for (const id of Object.keys(AI_VENUES)) {
       const keys = getVenue(id)!.auth.fields.map((f) => f.key)
       expect(keys, id).toContain('apiKey')
       expect(getVenue(id)!.links?.apiKey?.url, `${id} key portal`).toMatch(/^https:\/\//)
