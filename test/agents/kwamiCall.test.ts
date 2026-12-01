@@ -14,7 +14,7 @@ const base = { speakerId: 'u1', mode: 'talk' as const, lastKwamiSpokeAt: null, l
 
 describe('wake', () => {
   it('hears the name however the transcriber spells it', () => {
-    for (const t of ['Kwami, add a task', 'hey kuami', 'ok Quami do it']) expect(mentionsKwami(t)).toBe(true)
+    for (const t of ['Nexow, add a task', 'hey nexo', 'Kwami, add a task', 'hey kuami', 'ok Quami do it']) expect(mentionsKwami(t)).toBe(true)
     expect(mentionsKwami('we should ask Kwamin about it')).toBe(false)
     expect(mentionsKwami('nothing here')).toBe(false)
   })

@@ -181,9 +181,9 @@ const NO = new Set([
   'no lo hagas', 'ni hablar', 'no cancela', 'mejor no', 'alto', 'no espera', 'no para'
 ])
 
-/** Fillers that may wrap an answer without changing it ("yes, kwami"). */
-const ANSWER_FILLER_LEAD = /^(?:hey kwami|oye kwami|kwami)\s+/
-const ANSWER_FILLER_TRAIL = /\s+kwami$/
+/** Fillers that may wrap an answer without changing it ("yes, nexow"). */
+const ANSWER_FILLER_LEAD = /^(?:(?:hey|oye) )?(?:nexow|nexo|kwami)\s+/
+const ANSWER_FILLER_TRAIL = /\s+(?:nexow|nexo|kwami)$/
 
 /**
  * Classify a transcript heard while a confirmation is pending. The WHOLE utterance

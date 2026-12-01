@@ -97,7 +97,7 @@ describe('readBack: app actions', () => {
 
 describe('matchAnswer', () => {
   it('accepts whole-utterance yes in both languages', () => {
-    for (const said of ['yes', 'Yes!', 'yeah', 'yep', 'sure', 'ok', 'okay', 'confirm', 'do it', 'go ahead', 'send it', 'place it', 'yes please', 'yes, confirm', 'yes yes', 'kwami yes', 'yes kwami']) {
+    for (const said of ['yes', 'Yes!', 'yeah', 'yep', 'sure', 'ok', 'okay', 'confirm', 'do it', 'go ahead', 'send it', 'place it', 'yes please', 'yes, confirm', 'yes yes', 'kwami yes', 'yes kwami', 'nexow yes', 'yes nexow', 'hey nexow yes']) {
       expect(matchAnswer(said, 'en'), said).toBe('yes')
     }
     for (const said of ['sí', 'Sí.', 'si', 'vale', 'claro', 'confirmo', 'confirmar', 'adelante', 'hazlo', 'envíalo', 'sí, confirma', 'sí por favor', 'de acuerdo']) {
