@@ -621,9 +621,7 @@
         "strip": "空的面板栏仍然有菜单——右键点击那个位置即可找回按钮。",
         "toolbar": "工具栏也一样：右键点击它即可恢复你隐藏的任何操作。"
       },
-      "codegenPrivateKey": {
-        "setting": "在连接器 → AI → Claude 中，选择“私有——你的 API 密钥”。构建将在此浏览器中运行，密钥永远不会离开它。"
-      }
+      "codegenPrivateKey": {}
     }
   }
 }

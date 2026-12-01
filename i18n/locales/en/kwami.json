@@ -1,6 +1,6 @@
 {
   "kwami": {
-    "title": "Kwami",
+    "title": "Nexow",
     "loading": "Waking your Kwami…",
     "failed": "The 3D renderer could not start here. Your settings are still saved.",
     "cpuBadge": "CPU preview",
@@ -106,7 +106,7 @@
     "follow": "Cursor follow",
     "followDesc": "The blob turns to look at your pointer. While on, it replaces the spin.",
     "followEnable": "Follow the cursor",
-    "stageLabel": "Kwami. Double-click or press Talk to speak; Space holds to talk, Esc interrupts.",
+    "stageLabel": "Nexow. Double-click or press Talk to speak; Space holds to talk, Esc interrupts.",
     "avatar": "Avatar",
     "avatarDesc": "Which Kwami lives here",
     "experimental": "Experimental",
@@ -273,7 +273,7 @@
       "interrupt": "Stop voice and current action",
       "queued": "Heard you, sending when this answer is done",
       "openKwami": "Open Kwami",
-      "endedIdle": "Kwami hung up after {minutes} quiet minutes",
+      "endedIdle": "Nexow hung up after {minutes} quiet minutes",
       "restInChat": "The rest is in the chat.",
       "confirmOnScreen": "This needs your confirmation on screen.",
       "price": "About {credits} credits per minute while connected.",
@@ -352,7 +352,7 @@
         "unsupported": "Voice isn't available here",
         "noCredits": "Out of credits. Top up to keep talking",
         "transcribeFailed": "Couldn't understand that",
-        "speakFailed": "Kwami couldn't speak",
+        "speakFailed": "Nexow couldn't speak",
         "unknown": "The voice connection dropped"
       },
       "widgetConfirmOnScreen": "A widget is asking for your approval on screen.",
@@ -364,7 +364,7 @@
       "yourWidget": "new",
       "listeningChip": "Listening for yes / no",
       "surfaces": {
-        "kwami": "Kwami",
+        "kwami": "Nexow",
         "notifications": "Notifications",
         "messages": "Messages"
       },
@@ -382,7 +382,7 @@
         "zoomOut": "Zoomed out."
       },
       "orb": {
-        "label": "Kwami",
+        "label": "Nexow",
         "open": "Open Kwami",
         "end": "End the conversation",
         "working": "Working: {step}",
@@ -504,7 +504,7 @@
       "kind": {
         "group": "Exchange",
         "user": "You",
-        "assistant": "Kwami",
+        "assistant": "Nexow",
         "action": "Action",
         "search": "Search",
         "error": "Error",
@@ -522,7 +522,7 @@
         "expand": "Click to open this exchange",
         "collapse": "Click to fold this exchange",
         "you": "You asked",
-        "answer": "Kwami",
+        "answer": "Nexow",
         "took": "Took {seconds} s",
         "fold": "Fold this exchange"
       },

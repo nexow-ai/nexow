@@ -620,18 +620,18 @@
         "screen": "共享屏幕",
         "startAudio": "语音通话",
         "startVideo": "视频通话",
-        "kwami": "Kwami",
-        "kwamiMenu": "Kwami",
+        "kwami": "Nexow",
+        "kwamiMenu": "Nexow",
         "kwamiModes": {
-          "talk": "Kwami：加入并发言",
-          "notes": "Kwami：做笔记",
-          "silent": "Kwami：静默旁听",
+          "talk": "Nexow：加入并发言",
+          "notes": "Nexow：做笔记",
+          "silent": "Nexow：静默旁听",
           "off": "请 Kwami 离开"
         },
         "kwamiBanner": {
-          "talk": "Kwami 已加入通话并可以发言，所有人都能听到。",
-          "notes": "Kwami 正在做笔记——本次通话正在被转写。",
-          "silent": "Kwami 正在静默旁听并转写本次通话。"
+          "talk": "Nexow 已加入通话并可以发言，所有人都能听到。",
+          "notes": "Nexow 正在做笔记——本次通话正在被转写。",
+          "silent": "Nexow 正在静默旁听并转写本次通话。"
         },
         "errors": {
           "unavailable": "通话功能暂时不可用。",
@@ -656,7 +656,7 @@
           "incoming": "呼入",
           "outgoing": "呼出",
           "group": "群通话",
-          "withKwami": "Kwami 在场",
+          "withKwami": "Nexow 在场",
           "summary": "摘要",
           "actionItems": "待办事项",
           "callBack": "回拨",
@@ -1570,20 +1570,14 @@
         "title": "你的数据和提示词去向何处",
         "description": "两个独立的选择：由哪个 AI 处理你的提示词，以及你的工作区存储在哪里。两种组合你都可以选。",
         "privateTitle": "私有 AI——你自己的密钥",
-        "privateBody": "提示词使用你的密钥，直接从此浏览器发送到 Anthropic。我们的服务器永远看不到它们，也不会为此向你计费。",
         "platformTitle": "平台 AI——我们的密钥",
-        "platformBody": "提示词经过我们的服务器，由其使用我们的密钥调用 Anthropic，并以积分计费。",
-        "noKey": "尚未保存 Anthropic 密钥——添加之前将无法生成。",
         "keyHomeDevice": "你的密钥在此设备上静态加密，且永不离开此设备。",
         "keyHomeVault": "你的密钥加密保存在账户保险库中，以便到达你的其他设备。",
         "localTitle": "仅设备存储",
         "localBody": "你的小组件、屏幕和凭据都保存在此设备上。不会进行任何复制，因此机器人、智能体和你的其他设备都会暂停。",
         "cloudTitle": "云存储",
         "cloudBody": "你的工作区会复制到你的账户，使每台设备、机器人和智能体看到相同的内容。凭据加密存储在保险库中。",
-        "privateLimit": "私有模式让提示词不经过我们——但不会对 Anthropic 隐藏，它仍会接收并处理每个请求。",
-        "platformLimit": "平台模式意味着你的提示词文本在发往 Anthropic 的途中会经过我们的服务器。如果你在意这一点，请切换到使用自己密钥的私有模式。",
         "pinNudge": "无论选哪个，密钥的安全程度都取决于持有它的浏览器——开启应用锁，将其封在 PIN 之后。",
-        "manage": "在连接器中更改 AI",
         "manageStorage": "更改存储（隐私模式）"
       },
       "alerts": {

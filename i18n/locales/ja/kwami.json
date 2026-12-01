@@ -1,7 +1,7 @@
 {
   "kwami": {
-    "title": "Kwami",
-    "loading": "Kwamiを起こしています…",
+    "title": "Nexow",
+    "loading": "Nexowを起こしています…",
     "failed": "ここでは3Dレンダラーを起動できませんでした。設定は保存されています。",
     "cpuBadge": "CPUプレビュー",
     "cpuTooltip": "このブラウザはGPU(WebGL2)にアクセスできないため、簡易的なソフトウェアプレビューです。ブラウザ設定でハードウェアアクセラレーションを有効にすると、本物のKwamiが表示されます。",
@@ -79,7 +79,7 @@
     "actions": {
       "none": "なし",
       "pulse": "パルス",
-      "toggleListening": "Kwamiと話す",
+      "toggleListening": "Nexowと話す",
       "think": "考える",
       "randomize": "ランダム化"
     },
@@ -106,7 +106,7 @@
     "follow": "カーソル追従",
     "followDesc": "ブロブがポインターの方を向きます。オンの間は回転の代わりになります。",
     "followEnable": "カーソルを追う",
-    "stageLabel": "Kwami。ダブルクリックまたは「話す」を押して話します。Spaceを押している間は話せて、Escで中断します。",
+    "stageLabel": "Nexow。ダブルクリックまたは「話す」を押して話します。Spaceを押している間は話せて、Escで中断します。",
     "avatar": "アバター",
     "avatarDesc": "ここに住むKwami",
     "rendererNeedsUpdate": "より新しいkwamiライブラリが必要です",
@@ -262,7 +262,7 @@
     "voice": {
       "title": "音声",
       "desc": "Copilotと話して、返答を聞きます",
-      "talk": "Kwamiと話す",
+      "talk": "Nexowと話す",
       "talkToCopilot": "Copilotと話す",
       "end": "会話を終了",
       "hold": "押して話す",
@@ -271,7 +271,7 @@
       "unmute": "マイクのミュートを解除",
       "interrupt": "話を止める",
       "queued": "聞き取りました。この回答が終わったら送信します",
-      "openKwami": "Kwamiを開く",
+      "openKwami": "Nexowを開く",
       "endedIdle": "{minutes}分間静かだったため、Kwamiが通話を終了しました",
       "restInChat": "続きはチャットにあります。",
       "confirmOnScreen": "画面上での確認が必要です。",
@@ -332,7 +332,7 @@
         "pushToTalk": "押して話す"
       },
       "bargeIn": "話して割り込む",
-      "bargeInDesc": "Kwamiに重ねて話すと止まります",
+      "bargeInDesc": "Nexowに重ねて話すと止まります",
       "phase": {
         "off": "「話す」を押してCopilotと会話します",
         "starting": "接続中…",
@@ -351,7 +351,7 @@
         "unsupported": "ここでは音声を利用できません",
         "noCredits": "クレジットが不足しています。チャージして会話を続けましょう",
         "transcribeFailed": "聞き取れませんでした",
-        "speakFailed": "Kwamiが話せませんでした",
+        "speakFailed": "Nexowが話せませんでした",
         "unknown": "音声接続が切断されました"
       }
     },
@@ -391,7 +391,7 @@
     },
     "scene": {
       "title": "シーン",
-      "desc": "Kwamiの背後に置くもの",
+      "desc": "Nexowの背後に置くもの",
       "kinds": {
         "stage": "ステージ",
         "gradient": "グラデーション",
@@ -419,9 +419,9 @@
     },
     "metrics": {
       "title": "メトリクス",
-      "desc": "Kwamiの応答速度",
+      "desc": "Nexowの応答速度",
       "clear": "メトリクスをクリア",
-      "empty": "Kwamiと話すと、各ステップの所要時間が表示されます。",
+      "empty": "Nexowと話すと、各ステップの所要時間が表示されます。",
       "stages": {
         "total": "話し終わる → Kwamiが話す",
         "stt": "音声からテキスト",

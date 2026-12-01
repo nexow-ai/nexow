@@ -102,10 +102,7 @@
       "deliveredOffscreen": "已将“{topic}”转发给 {name}，但该小组件不在屏幕上，无法接收。"
     },
     "iframeTitle": "wire",
-    "aiUnavailable": "AI 服务暂时不可用——这是我们的问题，与你的积分无关（未扣费）。请稍后重试，或在连接器 → AI → Claude 中添加你自己的 Anthropic 密钥。",
     "aiInterrupted": "与 AI 的连接在其写出任何内容之前中断了。未扣费——请重试。",
-    "needCredits": "你的 AI 积分已用完。请充值或升级套餐以继续生成 Wire——或在连接器 → AI → Claude 中添加你自己的 Anthropic 密钥。",
-    "needAuth": "登录后才能使用平台积分生成 Wire——或在连接器 → AI → Claude 中添加你自己的 Anthropic 密钥。",
     "wiredCount": "已连线 {count} 项 | 已连线 {count} 项",
     "nothingWiredYet": "还没有任何连线",
     "addWiring": "添加 Wire",

@@ -620,18 +620,18 @@
         "screen": "Partager l’écran",
         "startAudio": "Appel vocal",
         "startVideo": "Appel vidéo",
-        "kwami": "Kwami",
-        "kwamiMenu": "Kwami",
+        "kwami": "Nexow",
+        "kwamiMenu": "Nexow",
         "kwamiModes": {
-          "talk": "Kwami : rejoindre et parler",
-          "notes": "Kwami : prendre des notes",
-          "silent": "Kwami : écouter en silence",
+          "talk": "Nexow : rejoindre et parler",
+          "notes": "Nexow : prendre des notes",
+          "silent": "Nexow : écouter en silence",
           "off": "Renvoyer Kwami"
         },
         "kwamiBanner": {
-          "talk": "Kwami est dans cet appel et peut parler. Tout le monde l’entend.",
-          "notes": "Kwami prend des notes — cet appel est transcrit.",
-          "silent": "Kwami écoute en silence et transcrit cet appel."
+          "talk": "Nexow est dans cet appel et peut parler. Tout le monde l’entend.",
+          "notes": "Nexow prend des notes — cet appel est transcrit.",
+          "silent": "Nexow écoute en silence et transcrit cet appel."
         },
         "errors": {
           "unavailable": "Les appels ne sont pas disponibles pour le moment.",
@@ -656,7 +656,7 @@
           "incoming": "Entrant",
           "outgoing": "Sortant",
           "group": "Appel de groupe",
-          "withKwami": "Kwami était présent",
+          "withKwami": "Nexow était présent",
           "summary": "Résumé",
           "actionItems": "Actions à suivre",
           "callBack": "Rappeler",
@@ -1570,20 +1570,14 @@
         "title": "Où vont vos données et vos prompts",
         "description": "Deux choix distincts : quelle IA traite vos prompts, et où votre espace de travail est stocké. Vous pouvez choisir n'importe quelle combinaison.",
         "privateTitle": "IA privée — votre propre clé",
-        "privateBody": "Les prompts vont directement de ce navigateur vers Anthropic avec votre clé. Nos serveurs ne les voient jamais et ne vous les facturent jamais.",
         "platformTitle": "IA de la plateforme — notre clé",
-        "platformBody": "Les prompts transitent par notre serveur, qui appelle Anthropic avec notre clé et mesure le coût en crédits.",
-        "noKey": "Aucune clé Anthropic enregistrée — la génération ne fonctionnera pas tant que vous n'en aurez pas ajouté une.",
         "keyHomeDevice": "Votre clé est chiffrée au repos sur cet appareil et ne le quitte jamais.",
         "keyHomeVault": "Votre clé est chiffrée dans le coffre de votre compte pour atteindre vos autres appareils.",
         "localTitle": "Stockage sur l'appareil uniquement",
         "localBody": "Vos widgets, écrans et identifiants vivent sur cet appareil. Rien n'est répliqué, donc les bots, les agents et vos autres appareils sont en pause.",
         "cloudTitle": "Stockage cloud",
         "cloudBody": "Votre espace de travail est répliqué sur votre compte pour que chaque appareil, bot et agent voie la même chose. Les identifiants sont stockés chiffrés dans le coffre.",
-        "privateLimit": "Le mode privé garde les prompts à l'écart de nos serveurs — il ne les cache pas à Anthropic, qui reçoit et traite toujours chaque requête.",
-        "platformLimit": "Le mode plateforme signifie que le texte de votre prompt passe par notre serveur en route vers Anthropic. Passez en mode privé avec votre propre clé si cela compte pour vous.",
         "pinNudge": "Quel que soit votre choix, la clé n'est aussi sûre que le navigateur qui la détient — activez App Lock pour la protéger derrière un code PIN.",
-        "manage": "Changer l'IA dans Connecteurs",
         "manageStorage": "Changer le stockage (mode confidentialité)"
       },
       "alerts": {

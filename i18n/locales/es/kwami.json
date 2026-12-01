@@ -1,6 +1,6 @@
 {
   "kwami": {
-    "title": "Kwami",
+    "title": "Nexow",
     "loading": "Despertando a tu Kwami…",
     "failed": "El renderizador 3D no ha podido arrancar aquí. Tus ajustes siguen guardados.",
     "cpuBadge": "Vista por CPU",
@@ -106,7 +106,7 @@
     "follow": "Seguir el cursor",
     "followDesc": "El blob se gira para mirar tu puntero. Mientras está activo, sustituye al giro.",
     "followEnable": "Seguir el cursor",
-    "stageLabel": "Kwami. Haz doble clic o pulsa Hablar; mantén Espacio para hablar y Esc para interrumpir.",
+    "stageLabel": "Nexow. Haz doble clic o pulsa Hablar; mantén Espacio para hablar y Esc para interrumpir.",
     "avatar": "Avatar",
     "avatarDesc": "Qué Kwami vive aquí",
     "experimental": "Experimental",
@@ -273,7 +273,7 @@
       "interrupt": "Detener voz y acción actual",
       "queued": "Te he oído, lo envío cuando termine esta respuesta",
       "openKwami": "Abrir Kwami",
-      "endedIdle": "Kwami colgó tras {minutes} minutos en silencio",
+      "endedIdle": "Nexow colgó tras {minutes} minutos en silencio",
       "restInChat": "El resto está en el chat.",
       "confirmOnScreen": "Esto necesita tu confirmación en pantalla.",
       "price": "Unos {credits} créditos por minuto mientras estés conectado.",
@@ -352,7 +352,7 @@
         "unsupported": "La voz no está disponible aquí",
         "noCredits": "Sin créditos. Recarga para seguir hablando",
         "transcribeFailed": "No te he entendido",
-        "speakFailed": "Kwami no pudo hablar",
+        "speakFailed": "Nexow no pudo hablar",
         "unknown": "Se cortó la conexión de voz"
       },
       "widgetConfirmOnScreen": "Un widget pide tu aprobación en pantalla.",
@@ -364,7 +364,7 @@
       "yourWidget": "nuevo",
       "listeningChip": "Escuchando sí / no",
       "surfaces": {
-        "kwami": "Kwami",
+        "kwami": "Nexow",
         "notifications": "Notificaciones",
         "messages": "Mensajes"
       },
@@ -382,7 +382,7 @@
         "zoomOut": "Alejado."
       },
       "orb": {
-        "label": "Kwami",
+        "label": "Nexow",
         "open": "Abrir Kwami",
         "end": "Terminar la conversación",
         "working": "Trabajando: {step}",
@@ -504,7 +504,7 @@
       "kind": {
         "group": "Intercambio",
         "user": "Tú",
-        "assistant": "Kwami",
+        "assistant": "Nexow",
         "action": "Acción",
         "search": "Búsqueda",
         "error": "Error",
@@ -522,7 +522,7 @@
         "expand": "Clic para abrir este intercambio",
         "collapse": "Clic para plegar este intercambio",
         "you": "Preguntaste",
-        "answer": "Kwami",
+        "answer": "Nexow",
         "took": "Tardó {seconds} s",
         "fold": "Plegar este intercambio"
       },

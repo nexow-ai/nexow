@@ -1,6 +1,6 @@
 {
   "kwami": {
-    "title": "Kwami",
+    "title": "Nexow",
     "loading": "Acordando seu Kwami…",
     "failed": "O renderizador 3D não pôde iniciar aqui. Suas configurações continuam salvas.",
     "cpuBadge": "Prévia na CPU",
@@ -106,7 +106,7 @@
     "follow": "Seguir o cursor",
     "followDesc": "O blob gira para olhar o seu ponteiro. Enquanto ativo, substitui o giro.",
     "followEnable": "Seguir o cursor",
-    "stageLabel": "Kwami. Dê um clique duplo ou pressione Falar para conversar; Space segura para falar, Esc interrompe.",
+    "stageLabel": "Nexow. Dê um clique duplo ou pressione Falar para conversar; Space segura para falar, Esc interrompe.",
     "avatar": "Avatar",
     "avatarDesc": "Qual Kwami mora aqui",
     "rendererNeedsUpdate": "Requer uma biblioteca kwami mais recente",

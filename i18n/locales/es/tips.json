@@ -658,7 +658,7 @@
         "toolbar": "Lo mismo con la barra de herramientas: clic derecho para recuperar cualquier acción que ocultaste."
       },
       "codegenPrivateKey": {
-        "setting": "En Conectores → IA → Claude, elige Privado — tu clave de API. Los builds se ejecutan en este navegador y la clave nunca sale de él."
+        "setting": "Añade tu propia clave de API en Conectores → IA y elige uno de sus modelos en el selector de modelos del constructor. Así las compilaciones se ejecutan en este navegador y la clave nunca sale de él."
       },
       "widgetAppTabs": {
         "tabs": "Abre un widget y mira sus pestañas: Docs, Código, Wires, Stats, Backend y Datos."
@@ -673,7 +673,7 @@
         "rooms": "Abre una sala en Comunidad: quien la administra encuentra ahí Emitir en directo."
       },
       "kwamiVoice": {
-        "talk": "Kwami vive en una pestaña del Copilot. Ábrela y simplemente habla."
+        "talk": "Nexow vive en una pestaña del Copilot. Ábrela y simplemente habla."
       },
       "appLock": {
         "lock": "El Bloqueo de la app está en la pestaña Seguridad."

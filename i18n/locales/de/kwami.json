@@ -1,6 +1,6 @@
 {
   "kwami": {
-    "title": "Kwami",
+    "title": "Nexow",
     "loading": "Dein Kwami wacht auf …",
     "failed": "Der 3D-Renderer konnte hier nicht gestartet werden. Deine Einstellungen sind weiterhin gespeichert.",
     "cpuBadge": "CPU-Vorschau",
@@ -106,7 +106,7 @@
     "follow": "Cursor folgen",
     "followDesc": "Der Blob dreht sich zu deinem Zeiger. Solange aktiv, ersetzt das die Drehung.",
     "followEnable": "Dem Cursor folgen",
-    "stageLabel": "Kwami. Doppelklick oder Sprechen drücken, um zu reden; Leertaste gedrückt halten zum Sprechen, Esc unterbricht.",
+    "stageLabel": "Nexow. Doppelklick oder Sprechen drücken, um zu reden; Leertaste gedrückt halten zum Sprechen, Esc unterbricht.",
     "avatar": "Avatar",
     "avatarDesc": "Welches Kwami hier lebt",
     "rendererNeedsUpdate": "Benötigt eine neuere kwami-Bibliothek",
@@ -271,8 +271,8 @@
       "unmute": "Mikrofon einschalten",
       "interrupt": "Sprechen stoppen",
       "queued": "Verstanden, wird gesendet, sobald diese Antwort fertig ist",
-      "openKwami": "Kwami öffnen",
-      "endedIdle": "Kwami hat nach {minutes} ruhigen Minuten aufgelegt",
+      "openKwami": "Nexow öffnen",
+      "endedIdle": "Nexow hat nach {minutes} ruhigen Minuten aufgelegt",
       "restInChat": "Den Rest findest du im Chat.",
       "confirmOnScreen": "Das braucht deine Bestätigung auf dem Bildschirm.",
       "price": "Etwa {credits} Credits pro Minute, solange du verbunden bist.",
@@ -351,7 +351,7 @@
         "unsupported": "Sprache ist hier nicht verfügbar",
         "noCredits": "Keine Credits mehr. Lade auf, um weiterzusprechen",
         "transcribeFailed": "Das habe ich nicht verstanden",
-        "speakFailed": "Kwami konnte nicht sprechen",
+        "speakFailed": "Nexow konnte nicht sprechen",
         "unknown": "Die Sprachverbindung ist abgebrochen"
       }
     },

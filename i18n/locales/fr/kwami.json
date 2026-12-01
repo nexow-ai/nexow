@@ -1,6 +1,6 @@
 {
   "kwami": {
-    "title": "Kwami",
+    "title": "Nexow",
     "loading": "Réveil de votre Kwami…",
     "failed": "Le moteur de rendu 3D n'a pas pu démarrer ici. Vos réglages sont toujours enregistrés.",
     "cpuBadge": "Aperçu CPU",
@@ -106,7 +106,7 @@
     "follow": "Suivi du curseur",
     "followDesc": "Le blob se tourne pour regarder votre pointeur. Activé, il remplace la rotation.",
     "followEnable": "Suivre le curseur",
-    "stageLabel": "Kwami. Double-cliquez ou appuyez sur Parler pour vous exprimer ; Espace maintenu pour parler, Échap pour interrompre.",
+    "stageLabel": "Nexow. Double-cliquez ou appuyez sur Parler pour vous exprimer ; Espace maintenu pour parler, Échap pour interrompre.",
     "avatar": "Avatar",
     "avatarDesc": "Quel Kwami vit ici",
     "rendererNeedsUpdate": "Nécessite une version plus récente de la bibliothèque kwami",
@@ -272,7 +272,7 @@
       "interrupt": "Arrêter de parler",
       "queued": "Bien reçu, envoi dès que cette réponse est terminée",
       "openKwami": "Ouvrir Kwami",
-      "endedIdle": "Kwami a raccroché après {minutes} minutes de silence",
+      "endedIdle": "Nexow a raccroché après {minutes} minutes de silence",
       "restInChat": "Le reste est dans le chat.",
       "confirmOnScreen": "Cela nécessite votre confirmation à l'écran.",
       "price": "Environ {credits} crédits par minute pendant la connexion.",
@@ -351,7 +351,7 @@
         "unsupported": "La voix n'est pas disponible ici",
         "noCredits": "Crédits épuisés. Rechargez pour continuer à parler",
         "transcribeFailed": "Impossible de comprendre",
-        "speakFailed": "Kwami n'a pas pu parler",
+        "speakFailed": "Nexow n'a pas pu parler",
         "unknown": "La connexion vocale a été interrompue"
       }
     },

@@ -620,18 +620,18 @@
         "screen": "Share screen",
         "startAudio": "Voice call",
         "startVideo": "Video call",
-        "kwami": "Kwami",
-        "kwamiMenu": "Kwami",
+        "kwami": "Nexow",
+        "kwamiMenu": "Nexow",
         "kwamiModes": {
-          "talk": "Kwami: join and talk",
-          "notes": "Kwami: take notes",
-          "silent": "Kwami: listen silently",
+          "talk": "Nexow: join and talk",
+          "notes": "Nexow: take notes",
+          "silent": "Nexow: listen silently",
           "off": "Send Kwami away"
         },
         "kwamiBanner": {
-          "talk": "Kwami is in this call and can speak. Everyone can hear it.",
-          "notes": "Kwami is taking notes — this call is being transcribed.",
-          "silent": "Kwami is listening silently and transcribing this call."
+          "talk": "Nexow is in this call and can speak. Everyone can hear it.",
+          "notes": "Nexow is taking notes — this call is being transcribed.",
+          "silent": "Nexow is listening silently and transcribing this call."
         },
         "errors": {
           "unavailable": "Calls aren't available right now.",
@@ -656,7 +656,7 @@
           "incoming": "Incoming",
           "outgoing": "Outgoing",
           "group": "Group call",
-          "withKwami": "Kwami was there",
+          "withKwami": "Nexow was there",
           "summary": "Summary",
           "actionItems": "Action items",
           "callBack": "Call back",
@@ -904,7 +904,8 @@
       },
       "areaBackends": "Backends",
       "emptyBackends": "No backend usage yet — AI spend from your deployed widget backends will appear here.",
-      "kindBackend": "Backend"
+      "kindBackend": "Backend",
+      "kindMedia": "Image & video"
     },
     "viewProfile": "View your profile",
     "onboarding": {
@@ -1597,20 +1598,20 @@
         "title": "Where your data and prompts go",
         "description": "Two separate choices: which AI processes your prompts, and where your workspace is stored. You can pick either combination.",
         "privateTitle": "Private AI — your own key",
-        "privateBody": "Prompts go straight from this browser to Anthropic using your key. Our servers never see them and never bill you for them.",
+        "privateBody": "Prompts go straight from this browser to the provider whose key you picked. Our servers never see them and never bill you for them.",
         "platformTitle": "Platform AI — our key",
-        "platformBody": "Prompts pass through our server, which calls Anthropic with our key and meters the cost in credits.",
-        "noKey": "No Anthropic key saved yet — generation will not run until you add one.",
+        "platformBody": "Prompts pass through our server, which calls the model on our account and meters the cost in credits.",
+        "noKey": "The model you picked needs its API key on this device — add it in Connectors → AI.",
         "keyHomeDevice": "Your key is encrypted at rest on this device and never leaves it.",
         "keyHomeVault": "Your key is encrypted in your account vault so it reaches your other devices.",
         "localTitle": "Device-only storage",
         "localBody": "Your widgets, screens and credentials live on this device. Nothing replicates, so bots, agents and your other devices are paused.",
         "cloudTitle": "Cloud storage",
         "cloudBody": "Your workspace replicates to your account so every device, bot and agent sees the same thing. Credentials are stored encrypted in the vault.",
-        "privateLimit": "Private mode keeps prompts away from us — it does not hide them from Anthropic, who still receives and processes every request.",
-        "platformLimit": "Platform mode means your prompt text passes through our server on its way to Anthropic. Switch to private mode with your own key if that matters to you.",
+        "privateLimit": "Your own key keeps prompts away from us — it does not hide them from the model provider, who still receives and processes every request.",
+        "platformLimit": "Nexow models mean your prompt text passes through our server on its way to the model provider. Pick a model on your own key if that matters to you.",
         "pinNudge": "Whichever you pick, the key is only as safe as the browser holding it — turn on App Lock to seal it behind a PIN.",
-        "manage": "Change the AI in Connectors",
+        "manage": "Manage model keys in Connectors",
         "manageStorage": "Change storage (Privacy mode)"
       },
       "alerts": {

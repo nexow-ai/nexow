@@ -620,18 +620,18 @@
         "screen": "Bildschirm teilen",
         "startAudio": "Sprachanruf",
         "startVideo": "Videoanruf",
-        "kwami": "Kwami",
-        "kwamiMenu": "Kwami",
+        "kwami": "Nexow",
+        "kwamiMenu": "Nexow",
         "kwamiModes": {
-          "talk": "Kwami: beitreten und sprechen",
-          "notes": "Kwami: Notizen machen",
-          "silent": "Kwami: still zuhören",
-          "off": "Kwami wegschicken"
+          "talk": "Nexow: beitreten und sprechen",
+          "notes": "Nexow: Notizen machen",
+          "silent": "Nexow: still zuhören",
+          "off": "Nexow wegschicken"
         },
         "kwamiBanner": {
-          "talk": "Kwami ist in diesem Anruf und kann sprechen. Alle hören es.",
-          "notes": "Kwami macht Notizen — dieser Anruf wird transkribiert.",
-          "silent": "Kwami hört still zu und transkribiert diesen Anruf."
+          "talk": "Nexow ist in diesem Anruf und kann sprechen. Alle hören es.",
+          "notes": "Nexow macht Notizen — dieser Anruf wird transkribiert.",
+          "silent": "Nexow hört still zu und transkribiert diesen Anruf."
         },
         "errors": {
           "unavailable": "Anrufe sind gerade nicht verfügbar.",
@@ -656,7 +656,7 @@
           "incoming": "Eingehend",
           "outgoing": "Ausgehend",
           "group": "Gruppenanruf",
-          "withKwami": "Kwami war dabei",
+          "withKwami": "Nexow war dabei",
           "summary": "Zusammenfassung",
           "actionItems": "Aufgaben",
           "callBack": "Zurückrufen",
@@ -1570,20 +1570,14 @@
         "title": "Wohin deine Daten und Prompts gehen",
         "description": "Zwei getrennte Entscheidungen: welche KI deine Prompts verarbeitet und wo dein Arbeitsbereich gespeichert wird. Du kannst jede Kombination wählen.",
         "privateTitle": "Private KI – dein eigener Schlüssel",
-        "privateBody": "Prompts gehen direkt von diesem Browser an Anthropic, mit deinem Schlüssel. Unsere Server sehen sie nie und berechnen sie dir nie.",
         "platformTitle": "Plattform-KI – unser Schlüssel",
-        "platformBody": "Prompts laufen über unseren Server, der Anthropic mit unserem Schlüssel aufruft und die Kosten in Credits misst.",
-        "noKey": "Noch kein Anthropic-Schlüssel gespeichert – die Generierung läuft erst, wenn du einen hinzufügst.",
         "keyHomeDevice": "Dein Schlüssel ist auf diesem Gerät im Ruhezustand verschlüsselt und verlässt es nie.",
         "keyHomeVault": "Dein Schlüssel ist in deinem Konto-Tresor verschlüsselt, damit er deine anderen Geräte erreicht.",
         "localTitle": "Speicherung nur auf dem Gerät",
         "localBody": "Deine Widgets, Bildschirme und Zugangsdaten liegen auf diesem Gerät. Nichts wird repliziert, daher pausieren Bots, Agents und deine anderen Geräte.",
         "cloudTitle": "Cloud-Speicher",
         "cloudBody": "Dein Arbeitsbereich wird in dein Konto repliziert, damit jedes Gerät, jeder Bot und jeder Agent dasselbe sieht. Zugangsdaten werden verschlüsselt im Tresor gespeichert.",
-        "privateLimit": "Der Privatmodus hält Prompts von uns fern – er verbirgt sie nicht vor Anthropic, das weiterhin jede Anfrage erhält und verarbeitet.",
-        "platformLimit": "Im Plattformmodus läuft dein Prompt-Text auf dem Weg zu Anthropic über unseren Server. Wechsle zum Privatmodus mit deinem eigenen Schlüssel, wenn dir das wichtig ist.",
         "pinNudge": "Egal, wofür du dich entscheidest: Der Schlüssel ist nur so sicher wie der Browser, der ihn hält – aktiviere App Lock, um ihn hinter einer PIN zu versiegeln.",
-        "manage": "KI unter Verbindungen ändern",
         "manageStorage": "Speicher ändern (Privatmodus)"
       },
       "alerts": {
