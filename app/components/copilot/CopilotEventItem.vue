@@ -164,7 +164,7 @@ const errorText = computed(() => {
       </div>
 
       <!-- Sign in / add API key -->
-      <WidgetsAiGateBanner v-else-if="event.type === 'auth_gate'" class="w-full" />
+      <WidgetsAiGateBanner v-else-if="event.type === 'auth_gate'" surface="copilot" class="w-full" />
 
       <!-- Interrupted (page reloaded mid-run): widgets finish in the background -->
       <div v-else-if="event.type === 'interrupted'" class="rounded-md border border-default bg-elevated/40 px-2 py-1.5 text-xs text-muted">

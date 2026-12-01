@@ -280,9 +280,10 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   // device the account owns from independently announcing the same new phone.
   'nexow-devices-seen-at',
   'nexow-widget-chat-prefs',
-  'nexow-ai-mode',
-  'nexow-ai-model',
-  'nexow-copilot-model',
+  // Settings → General default models (text / image / video), see useAiModel.
+  'nexow-ai-default-text',
+  'nexow-ai-default-image',
+  'nexow-ai-default-video',
   'nexow-copilot-prefs',
   'nexow-copilot-crt',
   'nexow-copilot-active',

@@ -50,12 +50,12 @@ import { abortAllAgentRuns } from '~/widgets/apps/runControllers'
 
 /**
  * Blank the places decrypted secrets outlive their cache, and stop everything still
- * acting on the user's behalf: useApiKey holds the BYOK key in a module ref,
- * useConnections holds credential maps in its store, the data hub holds open venue
+ * acting on the user's behalf: useConnections holds credential maps (model keys
+ * included) in its store, the data hub holds open venue
  * streams, and the two agentic loops (Copilot turns, agent Test runs) keep streaming
  * to the model provider and calling tools. Emptying the vault caches touches none of
  * them — all were filled or started while unlocked and none re-check until asked.
- * Locking without this leaves the keys one `useApiKey().apiKey` away, venue sockets
+ * Locking without this leaves the keys one `runtimeConnFor()` away, venue sockets
  * streaming, and tool calls landing, in a tab that is supposedly sealed.
  *
  * Synchronous on purpose. An earlier version awaited `useConnections()
@@ -85,7 +85,6 @@ function dropPlaintextConsumers(): void {
     }
   }
   try {
-    useApiKey().reloadFromStorage()
     useConnections().stripCredentialsForLock()
   } catch (err) {
     console.warn('[nexow] could not clear decrypted secrets after locking', err)
@@ -104,7 +103,6 @@ function dropPlaintextConsumers(): void {
  */
 async function rehydrateAfterUnlock(): Promise<void> {
   try {
-    useApiKey().reloadFromStorage()
     await useConnections().reloadFromStorage()
     // TOKEN_REFRESHED / registerActive while locked could not re-seal (writers
     // fail fast). Catch the banked switcher copy up to the live session before

@@ -14,14 +14,14 @@
 //
 //   NEXOW_LIVE=1 NEXOW_SPEED_TEST=1 NEXOW_SPEED_OUT=/some/dir \
 //   NEXOW_WIDGET_APPS_ENGINE=node NUXT_WIDGET_APPS_SIGNING_KEY=test \
-//   NUXT_ANTHROPIC_API_KEY=$(grep -m1 ^NUXT_ANTHROPIC_API_KEY= .env | cut -d= -f2-) \
+//   NUXT_OPENROUTER_API_KEY=$(grep -m1 ^NUXT_OPENROUTER_API_KEY= .env | cut -d= -f2-) \
 //     bunx vitest run test/live/live-buildSpeed.test.ts
 //
 // NEXOW_SPEED_BUDGET_USD overrides the stop (default 15). NEXOW_SPEED_SETTINGS and
 // NEXOW_SPEED_PROMPTS are comma lists that narrow the matrix by id.
 
 import { describe, it } from 'vitest'
-import Anthropic from '@anthropic-ai/sdk'
+import { platformClient } from '~~/server/utils/platformAi'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -42,7 +42,7 @@ import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import { LIVE } from './liveHelpers'
 
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome'
-const KEY = process.env.NUXT_ANTHROPIC_API_KEY
+const KEY = process.env.NUXT_OPENROUTER_API_KEY
 const CAN_RUN = LIVE && process.env.NEXOW_SPEED_TEST === '1' && !!KEY && existsSync(CHROME)
 const BUDGET_USD = Number(process.env.NEXOW_SPEED_BUDGET_USD || 15)
 const OUT = process.env.NEXOW_SPEED_OUT || mkdtempSync(join(tmpdir(), 'nexow-speed-'))
@@ -112,7 +112,7 @@ interface Result {
 let spentUsd = 0
 
 async function runOne(prompt: Prompt, setting: Setting): Promise<Result> {
-  const client = new Anthropic({ apiKey: KEY })
+  const client = platformClient(KEY!)
   const previous = prompt.code ? { code: prompt.code } : { code: '' }
   const seed = versionFiles(previous)
   const draft = createRepoDraft(seed)

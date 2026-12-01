@@ -825,7 +825,7 @@ function onSwapBoxes(sourceId: string, targetId: string) {
   />
 
   <!-- Mounted only while open: closing unmounts it, which stops its poll. -->
-  <DashboardHiggsfieldGenerateModal
+  <DashboardAiGenerateModal
     v-if="higgsfieldOpen"
     v-model:open="higgsfieldOpen"
     @generated="onHiggsfieldGenerated"

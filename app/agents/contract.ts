@@ -10,6 +10,7 @@
 // radial UI, and (later) codegen/runtime without import cycles — same discipline as
 // app/bots/contract.ts. Keep it side-effect-free and unit-testable (no crypto/Date;
 // callers pass `id`/`now` in).
+import { isNexowModel, normalizeModelId } from '~/ai/models'
 
 /** The six harness pieces that orbit the central agent icon (array order = ring order). */
 export type HarnessKey = 'model' | 'memory' | 'skills' | 'tools' | 'knowledge' | 'triggers'
@@ -58,19 +59,10 @@ export interface Agent {
   updatedAt: number
 }
 
-/** Models the Model harness can pick (latest Claude family). */
-export const AGENT_MODELS = [
-  'claude-opus-4-8',
-  'claude-sonnet-5',
-  'claude-haiku-4-5',
-  'claude-fable-5'
-] as const
-export type AgentModel = (typeof AGENT_MODELS)[number]
-
-/** Whether an id is a model the Agents runner offers — guards a body-supplied model on the
- *  platform run route so a caller can't pin an arbitrary/expensive model. */
-export function isAgentModel(id: string): id is AgentModel {
-  return (AGENT_MODELS as readonly string[]).includes(id)
+/** Whether an id is a model the Agents runner offers (the shared catalog) — guards a
+ *  body-supplied model on the platform run route so a caller can't pin an arbitrary one. */
+export function isAgentModel(id: string): boolean {
+  return isNexowModel(normalizeModelId(id))
 }
 
 /** Trigger cadences the Triggers harness can pick (mirrors bot schedules + manual). */

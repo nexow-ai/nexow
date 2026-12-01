@@ -621,9 +621,7 @@
         "strip": "Une barre de panneaux vide a quand même un menu — clic droit à cet endroit pour ramener les boutons.",
         "toolbar": "Pareil pour la barre d'outils : clic droit dessus pour restaurer toute action masquée."
       },
-      "codegenPrivateKey": {
-        "setting": "Dans Connecteurs → IA → Claude, choisissez Privé — votre clé API. Les constructions s'exécutent alors dans ce navigateur et la clé ne le quitte jamais."
-      }
+      "codegenPrivateKey": {}
     }
   }
 }

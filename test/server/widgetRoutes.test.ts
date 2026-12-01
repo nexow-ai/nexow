@@ -29,7 +29,7 @@ const rpc = vi.hoisted(() => ({
   result: { data: true as unknown, error: null as { message: string } | null }
 }))
 
-const cfgState = vi.hoisted(() => ({ runtimeConfig: { anthropicApiKey: 'sk-test' } as Record<string, unknown> }))
+const cfgState = vi.hoisted(() => ({ runtimeConfig: { openrouterApiKey: 'sk-test' } as Record<string, unknown> }))
 
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => cfgState.runtimeConfig
@@ -120,7 +120,7 @@ beforeEach(() => {
   sdk.createArgs = undefined
   sdk.throwOnCreate = null
   sdk.text = '{"description":"A BTC ticker","category":"markets","tags":["btc","price"]}'
-  cfgState.runtimeConfig = { anthropicApiKey: 'sk-test' }
+  cfgState.runtimeConfig = { openrouterApiKey: 'sk-test' }
 })
 
 describe('POST /api/widgets/cancel', () => {
@@ -252,14 +252,14 @@ describe('POST /api/widgets/meta', () => {
 
   it('500s when the deployment has no Anthropic key, before opening a gate', async () => {
     cfgState.runtimeConfig = {}
-    const savedEnv = process.env.ANTHROPIC_API_KEY
-    delete process.env.ANTHROPIC_API_KEY
+    const savedEnv = process.env.NUXT_OPENROUTER_API_KEY
+    delete process.env.NUXT_OPENROUTER_API_KEY
     try {
       bodyToReturn = { title: 'BTC ticker' }
       await expect(meta(event())).rejects.toMatchObject({ statusCode: 500 })
       expect(gateState.opened).toHaveLength(0)
     } finally {
-      if (savedEnv !== undefined) process.env.ANTHROPIC_API_KEY = savedEnv
+      if (savedEnv !== undefined) process.env.NUXT_OPENROUTER_API_KEY = savedEnv
     }
   })
 })

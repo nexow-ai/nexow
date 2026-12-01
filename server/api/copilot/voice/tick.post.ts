@@ -14,7 +14,7 @@ import type { Json } from '../../../../app/types/database.types'
 
 export default defineEventHandler(async (event) => {
   const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to talk to Kwami' })
+  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to talk to Nexow' })
 
   const parsed = validateVoiceTickBody(await readBody(event))
   if (!parsed.ok) throw createError({ statusCode: 400, statusMessage: parsed.message })

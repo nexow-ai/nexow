@@ -188,6 +188,24 @@ export async function widgetTradeConsent(
   }
 }
 
+/** The owner's model pick per declared agent (WidgetRecord.agentModels). Never cached,
+ *  like the trade consent: a change applies to the very next run. A failed read is {}. */
+export async function widgetAgentModels(
+  supabase: AnyClient,
+  deployment: Pick<DeploymentRow, 'deployer_id' | 'widget_id'>
+): Promise<Record<string, string>> {
+  if (!deployment.widget_id) return {}
+  const { data, error } = await appTable<{ models: unknown }>(supabase, 'user_docs')
+    .select('models:data->agentModels')
+    .eq('user_id', deployment.deployer_id)
+    .eq('collection', 'widget')
+    .eq('doc_id', deployment.widget_id)
+    .eq('deleted', false)
+    .maybeSingle()
+  const models = (error ? null : (data as { models?: unknown } | null)?.models) ?? {}
+  return typeof models === 'object' && !Array.isArray(models) ? models as Record<string, string> : {}
+}
+
 // ── limits ───────────────────────────────────────────────────────────────────
 
 /** The limits snapshotted on the row, falling back to the plan registry per field so a

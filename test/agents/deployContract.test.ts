@@ -98,7 +98,8 @@ describe('validateAgentDeploySpec', () => {
     expect(res.ok).toBe(true)
     if (res.ok) {
       expect(res.spec.agentId).toBe(AGENT_ID)
-      expect(res.spec.model).toBe('claude-sonnet-5')
+      // A legacy Claude id runs on its family's catalog slug.
+      expect(res.spec.model).toBe('anthropic/claude-sonnet-5.5')
       expect(res.spec.cadence).toBe('1h')
       expect(res.spec.tools.grants.market).toBe(true)
     }
@@ -118,7 +119,7 @@ describe('validateAgentDeploySpec', () => {
 
   it('falls back to the default model and rejects an unknown cadence', () => {
     const res = validateAgentDeploySpec(validInput({ model: 'gpt-99' }))
-    expect(res.ok && res.spec.model === 'claude-sonnet-5').toBe(true)
+    expect(res.ok && res.spec.model === 'anthropic/claude-haiku-5.5').toBe(true)
     expect(validateAgentDeploySpec(validInput({ cadence: '7m' })).ok).toBe(false)
   })
 
@@ -157,7 +158,7 @@ describe('buildDeploySpec', () => {
     // tools harness stays disabled
     const spec = buildDeploySpec(a)
     expect(spec.cadence).toBe('4h')
-    expect(spec.model).toBe('claude-haiku-4-5')
+    expect(spec.model).toBe('anthropic/claude-haiku-5.5')
     expect(Object.values(spec.tools.grants).every((v) => v === false)).toBe(true)
     expect(spec.memoryEnabled).toBe(false)
   })

@@ -25,7 +25,7 @@ type UsageArea = 'widgets' | 'backends' | 'copilot' | 'phones'
 // bots and agents wrote before they were converted, plus a PC widget's metered machine
 // time (`vm`) — all server-side resource spend, one tab.
 const AREA_KINDS: Record<UsageArea, UsageEvent['kind'][]> = {
-  widgets: ['widget', 'link', 'title'],
+  widgets: ['widget', 'link', 'title', 'media'],
   backends: ['widget-app', 'bot', 'agent', 'vm'],
   copilot: ['copilot'],
   phones: ['phone']
@@ -61,7 +61,8 @@ const KIND_ICON: Record<UsageEvent['kind'], string> = {
   'widget-app': BACKEND_ICON,
   copilot: COPILOT_ICON,
   vm: 'i-lucide-monitor',
-  phone: 'i-lucide-smartphone'
+  phone: 'i-lucide-smartphone',
+  media: 'i-lucide-image'
 }
 
 const KIND_LABEL: Record<UsageEvent['kind'], string> = {
@@ -73,7 +74,8 @@ const KIND_LABEL: Record<UsageEvent['kind'], string> = {
   'widget-app': 'account.usage.kindBackend',
   copilot: 'account.usage.areaCopilot',
   vm: 'account.usage.kindVm',
-  phone: 'account.usage.kindPhone'
+  phone: 'account.usage.kindPhone',
+  media: 'account.usage.kindMedia'
 }
 
 function kindLabel(kind: UsageEvent['kind']): string {

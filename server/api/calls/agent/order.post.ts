@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
   // What was just said in the call, so "add that as a task" has a "that".
   const { data: recent } = await db.from('call_transcript_segments')
     .select('speaker_id, is_kwami, text').eq('call_id', callId).order('id', { ascending: false }).limit(CONTEXT_SEGMENTS)
-  const lines = (recent ?? []).reverse().map((s) => `${s.is_kwami ? 'Kwami' : s.speaker_id === speakerId ? 'You' : 'Someone'}: ${s.text}`)
+  const lines = (recent ?? []).reverse().map((s) => `${s.is_kwami ? 'Nexow' : s.speaker_id === speakerId ? 'You' : 'Someone'}: ${s.text}`)
   const content = (lines.length ? `<call_context>\n${lines.join('\n')}\n</call_context>\n\n` : '') + text
 
   const turnId = randomUUID()
@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
     history: [{ role: 'user', content }],
     userText: text,
     userMessage: message,
-    spoken: { persona: 'Kwami' }
+    spoken: { persona: 'Nexow' }
   }
 
   const run = await createCopilotRun(db, { userId: speakerId, conversationId: `kwami-call-${callId}-${speakerId}`.slice(0, 128), turnId, payload })

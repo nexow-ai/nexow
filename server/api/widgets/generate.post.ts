@@ -7,7 +7,7 @@
 // tool-call turns are separated from the final code by a turn-reset marker the
 // client transport strips.
 
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, buildVerifierLint, type GenProvider } from '../../../app/codegen/widgetPrompt'
 import {
   runWidgetToolLoop,
@@ -32,7 +32,7 @@ import {
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
-import { DEFAULT_CODEGEN_MODEL, buildTurnEffort, isCodegenModel, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
+import { buildTurnEffort, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
 import { isGreenfieldTree } from '../../../app/codegen/turnPlanner'
 import { parseTeamMode, teamReserveOutputTokens } from '../../../app/codegen/teamMode'
 import { createTurnTimer } from '../../../app/codegen/turnTimings'
@@ -58,7 +58,7 @@ import { preflightBackend } from '../../utils/widgetApps/preflight'
 import { appCloudflareEnv } from '../../utils/widgetApps/appRoutes'
 import { chooseEngine } from '../../utils/widgetApps/engine'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
-import { readEventEnv, readBoolEnvDefault } from '../../utils/runtimeEnv'
+import { readBoolEnvDefault } from '../../utils/runtimeEnv'
 import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, openCreditGateForUser, estimateTokens, type CreditGate } from '../../utils/billing/credits'
 import { noteCollabSpend, resolveCollabPayer } from '../../utils/collabBilling'
@@ -99,6 +99,8 @@ import { BROWSER_TOOL_TIMEOUT_RESULT, type PendingBrowserTool } from '../../../a
 import { createSerialQueue, waitForBrowserTool, type BrowserToolDb } from '../../utils/widgetBrowserTool'
 import { pollLaneStops } from '../../utils/crewLaneStops'
 import { createLaneStops } from '../../../app/crew/crewStops'
+import { platformAiKey, platformClient } from '../../utils/platformAi'
+import { resolveNexowModel } from '~/ai/models'
 
 interface GenerateBody {
   prompt?: string
@@ -164,11 +166,11 @@ const TURN_RESET = '\f'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
+  const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({
       statusCode: 500,
-      statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)'
+      statusMessage: 'AI platform key not configured (set NUXT_OPENROUTER_API_KEY)'
     })
   }
 
@@ -200,13 +202,13 @@ export default defineEventHandler(async (event) => {
   //
   // Turbo overrides the pick: fast mode runs on one model, and is billed under its own id.
   const { model, billingModel, speed } = turnModel(
-    buildModelOverride() ?? (body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL),
+    buildModelOverride() ?? resolveNexowModel(body?.model),
     body?.speed
   )
 
   const team = parseTeamMode(body?.team)
 
-  const client = new Anthropic({ apiKey })
+  const client = platformClient(apiKey)
   // One-shot mode builds a single user message; chat mode seeds the loop with the
   // conversation the client sent (`messages`) and uses the conversation-mode system.
   const system = isChat ? WIDGET_CHAT_SYSTEM : WIDGET_CONTRACT_PROMPT

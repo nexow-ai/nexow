@@ -43,7 +43,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: 'toggle-connectors', label: 'Connectors', group: 'Panels', defaultCombo: 'shift_p' },
   { id: 'toggle-library', label: 'Widgets', group: 'Panels', defaultCombo: 'shift_b' },
   { id: 'toggle-copilot', label: 'Copilot', group: 'Panels', defaultCombo: 'shift_i' },
-  { id: 'toggle-kwami', label: 'Kwami', group: 'Panels', defaultCombo: 'shift_k' },
+  { id: 'toggle-kwami', label: 'Nexow', group: 'Panels', defaultCombo: 'shift_k' },
   { id: 'toggle-account', label: 'Account', group: 'Panels', defaultCombo: 'shift_a' },
   { id: 'toggle-reputation', label: 'Reputation', group: 'Panels', defaultCombo: 'shift_r' },
   { id: 'toggle-community', label: 'Community', group: 'Panels', defaultCombo: 'shift_c' },

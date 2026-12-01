@@ -621,9 +621,7 @@
         "strip": "Uma faixa de painéis vazia ainda tem menu — clique direito no espaço para trazer os botões de volta.",
         "toolbar": "O mesmo vale para a barra de ferramentas: clique direito nela para restaurar qualquer ação que você ocultou."
       },
-      "codegenPrivateKey": {
-        "setting": "Em Conectores → IA → Claude, escolha Privado — sua chave de API. As criações passam a rodar neste navegador e a chave nunca sai dele."
-      }
+      "codegenPrivateKey": {}
     }
   }
 }

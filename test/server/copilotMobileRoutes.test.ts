@@ -21,7 +21,7 @@ beforeAll(() => {
   Object.assign(globalThis, {
     defineEventHandler: (handler: unknown) => handler,
     createError,
-    useRuntimeConfig: () => ({ anthropicApiKey: 'server-test-key' }),
+    useRuntimeConfig: () => ({ openrouterApiKey: 'server-test-key' }),
     setHeader: vi.fn()
   })
 })
@@ -50,8 +50,9 @@ describe('Copilot native authentication', () => {
     state.userId = 'mobile-user'
     const { default: handler } = await routes[0]!()
     const result = await (handler as Function)({})
-    const { COPILOT_MODELS, DEFAULT_COPILOT_MODEL } = await import('~/copilot/copilotContract')
-    expect(result.models).toEqual(COPILOT_MODELS)
+    const { DEFAULT_COPILOT_MODEL } = await import('~/copilot/copilotContract')
+    const { nexowModels } = await import('~/ai/models')
+    expect(result.models).toEqual(nexowModels('text'))
     expect(result.defaultModel).toBe(DEFAULT_COPILOT_MODEL)
   })
 

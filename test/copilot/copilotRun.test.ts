@@ -7,7 +7,7 @@ import { parseCopilotRunFrame, readRunProgress, validateCopilotRunBody } from '~
 const good = () => ({
   conversationId: 'c1',
   turnId: 't1',
-  model: 'claude-sonnet-5',
+  model: 'anthropic/claude-sonnet-5.5',
   reasoningLevel: 'deep',
   webSearch: true,
   scope: { connectors: true, widgets: false, trading: true },
@@ -26,7 +26,7 @@ describe('validateCopilotRunBody', () => {
     expect(r.conversationId).toBe('c1')
     expect(r.turnId).toBe('t1')
     expect(r.payload).toMatchObject({
-      model: 'claude-sonnet-5',
+      model: 'anthropic/claude-sonnet-5.5',
       reasoningLevel: 'deep',
       webSearch: true,
       scope: { connectors: true, widgets: false, trading: true },

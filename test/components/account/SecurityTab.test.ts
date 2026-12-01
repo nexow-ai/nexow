@@ -163,13 +163,13 @@ describe('SecurityTab — sections', () => {
     const wrapper = await mount()
     const text = wrapper.text()
     expect(text).toContain('Where your data and prompts go')
-    // A fresh profile has no key and no resolved storage mode, which is the
-    // private/device-only pair — the card must describe THAT, not the default it
-    // wishes were true.
-    expect(text).toContain('Private AI')
+    // A fresh profile runs a Nexow model and has no resolved storage mode, which is
+    // the platform/device-only pair — the card must describe THAT, not the default
+    // it wishes were true.
+    expect(text).toContain('Platform AI')
     expect(text).toContain('Device-only storage')
     // And it must state the limit of the mode it just described.
-    expect(text).toContain('it does not hide them from Anthropic')
+    expect(text).toContain('passes through our server on its way to the model provider')
   })
 
   it('offers two-factor set-up and says what it does and does not cover', async () => {

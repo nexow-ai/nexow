@@ -6,7 +6,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   CODEGEN_MAX_TOKENS,
-  CODEGEN_MODELS,
   CODEGEN_THINKING_BUDGET,
   DEFAULT_CODEGEN_MODEL,
   SERVER_FALLBACK_BETA,
@@ -19,12 +18,13 @@ import {
   quietThinkingParams,
   serverFallbackParams
 } from '~/codegen/config'
+import { isNexowModel, nexowModels } from '~/ai/models'
 
-const ADAPTIVE = CODEGEN_MODELS.filter((m) => isAdaptiveCodegenModel(m.id)).map((m) => m.id)
+const ADAPTIVE = nexowModels('text').filter((m) => isAdaptiveCodegenModel(m.id)).map((m) => m.id)
 
 describe('normalizeThinking', () => {
   it('is off unless the flag is set, on every model', () => {
-    for (const m of CODEGEN_MODELS) {
+    for (const m of nexowModels('text')) {
       expect(normalizeThinking(false, m.id)).toBeUndefined()
       expect(normalizeThinking(undefined, m.id)).toBeUndefined()
     }
@@ -35,7 +35,7 @@ describe('normalizeThinking', () => {
   })
 
   it('Haiku 4.5: the older fixed budget, no display field', () => {
-    const thinking = normalizeThinking(true, 'claude-haiku-4-5')
+    const thinking = normalizeThinking(true, 'anthropic/claude-haiku-4.5')
     expect(thinking).toEqual({ type: 'enabled', budget_tokens: CODEGEN_THINKING_BUDGET })
     expect(thinking).not.toHaveProperty('display')
     // The API requires budget_tokens < max_tokens.
@@ -50,7 +50,7 @@ describe('normalizeEffort', () => {
   })
 
   it('Haiku 4.5: drops effort — the model rejects it outright', () => {
-    expect(normalizeEffort('high', 'claude-haiku-4-5')).toBeUndefined()
+    expect(normalizeEffort('high', 'anthropic/claude-haiku-4.5')).toBeUndefined()
   })
 })
 
@@ -61,7 +61,7 @@ describe('isAdaptiveCodegenModel', () => {
 })
 
 describe('codegenMinOutputTokens — the floor a credit gate refuses below', () => {
-  it.each(CODEGEN_MODELS.map((m) => m.id))('%s: leaves room for an answer past the thinking', (model) => {
+  it.each(nexowModels('text').map((m) => m.id))('%s: leaves room for an answer past the thinking', (model) => {
     const floor = codegenMinOutputTokens(model, true)
     const thinking = normalizeThinking(true, model)
     // Pre-adaptive models carry an explicit budget; adaptive ones have none (0 headroom).
@@ -78,14 +78,14 @@ describe('codegenMinOutputTokens — the floor a credit gate refuses below', () 
 
 describe('turnModel', () => {
   it('runs Turbo on the fast model, billed under its own id, whatever was picked', () => {
-    expect(turnModel('claude-sonnet-4-6', 'fast')).toEqual({ model: 'claude-opus-5-5', billingModel: 'claude-opus-5-5-fast', speed: 'fast' })
-    expect(turnModel('claude-sonnet-4-6', undefined)).toEqual({ model: 'claude-sonnet-4-6', billingModel: 'claude-sonnet-4-6' })
+    expect(turnModel('anthropic/claude-sonnet-4.6', 'fast')).toEqual({ model: 'anthropic/claude-opus-5.5', billingModel: 'anthropic/claude-opus-5.5:fast', speed: 'fast' })
+    expect(turnModel('anthropic/claude-sonnet-4.6', undefined)).toEqual({ model: 'anthropic/claude-sonnet-4.6', billingModel: 'anthropic/claude-sonnet-4.6' })
     // Anything but the exact word is standard speed — the body comes from the browser.
-    expect(turnModel('claude-sonnet-4-6', 'FAST').speed).toBeUndefined()
+    expect(turnModel('anthropic/claude-sonnet-4.6', 'FAST').speed).toBeUndefined()
   })
 
   it('never treats an always-thinking model as able to run without reasoning room', () => {
-    expect(codegenMinOutputTokens('claude-opus-5-5', false)).toBeGreaterThanOrEqual(1024)
+    expect(codegenMinOutputTokens('anthropic/claude-opus-5.5', false)).toBeGreaterThanOrEqual(1024)
   })
 })
 
@@ -99,49 +99,47 @@ describe('buildTurnEffort', () => {
 
 describe('buildJobReasoning', () => {
   it('thinks at the same effort the generate route and the pre-warms use', () => {
-    expect(buildJobReasoning({}, 'claude-sonnet-4-6')).toEqual({ thinking: true, effort: 'medium' })
-    expect(buildJobReasoning({ deep: true }, 'claude-sonnet-4-6')).toEqual({ thinking: true, effort: 'high' })
+    expect(buildJobReasoning({}, 'anthropic/claude-sonnet-4.6')).toEqual({ thinking: true, effort: 'medium' })
+    expect(buildJobReasoning({ deep: true }, 'anthropic/claude-sonnet-4.6')).toEqual({ thinking: true, effort: 'high' })
   })
 
   it('runs the lighter retry without thinking — effort low alone still overran the clock', () => {
-    expect(buildJobReasoning({ lite: true }, 'claude-sonnet-4-6')).toEqual({ thinking: false, effort: 'low' })
+    expect(buildJobReasoning({ lite: true }, 'anthropic/claude-sonnet-4.6')).toEqual({ thinking: false, effort: 'low' })
   })
 
   it('keeps thinking on a model that cannot switch it off, at effort low', () => {
-    expect(buildJobReasoning({ lite: true }, 'claude-opus-5-5')).toEqual({ thinking: true, effort: 'low' })
-    expect(buildJobReasoning({ lite: true }, 'claude-sonnet-5-5')).toEqual({ thinking: true, effort: 'low' })
+    expect(buildJobReasoning({ lite: true }, 'anthropic/claude-opus-5.5')).toEqual({ thinking: true, effort: 'low' })
+    expect(buildJobReasoning({ lite: true }, 'anthropic/claude-sonnet-5.5')).toEqual({ thinking: true, effort: 'low' })
   })
 
   it('never thinks on a fast turn', () => {
-    expect(buildJobReasoning({ fast: true }, 'claude-sonnet-4-6')).toEqual({ thinking: false, effort: undefined })
+    expect(buildJobReasoning({ fast: true }, 'anthropic/claude-sonnet-4.6')).toEqual({ thinking: false, effort: undefined })
   })
 })
 
-// Sonnet 5.5 is the default builder model. Disabled thinking is a 400 on it, leaving
-// `thinking` out still thinks, and it can decline a turn.
+// Sonnet 5.5: disabled thinking is a 400 on it, leaving `thinking` out still thinks,
+// and it can decline a turn.
 describe('the default model', () => {
   it('is one the picker offers, so a saved pick and the default validate the same way', () => {
-    expect(DEFAULT_CODEGEN_MODEL).toBe('claude-sonnet-5-5')
-    expect(CODEGEN_MODELS.map((m) => m.id)).toContain(DEFAULT_CODEGEN_MODEL)
-    // Earlier picks stay valid.
-    expect(CODEGEN_MODELS.map((m) => m.id)).toEqual(expect.arrayContaining(['claude-opus-4-8', 'claude-sonnet-4-6', 'claude-haiku-4-5']))
+    expect(DEFAULT_CODEGEN_MODEL).toBe('anthropic/claude-haiku-5.5')
+    expect(isNexowModel(DEFAULT_CODEGEN_MODEL)).toBe(true)
   })
 
   it('runs a no-thinking call at effort low where thinking cannot be switched off', () => {
-    expect(quietThinkingParams('claude-sonnet-5-5')).toEqual({ output_config: { effort: 'low' } })
-    expect(quietThinkingParams('claude-opus-5-5')).toEqual({ output_config: { effort: 'low' } })
+    expect(quietThinkingParams('anthropic/claude-sonnet-5.5')).toEqual({ output_config: { effort: 'low' } })
+    expect(quietThinkingParams('anthropic/claude-opus-5.5')).toEqual({ output_config: { effort: 'low' } })
     // Leaving thinking out IS off on the older models: nothing to add.
-    expect(quietThinkingParams('claude-sonnet-4-6')).toEqual({})
-    expect(quietThinkingParams('claude-haiku-4-5')).toEqual({})
+    expect(quietThinkingParams('anthropic/claude-sonnet-4.6')).toEqual({})
+    expect(quietThinkingParams('anthropic/claude-haiku-4.5')).toEqual({})
   })
 
   it('asks for the server-side refusal fallback only on the model that takes the default form', () => {
-    expect(serverFallbackParams('claude-sonnet-5-5')).toEqual({ fallbacks: 'default', betas: [SERVER_FALLBACK_BETA] })
+    expect(serverFallbackParams('anthropic/claude-sonnet-5.5')).toEqual({ fallbacks: 'default', betas: [SERVER_FALLBACK_BETA] })
     expect(SERVER_FALLBACK_BETA).toBe('server-side-fallback-2026-07-01')
-    expect(serverFallbackParams('claude-sonnet-4-6')).toEqual({})
+    expect(serverFallbackParams('anthropic/claude-sonnet-4.6')).toEqual({})
   })
 
   it('reserves room for thinking in the smallest turn it will start', () => {
-    expect(codegenMinOutputTokens('claude-sonnet-5-5', false)).toBeGreaterThanOrEqual(1024)
+    expect(codegenMinOutputTokens('anthropic/claude-sonnet-5.5', false)).toBeGreaterThanOrEqual(1024)
   })
 })

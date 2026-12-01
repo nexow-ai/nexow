@@ -117,8 +117,9 @@ describe('validateManifest', () => {
   })
 
   it("accepts only AI-tab providers in permissions.ai.providers — the deployer's own keys", () => {
-    expect(issuesAt({ ...base(), permissions: { ai: { providers: ['openai', 'openrouter', 'gemini'] } } })).toEqual([])
-    expect(issuesAt({ ...base(), permissions: { ai: { providers: ['anthropic'] } } })).toContain('permissions.ai.providers.0')
+    // anthropic serves agents (`anthropic:<model>`); the rest also serve ctx.ai.chat.
+    expect(issuesAt({ ...base(), permissions: { ai: { providers: ['openai', 'openrouter', 'gemini', 'anthropic'] } } })).toEqual([])
+    expect(issuesAt({ ...base(), permissions: { ai: { providers: ['claude'] } } })).toContain('permissions.ai.providers.0')
     expect(issuesAt({ ...base(), permissions: { ai: { providers: ['higgsfield'] } } })).toContain('permissions.ai.providers.0')
     expect(issuesAt({ ...base(), permissions: { ai: { providers: ['openai', 'openai'] } } })).toContain('permissions.ai.providers.1')
     expect(issuesAt({ ...base(), permissions: { ai: { providers: 'openai' } } })).toContain('permissions.ai.providers')

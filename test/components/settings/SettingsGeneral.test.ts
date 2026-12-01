@@ -2,12 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import SettingsGeneral from '~/components/settings/SettingsGeneral.vue'
 
-// The AI provider controls moved to Connections → AI → Claude (see
-// test/components/connections/ClaudeKeySettings.test.ts); General keeps a pointer.
-const { openVenueConnector } = vi.hoisted(() => ({ openVenueConnector: vi.fn((_venueId: string) => {}) }))
+// General holds the default AI models; own keys live in Connections → AI.
+const { openConnectorsTab } = vi.hoisted(() => ({ openConnectorsTab: vi.fn((_tab: string) => {}) }))
 
 vi.mock('~/composables/connections/useVenueConnectorLink', () => ({
-  useVenueConnectorLink: () => ({ openVenueConnector })
+  useVenueConnectorLink: () => ({ openVenueConnector: vi.fn(), openConnectorsTab })
 }))
 
 // Replaying the tour: General only closes Settings and calls restart() — the flow
@@ -35,14 +34,14 @@ describe('SettingsGeneral', () => {
     expect(wrapper.find('#anthropic-model').exists()).toBe(false)
   })
 
-  it('points the AI provider at the Claude connector', async () => {
+  it('offers a default model per category and a way to add own keys', async () => {
     const wrapper = await mountSuspended(SettingsGeneral)
-    expect(wrapper.text()).toContain('AI provider')
-    expect(wrapper.text()).toContain('Connectors → AI → Claude')
-    const open = wrapper.findAll('button').find((b) => b.text() === 'Open Claude')
-    expect(open).toBeTruthy()
-    await open!.trigger('click')
-    expect(openVenueConnector).toHaveBeenCalledWith('anthropic')
+    expect(wrapper.text()).toContain('AI models')
+    for (const label of ['Text & agents', 'Images', 'Video']) expect(wrapper.text()).toContain(label)
+    const add = wrapper.findAll('button').find((b) => b.text() === 'Add a key')
+    expect(add).toBeTruthy()
+    await add!.trigger('click')
+    expect(openConnectorsTab).toHaveBeenCalledWith('ai')
   })
 
   it('replays the onboarding tour from its button and gets Settings out of the way', async () => {

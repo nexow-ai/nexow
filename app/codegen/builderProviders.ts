@@ -1,6 +1,6 @@
-// Which model PRIVATE-mode builds run on: Claude with the user's Anthropic key (the
-// default, and the path everything is tuned for), or another provider's model with
-// the user's key for it from Connections → AI.
+// The providers a turn can run on with the user's OWN key from Connections → AI
+// (private mode) — and, for `openrouter`, the transport the PLATFORM itself uses
+// (server/utils/platformAi.ts) with Nexow's key.
 //
 // Only providers that serve an ANTHROPIC-COMPATIBLE Messages API that a browser may
 // call (CORS) qualify, because the builder, wires and the Copilot all run the
@@ -31,6 +31,9 @@ export interface BuilderProviderSpec {
    *  `anthropic-version` / `anthropic-dangerous-direct-browser-access`, so a browser
    *  preflight carrying them is refused. */
   dropHeaders?: string[]
+  /** The Claude API itself: every Anthropic extension is accepted, so nothing is
+   *  stripped — only catalog slugs (`anthropic/claude-…`) become native ids. */
+  native?: boolean
   defaultModel: string
   /** Suggestions for the model field — ids change too often to pin a closed list. */
   models: string[]
@@ -39,7 +42,16 @@ export interface BuilderProviderSpec {
   maxOutputTokens?: Record<string, number>
 }
 
-export const BUILDER_PROVIDERS: Record<Exclude<BuilderProviderId, 'anthropic'>, BuilderProviderSpec> = {
+export const BUILDER_PROVIDERS: Record<BuilderProviderId, BuilderProviderSpec> = {
+  anthropic: {
+    label: 'Claude',
+    venueId: 'anthropic',
+    baseURL: 'https://api.anthropic.com',
+    auth: 'key',
+    native: true,
+    defaultModel: 'claude-sonnet-5-5',
+    models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
+  },
   deepseek: {
     label: 'DeepSeek',
     venueId: 'deepseek',
@@ -63,14 +75,14 @@ export const BUILDER_PROVIDERS: Record<Exclude<BuilderProviderId, 'anthropic'>, 
     baseURL: 'https://openrouter.ai/api',
     auth: 'bearer',
     dropHeaders: ['anthropic-version', 'anthropic-dangerous-direct-browser-access'],
-    defaultModel: 'openai/gpt-5.6-terra',
+    defaultModel: 'anthropic/claude-sonnet-5.5',
     models: [
-      'openai/gpt-5.6-terra',
-      'google/gemini-4-argon',
+      'anthropic/claude-sonnet-5.5',
+      'openai/gpt-6.2-sol',
+      'google/gemini-4-carbon',
       'x-ai/grok-4.7',
       'deepseek/deepseek-v4-pro-0813',
-      'moonshotai/kimi-k3.1-pro',
-      'anthropic/claude-sonnet-5.5'
+      'moonshotai/kimi-k3.1-pro'
     ]
   }
 }
@@ -186,14 +198,50 @@ function prewarmReply(model: string) {
   }
 }
 
-export function compatClient(inner: { messages: MessagesSurface }, spec: BuilderProviderSpec, model: string): CompatClient {
+/** `anthropic/claude-opus-5.5` → `claude-opus-5-5` (the Claude API's own id). */
+export function anthropicNativeId(model: string): string {
+  return model.startsWith('anthropic/') ? model.slice('anthropic/'.length).replace(/\./g, '-') : model
+}
+
+/** Claude through OpenRouter's Messages API takes thinking, effort, speed, cache_control
+ *  and server tools as-is. Only the beta flags (sent as a header OpenRouter's CORS and
+ *  router do not take) and Anthropic's string `fallbacks` (OpenRouter's is a model list)
+ *  are dropped. */
+function claudeOverRouter(params: Record<string, unknown>, model: string): Record<string, unknown> {
+  const { betas: _betas, fallbacks: _fallbacks, ...rest } = params
+  return { ...rest, model }
+}
+
+/**
+ * Wrap an SDK client pointed at `spec`. With `model`, every request runs that model (a
+ * private turn on a non-Claude provider: codegen, title and summary alike). Without it,
+ * each request keeps its own model — the platform, where the planner and titles stay on
+ * their small model.
+ */
+export function compatClient(
+  inner: { messages: MessagesSurface; beta?: { messages: MessagesSurface } },
+  spec: BuilderProviderSpec,
+  model?: string
+): CompatClient {
+  if (spec.native) {
+    const native = (params: Record<string, unknown>) => ({ ...params, model: anthropicNativeId(String(model ?? params.model)) })
+    const wrap = (s: MessagesSurface): MessagesSurface => ({
+      create: (params, options) => s.create(native(params), options),
+      stream: (params, options) => s.stream(native(params), options)
+    })
+    return { messages: wrap(inner.messages), beta: { messages: wrap(inner.beta?.messages ?? inner.messages) } }
+  }
+  const prep = (params: Record<string, unknown>) => {
+    const m = model ?? String(params.model)
+    return spec.venueId === 'openrouter' && m.startsWith('anthropic/') ? claudeOverRouter(params, m) : sanitizeRequest(params, spec, m)
+  }
   const surface: MessagesSurface = {
     create(params, options) {
-      if (params.max_tokens === 0) return Promise.resolve(prewarmReply(model))
-      return inner.messages.create(sanitizeRequest(params, spec, model), options)
+      if (params.max_tokens === 0) return Promise.resolve(prewarmReply(model ?? String(params.model)))
+      return inner.messages.create(prep(params), options)
     },
     stream(params, options) {
-      return inner.messages.stream(sanitizeRequest(params, spec, model), options)
+      return inner.messages.stream(prep(params), options)
     }
   }
   return { messages: surface, beta: { messages: surface } }

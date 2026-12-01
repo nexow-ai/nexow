@@ -2,15 +2,15 @@
 // generated Link module source (exports connect(ctx)) back to the browser as plain
 // text. Mirrors server/api/widgets/generate.post.ts.
 
-import Anthropic from '@anthropic-ai/sdk'
 import { LINK_CONTRACT_PROMPT, buildLinkPrompt } from '../../../app/codegen/linkContract'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel } from '../../../app/codegen/config'
+
 import { CODEGEN_MAX_TOKENS, cachedSystem, normalizeThinking } from '../../../app/codegen/config'
 import { encodeUsageTrailer, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, validateLinkGenerateBody } from '../../utils/requestGuards'
-import { readEventEnv } from '../../utils/runtimeEnv'
 import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
+import { platformAiKey, platformClient } from '../../utils/platformAi'
+import { resolveNexowModel } from '~/ai/models'
 
 interface Endpoint {
   code?: string
@@ -29,11 +29,11 @@ interface GenerateBody {
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
+  const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({
       statusCode: 500,
-      statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)'
+      statusMessage: 'AI platform key not configured (set NUXT_OPENROUTER_API_KEY)'
     })
   }
 
@@ -51,9 +51,9 @@ export default defineEventHandler(async (event) => {
 
   // Honor the user's model choice (validated against the allow-list); default to
   // Opus. Mirrors server/api/widgets/generate.post.ts.
-  const model = body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL
+  const model = resolveNexowModel(body?.model)
 
-  const client = new Anthropic({ apiKey })
+  const client = platformClient(apiKey)
   const userContent = buildLinkPrompt({
     prompt,
     bidirectional: !!body?.bidirectional,

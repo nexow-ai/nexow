@@ -50,7 +50,7 @@ async function rejection(p: Promise<unknown>): Promise<{ statusCode: number; sta
 describe('checkAiProviderKey', () => {
   it('covers every AI venue that collects a key', () => {
     expect(Object.keys(AI_KEY_CHECKS).sort()).toEqual(
-      ['deepseek', 'gemini', 'higgsfield', 'kimi', 'openai', 'openrouter', 'xai']
+      ['anthropic', 'deepseek', 'gemini', 'higgsfield', 'kimi', 'openai', 'openrouter', 'xai']
     )
   })
 
@@ -120,7 +120,7 @@ describe('checkAiProviderKey', () => {
   })
 
   it('refuses an unknown provider (or a prototype key) without any request', async () => {
-    for (const provider of ['anthropic', 'https://evil.example', 'constructor', '__proto__']) {
+    for (const provider of ['claude', 'https://evil.example', 'constructor', '__proto__']) {
       const err = await rejection(checkAiProviderKey(provider, 'k'))
       expect(err.statusCode).toBe(400)
     }

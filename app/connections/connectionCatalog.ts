@@ -52,12 +52,6 @@ export function isConnectionsTab(s: string): s is ConnectionsTab {
  *  view (docs) is reachable from the APIs tab, so it belongs to that tab too. */
 export const PUBLIC_APIS_VENUE_ID = 'public_apis'
 
-/** The Claude venue on the AI tab. Unlike every other venue its key is NOT a stored
- *  Connection: it is the BYOK codegen key (useApiKey — the browser-direct "private
- *  mode" transport, sealed in settingsDb / the account vault), so its detail view
- *  hosts the AI-provider controls instead of the generic add-connection form, and
- *  "connected" means "a key is saved" (see useVenueConnectionState). */
-export const CLAUDE_KEY_VENUE_ID = 'anthropic'
 /** Catalog capability facets — a market venue may carry several (market data + trading, etc.). */
 export type Capability =
   | 'market_data'
@@ -177,9 +171,8 @@ export interface CatalogVenue extends RawVenue {
 
 /** Venues verified end-to-end (live connect + data + trading). These keep the
  *  plain "Available" badge; every other available venue is surfaced as BETA until
- *  it has been exercised the same way. Claude is the BYOK codegen key every
- *  private-mode build already runs on, so it is the most-exercised path of all. */
-const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda', CLAUDE_KEY_VENUE_ID])
+ *  it has been exercised the same way. */
+const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda', 'anthropic'])
 
 /** Capability filter options, in display order. Labels are i18n'd in the UI. */
 export const CAPABILITIES: Capability[] = [

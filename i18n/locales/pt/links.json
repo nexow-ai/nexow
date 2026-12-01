@@ -102,10 +102,7 @@
       "deliveredOffscreen": "“{topic}” encaminhado a {name}, mas esse widget não está na tela para recebê-lo."
     },
     "iframeTitle": "wire",
-    "aiUnavailable": "O serviço de IA está temporariamente indisponível — a culpa é nossa, não dos seus créditos (você não foi cobrado). Tente de novo em instantes, ou adicione sua própria chave Anthropic em Conectores → IA → Claude.",
     "aiInterrupted": "A conexão com a IA caiu antes de ela escrever qualquer coisa. Nada foi cobrado — tente de novo.",
-    "needCredits": "Você ficou sem créditos de IA. Recarregue ou faça upgrade do plano para continuar gerando Wires — ou adicione sua própria chave Anthropic em Conectores → IA → Claude.",
-    "needAuth": "Entre para gerar Wires com créditos da plataforma — ou adicione sua própria chave Anthropic em Conectores → IA → Claude.",
     "wiredCount": "Conectado com Wire a {count} coisa | Conectado com Wire a {count} coisas",
     "nothingWiredYet": "Nada conectado ainda",
     "addWiring": "Adicionar Wire",

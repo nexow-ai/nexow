@@ -69,7 +69,7 @@ const executeBuildJob = vi.hoisted(() => vi.fn(async (_db: unknown, _job: Row) =
 // The front door has its own suite (widgetPlannedTeam); these script the builder's requests.
 process.env.NEXOW_BUILD_PLANNER = 'off'
 
-vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
+vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ openrouterApiKey: 'test-key' }) }))
 
 // Partial mock: only the model-calling runner is faked. markJobError and BUILD_LEASE_MS stay
 // real, so "a failed job is terminal" is asserted against the update the app actually issues.

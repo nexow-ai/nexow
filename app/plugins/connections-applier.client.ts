@@ -22,12 +22,11 @@ import { registerCollectionApplier } from '~/sync/replicator'
 import { registerVaultConsumersReload, syncVaultNow } from '~/sync/vaultCache'
 
 export default defineNuxtPlugin((nuxtApp) => {
-  // What "the vault moved" means for the UI: connection credentials and the BYOK key
-  // are the two consumers holding plaintext. Both are told the cache already refreshed
-  // (`keepSecretsCache`), so neither drops it for another round trip.
+  // What "the vault moved" means for the UI: connection credentials (model keys
+  // included) are the consumer holding plaintext. It is told the cache already
+  // refreshed (`keepSecretsCache`), so it does not drop it for another round trip.
   registerVaultConsumersReload(() =>
     nuxtApp.runWithContext(async () => {
-      useApiKey().reloadFromStorage({ keepSecretsCache: true })
       await useConnections().reloadFromStorage({ keepSecretsCache: true })
     })
   )

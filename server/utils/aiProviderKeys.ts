@@ -1,5 +1,5 @@
-// Connect-time key check for the AI tab's model providers (OpenAI, Gemini, Grok,
-// DeepSeek, Kimi, OpenRouter, Higgsfield) — what /api/connections/ai runs.
+// Connect-time key check for the AI tab's model providers (Claude, OpenAI, Gemini,
+// Grok, DeepSeek, Kimi, OpenRouter, Higgsfield) — what /api/connections/ai runs.
 //
 // The security boundary is the table below: the caller names a provider ID, never a
 // URL, so every request goes to that provider's one fixed host. Each check is a
@@ -27,6 +27,11 @@ interface AiKeyCheck {
 const bearer = (apiKey: string) => ({ Authorization: `Bearer ${apiKey}` })
 
 export const AI_KEY_CHECKS: Record<string, AiKeyCheck> = {
+  anthropic: {
+    label: 'Anthropic',
+    url: 'https://api.anthropic.com/v1/models?limit=1',
+    headers: (apiKey) => ({ 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' })
+  },
   openai: { label: 'OpenAI', url: 'https://api.openai.com/v1/models', headers: bearer },
   gemini: {
     label: 'Gemini',

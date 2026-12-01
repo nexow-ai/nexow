@@ -106,10 +106,10 @@
       "deliveredOffscreen": "Forwarded “{topic}” to {name}, but that widget isn't on screen to receive it."
     },
     "iframeTitle": "wire",
-    "aiUnavailable": "The AI service is temporarily unavailable — this one's on us, not your credits (you weren't charged). Try again shortly, or add your own Anthropic key in Connectors → AI → Claude.",
+    "aiUnavailable": "The AI service is temporarily unavailable — this one's on us, not your credits (you weren't charged). Try again shortly, or pick a model on your own API key.",
     "aiInterrupted": "The connection to the AI dropped before it wrote anything. Nothing was charged — try again.",
-    "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep generating wires — or add your own Anthropic key in Connectors → AI → Claude.",
-    "needAuth": "Sign in to generate wires on platform credits — or add your own Anthropic key in Connectors → AI → Claude.",
+    "needCredits": "You're out of AI credits. Top up or upgrade your plan to keep generating wires — or pick a model on your own API key (Connectors → AI).",
+    "needAuth": "Sign in to generate wires on Nexow models — or pick a model on your own API key (Connectors → AI).",
     "wiredCount": "Wired to {count} thing | Wired to {count} things",
     "nothingWiredYet": "Nothing wired up yet",
     "addWiring": "Add wire",

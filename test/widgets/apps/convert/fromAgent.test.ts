@@ -57,7 +57,7 @@ describe('fromAgent — manifest', () => {
     expect(m.name).toBe('Scout')
     expect(m.slug).toBe('agent-0a1b2c3d')
     expect(m.jobs).toEqual({ run: { schedule: '1h' } })
-    expect(m.permissions?.ai).toEqual({ models: ['claude-haiku-4-5'], webSearch: true, maxRounds: 8 })
+    expect(m.permissions?.ai).toEqual({ models: ['anthropic/claude-haiku-5.5'], webSearch: true, maxRounds: 8 })
     expect(m.permissions?.connections).toEqual(['conn-pg', 'conn-oanda'])
     expect(m.permissions?.trading).toEqual({ unattended: true, maxOrdersPerRun: 3 })
     expect(m.permissions?.notify).toBe(true)
@@ -83,7 +83,7 @@ describe('fromAgent — manifest', () => {
     expect(out.manifest.api?.['run-now']).toBeDefined()
     expect(out.manifest.permissions?.connections).toBeUndefined()
     expect(out.manifest.permissions?.trading).toBeUndefined()
-    expect(out.manifest.permissions?.ai).toEqual({ models: ['claude-sonnet-5'], webSearch: false, maxRounds: 8 })
+    expect(out.manifest.permissions?.ai).toEqual({ models: ['anthropic/claude-haiku-5.5'], webSearch: false, maxRounds: 8 })
     expect(validateManifest(out.manifest).ok).toBe(true)
   })
 
@@ -146,7 +146,7 @@ describe('fromAgent — the backend, executed', () => {
     expect(run).toMatchObject({ kind: 'job', status: 'ok', summary: 'All quiet.', rounds: 2 })
 
     const req = stub.calls.find((c) => c.method === 'ai.agent')!.args[0] as Record<string, unknown>
-    expect(req.model).toBe('claude-haiku-4-5')
+    expect(req.model).toBe('anthropic/claude-haiku-5.5')
     expect(req.tools).toEqual(['market', 'account', 'db', 'trading', 'emit_signal'])
     expect(req.maxRounds).toBe(8)
     expect(req.maxOrdersPerRun).toBe(3)

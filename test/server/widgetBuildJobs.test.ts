@@ -54,7 +54,7 @@ const store = vi.hoisted(() => ({
   jobs: [] as JobRow[]
 }))
 
-vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ anthropicApiKey: 'test-key' }) }))
+vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ openrouterApiKey: 'test-key' }) }))
 
 // The auto-title has its own suite (widgetAutoTitle.test.ts); here only WHEN it is asked
 // for matters. headHasTitle stays real — it decides that.

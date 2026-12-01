@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeFakeDb, rowsIn } from './fakeAppDb'
 import { DEPLOYER, DEPLOYMENT_ID, MEMBER, deploymentRow, installSigningKey, makeWaEvent, mintToken } from './waHarness'
-import { DEFAULT_CODEGEN_MODEL } from '~/codegen/config'
+import { isNexowModel } from '~/ai/models'
 import { APP_AI_DEFAULT_MODEL } from '~~/server/utils/widgetApps/ai'
 
 const fake = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import('./fakeAppDb').makeFakeDb> }))
@@ -85,7 +85,7 @@ vi.mock('h3', async (importOriginal) => ({
   readRawBody: vi.fn(async () => JSON.stringify(body))
 }))
 
-process.env.NUXT_ANTHROPIC_API_KEY = 'test-key'
+process.env.NUXT_OPENROUTER_API_KEY = 'test-key'
 
 const chatRoute = (await import('~~/server/routes/_wa/ai/chat.post')).default as unknown as (e: unknown) => Promise<any>
 const agentRoute = (await import('~~/server/routes/_wa/ai/agent.post')).default as unknown as (e: unknown) => Promise<any>
@@ -121,11 +121,11 @@ describe('_wa/ai/chat', () => {
     expect(r.status).toBe(200)
     expect(r.envelope.ok).toBe(true)
     expect(r.envelope.result).toEqual({
-      text: 'hello there', stopReason: 'end_turn', model: 'claude-sonnet-4-6',
+      text: 'hello there', stopReason: 'end_turn', model: 'anthropic/claude-haiku-5.5',
       usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 }
     })
     expect(gate.opens[0]).toMatchObject({ userId: DEPLOYER, kind: 'widget-app', route: '_wa/ai/chat', rounds: 1, maxTokens: 4096 })
-    expect(anthropic.creates[0]).toEqual({ model: 'claude-sonnet-4-6', max_tokens: 777, system: 'be brief', messages: [{ role: 'user', content: 'hi' }] })
+    expect(anthropic.creates[0]).toEqual({ model: 'anthropic/claude-haiku-5.5', max_tokens: 777, system: 'be brief', messages: [{ role: 'user', content: 'hi' }] })
     expect(gate.finishes[0]).toMatchObject({ usage: { inputTokens: 10, outputTokens: 5 } })
     const bump = fake.db.rpcCalls.find((c) => c.fn === 'widget_app_usage_bump')!
     expect(bump.args).toEqual({ p_deployment: DEPLOYMENT_ID, p_trigger: 'job', p_invocations: 0, p_errors: 0, p_wall_ms: 0, p_wa_calls: 0, p_ai_tokens: 15 })
@@ -133,20 +133,22 @@ describe('_wa/ai/chat', () => {
     const docs = rowsIn(fake.db, 'user_docs')
     expect(docs).toHaveLength(1)
     expect(docs[0]).toMatchObject({ user_id: DEPLOYER, collection: 'usage', deleted: false, origin: 'server:widget-app' })
-    expect(docs[0]!.data).toMatchObject({ kind: 'widget-app', mode: 'platform', model: 'claude-sonnet-4-6', usage: { inputTokens: 10, outputTokens: 5 } })
+    expect(docs[0]!.data).toMatchObject({ kind: 'widget-app', mode: 'platform', model: 'anthropic/claude-haiku-5.5', usage: { inputTokens: 10, outputTokens: 5 } })
     expect((docs[0]!.data as { label: string }).label).toMatch(/· ai\.chat$/)
   })
 
   it('an app that never named a model keeps its model when the builder default moves', async () => {
     await chat({ messages: [{ role: 'user', content: 'hi' }] })
     expect((anthropic.creates[0] as { model: string }).model).toBe(APP_AI_DEFAULT_MODEL)
-    expect(APP_AI_DEFAULT_MODEL).not.toBe(DEFAULT_CODEGEN_MODEL)
+    // Its own pinned constant, not the builder's default (which may move).
+    expect(isNexowModel(APP_AI_DEFAULT_MODEL)).toBe(true)
   })
 
   it('asks a model that cannot switch thinking off for as little as it allows', async () => {
     // Leaving `thinking` out would think at the default effort inside the app's max_tokens.
     await chat({ messages: [{ role: 'user', content: 'hi' }], model: 'claude-sonnet-5-5' })
-    expect(anthropic.creates[0]).toMatchObject({ model: 'claude-sonnet-5-5', output_config: { effort: 'low' } })
+    // A legacy Claude API id is normalised to its catalog slug.
+    expect(anthropic.creates[0]).toMatchObject({ model: 'anthropic/claude-sonnet-5.5', output_config: { effort: 'low' } })
     expect(anthropic.creates[0]).not.toHaveProperty('thinking')
   })
 

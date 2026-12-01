@@ -50,7 +50,8 @@ function claudeRequest(): Record<string, unknown> {
 
 describe('builder providers', () => {
   it('only lists providers whose Anthropic-compatible API a browser can call', () => {
-    expect(Object.keys(BUILDER_PROVIDERS).sort()).toEqual(['deepseek', 'openrouter', 'xai'])
+    expect(Object.keys(BUILDER_PROVIDERS).sort()).toEqual(['anthropic', 'deepseek', 'openrouter', 'xai'])
+    expect(BUILDER_PROVIDERS.anthropic.baseURL).toBe('https://api.anthropic.com')
     expect(BUILDER_PROVIDERS.deepseek.baseURL).toBe('https://api.deepseek.com/anthropic')
     expect(BUILDER_PROVIDERS.xai.baseURL).toBe('https://api.x.ai')
     expect(BUILDER_PROVIDERS.openrouter.baseURL).toBe('https://openrouter.ai/api')

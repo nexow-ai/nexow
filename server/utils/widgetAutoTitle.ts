@@ -15,13 +15,14 @@
 // first. A model failure writes nothing: a prompt-derived name stays a display
 // fallback in each client instead of being frozen in as the widget's name.
 
-import Anthropic from '@anthropic-ai/sdk'
+import type Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseNameAndIconStrict } from '../../app/codegen/titleContract'
 import type { WidgetIconPending } from '../../app/widgets/iconChoice'
 import { usageFromMessage, zeroUsage } from '../../app/codegen/usage'
 import { openCreditGateForUser, estimateTokens } from './billing/credits'
+import { platformAiKey, platformClient } from './platformAi'
 
 type Db = SupabaseClient<Database>
 
@@ -74,7 +75,7 @@ export function withAutoTitle(
 export type TitleModelCall = (prompt: string, maxTokens: number, signal: AbortSignal) => Promise<Anthropic.Message>
 
 function defaultModelCall(apiKey: string): TitleModelCall {
-  const client = new Anthropic({ apiKey })
+  const client = platformClient(apiKey)
   return (prompt, maxTokens, signal) =>
     client.messages.create(
       {
@@ -88,13 +89,7 @@ function defaultModelCall(apiKey: string): TitleModelCall {
 }
 
 function serverApiKey(): string | undefined {
-  try {
-    const config = useRuntimeConfig() as { anthropicApiKey?: string }
-    if (config.anthropicApiKey) return config.anthropicApiKey
-  } catch {
-    // Outside a Nitro context (tests, scripts): fall through to the environment.
-  }
-  return process.env.NUXT_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY || undefined
+  return platformAiKey() || undefined
 }
 
 /**

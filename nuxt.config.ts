@@ -408,8 +408,8 @@ export default defineNuxtConfig({
     ]
   },
   runtimeConfig: {
-    // Override with NUXT_ANTHROPIC_API_KEY in the environment.
-    anthropicApiKey: '',
+    // Platform AI (OpenRouter). Override with NUXT_OPENROUTER_API_KEY in the environment.
+    openrouterApiKey: '',
     // Optional shared-secret gate on platform codegen routes (server/middleware/0.guard.ts).
     // Override with NUXT_CODEGEN_SECRET. When empty, the gate is disabled.
     codegenSecret: '',

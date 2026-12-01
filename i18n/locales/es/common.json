@@ -31,6 +31,15 @@
       "listening": "Escuchando sí / no",
       "intro": "El Copilot está a punto de hacer esto por ti. Confirma solo si es lo que pediste."
     },
-    "openAsPage": "Abrir como página"
+    "openAsPage": "Abrir como página",
+    "ai": {
+      "model": "Modelo",
+      "yourKey": "{provider} — tu clave",
+      "noCredits": "Tu cuenta · sin créditos",
+      "addKey": "Añadir tu propia clave de API…",
+      "perK": "~{n} créditos / 1k tokens de salida",
+      "perImage": "~{n} créditos / imagen",
+      "perSecond": "~{n} créditos / segundo"
+    }
   }
 }

@@ -4,6 +4,11 @@
 // the cost-sensitive parameters and the set of offered models (no drift).
 // (Was app/utils/codegenConfig.ts + app/utils/models.ts; SCALABILITY_FINDINGS #36, #37.)
 
+import { DEFAULT_MODELS, claudeSlug, isNexowModel } from '~/ai/models'
+
+/** Capability sets are keyed by slug; a private key's Claude API id matches exactly. */
+const slugOf = (model: string): string => claudeSlug(model) ?? model
+
 // ───────────────────────────── request shape ─────────────────────────────
 
 /** Token cap for a widget/link generation, shared by every call site. */
@@ -12,22 +17,22 @@ export const CODEGEN_MAX_TOKENS = 64000
 /** Models that predate adaptive thinking and `output_config.effort`: they take the
  *  older fixed `budget_tokens` form and REJECT `effort` outright (a hard 400, not a
  *  silent downgrade). Verified against GET /v1/models/<id> → capabilities. */
-const PRE_ADAPTIVE_MODELS = new Set(['claude-haiku-4-5'])
+const PRE_ADAPTIVE_MODELS = new Set(['anthropic/claude-haiku-4.5'])
 
 /** Whether the model takes adaptive thinking + effort. Unknown ids are assumed to be
  *  current-generation, which is the safe default as the lineup moves forward. */
 export function isAdaptiveCodegenModel(model: string): boolean {
-  return !PRE_ADAPTIVE_MODELS.has(model)
+  return !PRE_ADAPTIVE_MODELS.has(slugOf(model))
 }
 
 /** Models whose thinking cannot be switched off — `thinking: {type: "disabled"}` is a 400
  *  there, and a request that leaves `thinking` out still thinks (adaptive, at the model's
  *  default effort). "Reasoning off" maps to effort `low` on these instead (see
  *  widgetRequestBase and quietThinkingParams). */
-const ALWAYS_THINKING_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5'])
+const ALWAYS_THINKING_MODELS = new Set(['anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5'])
 
 export function isAlwaysThinkingModel(model: string): boolean {
-  return ALWAYS_THINKING_MODELS.has(model)
+  return ALWAYS_THINKING_MODELS.has(slugOf(model))
 }
 
 /**
@@ -52,12 +57,13 @@ export const SERVER_FALLBACK_BETA = 'server-side-fallback-2026-07-01'
  *  that accept the server-side fallback. On Sonnet 5.5, `"default"` re-runs a `cyber` or
  *  `frontier_llm` decline on Sonnet 5 inside the same call; it does not retry `bio`,
  *  `reasoning_extraction` or `general_harms`, which still end the turn as a refusal. */
-const SERVER_FALLBACK_MODELS = new Set(['claude-sonnet-5-5'])
+const SERVER_FALLBACK_MODELS = new Set(['anthropic/claude-sonnet-5.5'])
 
-/** The `fallbacks` field and its beta, for the models that take them. Claude API only:
- *  the compatible providers' sanitizer drops both (builderProviders KEPT_PARAMS). */
+/** The `fallbacks` field and its beta, for the models that take them. Claude API only
+ *  (a private Claude key): OpenRouter and the compatible providers drop both
+ *  (builderProviders claudeOverRouter / KEPT_PARAMS). */
 export function serverFallbackParams(model: string): { fallbacks?: 'default'; betas?: string[] } {
-  return SERVER_FALLBACK_MODELS.has(model) ? { fallbacks: 'default', betas: [SERVER_FALLBACK_BETA] } : {}
+  return SERVER_FALLBACK_MODELS.has(slugOf(model)) ? { fallbacks: 'default', betas: [SERVER_FALLBACK_BETA] } : {}
 }
 
 // ───────────────────────────── Turbo (fast mode) ─────────────────────────────
@@ -69,13 +75,14 @@ export function serverFallbackParams(model: string): { fallbacks?: 'default'; be
  * seconds instead of half a minute. Fixed, not user-picked: fast mode exists on only a
  * few Opus models, and Opus 4.8's is a research preview this deployment cannot use.
  */
-export const FAST_CODEGEN_MODEL = 'claude-opus-5-5'
-/** Fast mode is only accepted on the beta endpoint, with this flag. */
+export const FAST_CODEGEN_MODEL = 'anthropic/claude-opus-5.5'
+/** Fast mode is only accepted on the Claude API's beta endpoint, with this flag
+ *  (OpenRouter takes `speed` on its plain Messages endpoint; the flag is dropped). */
 export const FAST_MODE_BETA = 'fast-mode-2026-02-01'
 /** The id fast turns are BILLED and recorded under. Fast mode is priced at 2× the model's
- *  standard rate, and every billing path prices by model id (see MODEL_RATES), so the
- *  premium rides on the id. Never sent to the API. */
-export const FAST_BILLING_MODEL = 'claude-opus-5-5-fast'
+ *  standard rate, and every billing path prices by model id (rateFor doubles a `:fast`
+ *  id), so the premium rides on the id. Never sent to the API. */
+export const FAST_BILLING_MODEL = `${FAST_CODEGEN_MODEL}:fast`
 
 /** What a turn runs on: the model sent to the API, the id it is billed under, and its speed. */
 export function turnModel(model: string, speed?: unknown): { model: string; billingModel: string; speed?: 'fast' } {
@@ -201,35 +208,15 @@ export function cachedSystem(system: string) {
 }
 
 // ───────────────────────────── model contract ────────────────────────────
-// Lists the Claude models the user can pick for widget/link generation in private
-// mode, shared between the settings UI and the AI composables. Note: auto-naming
-// (titleContract) always uses a small/fast model regardless of this choice — the
-// selector only governs the heavier codegen calls.
+// The offered models are the shared catalog (~/ai/models). These names stay as the
+// codegen call sites' vocabulary. Auto-naming (titleContract) always uses a small model.
 
-export interface CodegenModel {
-  /** The exact Anthropic model id sent to the API. */
-  id: string
-  label: string
-  /** Short one-liner describing the speed/capability trade-off. */
-  hint: string
-}
+/** The platform default for widget/link generation (the catalog's text default). */
+export const DEFAULT_CODEGEN_MODEL = DEFAULT_MODELS.text
 
-/** UI order runs most-capable → fastest. */
-export const CODEGEN_MODELS: CodegenModel[] = [
-  { id: 'claude-opus-4-8', label: 'Claude Opus 4.8', hint: 'Most capable — best for complex widgets' },
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', hint: 'Fast builds at a lower price — the default' },
-  { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', hint: 'The previous Sonnet' },
-  { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', hint: 'Fastest and most economical' }
-]
-
-// Sonnet 5.5 is the default: measured on the same prompts (2026-11, one build each, with the
-// planner), new widgets finished in about 45 s against 315-900 s on Sonnet 4.6, at about a
-// third of the cost per build. A user's saved pick is kept (useApiKey reads it first).
-export const DEFAULT_CODEGEN_MODEL = 'claude-sonnet-5-5'
-
-/** Whether an id is one we offer — guards persisted/user-supplied values. */
+/** Whether an id is a platform model we offer — guards persisted/user-supplied values. */
 export function isCodegenModel(id: string): boolean {
-  return CODEGEN_MODELS.some((m) => m.id === id)
+  return isNexowModel(id)
 }
 
 /**
