@@ -397,6 +397,8 @@ export function guardScope(path: string): GuardScope | null {
   // The Agents run stream also spends the operator key in platform mode (one turn per
   // POST, credit-gated), so it shares the codegen scope / platform-mode off-switch too.
   if (p.startsWith('/api/agents/')) return 'codegen'
+  // Image / video generation spends the operator key (credit-gated) too.
+  if (p.startsWith('/api/ai/')) return 'codegen'
   if (p === '/api/embeds/web/release' || p === '/api/embeds/web/pages' || p === '/api/embeds/web/sessions') return 'embedSession'
   if (p.startsWith('/api/embeds/')) return 'embed'
   // Virtual machines: launch/console/power/remove/terms — provisions paid infra.

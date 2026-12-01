@@ -116,8 +116,8 @@ export function createCanvasBoardInsert({
     }
   }
 
-  // "Generate with Higgsfield…": the modal produces a File, and from there it is the
-  // same upload + insert as a picked image/video. A video can take minutes, so the
+  // "Generate…": the modal produces a stored URL (a Nexow model) or a File (Higgsfield,
+  // then the same upload + insert as a picked image/video). A video can take minutes, so the
   // spot to land on (the right-click point, if any) and the above/under choice are
   // captured when the modal opens, not read back when the file arrives.
   const higgsfieldOpen = ref(false)
@@ -135,11 +135,11 @@ export function createCanvasBoardInsert({
     higgsfieldOpen.value = true
   }
 
-  async function onHiggsfieldGenerated(kind: 'image' | 'video', file: File) {
+  async function onHiggsfieldGenerated(kind: 'image' | 'video', media: File | string) {
     const userId = auth.userId.value
     if (!userId) return
     try {
-      const src = await uploadDashboardImage(file, userId)
+      const src = typeof media === 'string' ? media : await uploadDashboardImage(media, userId)
       menuClientPoint.value = higgsfieldTarget.point
       insertBoardElement(kind, src, { above: higgsfieldTarget.above })
     } catch {

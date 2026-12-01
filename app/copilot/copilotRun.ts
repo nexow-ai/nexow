@@ -17,6 +17,7 @@ import type { TokenUsage } from '~/codegen/usage'
 import type { LoopEvent } from './copilotAgentLoop'
 import { COPILOT_SPOKEN_PERSONA_MAX, isCopilotModel, isCopilotReasoningLevel, type CopilotReasoningLevel } from './copilotContract'
 import type { CopilotCrewOp, CopilotEvent, CopilotMessage, CopilotToolProgress } from './copilotTypes'
+import { isNexowModel, normalizeModelId } from '~/ai/models'
 
 export type CopilotRunStatus = 'queued' | 'running' | 'done' | 'error' | 'cancelled'
 
@@ -71,6 +72,8 @@ export interface CopilotRunPayload {
   /** The user turn's <app_state> text (already inside `history`); kept for the prompt
    *  choice (no widget list in the cached system prompt when present). */
   context?: string
+  /** The user's default image / video models (generate_media without a `model`). */
+  mediaModels?: { image?: string; video?: string }
 }
 
 /**
@@ -206,7 +209,7 @@ export function validateCopilotRunBody(body: unknown): { ok: true, payload: Copi
     return { ok: false, message: 'Missing userMessage' }
   }
 
-  const model = typeof body.model === 'string' && isCopilotModel(body.model) ? body.model : ''
+  const model = typeof body.model === 'string' && isCopilotModel(normalizeModelId(body.model)) ? normalizeModelId(body.model) : ''
   if (!model) return { ok: false, message: 'Unknown model' }
   const reasoningLevel = isCopilotReasoningLevel(body.reasoningLevel) ? body.reasoningLevel : 'balanced'
   const scopeIn = isRecord(body.scope) ? body.scope : {}
@@ -241,7 +244,15 @@ export function validateCopilotRunBody(body: unknown): { ok: true, payload: Copi
       workspaceId: str(body.workspaceId, 128),
       ...(isRecord(body.spoken) ? { spoken: { persona: (typeof body.spoken.persona === 'string' ? body.spoken.persona : '').slice(0, COPILOT_SPOKEN_PERSONA_MAX) } } : {}),
       ...(originTab ? { originTab } : {}),
-      ...(context ? { context } : {})
+      ...(context ? { context } : {}),
+      ...(isRecord(body.mediaModels)
+        ? {
+            mediaModels: {
+              ...(isNexowModel(body.mediaModels.image, 'image') ? { image: body.mediaModels.image } : {}),
+              ...(isNexowModel(body.mediaModels.video, 'video') ? { video: body.mediaModels.video } : {})
+            }
+          }
+        : {})
     }
   }
 }
