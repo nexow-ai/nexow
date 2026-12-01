@@ -11,7 +11,7 @@
 //
 // SPENDS MONEY (one build per request). Gated like live-codegen:
 //
-//   NEXOW_LIVE=1 NUXT_ANTHROPIC_API_KEY=$(grep -m1 ^NUXT_ANTHROPIC_API_KEY= .env | cut -d= -f2-) \
+//   NEXOW_LIVE=1 NUXT_OPENROUTER_API_KEY=$(grep -m1 ^NUXT_OPENROUTER_API_KEY= .env | cut -d= -f2-) \
 //     bunx vitest run test/live/live-widgetDesign.test.ts
 //
 // NEXOW_DESIGN_OUT=<dir> keeps each build as <dir>/<label>.json and REUSES any that are
@@ -33,7 +33,7 @@ import { build } from './codegenHarness'
 import { LIVE } from './liveHelpers'
 
 const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome'
-const CAN_RUN = LIVE && !!process.env.NUXT_ANTHROPIC_API_KEY && existsSync(CHROME)
+const CAN_RUN = LIVE && !!process.env.NUXT_OPENROUTER_API_KEY && existsSync(CHROME)
 const OUT = process.env.NEXOW_DESIGN_OUT || mkdtempSync(join(tmpdir(), 'nexow-design-'))
 
 /** Everyday widgets, offline on purpose: the eval is about looks, not data plumbing. */

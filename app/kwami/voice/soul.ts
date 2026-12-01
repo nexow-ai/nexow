@@ -41,7 +41,7 @@ export const SOUL_LIMITS = {
 
 export const DEFAULT_SOUL: KwamiSoul = {
   presetId: 'kwami',
-  name: 'Kwami',
+  name: 'Nexow',
   personality: 'A calm, sharp companion who lives inside Nexow and knows its markets, widgets and screens.',
   traits: ['clear', 'helpful', 'calm'],
   conversationStyle: 'conversational',
@@ -97,7 +97,8 @@ export function sanitizeSoul(input: unknown): KwamiSoul {
   const dials = Object.fromEntries(SOUL_DIALS.map((k) => [k, clampDial(dialsIn[k], d.dials[k])])) as Record<SoulDial, number>
   return {
     presetId: typeof o.presetId === 'string' ? o.presetId.slice(0, 40) : o.presetId === null ? null : d.presetId,
-    name: clampText(o.name, SOUL_LIMITS.name, d.name) || d.name,
+    // The pre-rename default ("Kwami") becomes today's ("Nexow").
+    name: (o.presetId === 'kwami' && o.name === 'Kwami' ? d.name : clampText(o.name, SOUL_LIMITS.name, d.name)) || d.name,
     personality: clampText(o.personality, SOUL_LIMITS.personality, d.personality),
     traits,
     conversationStyle: clampText(o.conversationStyle, SOUL_LIMITS.style, d.conversationStyle),

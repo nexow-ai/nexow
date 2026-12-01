@@ -121,6 +121,13 @@ import {
 } from '~~/server/utils/billing/stripe'
 import { fulfillCreditPurchase } from '~~/server/utils/billing/purchase'
 import { estimateTokens, openCreditGate, openCreditGateForUser } from '~~/server/utils/billing/credits'
+import { setModelRates } from '~/codegen/credits'
+
+// The arithmetic below is written against the rate cards the peg was set on (cents/MTok).
+setModelRates({
+  'test/sonnet-4.6': { input: 300, output: 1500, cacheRead: 30, cacheWrite: 375 },
+  'test/opus-4.8': { input: 500, output: 2500, cacheRead: 50, cacheWrite: 625 }
+})
 
 // ---- shared helpers ---------------------------------------------------------------
 
@@ -604,7 +611,7 @@ describe('estimateTokens — the conservative chars→tokens floor', () => {
 })
 
 const GATE_OPTS = {
-  model: 'claude-sonnet-4-6',
+  model: 'test/sonnet-4.6',
   maxTokens: 4000,
   inputCap: 1000,
   kind: 'widget',
@@ -786,7 +793,7 @@ describe('CreditGate.finish — the widget activity row (Stats tab)', () => {
       category: 'ai',
       kind: 'build',
       status: 'ok',
-      model: 'claude-sonnet-4-6',
+      model: 'test/sonnet-4.6',
       credits: 14,
       mode: 'platform',
       summary: 'BTC candles',
@@ -828,7 +835,7 @@ describe('CreditGate.finish — settling the real usage', () => {
       p_hold_id: 'hold-1',
       p_actual: 14,
       p_usage: { inputTokens: 1000, outputTokens: 500, cacheReadTokens: 0, cacheWriteTokens: 0 },
-      p_model: 'claude-sonnet-4-6',
+      p_model: 'test/sonnet-4.6',
       p_kind: 'widget',
       p_label: 'BTC candles'
     })
@@ -911,9 +918,9 @@ describe('CreditGate.finish — settling the real usage', () => {
 
   it('bills a full-size Opus generation at its own (higher) cost-normalised rate', async () => {
     ledger.reserve = { data: [{ hold_id: 'hold-1', granted: 999_999 }], error: null }
-    const gate = await openCreditGateForUser('user-1', { ...GATE_OPTS, model: 'claude-opus-4-8' })
+    const gate = await openCreditGateForUser('user-1', { ...GATE_OPTS, model: 'test/opus-4.8' })
     await gate.finish({ usage: usage({ inputTokens: 200_000, outputTokens: 64_000 }) })
     // (200000×500 + 64000×2500) / 75000 = 1333.33 + 2133.33 → ceil = 3467.
-    expect(callsTo('record_pending')[0]).toMatchObject({ p_actual: 3_467, p_model: 'claude-opus-4-8' })
+    expect(callsTo('record_pending')[0]).toMatchObject({ p_actual: 3_467, p_model: 'test/opus-4.8' })
   })
 })

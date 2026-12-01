@@ -4,7 +4,21 @@ import { isWakeName, matchWakeWord } from '~/kwami/voice/wakeWord'
 import { WAKE_MAX_RESTARTS, WAKE_TAIL_MS, createBrowserWakeWordEngine, type RecognitionLike } from '~/kwami/voice/wakeWordBrowser'
 
 describe('matchWakeWord', () => {
-  it('wakes on the name alone or after a greeting, in both languages', () => {
+  it('wakes on "Hey Nexow", however the recogniser spells it', () => {
+    expect(matchWakeWord('Hey Nexow')).toEqual({ rest: '' })
+    expect(matchWakeWord('Nexow')).toEqual({ rest: '' })
+    expect(matchWakeWord('hey nexo')).toEqual({ rest: '' })
+    expect(matchWakeWord('Oye Nexo')).toEqual({ rest: '' })
+    expect(matchWakeWord('Hey Nexow, open settings.')).toEqual({ rest: 'open settings.' })
+    expect(isWakeName('nexoww')).toBe(true)
+  })
+
+  it('never wakes on "next" (a command word)', () => {
+    expect(matchWakeWord('next screen')).toBeNull()
+    expect(matchWakeWord('hey next')).toBeNull()
+  })
+
+  it('still wakes on the old name "Kwami", alone or after a greeting, in both languages', () => {
     expect(matchWakeWord('Kwami')).toEqual({ rest: '' })
     expect(matchWakeWord('Hey Kwami')).toEqual({ rest: '' })
     expect(matchWakeWord('hey quami')).toEqual({ rest: '' })

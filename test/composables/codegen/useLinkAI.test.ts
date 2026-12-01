@@ -12,13 +12,13 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useLinkAI, type LinkGenerateInput } from '~/composables/codegen/useLinkAI'
-import { useApiKey } from '~/composables/codegen/useApiKey'
+import { useAiModel } from '~/composables/ai/useAiModel'
 import { encodeUsageTrailer } from '~/codegen/usage'
 
-// Platform mode: the private/BYOK branch would throw "no API key" long before the
-// fetch stub is reached (same reason useWidgetAI.test.ts pins the mode).
+// A Nexow model (platform): an own-key pick would throw "no API key" long before the
+// fetch stub is reached (same reason useWidgetAI.test.ts pins the pick).
 beforeEach(() => {
-  useApiKey().setMode('platform')
+  useAiModel('builder').ref.value = 'nexow:anthropic/claude-haiku-5.5'
 })
 
 afterEach(() => {

@@ -620,18 +620,18 @@
         "screen": "Partilhar ecrã",
         "startAudio": "Chamada de voz",
         "startVideo": "Videochamada",
-        "kwami": "Kwami",
-        "kwamiMenu": "Kwami",
+        "kwami": "Nexow",
+        "kwamiMenu": "Nexow",
         "kwamiModes": {
-          "talk": "Kwami: entrar e falar",
-          "notes": "Kwami: tomar notas",
-          "silent": "Kwami: ouvir em silêncio",
-          "off": "Dispensar o Kwami"
+          "talk": "Nexow: entrar e falar",
+          "notes": "Nexow: tomar notas",
+          "silent": "Nexow: ouvir em silêncio",
+          "off": "Dispensar o Nexow"
         },
         "kwamiBanner": {
-          "talk": "O Kwami está nesta chamada e pode falar. Todos o ouvem.",
-          "notes": "O Kwami está a tomar notas — esta chamada está a ser transcrita.",
-          "silent": "O Kwami está a ouvir em silêncio e a transcrever esta chamada."
+          "talk": "O Nexow está nesta chamada e pode falar. Todos o ouvem.",
+          "notes": "O Nexow está a tomar notas — esta chamada está a ser transcrita.",
+          "silent": "O Nexow está a ouvir em silêncio e a transcrever esta chamada."
         },
         "errors": {
           "unavailable": "As chamadas não estão disponíveis neste momento.",
@@ -656,7 +656,7 @@
           "incoming": "Recebida",
           "outgoing": "Efetuada",
           "group": "Chamada de grupo",
-          "withKwami": "O Kwami esteve presente",
+          "withKwami": "O Nexow esteve presente",
           "summary": "Resumo",
           "actionItems": "Tarefas",
           "callBack": "Ligar de volta",
@@ -1003,7 +1003,7 @@
         },
         "copilot": {
           "title": "Copilot",
-          "body": "Eu sou só o comitê de boas-vindas; o Copilot faz o trabalho pesado. Peça para ele criar um widget, reorganizar uma tela ou explicar o que acabou de fazer, e ele faz direto no app. Prefere falar? A aba Kwami ouve a sua voz."
+          "body": "Eu sou só o comitê de boas-vindas; o Copilot faz o trabalho pesado. Peça para ele criar um widget, reorganizar uma tela ou explicar o que acabou de fazer, e ele faz direto no app. Prefere falar? A aba Nexow ouve a sua voz."
         },
         "marketplace": {
           "title": "Marketplace",
@@ -1570,20 +1570,14 @@
         "title": "Para onde vão seus dados e prompts",
         "description": "Duas escolhas separadas: qual IA processa seus prompts e onde seu espaço de trabalho é guardado. Você pode escolher qualquer combinação.",
         "privateTitle": "IA privada — sua própria chave",
-        "privateBody": "Os prompts vão direto deste navegador para a Anthropic usando sua chave. Nossos servidores nunca os veem e nunca cobram você por eles.",
         "platformTitle": "IA da plataforma — nossa chave",
-        "platformBody": "Os prompts passam pelo nosso servidor, que chama a Anthropic com nossa chave e mede o custo em créditos.",
-        "noKey": "Nenhuma chave da Anthropic salva ainda — a geração não vai rodar até você adicionar uma.",
         "keyHomeDevice": "Sua chave é criptografada em repouso neste dispositivo e nunca sai dele.",
         "keyHomeVault": "Sua chave é criptografada no cofre da sua conta para chegar aos seus outros dispositivos.",
         "localTitle": "Armazenamento somente no dispositivo",
         "localBody": "Seus widgets, telas e credenciais ficam neste dispositivo. Nada é replicado, então bots, agentes e seus outros dispositivos ficam pausados.",
         "cloudTitle": "Armazenamento na nuvem",
         "cloudBody": "Seu espaço de trabalho é replicado para sua conta, então todo dispositivo, bot e agente vê a mesma coisa. As credenciais são guardadas criptografadas no cofre.",
-        "privateLimit": "O modo privado mantém os prompts longe de nós — não os esconde da Anthropic, que ainda recebe e processa cada solicitação.",
-        "platformLimit": "O modo plataforma significa que o texto do seu prompt passa pelo nosso servidor a caminho da Anthropic. Mude para o modo privado com sua própria chave se isso for importante para você.",
         "pinNudge": "Seja qual for sua escolha, a chave é tão segura quanto o navegador que a guarda — ative o App Lock para selá-la com um PIN.",
-        "manage": "Alterar a IA em Conectores",
         "manageStorage": "Alterar armazenamento (Modo de privacidade)"
       },
       "alerts": {

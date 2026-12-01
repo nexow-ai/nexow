@@ -79,11 +79,12 @@ vi.mock('~/composables/connections/useConnections', () => ({
 }))
 
 vi.mock('~/composables/codegen/useApiKey', () => ({
-  useApiKey: vi.fn(() => ({
-    mode: ref('private'),
-    hasKey: ref(true),
-    setMode: vi.fn()
-  }))
+  useApiKey: vi.fn(() => ({ mode: ref('private') }))
+}))
+
+// The picked own-key model has its key here, so no AI gate covers the chat.
+vi.mock('~/composables/codegen/useBuilderProvider', () => ({
+  useBuilderProvider: vi.fn(() => ({ privateReady: ref(true) }))
 }))
 
 vi.mock('~/composables/account/useAuth', () => ({

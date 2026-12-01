@@ -102,6 +102,6 @@ describe('KwamiLiveView', () => {
   it('says what will appear when there is nothing yet', async () => {
     const wrapper = await mountSuspended(LiveView)
     expect(wrapper.find('.kwami-live-label').exists()).toBe(false)
-    expect(wrapper.text()).toMatch(/Talk to Kwami|WebGL/)
+    expect(wrapper.text()).toMatch(/Talk to Nexow|WebGL/)
   })
 })

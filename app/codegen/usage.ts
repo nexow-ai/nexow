@@ -18,6 +18,10 @@ export interface TokenUsage {
   cacheReadTokens: number
   /** Prompt tokens written to the cache (the contract prefix, first request). */
   cacheWriteTokens: number
+  /** What the provider billed for THIS one response, in USD (OpenRouter `usage.cost`,
+   *  sent on non-streamed replies). Priced ahead of the tokens when present. Never
+   *  summed (addUsage drops it): a mixed total is priced by its tokens instead. */
+  costUsd?: number
 }
 
 export function zeroUsage(): TokenUsage {
@@ -79,7 +83,8 @@ export function usageFromMessage(msg: { usage?: unknown } | null | undefined): T
     inputTokens: asCount(r.input_tokens),
     outputTokens: asCount(r.output_tokens),
     cacheReadTokens: asCount(r.cache_read_input_tokens),
-    cacheWriteTokens: asCount(r.cache_creation_input_tokens)
+    cacheWriteTokens: asCount(r.cache_creation_input_tokens),
+    ...(asCount(r.cost) > 0 ? { costUsd: asCount(r.cost) } : {})
   }
 }
 
@@ -91,7 +96,8 @@ export function coerceUsage(v: unknown): TokenUsage | null {
     inputTokens: asCount(r.inputTokens),
     outputTokens: asCount(r.outputTokens),
     cacheReadTokens: asCount(r.cacheReadTokens),
-    cacheWriteTokens: asCount(r.cacheWriteTokens)
+    cacheWriteTokens: asCount(r.cacheWriteTokens),
+    ...(asCount(r.costUsd) > 0 ? { costUsd: asCount(r.costUsd) } : {})
   }
   return totalTokens(usage) > 0 ? usage : null
 }
@@ -130,9 +136,10 @@ export function formatTokens(n: number): string {
   return String(Math.round(n))
 }
 
-/** 'claude-opus-4-8' → 'opus-4-8' — enough to tell models apart in a tight row. */
+/** 'anthropic/claude-opus-5.5' → 'opus-5.5', 'moonshotai/kimi-k2.6' → 'kimi-k2.6' —
+ *  enough to tell models apart in a tight row. */
 export function shortModel(id: string): string {
-  return id.replace(/^claude-/, '')
+  return id.replace(/^[^/:]+\//, '').replace(/^claude-/, '')
 }
 
 /** Compact wall-clock for one AI turn: 840ms, 3.2s, 1m 05s. */

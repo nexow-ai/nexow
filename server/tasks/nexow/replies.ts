@@ -23,15 +23,10 @@ import {
   runClaimedNexowJob,
   type NexowJob
 } from '../../utils/nexowReplies'
+import { platformAiKey } from '../../utils/platformAi'
 
 function apiKey(): string | undefined {
-  try {
-    const config = useRuntimeConfig() as { anthropicApiKey?: string }
-    if (config.anthropicApiKey) return config.anthropicApiKey
-  } catch {
-    // outside Nitro (tests)
-  }
-  return process.env.NUXT_ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY || undefined
+  return platformAiKey() || undefined
 }
 
 export default defineTask({

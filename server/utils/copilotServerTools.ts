@@ -20,7 +20,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { ToolExecutor, ToolResult } from '~/copilot/copilotAgentLoop'
 import type { CopilotToolProgress, CopilotEvent } from '~/copilot/copilotTypes'
-import { WIDGET_SIZE_PRESETS, type CopilotConfirmRequest, type CopilotSizePreset } from '~/copilot/copilotTools'
+import { WIDGET_SIZE_PRESETS, generateMediaInput, type CopilotConfirmRequest, type CopilotSizePreset } from '~/copilot/copilotTools'
+import { DEFAULT_MODELS } from '~/ai/models'
+import { zeroUsage } from '~/codegen/usage'
+import { generateMedia, mediaRequest } from './openrouterMedia'
+import { requirePlatformAiKey } from './platformAi'
 import type { CopilotRunPayload } from '~/copilot/copilotRun'
 import { KEYLESS_PROVIDER_IDS } from '~/connections/keylessProviders'
 import { formatWidgetReadout } from '~/copilot/widgetReadout'
@@ -39,6 +43,7 @@ import {
   readWorkspaceTree,
   rememberActiveScreen,
   updateScreen,
+  writeUserDocs,
   type ActiveScreenPick,
   type ConnectionMetaDoc
 } from './copilotUserData'
@@ -467,6 +472,18 @@ export function makeCopilotServerExecutor(ctx: CopilotServerExecutorContext): To
           return { content: `Switched to screen "${found.screen.name}" (id ${found.screen.id}). New widgets land here.`, meta: { id: found.screen.id, name: found.screen.name } }
         }
 
+        case 'generate_media': {
+          const req = generateMediaInput(input)
+          const model = req.model ?? payload.mediaModels?.[req.kind] ?? DEFAULT_MODELS[req.kind]
+          const media = await generateMedia(userId, mediaRequest({ ...req, model }), requirePlatformAiKey(), ctx.signal)
+          const usageId = crypto.randomUUID()
+          await writeUserDocs(db, userId, [{
+            collection: 'usage',
+            docId: usageId,
+            data: { id: usageId, time: Date.now(), kind: 'media', mode: 'platform', model, label: req.prompt.slice(0, 200), usage: zeroUsage(), credits: media.credits }
+          }]).catch((err) => console.warn('[copilot] media usage doc write failed', err))
+          return { content: `Generated (${model}, ${media.credits} credits): ${media.url}`, meta: { url: media.url, model, credits: media.credits } }
+        }
         case 'place_order': {
           if (!payload.scope.trading) return { content: 'Trading tools are not enabled for this conversation.', isError: true }
           const conn = await pickConnection(input.venueId as string | undefined, BROKER_VENUES, 'a broker')

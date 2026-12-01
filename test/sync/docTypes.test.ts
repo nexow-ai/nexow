@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest'
 import { SETTINGS_DOC_KEYS, isSettingsDocKey } from '~/sync/docTypes'
 
 describe('isSettingsDocKey', () => {
-  it('replicates the durable user settings (incl. copilot prefs + AI mode)', () => {
+  it('replicates the durable user settings (incl. copilot prefs + default AI models)', () => {
     for (const k of [
       'nexow-locale',
       'nexow-appearance',
@@ -24,9 +24,9 @@ describe('isSettingsDocKey', () => {
       'nexow-header-autohide',
       'nexow-resize-neighbors',
       'nexow-widget-chat-prefs',
-      'nexow-ai-mode',
-      'nexow-ai-model',
-      'nexow-copilot-model',
+      'nexow-ai-default-text',
+      'nexow-ai-default-image',
+      'nexow-ai-default-video',
       'nexow-copilot-prefs',
       'nexow-copilot-crt',
       'nexow-copilot-active',

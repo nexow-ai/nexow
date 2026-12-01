@@ -10,29 +10,29 @@
 // as everything else on /api/links/, so it inherits the platform-mode off-switch,
 // the per-IP budget and the body cap.
 
-import Anthropic from '@anthropic-ai/sdk'
 import {
   LINK_PLAN_SYSTEM_PROMPT,
   LINK_PLAN_MAX_TOKENS,
   buildLinkPlanPrompt,
   type LinkPlanInput
 } from '../../../app/codegen/linkPlanContract'
-import { DEFAULT_CODEGEN_MODEL, isCodegenModel, cachedSystem, quietThinkingParams } from '../../../app/codegen/config'
+import { cachedSystem, quietThinkingParams } from '../../../app/codegen/config'
 import { encodeUsageTrailer, totalTokens, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS, validateLinkPlanBody } from '../../utils/requestGuards'
-import { readEventEnv } from '../../utils/runtimeEnv'
 import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
+import { platformAiKey, platformClient } from '../../utils/platformAi'
+import { resolveNexowModel } from '~/ai/models'
 
 type PlanBody = Partial<LinkPlanInput> & { model?: string }
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
+  const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({
       statusCode: 500,
-      statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)'
+      statusMessage: 'AI platform key not configured (set NUXT_OPENROUTER_API_KEY)'
     })
   }
 
@@ -45,8 +45,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: violation.statusCode, statusMessage: violation.message })
   }
 
-  const model = body?.model && isCodegenModel(body.model) ? body.model : DEFAULT_CODEGEN_MODEL
-  const client = new Anthropic({ apiKey })
+  const model = resolveNexowModel(body?.model)
+  const client = platformClient(apiKey)
   const userContent = buildLinkPlanPrompt({
     request,
     self: { id: body?.self?.id ?? '', title: body?.self?.title ?? '', summary: body?.self?.summary },

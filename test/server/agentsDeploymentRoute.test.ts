@@ -317,7 +317,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
-  cfgState.runtimeConfig = { anthropicApiKey: 'sk-config-key' }
+  cfgState.runtimeConfig = { openrouterApiKey: 'sk-config-key' }
   authState.user = { sub: 'user-1' }
   bodyToReturn = undefined
 
@@ -338,8 +338,8 @@ beforeEach(() => {
   db.fail = null
   db.countNull = false
 
-  delete process.env.NUXT_ANTHROPIC_API_KEY
-  delete process.env.ANTHROPIC_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
 })
 
 /** Read a route's ReadableStream to the end (rejects if the route errors it). */

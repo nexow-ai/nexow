@@ -16,19 +16,17 @@
 // enables platform mode (NEXOW_PLATFORM_CODEGEN) eats that surcharge; credits bill
 // tokens only, consistent with the rest of the platform path.
 
-import Anthropic from '@anthropic-ai/sdk'
 import {
   COPILOT_MAX_TOKENS,
-  DEFAULT_COPILOT_MODEL,
-  isAdaptiveCopilotModel,
-  isCopilotModel
+  isAdaptiveCopilotModel
 } from '../../../app/copilot/copilotContract'
 import { addUsage, usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { CODEGEN_TIMEOUT_MS } from '../../utils/requestGuards'
 import { requireDirectCallers } from '../../utils/anthropicServerTools'
-import { readEventEnv } from '../../utils/runtimeEnv'
 import { failAiNdjsonStream } from '../../utils/aiStreamFrames'
 import { estimateTokens, openCreditGate } from '../../utils/billing/credits'
+import { platformAiKey, platformClient } from '../../utils/platformAi'
+import { resolveNexowModel } from '~/ai/models'
 
 interface StreamBody {
   model?: string
@@ -56,10 +54,9 @@ function labelFromMessages(messages: unknown[]): string {
 }
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig(event)
-  const apiKey = config.anthropicApiKey || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY
+  const apiKey = platformAiKey(event)
   if (!apiKey) {
-    throw createError({ statusCode: 500, statusMessage: 'Anthropic API key not configured (set NUXT_ANTHROPIC_API_KEY)' })
+    throw createError({ statusCode: 500, statusMessage: 'AI platform key not configured (set NUXT_OPENROUTER_API_KEY)' })
   }
 
   const body = await readBody<StreamBody>(event)
@@ -70,7 +67,7 @@ export default defineEventHandler(async (event) => {
 
   // Honor the user's model choice from the Copilot picker; reject anything outside the
   // allow-list so the body can't pin an arbitrary/expensive model.
-  const model = body?.model && isCopilotModel(body.model) ? body.model : DEFAULT_COPILOT_MODEL
+  const model = resolveNexowModel(body?.model)
 
   // The reasoning knobs are generation-specific and a mismatch is a hard 400, so the
   // relay re-checks them against the model it actually resolved: Haiku 4.5 rejects
@@ -80,7 +77,7 @@ export default defineEventHandler(async (event) => {
   const thinking = adaptive || body?.thinking?.type !== 'adaptive' ? body?.thinking : undefined
   const outputConfig = adaptive ? body?.output_config : undefined
 
-  const client = new Anthropic({ apiKey })
+  const client = platformClient(apiKey)
   const label = labelFromMessages(messages)
 
   // Reserve credits before spending the operator's key. One POST = one assistant turn

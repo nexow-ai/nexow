@@ -1,5 +1,5 @@
 // The codegen transport picks a path from useApiKey's mode: platform → Nitro
-// proxy via fetch; private → direct browser Anthropic client. Both boundaries are
+// proxy via fetch; private → the own-key provider's browser client. Both boundaries are
 // mocked so we can assert the branch selection and the streaming accumulation.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -16,13 +16,16 @@ const h = vi.hoisted(() => {
 })
 
 vi.mock('~/composables/codegen/useApiKey', () => ({
-  useApiKey: () => ({
-    mode: { get value() { return h.state.mode } },
-    apiKey: { get value() { return h.state.apiKey } },
-    // Private-mode readiness (useBuilderProvider) reads this while Claude is the builder.
-    hasKey: { get value() { return !!h.state.apiKey } }
-  }),
-  createBrowserAnthropic: h.createBrowserAnthropic
+  useApiKey: () => ({ mode: { get value() { return h.state.mode } } })
+}))
+// Private mode: the picked own-key model's client (a key is "saved" when apiKey is set).
+vi.mock('~/composables/codegen/useBuilderProvider', () => ({
+  useBuilderProvider: () => ({
+    whenProviderReady: async () => {},
+    privateReady: { get value() { return !!h.state.apiKey } },
+    isClaude: { value: true },
+    createPrivateClient: h.createBrowserAnthropic
+  })
 }))
 
 import { streamCompletion, generateTitle } from '~/composables/codegen/useAnthropicStream'
@@ -215,7 +218,7 @@ describe('streamCompletion — private mode', () => {
 
     expect(result).toBe('Hello')
     expect(seen).toEqual(['Hel', 'Hello'])
-    expect(h.createBrowserAnthropic).toHaveBeenCalledWith('sk-ant-1')
+    expect(h.createBrowserAnthropic).toHaveBeenCalled()
     expect(h.streamFn).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'claude-opus-4-8',

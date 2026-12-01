@@ -158,6 +158,7 @@ describe('matchIntent: panels', () => {
       ['open notifications', { kind: 'open', surface: 'notifications' }],
       ['open my messages', { kind: 'open', surface: 'messages' }],
       ['open kwami', { kind: 'open', surface: 'kwami' }],
+      ['open nexow', { kind: 'open', surface: 'kwami' }],
       ['open the copilot', { kind: 'open', surface: 'copilot' }],
       ['open connections', { kind: 'open', surface: 'connectors' }],
       ['open the widgets library', { kind: 'open', surface: 'library' }],
@@ -166,6 +167,8 @@ describe('matchIntent: panels', () => {
       ['open community', { kind: 'open', surface: 'community' }],
       ['open the settings panel', { kind: 'open', surface: 'settings' }],
       ['Hey Kwami, please open settings.', { kind: 'open', surface: 'settings' }],
+      ['Hey Nexow, please open settings.', { kind: 'open', surface: 'settings' }],
+      ['open settings nexow', { kind: 'open', surface: 'settings' }],
       ['can you open the marketplace please', { kind: 'open', surface: 'marketplace' }]
     ])
     expectAll('es', [
@@ -273,6 +276,8 @@ describe('matchIntent: everything else is the Copilot\'s', () => {
     expect(matchIntent('ok', 'en')).toBeNull()
     expect(matchIntent('kwami', 'en')).toBeNull()
     expect(matchIntent('hey kwami', 'en')).toBeNull()
+    expect(matchIntent('hey nexow', 'en')).toBeNull()
+    expect(matchIntent('nexo', 'en')).toBeNull()
     expect(matchIntent(undefined as unknown as string, 'en')).toBeNull()
   })
 

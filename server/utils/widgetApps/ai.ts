@@ -12,10 +12,10 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
-import { isCodegenModel } from '~/codegen/config'
+import { isNexowModel, normalizeModelId, parseModelRef, NEXOW_SOURCE, type ModelRef } from '~/ai/models'
+import { BUILDER_PROVIDER_IDS, BUILDER_PROVIDERS, builderClientOptions, compatClient, isBuilderModelId, isBuilderProviderId, type BuilderProviderId } from '~/codegen/builderProviders'
 import { DEFAULT_AI_MAX_ROUNDS, MAX_AI_MAX_ROUNDS, type AppManifest, type FieldType, type ToolSpec } from '~/widgets/apps/manifest'
-import type { MessageParam, ToolDef } from '~/copilot/copilotAgentLoop'
-import { readEventEnv } from '../runtimeEnv'
+import type { AnthropicLike, MessageParam, ToolDef } from '~/copilot/copilotAgentLoop'
 import { appRpc, appTable, forgetDeployment, type DeploymentRow } from './deployments'
 import { totalTokens, type TokenUsage } from '~/codegen/usage'
 import { WaRefusal } from './waAuth'
@@ -23,6 +23,7 @@ import { AI_CHAT_ENDPOINTS, isAiChatProvider, isProviderModelId, type AiChatProv
 import { logDeploymentLifecycle } from '../widgetActivity'
 import { listConnections, openUserConnection } from '../copilotUserData'
 import { announceAppPause } from './jobRunner'
+import { platformAiKey } from '../platformAi'
 
 /** Output cap for one `ctx.ai.chat` call (the deployed-agent run cap). */
 export const WA_CHAT_MAX_TOKENS = 4096
@@ -36,15 +37,9 @@ export const WA_SYSTEM_MAX_CHARS = 16_000
  *  its own deadline anyway — this bounds the spend when it does. */
 export const WA_AGENT_TIMEOUT_MS = 60_000
 
-/** The platform key, read the way every AI route reads it. */
+/** The platform (OpenRouter) key, read the way every AI route reads it. */
 export function widgetAppAnthropicKey(event: H3Event): string {
-  let fromConfig = ''
-  try {
-    fromConfig = (useRuntimeConfig(event) as { anthropicApiKey?: string }).anthropicApiKey || ''
-  } catch {
-    // No Nuxt instance (node tests): env only.
-  }
-  return fromConfig || readEventEnv(event, 'NUXT_ANTHROPIC_API_KEY') || process.env.ANTHROPIC_API_KEY || ''
+  return platformAiKey(event)
 }
 
 /**
@@ -55,21 +50,57 @@ export function widgetAppAnthropicKey(event: H3Event): string {
 /** What ctx.ai runs on when the manifest pins no model. Deliberately NOT the builder's
  *  default: that one moves when a faster builder model ships, and a deployed app that never
  *  named a model would change model, price and output under its author with no deploy. */
-export const APP_AI_DEFAULT_MODEL = 'claude-sonnet-4-6'
+export const APP_AI_DEFAULT_MODEL = 'anthropic/claude-haiku-5.5'
 
+/**
+ * The model an app's AI call runs: a Nexow catalog id (platform, credits) — legacy Claude
+ * ids normalised — or `<venue>:<model>` on the deployer's OWN key for an
+ * Anthropic-compatible provider declared in `permissions.ai.providers` (no credits).
+ * `permissions.ai.models` narrows the catalog ids an app may name.
+ */
 export function resolveWidgetAppModel(manifest: AppManifest, requested: unknown): string {
   const ai = manifest.permissions?.ai
-  const allowed = ai && Array.isArray(ai.models) && ai.models.length ? ai.models.filter(isCodegenModel) : null
+  const allowed = ai && Array.isArray(ai.models) && ai.models.length ? ai.models.map((m) => normalizeModelId(String(m))) : null
   if (requested === undefined || requested === null || requested === '') {
-    return allowed?.[0] ?? APP_AI_DEFAULT_MODEL
+    return allowed?.find((m) => isNexowModel(m)) ?? APP_AI_DEFAULT_MODEL
   }
-  if (typeof requested !== 'string' || !isCodegenModel(requested)) {
-    throw new WaRefusal(200, `model "${String(requested)}" is not available`, 'badRequest')
+  if (typeof requested !== 'string') throw new WaRefusal(200, `model "${String(requested)}" is not available`, 'badRequest')
+  const ref = parseModelRef(requested)
+  if (ref.source !== NEXOW_SOURCE) {
+    if (!isBuilderProviderId(ref.source) || !isBuilderModelId(ref.model)) {
+      throw new WaRefusal(200, `model "${requested}" is not available (own keys: ${BUILDER_PROVIDER_IDS.map((p) => `${p}:<model>`).join(', ')})`, 'badRequest')
+    }
+    if (!(ai && Array.isArray(ai.providers) && ai.providers.includes(ref.source))) {
+      throw new WaRefusal(200, `provider "${ref.source}" is not in app.json permissions.ai.providers`, 'forbidden')
+    }
+    return requested
   }
-  if (allowed && !allowed.includes(requested)) {
+  if (!isNexowModel(ref.model)) throw new WaRefusal(200, `model "${requested}" is not available`, 'badRequest')
+  if (allowed && !allowed.includes(ref.model)) {
     throw new WaRefusal(200, `model "${requested}" is not in app.json permissions.ai.models`, 'forbidden')
   }
-  return requested
+  return ref.model
+}
+
+/**
+ * The OWNER's pick for a declared agent (WidgetRecord.agentModels), as a model to run —
+ * or undefined when unset or no longer valid. Unlike a model the app's code names, it is
+ * not narrowed by permissions.ai: the owner pays (credits or their own key) and chose it.
+ */
+export function ownerAgentModel(ref: unknown): string | undefined {
+  if (typeof ref !== 'string' || !ref) return undefined
+  const { source, model } = parseModelRef(ref)
+  if (source === NEXOW_SOURCE) return isNexowModel(model) ? model : undefined
+  return isBuilderProviderId(source) && isBuilderModelId(model) ? ref : undefined
+}
+
+/** The SDK client for a `<venue>:<model>` ref, on the deployer's own key for that venue. */
+export async function deployerModelClient(supabase: SupabaseClient<Database>, deployerId: string, ref: ModelRef): Promise<AnthropicLike> {
+  const spec = BUILDER_PROVIDERS[ref.source as BuilderProviderId]
+  const key = await openDeployerAiKey(supabase, deployerId, ref.source)
+  const { default: Anthropic } = await import('@anthropic-ai/sdk')
+  const inner = new Anthropic(builderClientOptions(spec, key) as ConstructorParameters<typeof Anthropic>[0])
+  return compatClient(inner as never, spec, ref.model) as unknown as AnthropicLike
 }
 
 /**
@@ -114,9 +145,9 @@ function connectedAtOf(conn: object): number {
 export async function openDeployerAiKey(
   supabase: SupabaseClient<Database>,
   deployerId: string,
-  provider: AiChatProvider
+  provider: string
 ): Promise<string> {
-  const label = AI_CHAT_ENDPOINTS[provider].label
+  const label = AI_CHAT_ENDPOINTS[provider as AiChatProvider]?.label ?? BUILDER_PROVIDERS[provider as BuilderProviderId]?.label ?? provider
   // Oldest first — the order useConnections.connectionsForVenue uses for "default".
   const conn = (await listConnections(supabase, deployerId))
     .filter((c) => c.venueId === provider)
@@ -243,7 +274,7 @@ export async function bumpWidgetAppAiUsage(
 export async function recordWidgetAppUsageDoc(
   supabase: SupabaseClient<Database>,
   deployment: DeploymentRow,
-  entry: { model: string; usage: TokenUsage; op: 'ai.chat' | 'ai.agent' | `agent.${string}` }
+  entry: { model: string; usage: TokenUsage; op: 'ai.chat' | 'ai.agent' | `agent.${string}`; own?: boolean }
 ): Promise<void> {
   if (totalTokens(entry.usage) <= 0) return
   const id = crypto.randomUUID()
@@ -258,8 +289,9 @@ export async function recordWidgetAppUsageDoc(
         id,
         time: Date.now(),
         kind: 'widget-app',
-        // A backend always spends through the operator key + credits.
-        mode: 'platform',
+        // The operator key + credits, unless the call ran on the deployer's own key.
+        mode: entry.own ? 'private' : 'platform',
+        ...(entry.own ? { credits: 0 } : {}),
         model: entry.model,
         label: `${deployment.manifest.name} · ${entry.op}`.slice(0, 200),
         ...(deployment.widget_id ? { widgetId: deployment.widget_id } : {}),

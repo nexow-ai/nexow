@@ -72,7 +72,9 @@ export function aiErrorFrame(err: unknown, route: string): AiErrorFrame {
 
   // User-credit / auth failures thrown AFTER the stream answered 200 (widget generate
   // opens the stream before reserving, so a 402 can no longer ride as HTTP status).
-  if (status === 402 || statusMessage === 'insufficient_credits' || e.data?.error === 'insufficient_credits') {
+  // An SDK 402 is OpenRouter saying the OPERATOR's account is out of credits — not
+  // the user (handled below with the other operator failures).
+  if ((status === 402 && fromH3) || statusMessage === 'insufficient_credits' || e.data?.error === 'insufficient_credits') {
     return { status: 402, code: 'insufficient_credits', balance: Number(e.data?.balance ?? 0) }
   }
   if (fromH3 && status === 401) {
@@ -92,13 +94,13 @@ export function aiErrorFrame(err: unknown, route: string): AiErrorFrame {
 
   // Out of funds, or a key the provider won't accept: the operator must act. Never
   // blame the user's credits for it.
-  if ((status === 400 && OUT_OF_FUNDS.test(message)) || status === 401 || status === 403) {
-    const why = status === 400
-      ? 'the Anthropic account behind the API key is OUT OF FUNDS'
-      : 'the Anthropic API key was rejected (invalid, revoked, or lacking permission)'
+  if ((status === 400 && OUT_OF_FUNDS.test(message)) || status === 402 || status === 401 || status === 403) {
+    const why = status === 400 || status === 402
+      ? 'the OpenRouter account behind the API key is OUT OF CREDITS'
+      : 'the OpenRouter API key was rejected (invalid, revoked, or lacking permission)'
     console.error(
       `[ai] ${route}: upstream call failed — ${why}. Platform mode spends the OPERATOR's key ` +
-      `(NUXT_ANTHROPIC_API_KEY); top it up or fix it at console.anthropic.com. No user credits were charged.`
+      `(NUXT_OPENROUTER_API_KEY); top it up or fix it at openrouter.ai/settings. No user credits were charged.`
     )
     return { status: 503, code: AI_PROVIDER_UNAVAILABLE }
   }

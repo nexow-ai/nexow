@@ -50,7 +50,7 @@ vi.mock('h3', async (importOriginal) => ({
   ...(await importOriginal<typeof import('h3')>()),
   readRawBody: vi.fn(async () => JSON.stringify(body))
 }))
-process.env.NUXT_ANTHROPIC_API_KEY = 'test-key'
+process.env.NUXT_OPENROUTER_API_KEY = 'test-key'
 
 const agentRoute = (await import('~~/server/routes/_wa/ai/agent.post')).default as unknown as (e: unknown) => Promise<any>
 

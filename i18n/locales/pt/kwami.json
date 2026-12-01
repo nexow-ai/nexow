@@ -1,10 +1,10 @@
 {
   "kwami": {
-    "title": "Kwami",
-    "loading": "Acordando seu Kwami…",
+    "title": "Nexow",
+    "loading": "Acordando seu Nexow…",
     "failed": "O renderizador 3D não pôde iniciar aqui. Suas configurações continuam salvas.",
     "cpuBadge": "Prévia na CPU",
-    "cpuTooltip": "Este navegador não tem acesso à GPU (WebGL2), então esta é uma prévia por software, mais simples. Ative a aceleração de hardware nas configurações do navegador para ver o Kwami de verdade.",
+    "cpuTooltip": "Este navegador não tem acesso à GPU (WebGL2), então esta é uma prévia por software, mais simples. Ative a aceleração de hardware nas configurações do navegador para ver o Nexow de verdade.",
     "cpuHint": "Prévia por software · suas configurações continuam valendo",
     "hintClick": "Clique: {action}",
     "hintDrag": "Arraste para girar",
@@ -15,7 +15,7 @@
     "randomizeAll": "Randomizar o visual inteiro",
     "randomizeSection": "Randomizar {section}",
     "reset": "Redefinir",
-    "resetTitle": "Redefinir tudo para o Kwami padrão",
+    "resetTitle": "Redefinir tudo para o Nexow padrão",
     "skin": "Estilo da pele",
     "skinDesc": "O shader que pinta a superfície.",
     "currentSkin": "Atual: {name}",
@@ -79,7 +79,7 @@
     "actions": {
       "none": "Nada",
       "pulse": "Pulso",
-      "toggleListening": "Falar com o Kwami",
+      "toggleListening": "Falar com o Nexow",
       "think": "Pensar",
       "randomize": "Aleatório"
     },
@@ -106,9 +106,9 @@
     "follow": "Seguir o cursor",
     "followDesc": "O blob gira para olhar o seu ponteiro. Enquanto ativo, substitui o giro.",
     "followEnable": "Seguir o cursor",
-    "stageLabel": "Kwami. Dê um clique duplo ou pressione Falar para conversar; Space segura para falar, Esc interrompe.",
+    "stageLabel": "Nexow. Dê um clique duplo ou pressione Falar para conversar; Space segura para falar, Esc interrompe.",
     "avatar": "Avatar",
-    "avatarDesc": "Qual Kwami mora aqui",
+    "avatarDesc": "Qual Nexow mora aqui",
     "rendererNeedsUpdate": "Requer uma biblioteca kwami mais recente",
     "hintTalk": "Clique duplo para falar",
     "renderers": {
@@ -262,7 +262,7 @@
     "voice": {
       "title": "Voz",
       "desc": "Fale com o Copilot e ouça a resposta",
-      "talk": "Falar com o Kwami",
+      "talk": "Falar com o Nexow",
       "talkToCopilot": "Falar com o Copilot",
       "end": "Encerrar a conversa",
       "hold": "Segure para falar",
@@ -271,8 +271,8 @@
       "unmute": "Ativar o microfone",
       "interrupt": "Parar de falar",
       "queued": "Ouvi você, enviando quando esta resposta terminar",
-      "openKwami": "Abrir o Kwami",
-      "endedIdle": "O Kwami desligou após {minutes} minutos de silêncio",
+      "openKwami": "Abrir o Nexow",
+      "endedIdle": "O Nexow desligou após {minutes} minutos de silêncio",
       "restInChat": "O resto está no chat.",
       "confirmOnScreen": "Isso precisa da sua confirmação na tela.",
       "price": "Cerca de {credits} créditos por minuto enquanto conectado.",
@@ -305,7 +305,7 @@
       "delivery": "Entonação",
       "systemVoice": "Voz do sistema",
       "systemDefault": "Padrão do sistema",
-      "sample": "Oi, eu sou o Kwami. Pergunte sobre seus mercados, seus widgets ou qualquer coisa na sua tela.",
+      "sample": "Oi, eu sou o Nexow. Pergunte sobre seus mercados, seus widgets ou qualquer coisa na sua tela.",
       "speed": "Velocidade",
       "language": "Idioma",
       "languages": {
@@ -332,7 +332,7 @@
         "pushToTalk": "Apertar para falar"
       },
       "bargeIn": "Interromper falando",
-      "bargeInDesc": "Falar por cima do Kwami o faz parar",
+      "bargeInDesc": "Falar por cima do Nexow o faz parar",
       "phase": {
         "off": "Pressione Falar para conversar com o Copilot",
         "starting": "Conectando…",
@@ -351,13 +351,13 @@
         "unsupported": "A voz não está disponível aqui",
         "noCredits": "Sem créditos. Adicione mais para continuar falando",
         "transcribeFailed": "Não consegui entender",
-        "speakFailed": "O Kwami não conseguiu falar",
+        "speakFailed": "O Nexow não conseguiu falar",
         "unknown": "A conexão de voz caiu"
       }
     },
     "soul": {
       "title": "Alma",
-      "desc": "Quem o Kwami é quando fala",
+      "desc": "Quem o Nexow é quando fala",
       "kwamiPreset": "kwami",
       "name": "Nome",
       "personality": "Personalidade",
@@ -391,7 +391,7 @@
     },
     "scene": {
       "title": "Cenário",
-      "desc": "O que fica atrás do Kwami",
+      "desc": "O que fica atrás do Nexow",
       "kinds": {
         "stage": "Palco",
         "gradient": "Gradiente",
@@ -419,11 +419,11 @@
     },
     "metrics": {
       "title": "Métricas",
-      "desc": "Quão rápido o Kwami responde",
+      "desc": "Quão rápido o Nexow responde",
       "clear": "Limpar as métricas",
-      "empty": "Fale com o Kwami para ver quanto tempo leva cada etapa.",
+      "empty": "Fale com o Nexow para ver quanto tempo leva cada etapa.",
       "stages": {
-        "total": "Você para → o Kwami fala",
+        "total": "Você para → o Nexow fala",
         "stt": "Fala para texto",
         "llm": "Primeiras palavras do Copilot",
         "tts": "Texto para fala"

@@ -19,7 +19,7 @@ const force = process.argv.includes('--force')
 
 // Keep in sync with OPENAI_VOICES / VOICE_SAMPLE_TEXT in app/kwami/voice/voicePersonas.ts.
 const VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse']
-const TEXT = "Hi, I'm Kwami. Ask me about your markets, your widgets, or anything on your screen."
+const TEXT = "Hi, I'm Nexow. Ask me about your markets, your widgets, or anything on your screen."
 
 function readKey() {
   const fromEnv = process.env.OPENAI_API_KEY || process.env.NUXT_OPENAI_API_KEY

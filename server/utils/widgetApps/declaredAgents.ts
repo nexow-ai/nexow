@@ -29,9 +29,9 @@ import {
   type AppManifest
 } from '~/widgets/apps/manifest'
 import { makeRunEventRecorder } from '../runEvents'
-import { WA_AGENT_TIMEOUT_MS, resolveWidgetAppModel, resolveWidgetAppRounds } from './ai'
+import { WA_AGENT_TIMEOUT_MS, ownerAgentModel, resolveWidgetAppModel, resolveWidgetAppRounds } from './ai'
 import { runAppAgent, type AppAgentRequest } from './agentLoop'
-import { deploymentLimits, recordRun } from './deployments'
+import { deploymentLimits, recordRun, widgetAgentModels } from './deployments'
 import { getAppRow, putAppRow } from './rows'
 import { WaRefusal, type WaInvocation } from './waAuth'
 
@@ -82,13 +82,15 @@ function agentRequest(
   memory: string | null,
   kickoff: string,
   signal: AbortSignal,
-  consulted: boolean
+  consulted: boolean,
+  ownerPick?: string
 ): AppAgentRequest {
   const tools = spec.tools ?? []
   const builtin = new Set(tools.filter(isToolSet))
   if (consulted) builtin.delete('trading')
   return {
-    model: resolveWidgetAppModel(ctx.manifest, spec.model),
+    // The owner's pick in the Agents tab wins over the manifest's.
+    model: ownerAgentModel(ownerPick) ?? resolveWidgetAppModel(ctx.manifest, spec.model),
     system: composeSystem(ctx.manifest, key, consulted ? { ...spec, consults: [] } : spec, memory),
     kickoff,
     builtin,
@@ -116,8 +118,8 @@ function consultTool(ctx: WaInvocation, event: H3Event, apiKey: string, key: str
   const run = async (input: Record<string, unknown>): Promise<ToolResult> => {
     const question = typeof input.question === 'string' ? input.question.trim().slice(0, QUESTION_MAX_CHARS) : ''
     if (!question) return { content: 'consult needs a question.', isError: true }
-    const memory = await readMemory(ctx, key, spec)
-    const out = await runAppAgent(ctx, event, apiKey, agentRequest(ctx, key, spec, memory, question, signal, true))
+    const [memory, picks] = await Promise.all([readMemory(ctx, key, spec), widgetAgentModels(ctx.supabase, ctx.deployment)])
+    const out = await runAppAgent(ctx, event, apiKey, agentRequest(ctx, key, spec, memory, question, signal, true, picks[key]))
     if (out.failure) return { content: `Error from ${agentDisplayName(key, spec)}: ${out.failure.message}`, isError: true }
     return { content: out.text.trim() || '(no answer)', meta: { agent: key, rounds: out.rounds } }
   }
@@ -139,8 +141,8 @@ export async function runDeclaredAgent(
   const recorder = makeRunEventRecorder()
   const started = Date.now()
   try {
-    const memory = await readMemory(ctx, key, spec)
-    const req = agentRequest(ctx, key, spec, memory, opts.kickoff?.trim() || DEFAULT_KICKOFF, ac.signal, false)
+    const [memory, picks] = await Promise.all([readMemory(ctx, key, spec), widgetAgentModels(ctx.supabase, ctx.deployment)])
+    const req = agentRequest(ctx, key, spec, memory, opts.kickoff?.trim() || DEFAULT_KICKOFF, ac.signal, false, picks[key])
     req.extraTools = (spec.consults ?? [])
       .filter((k) => ctx.manifest.agents?.[k])
       .map((k) => consultTool(ctx, event, apiKey, k, ac.signal))

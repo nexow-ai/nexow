@@ -425,8 +425,8 @@
         "description": "Room owners can go live from Community: share a screen with the room, take reactions and chat, and pin a screen for everyone."
       },
       "kwamiVoice": {
-        "title": "Talk to Kwami",
-        "description": "Copilot has a Kwami tab: speak and it drives the app for you — open panels, move widgets, build things — all by voice."
+        "title": "Talk to Nexow",
+        "description": "Copilot has a Nexow tab: speak and it drives the app for you — open panels, move widgets, build things — all by voice."
       },
       "appLock": {
         "title": "Lock Nexow with a PIN",
@@ -658,7 +658,7 @@
         "toolbar": "Same for the toolbar: right-click it to restore any action you hid."
       },
       "codegenPrivateKey": {
-        "setting": "In Connectors → AI → Claude, pick Private — your API key. Builds then run in this browser and the key never leaves it."
+        "setting": "Add your own API key in Connectors → AI, then pick one of its models in the builder's model selector. Builds then run in this browser and the key never leaves it."
       },
       "widgetAppTabs": {
         "tabs": "Open a widget and look at its tabs: Docs, Code, Wires, Stats, Backend and Data."
@@ -673,7 +673,7 @@
         "rooms": "Open a room in Community — owners will find Go live there."
       },
       "kwamiVoice": {
-        "talk": "Kwami lives in a tab of the Copilot. Open it and just speak."
+        "talk": "Nexow lives in a tab of the Copilot. Open it and just speak."
       },
       "appLock": {
         "lock": "App Lock is in the Security tab."

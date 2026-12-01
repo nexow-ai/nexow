@@ -36,7 +36,7 @@ export const NAME_AND_ICON_SYSTEM_PROMPT = [
 export const NAME_AND_ICON_MAX_TOKENS = 64
 
 /** The fast/cheap model used for the trivial title task. */
-export const TITLE_MODEL = 'claude-haiku-4-5-20251001'
+export const TITLE_MODEL = 'anthropic/claude-haiku-5.5'
 
 /** Longest title we keep; anything longer is truncated to this. */
 const MAX_TITLE_LENGTH = 48

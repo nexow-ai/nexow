@@ -32,6 +32,7 @@ import { CREW_LANE_TOOL_NAMES } from './copilotContract'
 import { MAX_CREW } from '~/crew/crewTypes'
 import { copilotAppToolDefs, makeAppToolExecutor, type CopilotAppDeps } from './copilotAppTools'
 import { isAppTool, resolveScreen, screenPath } from './appActions'
+import { nexowModels } from '~/ai/models'
 
 // ───────────────────────────── server tools ──────────────────────────────
 
@@ -208,6 +209,49 @@ export interface CopilotToolDeps {
   /** The `app` group (operate the app itself). Absent where the live app isn't
    *  reachable — the Agents test tab, crew lanes. */
   app?: CopilotAppDeps
+  /** Generate an image / video on a Nexow model (credits) and store it; `model`
+   *  omitted = the user's default. Absent where it can't run (no account). */
+  generateMedia?: (req: GenerateMediaInput) => Promise<{ url: string, model: string, credits: number }>
+}
+
+export interface GenerateMediaInput {
+  kind: 'image' | 'video'
+  prompt: string
+  model?: string
+  aspectRatio?: string
+  duration?: number
+}
+
+/** generate_media's input, validated (an unknown model falls back to the default). */
+export function generateMediaInput(input: Record<string, unknown>): GenerateMediaInput {
+  const kind = input.kind === 'video' ? 'video' : 'image'
+  const prompt = String(input.prompt ?? '').trim()
+  if (!prompt) throw new Error('generate_media needs a prompt')
+  const model = typeof input.model === 'string' && nexowModels(kind).some((m) => m.id === input.model) ? input.model : undefined
+  return {
+    kind,
+    prompt,
+    ...(model ? { model } : {}),
+    ...(typeof input.aspectRatio === 'string' ? { aspectRatio: input.aspectRatio } : {}),
+    ...(typeof input.duration === 'number' ? { duration: input.duration } : {})
+  }
+}
+
+/** The generate_media tool (widgets group): its result is a URL the model can place. */
+export const GENERATE_MEDIA_TOOL: ToolDef = {
+  name: 'generate_media',
+  description: `Generate an image or a short video from a text prompt with an AI model, and get back its URL. Costs the user credits — a video far more than an image — so generate only when asked to. To show it on the canvas, add it with canvas_elements ({kind:"image"|"video", src: <url>}). Leave \`model\` out to use the user's default. Image models: ${nexowModels('image').map((m) => m.id).join(', ')}. Video models: ${nexowModels('video').map((m) => m.id).join(', ')}.`,
+  input_schema: {
+    type: 'object',
+    properties: {
+      kind: { type: 'string', enum: ['image', 'video'] },
+      prompt: { type: 'string', description: 'What to show — subject, style, composition, motion for a video.' },
+      model: { type: 'string', description: 'A model id from the lists above; omit for the default.' },
+      aspectRatio: { type: 'string', enum: ['1:1', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '16:9', '9:16', '21:9'] },
+      duration: { type: 'integer', enum: [4, 6, 8], description: 'Video length in seconds (default 6).' }
+    },
+    required: ['kind', 'prompt']
+  }
 }
 
 /** Whether client tool groups are wired for this session (each defaults on). */
@@ -405,6 +449,7 @@ export function copilotClientTools(scope: CopilotToolScope = {}): ToolDef[] {
 
   if (widgets) {
     tools.push(
+      GENERATE_MEDIA_TOOL,
       {
         name: 'list_widgets',
         description: 'List the widgets currently on the dashboard (id, title). Use to see what the user is looking at.',
@@ -891,6 +936,11 @@ export function makeCopilotExecutor(deps: CopilotToolDeps, hooks: CopilotExecuto
           return { content: `Account on ${provider.id}: balance ${account.balance} ${account.currency}, NAV ${account.nav}, ${positions.length} open position(s).\n${capJson({ account, positions })}`, meta: { venueId: provider.id, account, positions } }
         }
 
+        case 'generate_media': {
+          if (!deps.generateMedia) return { content: 'Media generation needs a signed-in account.', isError: true }
+          const media = await deps.generateMedia(generateMediaInput(input))
+          return { content: `Generated (${media.model}, ${media.credits} credits): ${media.url}`, meta: media }
+        }
         case 'list_widgets': {
           const widgets = deps.listWidgets()
           const pct = (v: number) => `${Math.round(v * 100)}%`

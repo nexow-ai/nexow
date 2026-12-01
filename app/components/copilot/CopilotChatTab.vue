@@ -8,7 +8,7 @@ import { pastedImages } from '~/utils/community/pasteImages'
 import type { CopilotMessage, CopilotPart } from '~/copilot/copilotTypes'
 import { assistantText, mergeCopilotEventsForDisplay } from '~/copilot/copilotTypes'
 import type { CopilotReasoningLevel } from '~/composables/copilot/useCopilotPrefs'
-import { COPILOT_MODELS, copilotContextLimit } from '~/copilot/copilotContract'
+import { copilotContextLimit } from '~/copilot/copilotContract'
 import { COPILOT_COMPACT_AUTO, COPILOT_COMPACT_OFFER, COPILOT_COMPACT_WARN } from '~/copilot/copilotContext'
 import { COPILOT_THREAD_MIN, fitCopilotPromptHeight } from '~/copilot/copilotComposer'
 import { displayAnswerTokens, formatDuration, formatTokens } from '~/codegen/usage'
@@ -17,7 +17,7 @@ import { takePendingSkillPrompt } from '~/composables/copilot/useCopilotSkills'
 import { notify } from '~/utils/notify'
 
 const copilot = useCopilot()
-const { messages, status, pending, isEmpty, isStreaming, model, copilotPrefs, contextTokens, contextRatio, activeId } = copilot
+const { messages, status, pending, isEmpty, isStreaming, model, modelRef, copilotPrefs, contextTokens, contextRatio, activeId } = copilot
 const { toggle, setReasoning, toggleControlsOpen } = useCopilotPrefs()
 const { kbdsFor } = useShortcutConfig()
 const { copilotCrt, copilotOpen } = useCopilotPanel()
@@ -74,8 +74,6 @@ function onReload() {
   if (input.value.trim() || pending.value.length) return
   void copilot.regenerate()
 }
-
-const models = computed(() => COPILOT_MODELS.map((m) => ({ label: m.label, value: m.id })))
 
 // Manual attach: a hidden file input driven by the paperclip button.
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -773,14 +771,7 @@ const localClockIso = computed(() => new Date(now.value).toISOString())
               @click="pickFiles"
             />
           </UTooltip>
-          <USelect
-            v-model="model"
-            :items="models"
-            value-key="value"
-            variant="ghost"
-            size="xs"
-            icon="i-lucide-sparkles"
-          />
+          <AiModelSelect v-model="modelRef" variant="ghost" class="max-w-44" />
         </div>
         <UChatPromptSubmit
           :status="status"

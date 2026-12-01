@@ -397,6 +397,8 @@ export function guardScope(path: string): GuardScope | null {
   // The Agents run stream also spends the operator key in platform mode (one turn per
   // POST, credit-gated), so it shares the codegen scope / platform-mode off-switch too.
   if (p.startsWith('/api/agents/')) return 'codegen'
+  // Image / video generation spends the operator key (credit-gated) too.
+  if (p.startsWith('/api/ai/')) return 'codegen'
   if (p === '/api/embeds/web/release' || p === '/api/embeds/web/pages' || p === '/api/embeds/web/sessions') return 'embedSession'
   if (p.startsWith('/api/embeds/')) return 'embed'
   // Virtual machines: launch/console/power/remove/terms — provisions paid infra.
@@ -642,22 +644,6 @@ export function validateWidgetSummarizeBody(body: unknown): Violation | null {
   return (
     capString('transcript', b.transcript, FIELD_CAPS.code)
     ?? capString('model', b.model, 128)
-  )
-}
-
-/** /api/widgets/prewarm: the stable context block is one text content block, so it
- *  takes the same cap as one in a chat turn — a block a turn may send can be warmed. */
-export function validateWidgetPrewarmBody(body: unknown): Violation | null {
-  const b = asRecord(body)
-  const turn = asRecord(b.turn)
-  return (
-    capString('stable', b.stable, FIELD_CAPS.text)
-    ?? capString('model', b.model, 128)
-    // A `turn` is read the way generate reads one: the same caps, before the route
-    // spends a connections read on it.
-    ?? capString('turn.text', turn.text, FIELD_CAPS.prompt)
-    ?? capString('previousCode', b.previousCode, FIELD_CAPS.code)
-    ?? (b.previousFiles === undefined ? null : validateWidgetChatBody({ previousFiles: b.previousFiles }))
   )
 }
 

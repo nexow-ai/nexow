@@ -245,7 +245,7 @@ const parkUntilAborted: ScriptStep = (signal) => new Promise<void>((_resolve, re
 })
 
 beforeEach(() => {
-  cfgState.runtimeConfig = { anthropicApiKey: 'sk-operator-key' }
+  cfgState.runtimeConfig = { openrouterApiKey: 'sk-operator-key' }
   bodyToReturn = { model: 'claude-opus-4-8', messages: [{ role: 'user', content: 'what is the BTC price?' }] }
   gateState.opened = []
   gateState.events = []
@@ -263,8 +263,8 @@ beforeEach(() => {
   }
   sdkState.finalError = null
   setHeaderMock.mockClear()
-  delete process.env.ANTHROPIC_API_KEY
-  delete process.env.NUXT_ANTHROPIC_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
+  delete process.env.NUXT_OPENROUTER_API_KEY
 })
 
 // ─────────────────────────────── the operator key ───────────────────────────────
@@ -282,37 +282,29 @@ describe('POST /api/copilot/stream — the operator key', () => {
 
   it('prefers the runtimeConfig key over every env source', async () => {
     // Ordering matters in production: the operator rotates the key through
-    // runtimeConfig/NUXT_*, and a stale ANTHROPIC_API_KEY left in the environment
-    // must never win over it.
-    process.env.NUXT_ANTHROPIC_API_KEY = 'sk-process-nuxt'
-    process.env.ANTHROPIC_API_KEY = 'sk-process-legacy'
-    const event = { context: { cloudflare: { env: { NUXT_ANTHROPIC_API_KEY: 'sk-worker-binding' } } } }
+    // runtimeConfig, and a stale key left in the environment must never win over it.
+    process.env.NUXT_OPENROUTER_API_KEY = 'sk-process-nuxt'
+    const event = { context: { cloudflare: { env: { NUXT_OPENROUTER_API_KEY: 'sk-worker-binding' } } } }
     await framesOf(await handler(event as unknown))
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-operator-key' })
+    expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-operator-key' })
   })
 
-  it('reads NUXT_ANTHROPIC_API_KEY off the Cloudflare env binding when runtimeConfig has none', async () => {
+  it('reads NUXT_OPENROUTER_API_KEY off the Cloudflare env binding when runtimeConfig has none', async () => {
     // On the Workers preset the dashboard secrets arrive request-scoped and are NOT
     // mirrored onto process.env — a bare process.env read there is empty. The binding
     // also outranks anything left in process.env.
     cfgState.runtimeConfig = {}
-    process.env.ANTHROPIC_API_KEY = 'sk-process-legacy'
-    const event = { context: { cloudflare: { env: { NUXT_ANTHROPIC_API_KEY: 'sk-worker-binding' } } } }
+    process.env.NUXT_OPENROUTER_API_KEY = 'sk-process-legacy'
+    const event = { context: { cloudflare: { env: { NUXT_OPENROUTER_API_KEY: 'sk-worker-binding' } } } }
     await framesOf(await handler(event as unknown))
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-worker-binding' })
+    expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-worker-binding' })
   })
 
-  it('falls back to ANTHROPIC_API_KEY in process.env last — behind NUXT_ANTHROPIC_API_KEY', async () => {
+  it('falls back to NUXT_OPENROUTER_API_KEY in process.env last', async () => {
     cfgState.runtimeConfig = {}
-    process.env.ANTHROPIC_API_KEY = 'sk-process-env'
+    process.env.NUXT_OPENROUTER_API_KEY = 'sk-process-env'
     await framesOf(await handler(fakeEvent()))
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-process-env' })
-
-    // With both present the NUXT_-prefixed one wins (readEventEnv's process.env leg),
-    // so "last" is really last rather than merely "the only one set".
-    process.env.NUXT_ANTHROPIC_API_KEY = 'sk-process-nuxt'
-    await framesOf(await handler(fakeEvent()))
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-process-nuxt' })
+    expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-process-env' })
   })
 
   it('never echoes the operator key back to the browser', async () => {
@@ -322,7 +314,7 @@ describe('POST /api/copilot/stream — the operator key', () => {
     sdkState.script = [BLOCK_START, delta('hi'), { type: 'message_stop', key: 'not-the-secret' }]
     const raw = (await chunksOf(await handler(fakeEvent()))).join('')
 
-    expect(sdkState.ctorArgs).toMatchObject({ apiKey: 'sk-operator-key' }) // it really was used
+    expect(sdkState.ctorArgs).toMatchObject({ authToken: 'sk-operator-key' }) // it really was used
     expect(raw).not.toContain('sk-operator-key')
     expect(JSON.stringify(setHeaderMock.mock.calls)).not.toContain('sk-operator-key')
   })
@@ -385,14 +377,14 @@ describe('POST /api/copilot/stream — auth and the credit hold', () => {
   it('reserves one turn sized from the payload and caps the reply to what the hold granted', async () => {
     const messages = [{ role: 'user', content: 'summarise my positions' }]
     const system = 'You are Copilot.'
-    bodyToReturn = { model: 'claude-opus-4-8', messages, system }
+    bodyToReturn = { model: 'anthropic/claude-opus-5.5', messages, system }
 
     await framesOf(await handler(fakeEvent()))
 
     const expectedChars = JSON.stringify(messages).length + JSON.stringify(system).length
     expect(gateState.opened).toHaveLength(1)
     expect(gateState.opened[0]).toEqual({
-      model: 'claude-opus-4-8',
+      model: 'anthropic/claude-opus-5.5',
       maxTokens: COPILOT_MAX_TOKENS,
       inputCap: Math.ceil(expectedChars / 3.5),
       // One POST = one assistant turn; the browser drives further rounds itself.
@@ -419,19 +411,22 @@ describe('POST /api/copilot/stream — auth and the credit hold', () => {
 // ───────────────────────────── the relayed request ─────────────────────────────
 
 describe('POST /api/copilot/stream — the request it builds', () => {
-  it('honours a model from the allow-list', async () => {
-    for (const model of ['claude-opus-4-8', 'claude-sonnet-5', 'claude-haiku-4-5', 'claude-fable-5']) {
+  it('honours a model from the catalog, and maps an old Claude API id to its slug', async () => {
+    for (const model of ['anthropic/claude-opus-5.5', 'google/gemini-4-carbon', 'moonshotai/kimi-k2.6', 'openai/gpt-6-luna']) {
       bodyToReturn = { model, messages: [{ role: 'user', content: 'x' }] }
       await framesOf(await handler(fakeEvent()))
       expect(sentArgs().model, model).toBe(model)
     }
+    bodyToReturn = { model: 'claude-sonnet-5-5', messages: [{ role: 'user', content: 'x' }] }
+    await framesOf(await handler(fakeEvent()))
+    expect(sentArgs().model).toBe('anthropic/claude-sonnet-5.5')
   })
 
   it('replaces anything outside the allow-list with the default', async () => {
-    // Including non-strings: the guard is `body.model && isCopilotModel(body.model)`,
+    // Including non-strings: the guard is resolveNexowModel(body.model),
     // so a body sending a number/object/array must fall through to the default rather
     // than reach the API as a coerced id.
-    for (const model of ['gpt-5', 'claude-opus-4-8-20990101', '', undefined, null, 0, 42, ['claude-sonnet-5'], { id: 'claude-sonnet-5' }, 'CLAUDE-OPUS-4-8']) {
+    for (const model of ['gpt-5', 'openai/gpt-1', '', undefined, null, 0, 42, ['claude-sonnet-5'], { id: 'claude-sonnet-5' }, 'CLAUDE-OPUS-4-8']) {
       bodyToReturn = { model, messages: [{ role: 'user', content: 'x' }] }
       await framesOf(await handler(fakeEvent()))
       expect(sentArgs().model, JSON.stringify(model)).toBe(DEFAULT_COPILOT_MODEL)
@@ -493,34 +488,6 @@ describe('POST /api/copilot/stream — the request it builds', () => {
     await framesOf(await handler(fakeEvent()))
     expect(sentArgs().thinking).toEqual({ type: 'adaptive', display: 'summarized' })
     expect(sentArgs().output_config).toEqual({ effort: 'high' })
-  })
-
-  it('strips adaptive thinking AND effort for Haiku 4.5, which rejects both with a hard 400', async () => {
-    // A stale client bundle still sending the newer knobs must get a working (if
-    // unthinking) turn, not a failed one.
-    bodyToReturn = {
-      model: 'claude-haiku-4-5',
-      messages: [{ role: 'user', content: 'quick one' }],
-      thinking: { type: 'adaptive', display: 'summarized' },
-      output_config: { effort: 'medium' }
-    }
-    await framesOf(await handler(fakeEvent()))
-    expect(sentArgs()).not.toHaveProperty('thinking')
-    expect(sentArgs()).not.toHaveProperty('output_config')
-    // …and the turn still went out, capped, rather than being quietly dropped.
-    expect(sentArgs()).toMatchObject({ model: 'claude-haiku-4-5', max_tokens: CAPPED_MAX_TOKENS })
-  })
-
-  it('keeps the legacy fixed budget for Haiku 4.5 — only `effort` is unsupported there', async () => {
-    bodyToReturn = {
-      model: 'claude-haiku-4-5',
-      messages: [{ role: 'user', content: 'quick one' }],
-      thinking: { type: 'enabled', budget_tokens: 4000 },
-      output_config: { effort: 'medium' }
-    }
-    await framesOf(await handler(fakeEvent()))
-    expect(sentArgs().thinking).toEqual({ type: 'enabled', budget_tokens: 4000 })
-    expect(sentArgs()).not.toHaveProperty('output_config')
   })
 
   it('omits both knobs entirely when the body sends neither', async () => {

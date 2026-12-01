@@ -83,17 +83,17 @@ function cut(u: Utterance, start: number, end: number): Utterance {
 }
 
 /** Openers people put before a command: wake words, politeness, "can you". Removed
- *  repeatedly ("hey kwami, please, open settings"). */
-const LEADING_FILLER = /^(?:hey kwami|oye kwami|hola kwami|ok kwami|okay kwami|kwami|hey|hi|hello|oye|hola|ok|okay|okey|please|por favor|can you|could you|would you|will you|puedes|podrias|quiero que|me puedes)\s+/
+ *  repeatedly ("hey nexow, please, open settings"). */
+const LEADING_FILLER = /^(?:nexow|nexo|kwami|hey|hi|hello|oye|hola|ok|okay|okey|please|por favor|can you|could you|would you|will you|puedes|podrias|quiero que|me puedes)\s+/
 
-/** Closers: politeness and "now". "kwami" at the END is handled separately because
- *  "open kwami" names a surface. */
+/** Closers: politeness and "now". The name at the END is handled separately because
+ *  "open nexow" names a surface. */
 const TRAILING_FILLER = /\s+(?:please|por favor|thanks|thank you|gracias|now|ahora|ya)$/
 
 function stripLeading(u: Utterance): Utterance {
   let cur = u
   for (;;) {
-    // The trailing space lets a lone filler ("ok", "kwami") strip to nothing.
+    // The trailing space lets a lone filler ("ok", "nexow") strip to nothing.
     const lead = LEADING_FILLER.exec(`${cur.key} `)
     if (!lead) return cur
     cur = cut(cur, Math.min(lead[0].length, cur.key.length), cur.key.length)
@@ -114,8 +114,8 @@ function stripTrailing(u: Utterance): Utterance {
  * The forms an utterance is tried in, most literal first:
  *   1. openers removed ("see ya" must keep its "ya");
  *   2. closers removed too ("stop now" → "stop");
- *   3. a closing "kwami" vocative removed ("bye kwami" → "bye") — tried last because
- *      "open kwami" names the Kwami tab.
+ *   3. a closing name vocative removed ("bye nexow" → "bye") — tried last because
+ *      "open nexow" names the Nexow tab.
  */
 function candidates(text: string): Utterance[] {
   const lead = stripLeading(normaliseUtterance(text))
@@ -123,8 +123,9 @@ function candidates(text: string): Utterance[] {
   const out: Utterance[] = [lead]
   const both = stripTrailing(lead)
   if (both.key && both.key !== lead.key) out.push(both)
-  if (/\s+kwami$/.test(both.key)) {
-    const vocative = stripTrailing(stripLeading(cut(both, 0, both.key.length - 'kwami'.length)))
+  const name = /\s+(?:nexow|nexo|kwami)$/.exec(both.key)
+  if (name) {
+    const vocative = stripTrailing(stripLeading(cut(both, 0, both.key.length - name[0].length)))
     if (vocative.key) out.push(vocative)
   }
   return out
@@ -164,6 +165,8 @@ const SURFACE_WORDS: Record<string, VoiceSurface> = {
   'community feed': 'community',
   'copilot': 'copilot',
   'co pilot': 'copilot',
+  'nexow': 'kwami',
+  'nexo': 'kwami',
   'kwami': 'kwami',
   // Spanish (accent-free keys)
   'ajustes': 'settings',

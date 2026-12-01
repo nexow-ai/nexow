@@ -41,7 +41,7 @@ describe('start', () => {
   it('asks a CLICK-ONLY confirmation first, then starts with the app-wide defaults and restores the user\'s prefs', async () => {
     const { run, confirm, control, seen, restore } = fake()
     const res = await run({ op: 'start' })
-    expect(confirm).toHaveBeenCalledWith({ action: 'recordStart', args: { scope: 'the whole app', audio: "your microphone and the app's sound (Kwami's voice)" }, clickOnly: true })
+    expect(confirm).toHaveBeenCalledWith({ action: 'recordStart', args: { scope: 'the whole app', audio: "your microphone and the app's sound (Nexow's voice)" }, clickOnly: true })
     expect(seen[0]).toEqual({ scope: 'tab', mic: true, tabAudio: true, camera: false })
     expect(control.start).toHaveBeenCalledTimes(1)
     expect(restore).toHaveBeenCalledTimes(1)

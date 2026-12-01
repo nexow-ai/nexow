@@ -1,23 +1,28 @@
 <script setup lang="ts">
-// Guided gate when widget AI can't run yet: add a private Anthropic key (modal) or
-// sign in to use platform credits. Shared by PromptPanel (proactive) and PromptChat
-// (after a 401 from platform mode).
+// Guided gate when AI can't run yet: add your own model key (Connectors → AI) or sign
+// in to use Nexow's models on credits. Shared by PromptPanel (proactive), PromptChat
+// (after a 401 from platform mode) and the Copilot timeline.
+import { nexowRef } from '~/ai/models'
+import { useAiModel } from '~/composables/ai/useAiModel'
+
 defineOptions({ inheritAttrs: false })
 
-// Emitted once the user has actually resolved the gate (picked platform mode, or
-// saved a working key) — hosts that gate a specific failed turn (PromptChat) use
-// this to retry it. PromptPanel's proactive banner ignores it: its own reactive
-// `needsAiGate` closes the gate as soon as `mode`/`hasKey` change.
+/** The useAiModel surface the gate is for ('copilot' from the Copilot timeline). */
+const props = withDefaults(defineProps<{ surface?: string }>(), { surface: 'builder' })
+
+// Emitted once the user has actually resolved the gate (switched to a Nexow model) —
+// hosts that gate a specific failed turn (PromptChat) use this to retry it.
+// PromptPanel's proactive banner ignores it: its own reactive `needsAiGate` closes
+// the gate as soon as the pick or the keys change.
 const emit = defineEmits<{ resolved: [] }>()
 
-const { setMode } = useApiKey()
 const auth = useAuth()
 const { openAuth } = useAuthModal()
-
-const keyModalOpen = ref(false)
+const { openConnectorsTab } = useVenueConnectorLink()
+const selection = useAiModel(props.surface)
 
 function usePlatform() {
-  setMode('platform')
+  selection.ref.value = nexowRef('text')
   emit('resolved')
 }
 </script>
@@ -48,7 +53,7 @@ function usePlatform() {
               <button
                 type="button"
                 class="gen-nudge-btn gen-nudge-btn--key mt-1.5"
-                @click="keyModalOpen = true"
+                @click="openConnectorsTab('ai')"
               >
                 <UIcon name="i-lucide-key-round" class="size-3.5" />
                 <span>{{ $t('widget.needKey.cta') }}</span>
@@ -106,7 +111,6 @@ function usePlatform() {
     </div>
     </div>
 
-    <WidgetsAnthropicKeyModal v-model:open="keyModalOpen" @saved="emit('resolved')" />
   </div>
 </template>
 

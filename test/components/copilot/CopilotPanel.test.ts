@@ -56,13 +56,13 @@ describe('CopilotPanel', () => {
   })
 
   // Kwami was a top-level panel until 2026-11-01; its header button moved in here.
-  it('hosts Kwami as a tab, mounted only while the panel is open', async () => {
+  it('hosts Kwami as a tab labelled Nexow, mounted only while the panel is open', async () => {
     const { copilotOpen, copilotTab } = useCopilotPanel()
     copilotOpen.value = true
     copilotTab.value = 'chat'
 
     const wrapper = await mountSuspended(CopilotPanel, { global: { stubs } })
-    await tabButton(wrapper, 'Kwami').trigger('click')
+    await tabButton(wrapper, 'Nexow').trigger('click')
     await nextTick()
     expect(copilotTab.value).toBe('kwami')
     expect(wrapper.find('[data-testid="kwami-tab"]').exists()).toBe(true)

@@ -620,18 +620,18 @@
         "screen": "Compartir pantalla",
         "startAudio": "Llamada de voz",
         "startVideo": "Videollamada",
-        "kwami": "Kwami",
-        "kwamiMenu": "Kwami",
+        "kwami": "Nexow",
+        "kwamiMenu": "Nexow",
         "kwamiModes": {
-          "talk": "Kwami: unirse y hablar",
-          "notes": "Kwami: tomar notas",
-          "silent": "Kwami: escuchar en silencio",
-          "off": "Despedir a Kwami"
+          "talk": "Nexow: unirse y hablar",
+          "notes": "Nexow: tomar notas",
+          "silent": "Nexow: escuchar en silencio",
+          "off": "Despedir a Nexow"
         },
         "kwamiBanner": {
-          "talk": "Kwami está en esta llamada y puede hablar. Todos pueden oírlo.",
-          "notes": "Kwami está tomando notas: esta llamada se está transcribiendo.",
-          "silent": "Kwami está escuchando en silencio y transcribiendo esta llamada."
+          "talk": "Nexow está en esta llamada y puede hablar. Todos pueden oírlo.",
+          "notes": "Nexow está tomando notas: esta llamada se está transcribiendo.",
+          "silent": "Nexow está escuchando en silencio y transcribiendo esta llamada."
         },
         "errors": {
           "unavailable": "Las llamadas no están disponibles ahora.",
@@ -656,7 +656,7 @@
           "incoming": "Entrante",
           "outgoing": "Saliente",
           "group": "Llamada grupal",
-          "withKwami": "Kwami estuvo presente",
+          "withKwami": "Nexow estuvo presente",
           "summary": "Resumen",
           "actionItems": "Tareas pendientes",
           "callBack": "Devolver llamada",
@@ -904,7 +904,8 @@
       },
       "areaBackends": "Backends",
       "emptyBackends": "Aún no hay uso de backends: el gasto de IA de los backends de tus widgets aparecerá aquí.",
-      "kindBackend": "Backend"
+      "kindBackend": "Backend",
+      "kindMedia": "Imagen y vídeo"
     },
     "viewProfile": "Ver tu perfil",
     "onboarding": {
@@ -1003,7 +1004,7 @@
         },
         "copilot": {
           "title": "Copilot",
-          "body": "Yo solo soy el comité de bienvenida; el Copilot hace el trabajo duro. Pídele que cree un widget, reorganice una pantalla o te explique qué acaba de hacer, y lo hace dentro de la app. ¿Prefieres hablar? Su pestaña Kwami te escucha."
+          "body": "Yo solo soy el comité de bienvenida; el Copilot hace el trabajo duro. Pídele que cree un widget, reorganice una pantalla o te explique qué acaba de hacer, y lo hace dentro de la app. ¿Prefieres hablar? Su pestaña Nexow te escucha."
         },
         "marketplace": {
           "title": "Mercado",
@@ -1597,20 +1598,20 @@
         "title": "Adónde van tus datos y tus prompts",
         "description": "Dos decisiones distintas: qué IA procesa tus prompts y dónde se guarda tu espacio de trabajo. Puedes elegir cualquier combinación.",
         "privateTitle": "IA privada: tu propia clave",
-        "privateBody": "Los prompts van directos de este navegador a Anthropic con tu clave. Nuestros servidores nunca los ven ni te los cobran.",
+        "privateBody": "Los prompts van directamente de este navegador al proveedor cuya clave elegiste. Nuestros servidores nunca los ven ni te los cobran.",
         "platformTitle": "IA de la plataforma: nuestra clave",
-        "platformBody": "Los prompts pasan por nuestro servidor, que llama a Anthropic con nuestra clave y mide el coste en créditos.",
-        "noKey": "Todavía no hay ninguna clave de Anthropic guardada: la generación no funcionará hasta que añadas una.",
+        "platformBody": "Los prompts pasan por nuestro servidor, que llama al modelo con nuestra cuenta y mide el coste en créditos.",
+        "noKey": "El modelo que elegiste necesita su clave de API en este dispositivo: añádela en Conectores → IA.",
         "keyHomeDevice": "Tu clave se guarda cifrada en este dispositivo y nunca sale de él.",
         "keyHomeVault": "Tu clave se guarda cifrada en el baúl de tu cuenta para que llegue a tus otros dispositivos.",
         "localTitle": "Solo en este dispositivo",
         "localBody": "Tus widgets, pantallas y credenciales viven en este dispositivo. No se replica nada, así que los bots, los agentes y tus otros dispositivos están en pausa.",
         "cloudTitle": "Almacenamiento en la nube",
         "cloudBody": "Tu espacio de trabajo se replica en tu cuenta para que cada dispositivo, bot y agente vea lo mismo. Las credenciales se guardan cifradas en el baúl.",
-        "privateLimit": "El modo privado mantiene tus prompts lejos de nosotros; no los oculta a Anthropic, que sigue recibiendo y procesando cada petición.",
-        "platformLimit": "En modo plataforma el texto de tus prompts pasa por nuestro servidor camino de Anthropic. Cambia al modo privado con tu propia clave si eso te importa.",
+        "privateLimit": "Tu propia clave mantiene los prompts lejos de nosotros, pero no los oculta al proveedor del modelo, que sigue recibiendo y procesando cada petición.",
+        "platformLimit": "Con los modelos de Nexow, el texto de tus prompts pasa por nuestro servidor de camino al proveedor del modelo. Elige un modelo con tu propia clave si eso te importa.",
         "pinNudge": "Elijas lo que elijas, la clave está tan segura como el navegador que la guarda: activa el Bloqueo de app para sellarla tras un PIN.",
-        "manage": "Cambiar la IA en Conectores",
+        "manage": "Gestionar claves de modelos en Conectores",
         "manageStorage": "Cambiar el almacenamiento (Modo privado)"
       },
       "alerts": {
