@@ -8,8 +8,8 @@
 // the limit of whichever mode it just praised. So every test below pins a
 // combination and checks the card describes that combination and no other.
 //
-// It changes nothing itself: one button hands off to the Claude connector
-// (Connections → AI — the AI), the other scrolls to the privacy switch (storage).
+// It changes nothing itself: one button hands off to Connections → AI (the model
+// keys), the other scrolls to the privacy switch (storage).
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { computed, ref } from 'vue'
@@ -19,17 +19,16 @@ import { setStorageMode, type StorageMode } from '~/sync/mode'
 
 const { openSettingsMock, openVenueConnectorMock } = vi.hoisted(() => ({
   openSettingsMock: vi.fn((_tab?: string) => {}),
-  openVenueConnectorMock: vi.fn((_venueId: string) => {})
+  openVenueConnectorMock: vi.fn((_tab: string) => {})
 }))
 
 const aiMode = ref<'private' | 'platform'>('private')
 const apiKey = ref('')
 const appLockEnabled = ref(false)
 
-mockNuxtImport('useApiKey', () => () => ({
-  mode: aiMode,
-  hasKey: computed(() => !!apiKey.value)
-}))
+mockNuxtImport('useApiKey', () => () => ({ mode: aiMode }))
+// The picked own-key model has its key on this device.
+mockNuxtImport('useBuilderProvider', () => () => ({ privateReady: computed(() => !!apiKey.value) }))
 
 mockNuxtImport('useSettings', () => () => ({
   settingsOpen: ref(false),
@@ -38,7 +37,8 @@ mockNuxtImport('useSettings', () => () => ({
 }))
 
 mockNuxtImport('useVenueConnectorLink', () => () => ({
-  openVenueConnector: openVenueConnectorMock
+  openVenueConnector: vi.fn(),
+  openConnectorsTab: openVenueConnectorMock
 }))
 
 mockNuxtImport('useAppLock', () => () => ({
@@ -87,7 +87,7 @@ describe('AccountSecurityAiKeyCard — the AI axis', () => {
     const w = await mount({ ai: 'private', key: '' })
     expect(w.text()).toContain('Private AI — your own key')
     expect(w.text()).toContain('Our servers never see them')
-    expect(w.text()).toContain('No Anthropic key saved yet')
+    expect(w.text()).toContain('needs its API key on this device')
     expect(w.find('[name="i-lucide-key-round"]').exists()).toBe(true)
     // With no key there is nothing to say about where it is kept.
     expect(w.text()).not.toContain('encrypted at rest on this device')
@@ -98,17 +98,17 @@ describe('AccountSecurityAiKeyCard — the AI axis', () => {
     expect(w.text()).toContain('Platform AI — our key')
     expect(w.text()).toContain('meters the cost in credits')
     expect(w.text()).not.toContain('Private AI — your own key')
-    expect(w.text()).not.toContain('No Anthropic key saved yet')
+    expect(w.text()).not.toContain('needs its API key on this device')
     expect(w.find('[name="i-lucide-server"]').exists()).toBe(true)
   })
 
   it('states the limit of whichever AI mode it just described', async () => {
     const priv = await mount({ ai: 'private', key: 'sk-ant-test' })
-    expect(priv.text()).toContain('it does not hide them from Anthropic')
+    expect(priv.text()).toContain('it does not hide them from the model provider')
 
     const platform = await mount({ ai: 'platform' })
     expect(platform.text()).toContain('your prompt text passes through our server')
-    expect(platform.text()).not.toContain('it does not hide them from Anthropic')
+    expect(platform.text()).not.toContain('it does not hide them from the model provider')
   })
 })
 
@@ -171,12 +171,12 @@ describe('AccountSecurityAiKeyCard — the nudges and the hand-off', () => {
     expect(sealed.text()).not.toContain('turn on App Lock to seal it behind a PIN')
   })
 
-  it('changes nothing itself — the AI button sends you to the Claude connector', async () => {
+  it('changes nothing itself — the AI button sends you to Connections → AI', async () => {
     const w = await mount()
-    const manage = w.findAll('button').find((b) => b.text().includes('Change the AI in Connectors'))
+    const manage = w.findAll('button').find((b) => b.text().includes('Manage model keys in Connectors'))
     expect(manage).toBeTruthy()
     await manage!.trigger('click')
-    expect(openVenueConnectorMock).toHaveBeenCalledWith('anthropic')
+    expect(openVenueConnectorMock).toHaveBeenCalledWith('ai')
     expect(openSettingsMock).not.toHaveBeenCalled()
   })
 
