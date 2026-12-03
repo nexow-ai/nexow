@@ -10,7 +10,7 @@ export const AVATAR_CONFIG_KEY = 'nexow-kwami-avatar'
 export const AVATAR_CONFIG_REV = 1
 
 /** Every renderer kwami ships, in the picker's order (kwami.io's AvatarPanel order). */
-export const KWAMI_RENDERERS = ['blob-xyz', 'black-hole', 'eye-iris', 'jarvis', 'particles-face'] as const
+export const KWAMI_RENDERERS = ['blob-xyz', 'black-hole', 'eye-iris', 'jarvis', 'eleven', 'particles-face'] as const
 export type KwamiRendererId = (typeof KWAMI_RENDERERS)[number]
 
 export const RENDERER_ICONS: Record<KwamiRendererId, string> = {
@@ -18,6 +18,7 @@ export const RENDERER_ICONS: Record<KwamiRendererId, string> = {
   'black-hole': 'i-lucide-disc-3',
   'eye-iris': 'i-lucide-eye',
   'jarvis': 'i-lucide-crosshair',
+  'eleven': 'i-lucide-contrast',
   'particles-face': 'i-lucide-scan-face'
 }
 
@@ -66,7 +67,7 @@ export const DEFAULT_SCENE: KwamiScene = {
 
 export const SCENE_LIMITS = { starCount: { min: 200, max: 4000 }, twinkle: { min: 0, max: 4 }, opacity: { min: 0.1, max: 1 } } as const
 
-const LOOK_IDS: readonly LookRendererId[] = ['black-hole', 'eye-iris', 'particles-face', 'jarvis']
+const LOOK_IDS: readonly LookRendererId[] = ['black-hole', 'eye-iris', 'particles-face', 'jarvis', 'eleven']
 
 export function defaultAvatarConfig(): KwamiAvatarConfig {
   return {

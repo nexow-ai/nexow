@@ -129,6 +129,10 @@
         "label": "Jarvis",
         "desc": "HUD holográfico que reacciona a la voz"
       },
+      "eleven": {
+        "label": "Eleven",
+        "desc": "El orbe de ElevenLabs, que se arremolina con la voz"
+      },
       "particles-face": {
         "label": "Cara de partículas",
         "desc": "Una cara hecha de partículas"
@@ -239,7 +243,10 @@
         "backdrop": "Fondo",
         "panels": "Paneles de datos",
         "grid": "Rejilla",
-        "quality": "Calidad"
+        "quality": "Calidad",
+        "darker": "Color oscuro",
+        "lighter": "Color claro",
+        "fill": "Tamaño"
       },
       "options": {
         "classic": "Clásico",
@@ -257,7 +264,15 @@
         "alert-amber": "Ámbar alerta",
         "low": "Baja",
         "medium": "Media",
-        "high": "Alta"
+        "high": "Alta",
+        "eleven": "Eleven",
+        "sand": "Arena",
+        "silver": "Plata",
+        "ocean": "Océano",
+        "sunset": "Atardecer",
+        "mint": "Menta",
+        "violet": "Violeta",
+        "rose": "Rosa"
       }
     },
     "voice": {

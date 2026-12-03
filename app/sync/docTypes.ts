@@ -231,7 +231,7 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   // per-account preference in the same sense as a theme — your companion should
   // look the same on your other device — so it syncs.
   'nexow-kwami-blob',
-  // Which Kwami avatar (blob, black hole, eye, Jarvis, particle face) and the looks of
+  // Which Kwami avatar (blob, black hole, eye, Jarvis, Eleven, particle face) and the looks of
   // the non-blob ones + the stage's scene; and how Kwami SOUNDS (voice, persona,
   // language, soul). Same reasoning as the blob: your companion follows you.
   'nexow-kwami-avatar',

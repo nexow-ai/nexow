@@ -10,7 +10,7 @@ import { SETTINGS_DOC_KEYS } from '~/sync/docTypes'
 
 describe('looks', () => {
   it('defaults pass their own sanitizer for every renderer', () => {
-    for (const id of ['black-hole', 'eye-iris', 'particles-face', 'jarvis'] as const) {
+    for (const id of ['black-hole', 'eye-iris', 'particles-face', 'jarvis', 'eleven'] as const) {
       expect(sanitizeLook(id, defaultLook(id))).toEqual(defaultLook(id))
     }
   })
@@ -48,6 +48,21 @@ describe('looks', () => {
     expect(target.setColors).toHaveBeenCalledWith(expect.objectContaining({ primary: '#ffb23d' }))
   })
 
+  it("gives Eleven's colours as one ordered pair, both even when one changed", () => {
+    const target = { setPalettePreset: vi.fn(), setColors: vi.fn(), setFill: vi.fn() }
+    const prev = defaultLook('eleven')
+    applyLookDiff('eleven', target, prev, { ...prev, lighter: '#123456' })
+    expect(target.setColors).toHaveBeenCalledWith(['#cadcfc', '#123456'])
+    expect(target.setPalettePreset).not.toHaveBeenCalled()
+
+    const sunset = withChoice('eleven', prev, 'palettePreset', 'sunset')
+    expect(sunset).toMatchObject({ darker: '#f97316', lighter: '#fcd34d' })
+    applyLookDiff('eleven', target, prev, { ...sunset, fill: 0.5 })
+    expect(target.setPalettePreset).toHaveBeenCalledWith('sunset')
+    expect(target.setColors).toHaveBeenLastCalledWith(['#f97316', '#fcd34d'])
+    expect(target.setFill).toHaveBeenCalledWith(0.5)
+  })
+
   it('skips setters an older kwami does not have', () => {
     const target = { setIntensity: vi.fn() }
     expect(() => applyLookDiff('jarvis', target, null, defaultLook('jarvis'))).not.toThrow()
@@ -62,7 +77,7 @@ describe('looks', () => {
   })
 
   it('randomizes inside every range and keeps size, sound and text', () => {
-    for (const id of ['black-hole', 'eye-iris', 'particles-face', 'jarvis'] as const) {
+    for (const id of ['black-hole', 'eye-iris', 'particles-face', 'jarvis', 'eleven'] as const) {
       const base = defaultLook(id)
       const r = randomLook(id, base, () => 0.999)
       expect(sanitizeLook(id, r)).toEqual(r)
@@ -76,6 +91,7 @@ describe('avatar config', () => {
   it('sanitizes garbage to the default and keeps a valid renderer', () => {
     expect(sanitizeAvatarConfig(null)).toEqual(defaultAvatarConfig())
     expect(sanitizeAvatarConfig({ renderer: 'jarvis' }).renderer).toBe('jarvis')
+    expect(sanitizeAvatarConfig({ renderer: 'eleven' }).renderer).toBe('eleven')
     expect(sanitizeAvatarConfig({ renderer: 'crystal-ball' }).renderer).toBe('blob-xyz')
   })
 

@@ -142,7 +142,7 @@ type KwamiModule = typeof import('kwami')
 let kwamiMod: KwamiModule | null = null
 /** Renderers this kwami build can draw (null until it loads). */
 const supported = shallowRef<ReadonlySet<KwamiRendererId> | null>(null)
-const lookPresets = shallowRef<Record<LookRendererId, LookPreset[]>>({ 'black-hole': [], 'eye-iris': [], 'particles-face': [], 'jarvis': [] })
+const lookPresets = shallowRef<Record<LookRendererId, LookPreset[]>>({ 'black-hole': [], 'eye-iris': [], 'particles-face': [], 'jarvis': [], 'eleven': [] })
 /** What the non-blob renderer was last given, for the look diff. */
 let appliedLook: Look | null = null
 const presets = shallowRef<AvatarBlobPreset[]>([])
@@ -221,10 +221,11 @@ onMounted(async () => {
   }
 })
 
-/** The renderers this kwami build ships (Jarvis arrived in 2.2). */
+/** The renderers this kwami build ships (Jarvis arrived in 2.2, Eleven in 2.4). */
 function detectRenderers(kwami: KwamiModule): Set<KwamiRendererId> {
-  const set = new Set<KwamiRendererId>(KWAMI_RENDERERS.filter((id) => id !== 'jarvis'))
+  const set = new Set<KwamiRendererId>(KWAMI_RENDERERS.filter((id) => id !== 'jarvis' && id !== 'eleven'))
   if ('Jarvis' in kwami) set.add('jarvis')
+  if ('Eleven' in kwami) set.add('eleven')
   return set
 }
 
@@ -236,7 +237,8 @@ function buildLookPresets(kwami: KwamiModule): Record<LookRendererId, LookPreset
     'black-hole': (kwami.avatarBlackHolePresets ?? []).map((p) => ({ id: p.id, name: p.name, look: blackHoleLookFromPreset(p.blackHole as never, bhBase) })),
     'eye-iris': (kwami.avatarEyeIrisPresets ?? []).map((p) => ({ id: p.id, name: p.name, look: eyeLookFromPreset(p.eyeIris as never, eyeBase) })),
     'particles-face': [],
-    'jarvis': []
+    'jarvis': [],
+    'eleven': []
   }
 }
 
@@ -249,7 +251,7 @@ const shownRenderer = computed<KwamiRendererId>(() =>
 /** The picked renderer, or the blob when this build can't draw it. */
 function effectiveRenderer(): KwamiRendererId {
   const picked = renderer.value
-  return isKwamiRenderer(picked) && (supported.value?.has(picked) ?? picked !== 'jarvis') ? picked : 'blob-xyz'
+  return isKwamiRenderer(picked) && (supported.value?.has(picked) ?? (picked !== 'jarvis' && picked !== 'eleven')) ? picked : 'blob-xyz'
 }
 
 function createAvatar() {
@@ -371,6 +373,7 @@ function lookTarget(): LookTarget | null {
     case 'eye-iris': return a.getEyeIris?.() ?? null
     case 'particles-face': return a.getParticlesFace?.() ?? null
     case 'jarvis': return a.getJarvis?.() ?? null
+    case 'eleven': return a.getEleven?.() ?? null
     default: return null
   }
 }

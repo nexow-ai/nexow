@@ -2,7 +2,7 @@
 // The settings of a non-blob avatar — black hole, eye, particle face, Jarvis — rendered
 // from its field table (~/kwami/looks): one KwamiSection per field section, the right
 // control per field kind. Presets (kwami's own, mapped onto the look) and a dice on top.
-import { LOOK_FIELDS, EYE_PALETTE_SWATCH, JARVIS_PALETTE_COLORS, randomLook, withChoice, type Look, type LookField, type LookRendererId } from '~/kwami/looks'
+import { LOOK_FIELDS, EYE_PALETTE_SWATCH, JARVIS_PALETTE_COLORS, ELEVEN_PALETTE_COLORS, randomLook, withChoice, type Look, type LookField, type LookRendererId } from '~/kwami/looks'
 
 export interface LookPreset {
   id: string
@@ -72,6 +72,10 @@ function choiceSwatch(f: LookField, v: string): string | null {
   if (props.renderer === 'jarvis' && f.key === 'palettePreset') {
     const c = JARVIS_PALETTE_COLORS[v as keyof typeof JARVIS_PALETTE_COLORS]
     return c ? `linear-gradient(135deg, ${c.secondary}, ${c.primary}, ${c.accent})` : null
+  }
+  if (props.renderer === 'eleven' && f.key === 'palettePreset') {
+    const c = ELEVEN_PALETTE_COLORS[v as keyof typeof ELEVEN_PALETTE_COLORS]
+    return c ? `radial-gradient(circle at 35% 30%, ${c.lighter}, ${c.darker})` : null
   }
   return null
 }
