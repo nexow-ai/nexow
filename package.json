@@ -1,6 +1,6 @@
 {
   "name": "nexow",
-  "version": "0.87.0",
+  "version": "0.87.1-dev.1",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
     "@codemirror/commands": "^6.10.3",
@@ -25,7 +25,7 @@
     "docx-preview": "0.4.1",
     "hls.js": "^1.6.17",
     "idb": "^8.0.3",
-    "kwami": "^2.3.0",
+    "kwami": "^2.4.0",
     "livekit-client": "2.22.3",
     "mammoth": "1.13.0",
     "marked": "^18.0.5",
