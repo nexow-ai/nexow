@@ -113,7 +113,24 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
   ],
   ...((customPanelCatalog.removedPanels?.value ?? []).length ? [[...customPanelCatalog.removedPanels.value.filter(p => !customPanelCatalog.suggestionHidden(p.sourceWidgetId ?? p.widgetId)).map(p => ({ label: t('widget.toPanel.restorePanel', { title: p.title }), icon: p.icon, onSelect: () => customPanelCatalog.restorePanel(p.id) }))]] : []),
   ...((customPanelCatalog.hiddenSources?.value ?? []).length ? [[...customPanelCatalog.hiddenSources.value.map(id => ({ label: t('widget.toPanel.showSuggestion') + ' · ' + hiddenPanelTitle(id), icon: 'i-lucide-eye', onSelect: () => customPanelCatalog.showSuggestion(id) }))]] : []),
-  orderedPanels.value.map(a => ({
+  [
+    // The header's own Search and Pages buttons hide from here too (same hidden
+    // map, ids that no panel uses). Labelled by the buttons' own names.
+    {
+      label: t('header.findWidget'),
+      icon: 'i-lucide-search',
+      type: 'checkbox' as const,
+      checked: isVisible('search'),
+      onSelect: () => toggle('search')
+    },
+    {
+      label: t('header.pages'),
+      icon: 'i-lucide-app-window',
+      type: 'checkbox' as const,
+      checked: isVisible('pages'),
+      onSelect: () => toggle('pages')
+    },
+    ...orderedPanels.value.map(a => ({
     label: a.label ?? t(`header.${a.labelKey}`),
     icon: a.icon,
     type: 'checkbox' as const,
@@ -129,7 +146,8 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
           }
         }
       : {})
-  })),
+    }))
+  ],
   behaviorItems.value
 ])
 

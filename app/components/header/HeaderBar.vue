@@ -73,6 +73,9 @@ const { headerBottom, headerRtl, railRight, headerMenuSide } = useChromeLayout()
 const brandColumnW = computed(() =>
   railOpen.value && !railAutoHide.value && headerRtl.value === railRight.value ? `${railWidth.value}px` : undefined
 )
+// Search and Pages can be hidden from the panel buttons' right-click menu; they
+// share its hidden map (ids 'search' / 'pages', never panel ids).
+const { isVisible: buttonVisible } = usePanels()
 const { trayVisible, toggleTray } = useToolbar()
 const { dockVisible, toggleDockVisible } = useDockVisibility()
 const { active: fullscreen, toggle: toggleFullscreen } = useFullscreen()
@@ -332,13 +335,13 @@ async function confirmClear() {
         <HeaderScreenTabs />
       </div>
 
-      <UTooltip :text="t('header.findWidget')" :kbds="['meta', 'K']">
+      <UTooltip v-if="buttonVisible('search')" :text="t('header.findWidget')" :kbds="['meta', 'K']">
         <UButton icon="i-lucide-search" color="neutral" variant="ghost" size="sm" class="shrink-0" :aria-label="t('header.findWidget')" @click="finderOpen = true" />
       </UTooltip>
 
       <!-- The way out of the canvas into the app shell: every panel as a page
            (/copilot, /settings…), listed by the same navigation the shell shows. -->
-      <UPopover v-model:open="pagesOpen" :content="{ side: headerMenuSide, align: 'end' }">
+      <UPopover v-if="buttonVisible('pages')" v-model:open="pagesOpen" :content="{ side: headerMenuSide, align: 'end' }">
         <UTooltip :text="t('header.pages')">
           <UButton
             icon="i-lucide-app-window"

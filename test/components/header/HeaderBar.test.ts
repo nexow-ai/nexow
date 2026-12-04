@@ -92,6 +92,20 @@ describe('HeaderBar', () => {
     reportRailWidth(null)
   })
 
+  // Search and Pages hide from the panel buttons' right-click menu, through the same
+  // synced hidden map the panel buttons use (ids no panel takes).
+  it('drops the Search and Pages buttons the user hid', async () => {
+    const hidden = useState<Record<string, boolean>>('nexow-panels-hidden')
+    hidden.value = { search: true, pages: true }
+    const wrapper = await mountSuspended(HeaderBar)
+    expect(wrapper.find('[data-header-pages]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Find a widget"]').exists()).toBe(false)
+    hidden.value = {}
+    await nextTick()
+    expect(wrapper.find('[data-header-pages]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   // Theme layout: the bar docks to the bottom edge and reads right-to-left.
   it('moves to the bottom edge and mirrors when the theme says so', async () => {
     const { prefs } = useAppearance()
