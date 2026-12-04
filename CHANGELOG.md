@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.86.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.86.0...v0.86.1-dev.1) (2026-12-04)
+
+
+### Features
+
+* **kwami:** add Eleven, the ElevenLabs orb, to the avatars ([f28c4e1](https://github.com/nexow-ai/nexow/commit/f28c4e1cb7645b327e236b697641f429e4af41b2))
+
 # [0.86.0](https://github.com/nexow-ai/nexow/compare/v0.85.0...v0.86.0) (2026-12-01)
 
 
