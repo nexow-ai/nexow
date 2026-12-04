@@ -823,6 +823,24 @@ describe('CreditGate.finish — the widget activity row (Stats tab)', () => {
     await gate.finish({ usage: usage({ outputTokens: 10 }), status: 'timeout' })
     expect(activity.log.mock.calls[0]![0]).toMatchObject({ lineageId: 'lin', kind: 'backend-agent', status: 'timeout' })
   })
+
+  it('with metering off, opens no hold and bills nothing but still counts the tokens', async () => {
+    process.env.NEXOW_CREDIT_GATE = '0'
+    try {
+      const gate = await openCreditGateForUser('user-1', { ...GATE_OPTS, activity: { widgetId: 'w-1', kind: 'build' } })
+      expect(gate).toMatchObject({ holdId: 'ungated', granted: 0, cappedMaxTokens: 4000 })
+      const spend = await gate.finish({ usage: usage({ outputTokens: 10 }) })
+      expect(spend).toMatchObject({ credits: 0 })
+      expect(await gate.finish({ usage: usage({ outputTokens: 10 }) })).toBeNull()
+      expect(await (await openCreditGateForUser('user-1', GATE_OPTS)).finish({ usage: usage({}) })).toBeNull()
+      expect(ledger.calls).toEqual([])
+      expect(activity.log).toHaveBeenCalledTimes(1)
+      expect(activity.log.mock.calls[0]![0]).toMatchObject({ widgetId: 'w-1', credits: 0 })
+    }
+    finally {
+      delete process.env.NEXOW_CREDIT_GATE
+    }
+  })
 })
 
 describe('CreditGate.finish — settling the real usage', () => {
