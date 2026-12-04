@@ -128,6 +128,10 @@
         "label": "Jarvis",
         "desc": "响应语音的全息 HUD"
       },
+      "eleven": {
+        "label": "Eleven",
+        "desc": "随声音旋动的 ElevenLabs 光球"
+      },
       "particles-face": {
         "label": "粒子脸",
         "desc": "由粒子构成的脸"
@@ -238,7 +242,10 @@
         "backdrop": "背景",
         "panels": "数据面板",
         "grid": "网格",
-        "quality": "质量"
+        "quality": "质量",
+        "darker": "深色",
+        "lighter": "浅色",
+        "fill": "大小"
       },
       "options": {
         "classic": "经典",
@@ -256,7 +263,15 @@
         "alert-amber": "警示琥珀",
         "low": "低",
         "medium": "中",
-        "high": "高"
+        "high": "高",
+        "eleven": "Eleven",
+        "sand": "沙色",
+        "silver": "银色",
+        "ocean": "海洋",
+        "sunset": "日落",
+        "mint": "薄荷",
+        "violet": "紫罗兰",
+        "rose": "玫瑰"
       }
     },
     "voice": {

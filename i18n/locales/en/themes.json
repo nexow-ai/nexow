@@ -72,6 +72,21 @@
       "radius": "Radius",
       "app": "App",
       "widgetsLabel": "Widgets",
+      "layoutTitle": "Layout",
+      "layoutHint": "Where the header and the workspace bar sit. Phones use the mobile rows; the workspace bar is desktop only.",
+      "layout": {
+        "headerDesktop": "Header · desktop",
+        "headerMobile": "Header · mobile",
+        "directionDesktop": "Direction · desktop",
+        "directionMobile": "Direction · mobile",
+        "rail": "Workspace bar",
+        "top": "Top",
+        "bottom": "Bottom",
+        "ltr": "Logo left",
+        "rtl": "Logo right",
+        "left": "Left",
+        "right": "Right"
+      },
       "densityTitle": "Density",
       "density": {
         "comfortable": "Comfortable",

@@ -95,6 +95,7 @@ onMounted(async () => {
     emit('catalog', embedPresets(kwami.avatarBlobPresets, blobConfigFromPreset))
     supported = new Set<KwamiRendererId>(['blob-xyz', 'black-hole', 'eye-iris', 'particles-face'])
     if ('Jarvis' in kwami) supported.add('jarvis')
+    if ('Eleven' in kwami) supported.add('eleven')
     createAvatar()
   } catch (error) {
     console.error('[kwami-embed] renderer unavailable', error)
@@ -251,6 +252,7 @@ function lookTarget(): object | null {
     case 'eye-iris': return a.getEyeIris?.() ?? null
     case 'particles-face': return a.getParticlesFace?.() ?? null
     case 'jarvis': return a.getJarvis?.() ?? null
+    case 'eleven': return a.getEleven?.() ?? null
     default: return null
   }
 }

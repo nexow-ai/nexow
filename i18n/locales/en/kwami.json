@@ -129,6 +129,10 @@
         "label": "Jarvis",
         "desc": "Voice-reactive holographic HUD"
       },
+      "eleven": {
+        "label": "Eleven",
+        "desc": "The ElevenLabs orb, swirling with the voice"
+      },
       "particles-face": {
         "label": "Particle face",
         "desc": "A face made of particles"
@@ -239,7 +243,10 @@
         "backdrop": "Backdrop",
         "panels": "Data panels",
         "grid": "Grid",
-        "quality": "Quality"
+        "quality": "Quality",
+        "darker": "Darker colour",
+        "lighter": "Lighter colour",
+        "fill": "Size"
       },
       "options": {
         "classic": "Classic",
@@ -257,7 +264,15 @@
         "alert-amber": "Alert amber",
         "low": "Low",
         "medium": "Medium",
-        "high": "High"
+        "high": "High",
+        "eleven": "Eleven",
+        "sand": "Sand",
+        "silver": "Silver",
+        "ocean": "Ocean",
+        "sunset": "Sunset",
+        "mint": "Mint",
+        "violet": "Violet",
+        "rose": "Rose"
       }
     },
     "voice": {

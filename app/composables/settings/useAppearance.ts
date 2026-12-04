@@ -131,6 +131,17 @@ export type DensityKey = keyof typeof DENSITIES
 export const LOGOS = { full: 'Full', short: 'Icon', account: 'Account', none: 'None' } as const
 export type LogoMode = keyof typeof LOGOS
 
+// Chrome layout: which edge the header (screens bar) sits on and which way it reads
+// — each per device class, since a phone's thumb wants the bar at the bottom — and
+// which side the workspace rail docks to (desktop only: phones have no rail).
+// Applied in JS (useChromeLayout), not CSS, so nothing is emitted for them.
+export const HEADER_POSITIONS = { top: 'Top', bottom: 'Bottom' } as const
+export type HeaderPositionKey = keyof typeof HEADER_POSITIONS
+export const HEADER_DIRECTIONS = { ltr: 'LTR', rtl: 'RTL' } as const
+export type HeaderDirectionKey = keyof typeof HEADER_DIRECTIONS
+export const RAIL_SIDES = { left: 'Left', right: 'Right' } as const
+export type RailSideKey = keyof typeof RAIL_SIDES
+
 // Boot splash progress indicator. `rounded` (ring around the mark), `horizontal`
 // (bar below it) and `bars` (three bouncing columns) are the free set; the
 // animated rest are tiered in ~/themes/tiers (SPLASH_LOADER_TIER).
@@ -502,6 +513,10 @@ export interface AppearancePrefs {
   minWidgetWidth: MinWidgetWidthKey
   density: DensityKey
   logo: LogoMode
+  /** Header edge and reading direction, per device class; rail side (desktop). */
+  headerPosition: { desktop: HeaderPositionKey, mobile: HeaderPositionKey }
+  headerDirection: { desktop: HeaderDirectionKey, mobile: HeaderDirectionKey }
+  railSide: RailSideKey
   fonts: { sans: string, mono: string }
   /** UI-wide tracking. Structural (not per-mode) like radius and density. */
   letterSpacing: LetterSpacingKey
@@ -569,6 +584,9 @@ export function defaultAppearance(): AppearancePrefs {
     minWidgetWidth: 'md',
     density: 'comfortable',
     logo: 'short',
+    headerPosition: { desktop: 'top', mobile: 'bottom' },
+    headerDirection: { desktop: 'ltr', mobile: 'ltr' },
+    railSide: 'left',
     fonts: { sans: 'default', mono: 'default' },
     letterSpacing: 'normal',
     elevation: 'raised',
@@ -600,6 +618,7 @@ export type ResettableSection =
   | 'accent' | 'neutral' | 'radius' | 'minWidgetWidth'
   | 'density' | 'logo' | 'splashLoader' | 'fonts' | 'canvasPattern'
   | 'letterSpacing' | 'elevation' | 'glass' | 'panelSurface' | 'profileGlow'
+  | 'layout'
 
 // Deep merge of a partial onto a full prefs object (used by presets + migrate).
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -705,6 +724,8 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
   const o = isObj(input) ? input : {}
   const themes = isObj(o.themes) ? o.themes : {}
   const fonts = isObj(o.fonts) ? o.fonts : {}
+  const headerPosition = isObj(o.headerPosition) ? o.headerPosition : {}
+  const headerDirection = isObj(o.headerDirection) ? o.headerDirection : {}
   return {
     version: 1,
     mode: (MODES as readonly string[]).includes(String(o.mode)) ? (o.mode as AppearancePrefs['mode']) : d.mode,
@@ -714,6 +735,15 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
     minWidgetWidth: inEnum<MinWidgetWidthKey>(o.minWidgetWidth, MIN_WIDGET_WIDTHS, d.minWidgetWidth),
     density: inEnum<DensityKey>(o.density, DENSITIES, d.density),
     logo: inEnum<LogoMode>(o.logo, LOGOS, d.logo),
+    headerPosition: {
+      desktop: inEnum<HeaderPositionKey>(headerPosition.desktop, HEADER_POSITIONS, d.headerPosition.desktop),
+      mobile: inEnum<HeaderPositionKey>(headerPosition.mobile, HEADER_POSITIONS, d.headerPosition.mobile)
+    },
+    headerDirection: {
+      desktop: inEnum<HeaderDirectionKey>(headerDirection.desktop, HEADER_DIRECTIONS, d.headerDirection.desktop),
+      mobile: inEnum<HeaderDirectionKey>(headerDirection.mobile, HEADER_DIRECTIONS, d.headerDirection.mobile)
+    },
+    railSide: inEnum<RailSideKey>(o.railSide, RAIL_SIDES, d.railSide),
     fonts: {
       sans: inEnum(fonts.sans, SANS_FONTS, d.fonts.sans),
       mono: inEnum(fonts.mono, MONO_FONTS, d.fonts.mono)
@@ -1218,6 +1248,11 @@ export function useAppearance() {
       case 'elevation': prefs.value.elevation = d.elevation; break
       case 'glass': prefs.value.glass = d.glass; break
       case 'profileGlow': prefs.value.profileGlow = d.profileGlow; break
+      case 'layout':
+        prefs.value.headerPosition = d.headerPosition
+        prefs.value.headerDirection = d.headerDirection
+        prefs.value.railSide = d.railSide
+        break
       case 'panelSurface':
         prefs.value.panelGlass = d.panelGlass
         prefs.value.panelGlow = d.panelGlow

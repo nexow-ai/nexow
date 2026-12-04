@@ -26,16 +26,21 @@ describe('Y — real cost of a credit (constant, at the 50-Sonnet-output-token p
   })
 })
 
+// Priced from the OpenRouter snapshot (MODEL_RATES in ~/codegen/credits, refreshed live
+// on the server): the peg stays $0.00075, so a credit buys PEG_CENTS / rate tokens.
 describe('X — tokens per credit (model- and bucket-dependent)', () => {
-  it('is exactly 50 Sonnet-4.6 output tokens', () => {
-    expect(tokensPerCredit('claude-sonnet-4-6', 'output')).toBe(50)
+  it('buys 75 Sonnet 5.5 output tokens', () => {
+    expect(tokensPerCredit('anthropic/claude-sonnet-5.5', 'output')).toBe(75)
   })
-  it('buys fewer Opus output tokens (30) and more Haiku output tokens (150)', () => {
-    expect(tokensPerCredit('claude-opus-4-8', 'output')).toBeCloseTo(30, 10)
-    expect(tokensPerCredit('claude-haiku-4-5', 'output')).toBe(150)
+  it('buys fewer Opus output tokens (37.5) and more Haiku output tokens (1500)', () => {
+    expect(tokensPerCredit('anthropic/claude-opus-5.5', 'output')).toBeCloseTo(37.5, 10)
+    expect(tokensPerCredit('anthropic/claude-haiku-5.5', 'output')).toBe(1500)
   })
-  it('buys 250 Sonnet input tokens per credit (input is 0.004 credits/token)', () => {
-    expect(tokensPerCredit('claude-sonnet-4-6', 'input')).toBe(250)
+  it('buys 375 Sonnet input tokens per credit (input is 1/5 the output rate)', () => {
+    expect(tokensPerCredit('anthropic/claude-sonnet-5.5', 'input')).toBe(375)
+  })
+  it("prices a retired Claude id as its family's current model", () => {
+    expect(tokensPerCredit('claude-sonnet-4-6', 'output')).toBe(tokensPerCredit('anthropic/claude-sonnet-5.5', 'output'))
   })
 })
 

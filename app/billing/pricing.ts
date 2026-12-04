@@ -74,8 +74,8 @@ export function creditSaleUsd(marginPct: number = DEFAULT_CREDIT_MARGIN_PCT): nu
 
 /**
  * X — how many tokens of `model` one credit buys for a given bucket (default output).
- * PEG_CENTS / rate: 50 Sonnet output tokens, 30 Opus output tokens, 150 Haiku output
- * tokens. The "1 credit = X AI tokens (depends on model and provider)" term.
+ * PEG_CENTS / rate, at the OpenRouter rates in MODEL_RATES (e.g. 75 Sonnet 5.5 output
+ * tokens). The "1 credit = X AI tokens (depends on model and provider)" term.
  */
 export function tokensPerCredit(model: string, bucket: keyof ModelRate = 'output'): number {
   const rate = rateFor(model)[bucket]

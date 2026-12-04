@@ -1145,6 +1145,19 @@ html.dark .shiki span,
   color: var(--ui-text-highlighted);
 }
 
+/* Theme layout (useChromeLayout, flagged on AppWorkspace's root): a bottom header
+   hangs its tabs from the bar's top edge, open upward into the canvas, and a
+   right-hand rail opens its squares leftward — each tab turned over to round
+   where it now ends. */
+[data-header='bottom'] .chrome-tab-screen,
+[data-header='bottom'] .chrome-tab-panel {
+  border-radius: 0 0 var(--nexow-chrome-radius) var(--nexow-chrome-radius);
+}
+
+[data-rail='right'] .chrome-tab-rail {
+  border-radius: 0 var(--nexow-chrome-radius) var(--nexow-chrome-radius) 0;
+}
+
 /* ─────────────────────────────────────────────────────────────────────────
  * DM (Account → Messages) — a signature "secure terminal" surface.
  *

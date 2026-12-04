@@ -108,6 +108,8 @@ function build(): ToolbarPositionApi {
   // Layout inputs — the same refs the chrome already tracks, so the ring stays live.
   const { openPanelsWidth, isPhone } = usePanelBehavior()
   const { railOpen, railAutoHide } = useWorkspaceRail()
+  // Theme layout: the header may sit on the bottom edge and the rail on the right.
+  const { headerBottom, railRight } = useChromeLayout()
 
   // The tray is fixed-positioned INSIDE the zoomed root, so every px we write is
   // multiplied by the UI zoom on its way to the screen while window.innerWidth /
@@ -176,11 +178,15 @@ function build(): ToolbarPositionApi {
     if (isPhone.value) return 0
     return railOpen.value && !railAutoHide.value ? barSize.value : 0
   })
-  const leftX = computed(() => railDockedW.value)
+  const leftX = computed(() => (railRight.value ? 0 : railDockedW.value))
   // Keep at least a two-bar-wide ring so the tray always has somewhere to sit.
-  const rightX = computed(() => Math.max(leftX.value + barSize.value * 2, vw.value - openPanelsWidth.value))
-  const topY = computed(() => barSize.value) // the tray hangs just under the header
-  const bottomY = computed(() => vh.value)
+  const rightX = computed(() => Math.max(
+    leftX.value + barSize.value * 2,
+    vw.value - openPanelsWidth.value - (railRight.value ? railDockedW.value : 0)
+  ))
+  // The tray hangs just inside the header, on whichever edge the theme put it.
+  const topY = computed(() => (headerBottom.value ? 0 : barSize.value))
+  const bottomY = computed(() => (headerBottom.value ? vh.value - barSize.value : vh.value))
 
   const ready = computed(() => vw.value > 0 && vh.value > 0 && trayLen.value > 0)
 

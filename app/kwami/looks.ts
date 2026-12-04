@@ -1,8 +1,8 @@
-// The looks of Kwami's non-blob avatars — black hole, eye, particle face, Jarvis — as
+// The looks of Kwami's non-blob avatars — black hole, eye, particle face, Jarvis, Eleven — as
 // FIELD TABLES. Pure; `kwami` is imported for types only.
 //
 // The blob has its own hand-written config (./blobConfig) because it carries far more
-// than looks (interaction bindings, mesh detail, a CPU fallback). The other four are
+// than looks (interaction bindings, mesh detail, a CPU fallback). The others are
 // plain lists of knobs, each with the library setter that applies it, so ONE generic
 // sanitizer, ONE diff applier and ONE settings component cover all of them:
 //
@@ -19,7 +19,7 @@
 export type LookValue = number | boolean | string
 export type Look = Record<string, LookValue>
 
-export type LookRendererId = 'black-hole' | 'eye-iris' | 'particles-face' | 'jarvis'
+export type LookRendererId = 'black-hole' | 'eye-iris' | 'particles-face' | 'jarvis' | 'eleven'
 
 export interface LookField {
   key: string
@@ -181,11 +181,32 @@ const JARVIS_FIELDS: readonly LookField[] = [
   n('size', 'scale', 'setScale', 1, 0.5, 2, 0.05)
 ]
 
+// ── Eleven, the ElevenLabs orb (kwami ≥2.4): a pair of colours, set as one list ──
+export const ELEVEN_PALETTES = ['eleven', 'sand', 'silver', 'ocean', 'sunset', 'mint', 'violet', 'rose'] as const
+export const ELEVEN_PALETTE_COLORS: Record<(typeof ELEVEN_PALETTES)[number], { darker: string, lighter: string }> = {
+  eleven: { darker: '#cadcfc', lighter: '#a0b9d1' },
+  sand: { darker: '#f6e7d8', lighter: '#e0cfc2' },
+  silver: { darker: '#e5e7eb', lighter: '#9ca3af' },
+  ocean: { darker: '#1e6fd9', lighter: '#7cc4ff' },
+  sunset: { darker: '#f97316', lighter: '#fcd34d' },
+  mint: { darker: '#10b981', lighter: '#a7f3d0' },
+  violet: { darker: '#7c3aed', lighter: '#c4b5fd' },
+  rose: { darker: '#e11d48', lighter: '#fda4af' }
+}
+
+const ELEVEN_FIELDS: readonly LookField[] = [
+  ch('colors', 'palettePreset', 'setPalettePreset', 'eleven', ELEVEN_PALETTES),
+  c('colors', 'darker', 'setColors', '#cadcfc', '0'),
+  c('colors', 'lighter', 'setColors', '#a0b9d1', '1'),
+  n('size', 'fill', 'setFill', 0.66, 0.2, 1, 0.01)
+]
+
 export const LOOK_FIELDS: Record<LookRendererId, readonly LookField[]> = {
   'black-hole': BLACK_HOLE_FIELDS,
   'eye-iris': EYE_FIELDS,
   'particles-face': PARTICLES_FIELDS,
-  'jarvis': JARVIS_FIELDS
+  'jarvis': JARVIS_FIELDS,
+  'eleven': ELEVEN_FIELDS
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -224,6 +245,7 @@ export function withChoice(renderer: LookRendererId, look: Look, key: string, va
   const next: Look = { ...look, [key]: value }
   if (renderer === 'black-hole' && key === 'colorScheme') Object.assign(next, BLACK_HOLE_SCHEME_COLORS[value as keyof typeof BLACK_HOLE_SCHEME_COLORS] ?? {})
   if (renderer === 'jarvis' && key === 'palettePreset') Object.assign(next, JARVIS_PALETTE_COLORS[value as keyof typeof JARVIS_PALETTE_COLORS] ?? {})
+  if (renderer === 'eleven' && key === 'palettePreset') Object.assign(next, ELEVEN_PALETTE_COLORS[value as keyof typeof ELEVEN_PALETTE_COLORS] ?? {})
   return sanitizeLook(renderer, next)
 }
 
@@ -258,7 +280,11 @@ export function applyLookDiff(renderer: LookRendererId, target: object, prev: Lo
     }
     call(f.setter, next[f.key])
   }
-  for (const [setter, patch] of Object.entries(colorPatch)) call(setter, patch)
+  for (const [setter, patch] of Object.entries(colorPatch)) {
+    // A setter that takes its colours as a list (Eleven's pair) gets all of them, in order.
+    const list = fields.filter((f) => f.setter === setter && /^\d+$/.test(f.colorKey ?? ''))
+    call(setter, list.length ? list.map((f) => next[f.key]) : patch)
+  }
 }
 
 // ── presets (kwami's own, mapped onto the flat looks) ──
@@ -328,7 +354,7 @@ export function randomLook(renderer: LookRendererId, base: Look, rand: () => num
       next[f.key] = rand() > 0.5
     }
   }
-  if (renderer === 'black-hole' || renderer === 'jarvis') {
+  if (renderer === 'black-hole' || renderer === 'jarvis' || renderer === 'eleven') {
     // A random scheme/palette with random colors on top reads as mud; keep the palette's.
     const key = renderer === 'black-hole' ? 'colorScheme' : 'palettePreset'
     return withChoice(renderer, next, key, next[key] as string)

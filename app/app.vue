@@ -32,6 +32,12 @@ const isEmbedRoute = computed(() => route.path.startsWith('/embed/'))
 // no panels, only the auth modal it needs to sign in or clear 2FA.
 const isWidgetApp = computed(() => isWidgetAppRoute(route.path) || route.path === '/docs/oauth/consent')
 const toaster = { position: 'bottom-left' as const }
+// The canvas's header can sit on the bottom edge (theme layout); toasts move up
+// out of its way there rather than stacking on the bar.
+const { headerBottom } = useChromeLayout()
+const mainToaster = computed(() => ({
+  position: route.path === '/' && headerBottom.value ? 'top-left' as const : 'bottom-left' as const
+}))
 </script>
 
 <template>
@@ -46,7 +52,7 @@ const toaster = { position: 'bottom-left' as const }
   <UApp v-else-if="isEmbedRoute" :toaster="toaster">
     <NuxtPage />
   </UApp>
-  <UApp v-else :toaster="toaster">
+  <UApp v-else :toaster="mainToaster">
     <!-- First tab stop: jumps past the header/toolbar to the screen's widgets. -->
     <UiSkipToCanvas />
     <NuxtPage />
