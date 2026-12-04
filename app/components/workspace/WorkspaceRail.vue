@@ -39,6 +39,9 @@ const {
 } = useDashboards()
 
 const { railOpen, railAutoHide, toggleAutoHide, railWidth, reportRailWidth, reportShown } = useWorkspaceRail()
+// Theme layout: the rail may dock to the right edge, opening its squares (and
+// their popovers) leftward into the canvas.
+const { railRight, railMenuSide } = useChromeLayout()
 const { inRail: panelButtonsInRail } = usePanelButtonsPlacement()
 
 // Letter + name / name alone / letter alone / whichever fits — set from a square's
@@ -540,8 +543,8 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
   <aside
     ref="asideEl"
     data-tour="rail"
-    class="chrome-rail absolute inset-y-0 left-0 z-40 w-fit min-w-(--nexow-chrome-bar-size) overflow-x-clip overflow-y-visible bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
-    :class="railVisible ? 'translate-x-0' : '-translate-x-full'"
+    class="chrome-rail absolute inset-y-0 z-40 w-fit min-w-(--nexow-chrome-bar-size) overflow-x-clip overflow-y-visible bg-default/80 backdrop-blur transition-transform duration-200 ease-out"
+    :class="[railRight ? 'right-0' : 'left-0', railVisible ? 'translate-x-0' : railRight ? 'translate-x-full' : '-translate-x-full']"
     @contextmenu.prevent.stop="onRailContextMenu"
     @mouseenter="revealRail"
     @mouseleave="scheduleHideRail"
@@ -555,13 +558,14 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
            its top edge with no stub of line to wiggle around (see UiChromeAccent). -->
       <div
         ref="listEl"
-        class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden pb-1.5 pl-[var(--nexow-chrome-inset)]"
+        class="flex min-h-0 flex-1 flex-col items-stretch gap-1.5 overflow-hidden pb-1.5"
+        :class="railRight ? 'pr-[var(--nexow-chrome-inset)]' : 'pl-[var(--nexow-chrome-inset)]'"
       >
       <UPopover
         v-for="ws in visibleWorkspaces"
         :key="ws.id"
         :open="editingId === ws.id"
-        :content="{ side: 'right', align: 'center', onOpenAutoFocus: selectRenameField }"
+        :content="{ side: railMenuSide, align: 'center', onOpenAutoFocus: selectRenameField }"
         @update:open="onEditorOpenChange"
       >
         <template #anchor>
@@ -569,7 +573,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
                stands down when the square already prints the whole thing. -->
           <UTooltip
             :text="displayName(ws)"
-            :content="{ side: 'right' }"
+            :content="{ side: railMenuSide }"
             :disabled="editingId === ws.id || !(hideTitle || isTrimmed(ws))"
           >
             <button
@@ -673,11 +677,12 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
 
       <!-- Add: sits right after the last workspace. Its ref doubles as the
            item-height probe for the vertical fit. -->
-      <UTooltip :text="$t('workspaces.add')" :content="{ side: 'right' }">
+      <UTooltip :text="$t('workspaces.add')" :content="{ side: railMenuSide }">
         <button
           ref="addBtnEl"
           type="button"
-          class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-[var(--nexow-chrome-radius)] border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+          class="flex h-8 w-full shrink-0 items-center justify-center border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
+          :class="railRight ? 'rounded-r-[var(--nexow-chrome-radius)]' : 'rounded-l-[var(--nexow-chrome-radius)]'"
           :aria-label="$t('workspaces.add')"
           @click="onAdd"
         >
@@ -692,21 +697,22 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
       <!-- Footer: the "+N" overflow popover for the workspaces with no room. -->
       <div
         v-if="overflowWorkspaces.length"
-        class="flex shrink-0 flex-col items-stretch gap-1.5 pb-1.5 pl-[var(--nexow-chrome-inset)]"
+        class="flex shrink-0 flex-col items-stretch gap-1.5 pb-1.5"
+        :class="railRight ? 'pr-[var(--nexow-chrome-inset)]' : 'pl-[var(--nexow-chrome-inset)]'"
       >
         <!-- "+N" overflow: the workspaces with no room, behind a popover. -->
         <UPopover
           v-model:open="overflowOpen"
-          :content="{ side: 'right', align: 'start' }"
+          :content="{ side: railMenuSide, align: 'start' }"
         >
           <UTooltip
             :text="$t('workspaces.moreWorkspaces', { count: overflowWorkspaces.length })"
-            :content="{ side: 'right' }"
+            :content="{ side: railMenuSide }"
           >
             <button
               type="button"
-              class="flex h-8 w-full shrink-0 items-center justify-center rounded-l-[var(--nexow-chrome-radius)] border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated/60 hover:text-default"
-              :class="overflowOpen ? 'bg-elevated text-highlighted' : ''"
+              class="flex h-8 w-full shrink-0 items-center justify-center border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated/60 hover:text-default"
+              :class="[railRight ? 'rounded-r-[var(--nexow-chrome-radius)]' : 'rounded-l-[var(--nexow-chrome-radius)]', overflowOpen ? 'bg-elevated text-highlighted' : '']"
               :aria-label="$t('workspaces.moreWorkspaces', { count: overflowWorkspaces.length })"
             >
               +{{ overflowWorkspaces.length }}
@@ -766,7 +772,8 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
        (which would otherwise swallow pointer moves) but below the rail. -->
   <div
     v-if="railOpen && railAutoHide"
-    class="absolute inset-y-0 left-0 z-30 w-1.5"
+    class="absolute inset-y-0 z-30 w-1.5"
+    :class="railRight ? 'right-0' : 'left-0'"
     @mouseenter="revealRail"
     @mouseleave="scheduleHideRail"
   />

@@ -165,3 +165,29 @@ describe('HeaderPanels — removing a widget panel from the menu', () => {
     wrapper.unmount()
   })
 })
+
+describe('HeaderPanels — the right-click menu', () => {
+  // The header's own Search and Pages buttons hide from the panel buttons' menu,
+  // into the same hidden map (ids no panel uses).
+  it('hides and shows the Search and Pages buttons', async () => {
+    const hidden = useState<Record<string, boolean>>('nexow-panels-hidden')
+    hidden.value = {}
+    const wrapper = await mountSuspended(HeaderPanels, { attachTo: document.body })
+    await wrapper.find('button').trigger('contextmenu')
+    await nextTick()
+    const item = (label: string) => [...document.body.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')]
+      .filter(el => el.textContent?.includes(label)).at(-1)
+    item('Find a widget')!.click()
+    await nextTick()
+    expect(hidden.value.search).toBe(true)
+    await wrapper.find('button').trigger('contextmenu')
+    await nextTick()
+    item('Pages')!.click()
+    await nextTick()
+    expect(hidden.value).toEqual({ search: true, pages: true })
+    useScopedOverlayContextMenu('header-panels').close()
+    hidden.value = {}
+    wrapper.unmount()
+  })
+})
+

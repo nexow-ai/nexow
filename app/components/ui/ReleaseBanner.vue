@@ -2,6 +2,8 @@
 // Static, dismissible release highlights — a polished card pinned bottom-left.
 // Highlights are parsed from CHANGELOG.md at build time; dismiss is per-version.
 const { visible, highlights, dismiss, appVersion } = useReleaseBanner()
+// Clear of the header when the theme puts it on the bottom edge.
+const { headerBottom } = useChromeLayout()
 
 // The banner's ambient loops — two drifting orbs under a 48px blur, the border orbit, the
 // sheen, the icon's pulse — run only while someone is looking at it: a short intro when
@@ -68,7 +70,8 @@ const parsed = computed(() =>
         v-if="visible && parsed.length"
         role="status"
         aria-live="polite"
-        class="release-banner pointer-events-auto fixed bottom-5 left-5 sm:left-16 z-[60] w-[min(calc(100vw-2.5rem),26rem)] sm:w-[min(calc(100vw-3rem),26rem)]"
+        class="release-banner pointer-events-auto fixed left-5 sm:left-16 z-[60] w-[min(calc(100vw-2.5rem),26rem)] sm:w-[min(calc(100vw-3rem),26rem)]"
+        :class="headerBottom ? 'bottom-11' : 'bottom-5'"
         :data-intro="intro ? '' : undefined"
       >
         <div class="release-aurora" aria-hidden="true">

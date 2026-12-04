@@ -72,6 +72,21 @@
       "radius": "Radio",
       "app": "Aplicación",
       "widgetsLabel": "Widgets",
+      "layoutTitle": "Disposición",
+      "layoutHint": "Dónde se colocan la cabecera y la barra de espacios de trabajo. Los móviles usan las filas de móvil; la barra de espacios es solo de escritorio.",
+      "layout": {
+        "headerDesktop": "Cabecera · escritorio",
+        "headerMobile": "Cabecera · móvil",
+        "directionDesktop": "Dirección · escritorio",
+        "directionMobile": "Dirección · móvil",
+        "rail": "Barra de espacios",
+        "top": "Arriba",
+        "bottom": "Abajo",
+        "ltr": "Logo a la izquierda",
+        "rtl": "Logo a la derecha",
+        "left": "Izquierda",
+        "right": "Derecha"
+      },
       "densityTitle": "Densidad",
       "density": {
         "comfortable": "Cómoda",

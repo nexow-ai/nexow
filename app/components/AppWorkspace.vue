@@ -60,6 +60,9 @@ useKwamiWakeWord()
 // scope that owns them. `overlayActive` drives whether open panels push or float over the
 // dashboard (see the wrapper below).
 const { overlayActive, openPanelsWidth, isPhone } = usePanelBehavior()
+// Theme layout: the header may sit on the bottom edge and the rail on the right.
+// The data attributes let main.css turn the tabs over to match.
+const { headerBottom, railRight } = useChromeLayout()
 const route = useRoute()
 const { closeCommunity } = useCommunity()
 
@@ -86,7 +89,11 @@ watch(
 </script>
 
 <template>
-  <div class="relative flex h-full overflow-clip bg-default text-default">
+  <div
+    class="relative flex h-full overflow-clip bg-default text-default"
+    :data-header="headerBottom ? 'bottom' : undefined"
+    :data-rail="railRight ? 'right' : undefined"
+  >
     <!-- App column: header on top, then [rail | canvas] below it. In overlay
          mode the side panels float inside that row, so the header keeps full
          width; in push mode they're root-level siblings of this column (below),
@@ -94,7 +101,8 @@ watch(
          pre-overlay behavior). `relative` anchors the header's top-edge reveal
          strip in auto-hide mode. -->
     <div
-      class="chrome-app-column relative flex min-w-0 flex-1 flex-col transition-[margin] duration-200 ease-out"
+      class="chrome-app-column relative flex min-w-0 flex-1 transition-[margin] duration-200 ease-out"
+      :class="headerBottom ? 'flex-col-reverse' : 'flex-col'"
       :style="overlayActive ? { marginRight: `${overlayMargin}px` } : undefined"
     >
       <HeaderBar />
@@ -103,7 +111,7 @@ watch(
            `relative` anchors the rail's overlay + left-edge reveal strip in
            auto-hide mode. On phones the rail is dropped entirely — workspaces are
            reached from the header logo's popover instead (see HeaderBar). -->
-      <div class="relative flex min-h-0 flex-1">
+      <div class="relative flex min-h-0 flex-1" :class="railRight ? 'flex-row-reverse' : undefined">
         <WorkspaceRail v-if="!isPhone" />
 
         <!-- data-tour: the onboarding spotlight anchors here (app/onboarding/script.ts).
