@@ -67,8 +67,11 @@ const { inRail: panelButtonsInRail } = usePanelButtonsPlacement()
 // is the rail's own measurement now — its squares grow to fit a workspace name —
 // so the column follows it while the rail is docked, and falls back to the bare
 // chrome square when the rail is hidden or floating over the canvas.
+// Only when the brand sits over the rail, though: a mirrored header or a right-hand
+// rail (theme layout) can put the two on opposite edges.
+const { headerBottom, headerRtl, railRight, headerMenuSide } = useChromeLayout()
 const brandColumnW = computed(() =>
-  railOpen.value && !railAutoHide.value ? `${railWidth.value}px` : undefined
+  railOpen.value && !railAutoHide.value && headerRtl.value === railRight.value ? `${railWidth.value}px` : undefined
 )
 const { trayVisible, toggleTray } = useToolbar()
 const { dockVisible, toggleDockVisible } = useDockVisibility()
@@ -198,8 +201,8 @@ async function confirmClear() {
   <header
     ref="headerEl"
     data-tour="header"
-    class="chrome-header absolute inset-x-0 top-0 z-50 h-(--nexow-chrome-bar-size) shrink-0 transition-[translate,transform,padding] duration-200 ease-out"
-    :class="headerVisible ? 'translate-y-0' : '-translate-y-full'"
+    class="chrome-header absolute inset-x-0 z-50 h-(--nexow-chrome-bar-size) shrink-0 transition-[translate,transform,padding] duration-200 ease-out"
+    :class="[headerBottom ? 'bottom-0' : 'top-0', headerVisible ? 'translate-y-0' : headerBottom ? 'translate-y-full' : '-translate-y-full']"
     @contextmenu.prevent.stop="onHeaderContextMenu"
     @mouseenter="revealHeader"
     @mouseleave="scheduleHideHeader"
@@ -208,7 +211,7 @@ async function confirmClear() {
          bleeds through, even when this layer is translucent. -->
     <div
       class="relative z-10 flex h-full w-full items-center bg-default/80 backdrop-blur"
-      :class="compact ? 'pr-1' : 'pr-1.5'"
+      :class="headerRtl ? ['flex-row-reverse', compact ? 'pl-1' : 'pl-1.5'] : compact ? 'pr-1' : 'pr-1.5'"
     >
       <!-- 1. Brand — full wordmark / square icon / hidden. `brandMode` follows the
            Appearance pref but downgrades full→icon while the header is compact.
@@ -229,7 +232,7 @@ async function confirmClear() {
         <UPopover
           v-if="isPhone"
           v-model:open="workspacesOpen"
-          :content="{ side: 'bottom', align: 'start' }"
+          :content="{ side: headerMenuSide, align: 'start' }"
         >
           <!-- data-tour="rail": on phones the rail is gone and THIS is the workspace
                switcher, so the onboarding tour's rail stop points here instead. The
@@ -274,7 +277,7 @@ async function confirmClear() {
           :enable-touch="showAccountHover"
           :open-delay="200"
           :close-delay="200"
-          :content="{ side: 'bottom', align: 'start', sideOffset: 2, collisionPadding: 0 }"
+          :content="{ side: headerMenuSide, align: 'start', sideOffset: 2, collisionPadding: 0 }"
         >
           <button
             type="button"
@@ -335,7 +338,7 @@ async function confirmClear() {
 
       <!-- The way out of the canvas into the app shell: every panel as a page
            (/copilot, /settings…), listed by the same navigation the shell shows. -->
-      <UPopover v-model:open="pagesOpen" :content="{ side: 'bottom', align: 'end' }">
+      <UPopover v-model:open="pagesOpen" :content="{ side: headerMenuSide, align: 'end' }">
         <UTooltip :text="t('header.pages')">
           <UButton
             icon="i-lucide-app-window"
@@ -356,7 +359,11 @@ async function confirmClear() {
 
       <!-- 3. Sidebar panel toggles. The header has no `gap` (it would push the tab
            strip off the rail's edge), so the trailing group spaces itself. -->
-      <HeaderPanels v-if="!panelButtonsInRail" data-tour="panel-strip" :class="compact ? 'ml-1.5' : 'ml-3'" />
+      <HeaderPanels
+        v-if="!panelButtonsInRail"
+        data-tour="panel-strip"
+        :class="headerRtl ? (compact ? 'mr-1.5' : 'mr-3') : (compact ? 'ml-1.5' : 'ml-3')"
+      />
     </div>
 
     <!-- Header right-click menu (header + workspace auto-hide toggles) -->
@@ -381,12 +388,14 @@ async function confirmClear() {
     />
   </header>
 
-  <!-- Top-edge trigger: in auto-hide mode, reveals the bar when the cursor
-       reaches the very top of the app column. Sits above the canvas iframes
-       (which would otherwise swallow pointer moves) but below the header. -->
+  <!-- Edge trigger: in auto-hide mode, reveals the bar when the cursor reaches
+       the app column's edge the bar lives on (top, or bottom per the theme).
+       Sits above the canvas iframes (which would otherwise swallow pointer moves)
+       but below the header. -->
   <div
     v-if="autoHide"
-    class="absolute inset-x-0 top-0 z-40 h-3"
+    class="absolute inset-x-0 z-40 h-3"
+    :class="headerBottom ? 'bottom-0' : 'top-0'"
     @mouseenter="revealHeader"
     @mouseleave="scheduleHideHeader"
     @pointerenter="revealHeader"

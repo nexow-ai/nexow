@@ -79,6 +79,39 @@ describe('useToolbarPosition rail inset', () => {
   })
 })
 
+// Theme layout: the ring's header edge follows the header to the bottom, and the
+// rail's inset follows the rail to the right.
+describe('useToolbarPosition under a moved header / rail', () => {
+  let before: string
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1200 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 800 })
+    before = JSON.stringify(useAppearance().prefs.value)
+  })
+
+  afterEach(() => {
+    useAppearance().prefs.value = JSON.parse(before)
+  })
+
+  it('sits on top of a bottom header, and runs up to the window top', async () => {
+    useAppearance().prefs.value.headerPosition.desktop = 'bottom'
+    const bottom = await mountPos(a => a.setEdge('bottom'))
+    expect(bottom.style.value.top).toBe('752px') // 800 - header 24 - tray bar 24
+    const top = await mountPos(a => a.setEdge('top'))
+    expect(top.style.value.top).toBe('0px')
+  })
+
+  it('hugs a right-hand rail instead of the left one', async () => {
+    useAppearance().prefs.value.railSide = 'right'
+    const left = await mountPos()
+    expect(left.style.value.left).toBe('0px')
+    const right = await mountPos(a => a.setEdge('right'))
+    expect(right.style.value.left).toBe('1152px') // 1200 - rail 24 - tray bar 24
+  })
+})
+
 // CSS `zoom` on <html> (useUiZoom, Ctrl±) scales the px the tray writes without
 // touching window.innerWidth — so a ring measured in visual px parks a right-
 // docked tray past the window edge, and zoom fires no resize to bring it back.

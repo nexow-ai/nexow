@@ -91,4 +91,19 @@ describe('HeaderBar', () => {
 
     reportRailWidth(null)
   })
+
+  // Theme layout: the bar docks to the bottom edge and reads right-to-left.
+  it('moves to the bottom edge and mirrors when the theme says so', async () => {
+    const { prefs } = useAppearance()
+    const before = JSON.parse(JSON.stringify(prefs.value))
+    prefs.value.headerPosition.desktop = 'bottom'
+    prefs.value.headerDirection.desktop = 'rtl'
+    const wrapper = await mountSuspended(HeaderBar)
+    const header = wrapper.find('header')
+    expect(header.classes()).toContain('bottom-0')
+    expect(header.classes()).not.toContain('top-0')
+    expect(header.find('div').classes()).toContain('flex-row-reverse')
+    wrapper.unmount()
+    prefs.value = before
+  })
 })
