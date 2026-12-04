@@ -5,6 +5,7 @@
 // config — both light + dark ThemeDefs plus the structural settings.
 import {
   useAppearance, canonicalLook, RADII, WIDGET_RADII, DENSITIES, LOGOS, NEUTRALS, PALETTES,
+  HEADER_POSITIONS, HEADER_DIRECTIONS, RAIL_SIDES,
   GRADIENT_ACCENTS, SANS_FONTS, MONO_FONTS, LETTER_SPACINGS, ELEVATIONS, GLASS_LEVELS,
   CANVAS_PATTERNS, CANVAS_PATTERN_SCALES, CANVAS_VIGNETTES, AURORA_MOTIONS,
   WIDGET_SURFACES, WIDGET_HOVERS, PANEL_GLASS, SPLASH_LOADERS
@@ -148,6 +149,13 @@ function countInvalid(raw: unknown): number {
   if (bad(parsed.widgetRadius, WIDGET_RADII)) n++
   if (bad(parsed.density, DENSITIES)) n++
   if (bad(parsed.logo, LOGOS)) n++
+  const headerPosition = asObj(parsed.headerPosition)
+  const headerDirection = asObj(parsed.headerDirection)
+  if (bad(headerPosition?.desktop, HEADER_POSITIONS)) n++
+  if (bad(headerPosition?.mobile, HEADER_POSITIONS)) n++
+  if (bad(headerDirection?.desktop, HEADER_DIRECTIONS)) n++
+  if (bad(headerDirection?.mobile, HEADER_DIRECTIONS)) n++
+  if (bad(parsed.railSide, RAIL_SIDES)) n++
   if (bad(fonts?.sans, SANS_FONTS)) n++
   if (bad(fonts?.mono, MONO_FONTS)) n++
   if (bad(parsed.letterSpacing, LETTER_SPACINGS)) n++
