@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.mock('~~/server/utils/requestUser', () => ({ requestUserId: vi.fn() }))
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({}) }))
 
-import { chargeFlatCredits, refundFlatCredits, type FlatChargeInput } from '~~/server/utils/billing/credits'
+import { chargeFlatCredits, holdFlatCredits, refundFlatCredits, settleFlatHold, type FlatChargeInput } from '~~/server/utils/billing/credits'
 
 type RpcCall = { fn: string; args: Record<string, unknown> }
 let calls: RpcCall[]
@@ -94,6 +94,54 @@ describe('chargeFlatCredits', () => {
   it('honours the NEXOW_CREDIT_GATE=0 off-switch', async () => {
     process.env.NEXOW_CREDIT_GATE = '0'
     expect(await chargeFlatCredits(db, 'u1', input)).toEqual({ charged: 0, granted: 4000, insufficient: false })
+    expect(calls).toEqual([])
+  })
+})
+
+// A hold whose real price is only known later (a video renders for minutes): reserve
+// now, settle at the actual price — clamped to what was held — or release on zero.
+describe('holdFlatCredits / settleFlatHold', () => {
+  it('reserves under the caller key without settling, clamping the TTL to the hold bounds', async () => {
+    const hold = await holdFlatCredits(db, 'u1', input, 10)
+    expect(hold).toEqual({ holdId: 'hold-1', granted: 4000 })
+    expect(calls.map((c) => c.fn)).toEqual(['reserve_credits'])
+    const short = calls[0]!.args.p_ttl_seconds as number
+    await holdFlatCredits(db, 'u1', input, 10_000_000)
+    const long = calls[1]!.args.p_ttl_seconds as number
+    expect(short).toBeGreaterThan(10)
+    expect(long).toBeLessThan(10_000_000)
+    expect(long).toBeGreaterThanOrEqual(short)
+  })
+
+  it('returns null when the account cannot pay', async () => {
+    grant = 0
+    expect(await holdFlatCredits(db, 'u1', input)).toBeNull()
+  })
+
+  it('settles the actual price, never more than was held', async () => {
+    await settleFlatHold(db, { holdId: 'hold-1', granted: 4000 }, 9000, input)
+    expect(calls.map((c) => c.fn)).toEqual(['record_pending', 'settle_credits'])
+    expect(calls[0]!.args).toMatchObject({ p_hold_id: 'hold-1', p_actual: 4000, p_kind: 'phone' })
+  })
+
+  it('releases the hold on a zero charge', async () => {
+    await settleFlatHold(db, { holdId: 'hold-1', granted: 4000 }, 0, input)
+    expect(calls).toEqual([{ fn: 'release_hold', args: { p_hold_id: 'hold-1' } }])
+  })
+
+  it('keeps a failed settle off the caller (the sweep reconciles the hold)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    db.rpc.mockRejectedValueOnce(new Error('ledger down'))
+    await expect(settleFlatHold(db, { holdId: 'hold-1', granted: 4000 }, 100, input)).resolves.toBeUndefined()
+    expect(error).toHaveBeenCalled()
+    error.mockRestore()
+  })
+
+  it('is a no-op placeholder with metering off', async () => {
+    process.env.NEXOW_CREDIT_GATE = '0'
+    const hold = await holdFlatCredits(db, 'u1', input)
+    expect(hold).toEqual({ holdId: 'ungated', granted: 4000 })
+    await settleFlatHold(db, hold!, 4000, input)
     expect(calls).toEqual([])
   })
 })
