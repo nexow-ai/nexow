@@ -128,6 +128,10 @@
         "label": "Jarvis",
         "desc": "Stimmreaktives holografisches HUD"
       },
+      "eleven": {
+        "label": "Eleven",
+        "desc": "Die ElevenLabs-Kugel, die mit der Stimme wirbelt"
+      },
       "particles-face": {
         "label": "Partikelgesicht",
         "desc": "Ein Gesicht aus Partikeln"
@@ -238,7 +242,10 @@
         "backdrop": "Hintergrund",
         "panels": "Datenpanels",
         "grid": "Raster",
-        "quality": "Qualität"
+        "quality": "Qualität",
+        "darker": "Dunklere Farbe",
+        "lighter": "Hellere Farbe",
+        "fill": "Größe"
       },
       "options": {
         "classic": "Klassisch",
@@ -256,7 +263,15 @@
         "alert-amber": "Warnbernstein",
         "low": "Niedrig",
         "medium": "Mittel",
-        "high": "Hoch"
+        "high": "Hoch",
+        "eleven": "Eleven",
+        "sand": "Sand",
+        "silver": "Silber",
+        "ocean": "Ozean",
+        "sunset": "Sonnenuntergang",
+        "mint": "Minze",
+        "violet": "Violett",
+        "rose": "Rosé"
       }
     },
     "voice": {
