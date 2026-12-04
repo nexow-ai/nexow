@@ -163,7 +163,8 @@ describe('install yields a converted widget', () => {
     const m = manifestFrom(fileOf(out.files, MANIFEST_PATH))
     expect(m.legacy).toMatchObject({ kind: 'agent', id: NEW_ID, cadence: '1h' })
     expect(m.jobs).toEqual({ run: { schedule: '1h' } })
-    expect(m.permissions?.ai).toMatchObject({ models: ['claude-sonnet-5'], webSearch: true })
+    // The deploy spec runs on the platform slug the legacy id normalises to.
+    expect(m.permissions?.ai).toMatchObject({ models: ['anthropic/claude-sonnet-5.5'], webSearch: true })
     // The account grant travelled, the connection behind it did not — so no grant, no
     // trading opt-in, and the author's ids appear nowhere in the tree.
     expect(m.permissions?.connections).toBeUndefined()
