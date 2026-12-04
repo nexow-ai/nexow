@@ -15,7 +15,7 @@
 // the overlay SVG's layout-pixel space rather than drifting as the page scales.
 
 import { chromeAccentPath, useChromeAccentBeam, type ChromeGeo } from '~/composables/ui-chrome/useChromeAccent'
-import { localFrame } from '~/utils/localRect'
+import { localFrame, type LocalBox } from '~/utils/localRect'
 import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
 
 const { railOpen, railAutoHide, shown: railShown } = useWorkspaceRail()
@@ -23,6 +23,10 @@ const { shown: headerShown } = useHeaderChrome()
 const { openPanelsWidth, overlayActive } = usePanelBehavior()
 const { zoom: uiZoom } = useUiZoom()
 const railDocked = computed(() => railOpen.value && !railAutoHide.value)
+// Theme layout: header on the bottom edge / rail on the right. The rail and header
+// are measured reflected into the default frame and the path reflects them back
+// (ChromeGeo.mirror), so the line's shape is worked out in one orientation only.
+const { headerBottom: headerAtBottom, headerRtl, railRight } = useChromeLayout()
 
 const rootEl = ref<HTMLElement | null>(null)
 const svgEl = ref<SVGSVGElement | null>(null)
@@ -67,17 +71,30 @@ function read(): boolean {
   const appBox = appColumn?.getBoundingClientRect()
   const appColumnWidth = appBox ? rel(appBox).right : width
 
+  const flipX = railRight.value
+  const flipY = headerAtBottom.value
+  // A rect of the app column's chrome, in the default frame (see ChromeGeo.mirror).
+  const norm = (rect: DOMRectReadOnly): LocalBox => {
+    const r = rel(rect)
+    return {
+      left: flipX ? appColumnWidth - r.right : r.left,
+      right: flipX ? appColumnWidth - r.left : r.right,
+      top: flipY ? height - r.bottom : r.top,
+      bottom: flipY ? height - r.top : r.bottom
+    }
+  }
+
   const headerRect = appColumn?.querySelector('.chrome-header')?.getBoundingClientRect()
   const railRect = appColumn?.querySelector('.chrome-rail')?.getBoundingClientRect()
-  const headerBox = headerRect ? rel(headerRect) : null
-  const railBox = railRect && railOpen.value ? rel(railRect) : null
+  const headerBox = headerRect ? norm(headerRect) : null
+  const railBox = railRect && railOpen.value ? norm(railRect) : null
   const squareRect = appColumn?.querySelector('.chrome-tab-rail--active')?.getBoundingClientRect()
 
   // Everything the main header's rule breaks around: the active screen tab at the
   // leading edge, and a tab per open panel toggle at the trailing one.
   const tabs = [...(appColumn?.querySelectorAll('.chrome-tab-screen--active, .chrome-tab-panel--active') ?? [])]
     .map((el) => {
-      const r = rel(el.getBoundingClientRect())
+      const r = norm(el.getBoundingClientRect())
       return { left: r.left, right: r.right, top: r.top }
     })
 
@@ -136,13 +153,16 @@ function read(): boolean {
       : null,
     railDocked: railDocked.value,
     square: squareRect
-      ? { top: rel(squareRect).top, bottom: rel(squareRect).bottom, left: rel(squareRect).left }
+      ? { top: norm(squareRect).top, bottom: norm(squareRect).bottom, left: norm(squareRect).left }
       : null,
     tabs,
     panel,
     // The probe carries `width: var(--nexow-chrome-radius)`, so the theme's radius
     // arrives resolved to px whatever unit it was authored in.
-    radius: len(radiusEl.value?.getBoundingClientRect().width ?? 0)
+    radius: len(radiusEl.value?.getBoundingClientRect().width ?? 0),
+    ...(flipX || flipY
+      ? { mirror: { ...(flipX ? { x: appColumnWidth } : {}), ...(flipY ? { y: height } : {}) } }
+      : {})
   }
 
   const changed = JSON.stringify(next) !== JSON.stringify(geo.value)
@@ -339,7 +359,7 @@ onBeforeUnmount(() => {
   if (trailTimer) clearTimeout(trailTimer)
 })
 
-watch([railDocked, openPanelsWidth, overlayActive, uiZoom, headerShown, railShown], scheduleMeasure)
+watch([railDocked, openPanelsWidth, overlayActive, uiZoom, headerShown, railShown, headerAtBottom, headerRtl, railRight], scheduleMeasure)
 </script>
 
 <template>

@@ -38,6 +38,11 @@ const showPanelLabels = computed({
   set: (v: boolean) => { labelsPref.value = v }
 })
 const { inSidebar, canUseSidebar, moveToSidebar, moveToHeader } = usePanelButtonsPlacement()
+// Theme layout: a mirrored header runs the strip right-to-left, a bottom header
+// opens its popovers upward, and a right-hand rail opens the column's leftward.
+const { headerRtl, headerMenuSide, railMenuSide, railRight } = useChromeLayout()
+const rtl = computed(() => !props.vertical && headerRtl.value)
+const popSide = computed(() => (props.vertical ? railMenuSide.value : headerMenuSide.value))
 
 /** Take a custom panel off the strip and out of these lists. `removePanel` closes
  *  it first and only flags the record: the forked widget, its history and the
@@ -108,7 +113,24 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
   ],
   ...((customPanelCatalog.removedPanels?.value ?? []).length ? [[...customPanelCatalog.removedPanels.value.filter(p => !customPanelCatalog.suggestionHidden(p.sourceWidgetId ?? p.widgetId)).map(p => ({ label: t('widget.toPanel.restorePanel', { title: p.title }), icon: p.icon, onSelect: () => customPanelCatalog.restorePanel(p.id) }))]] : []),
   ...((customPanelCatalog.hiddenSources?.value ?? []).length ? [[...customPanelCatalog.hiddenSources.value.map(id => ({ label: t('widget.toPanel.showSuggestion') + ' · ' + hiddenPanelTitle(id), icon: 'i-lucide-eye', onSelect: () => customPanelCatalog.showSuggestion(id) }))]] : []),
-  orderedPanels.value.map(a => ({
+  [
+    // The header's own Search and Pages buttons hide from here too (same hidden
+    // map, ids that no panel uses). Labelled by the buttons' own names.
+    {
+      label: t('header.findWidget'),
+      icon: 'i-lucide-search',
+      type: 'checkbox' as const,
+      checked: isVisible('search'),
+      onSelect: () => toggle('search')
+    },
+    {
+      label: t('header.pages'),
+      icon: 'i-lucide-app-window',
+      type: 'checkbox' as const,
+      checked: isVisible('pages'),
+      onSelect: () => toggle('pages')
+    },
+    ...orderedPanels.value.map(a => ({
     label: a.label ?? t(`header.${a.labelKey}`),
     icon: a.icon,
     type: 'checkbox' as const,
@@ -124,7 +146,8 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
           }
         }
       : {})
-  })),
+    }))
+  ],
   behaviorItems.value
 ])
 
@@ -232,7 +255,8 @@ function onPanelPointerMove(e: PointerEvent) {
   // Past the neighbour's midpoint only, or the two swap back and forth while the
   // pointer sits still between them.
   const mid = props.vertical ? over.rect.top + over.rect.height / 2 : over.rect.left + over.rect.width / 2
-  if (to > from ? pos > mid : pos < mid) movePanel(draggingId.value, over.id)
+  // A mirrored strip runs right-to-left, so "later in the list" is leftward there.
+  if ((to > from) !== rtl.value ? pos > mid : pos < mid) movePanel(draggingId.value, over.id)
 }
 
 function endPanelDrag() {
@@ -271,14 +295,14 @@ onBeforeUnmount(() => {
       // `w-0 min-w-full` in the sidebar: the column must take the rail's width, never set
       // it (the rail shrink-wraps its squares, and a 24px button would widen it).
       vertical
-        ? 'flex w-0 min-w-full shrink-0 flex-col items-stretch gap-1 pb-1.5 pl-[var(--nexow-chrome-inset)]'
-        : ['flex h-full shrink-0 items-center self-stretch transition-[width,opacity,padding] duration-200 ease-out', panelsEmpty ? '' : 'px-1.5'],
+        ? ['flex w-0 min-w-full shrink-0 flex-col items-stretch gap-1 pb-1.5', railRight ? 'pr-[var(--nexow-chrome-inset)]' : 'pl-[var(--nexow-chrome-inset)]']
+        : ['flex h-full shrink-0 items-center self-stretch transition-[width,opacity,padding] duration-200 ease-out', panelsEmpty ? '' : 'px-1.5', rtl ? 'flex-row-reverse' : ''],
       draggingId ? 'panels-dragging select-none' : ''
     ]"
     @contextmenu.capture.prevent.stop="onPanelsContextMenu"
   >
     <!-- Merged: one trigger (hamburger ↔ X with the popover) + panel list. -->
-    <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: 'bottom', align: 'end' }">
+    <UPopover v-if="merged" v-model:open="popoverOpen" :content="{ side: popSide, align: 'end' }">
       <div
         class="chrome-tab-panel"
         data-panel-toggle="panels"
@@ -345,7 +369,7 @@ onBeforeUnmount(() => {
     <template v-else-if="panels.length">
       <template v-for="p in panels" :key="p.id">
         <!-- Tooltips stay shut mid-drag: the pointer sweeps every neighbour. -->
-        <UTooltip :text="p.label" :kbds="p.kbds" :disabled="draggingId !== null" :content="vertical ? { side: 'right' } : undefined">
+        <UTooltip :text="p.label" :kbds="p.kbds" :disabled="draggingId !== null" :content="{ side: popSide }">
           <div
             class="chrome-tab-panel"
             :data-panel-toggle="p.id"
@@ -392,7 +416,7 @@ onBeforeUnmount(() => {
 
     <!-- Every button hidden: popover lists all panels (click), right-click toggles
          visibility via the root handler above. -->
-    <UPopover v-else v-model:open="popoverOpen" :content="{ side: vertical ? 'right' : 'bottom', align: vertical ? 'end' : 'end' }">
+    <UPopover v-else v-model:open="popoverOpen" :content="{ side: popSide, align: 'end' }">
       <UButton
         icon="i-lucide-panel-right"
         color="neutral"
@@ -504,6 +528,12 @@ onBeforeUnmount(() => {
   line-height: 1;
   outline: none;
   transition: color 120ms ease, background-color 120ms ease;
+}
+
+/* Theme layout: a bottom header hangs its tabs from the bar's top edge. */
+[data-header='bottom'] .panel-labeled-button {
+  border-radius: 0 0 var(--nexow-chrome-radius) var(--nexow-chrome-radius);
+  padding: 1px 4px 2px;
 }
 
 .panel-labeled-button:hover,

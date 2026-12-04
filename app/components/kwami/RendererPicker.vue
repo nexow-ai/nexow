@@ -14,7 +14,7 @@ const { t } = useI18n({ useScope: 'global' })
 
 // Eye and Particle face are retired from the picker (their ids stay valid so a saved
 // choice still loads). Black hole is still being tuned, so it carries a chip.
-const PICKER_RENDERERS: readonly KwamiRendererId[] = ['blob-xyz', 'jarvis', 'black-hole']
+const PICKER_RENDERERS: readonly KwamiRendererId[] = ['blob-xyz', 'eleven', 'jarvis', 'black-hole']
 const EXPERIMENTAL: ReadonlySet<KwamiRendererId> = new Set(['black-hole'])
 
 const available = (id: KwamiRendererId) => !props.supported || props.supported.has(id)

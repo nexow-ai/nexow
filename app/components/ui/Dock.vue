@@ -62,8 +62,15 @@ const liftForToolbar = computed(() =>
   && toolbarTrayVisible.value
   && toolbarUnderDock(toolbarSpan.value, dock.expandedSpan.value)
 )
+// And above the header itself when the theme puts it on the bottom edge (canvas
+// only — the app shell has no such bar), unless auto-hide has slid it away.
+const { headerBottom } = useChromeLayout()
+const { autoHide: headerAutoHide } = useHeaderChrome()
+const liftForHeader = computed(() => headerBottom.value && !headerAutoHide.value && route.path === '/')
 const dockBottom = computed(() =>
-  liftForToolbar.value ? TOOLBAR_BAR_SIZE + DOCK_BOTTOM_GAP : DOCK_BOTTOM_GAP
+  DOCK_BOTTOM_GAP
+  + (liftForToolbar.value ? TOOLBAR_BAR_SIZE : 0)
+  + (liftForHeader.value ? TOOLBAR_BAR_SIZE : 0)
 )
 
 // Signed-in workspace only — and not switched off from the header's right-click

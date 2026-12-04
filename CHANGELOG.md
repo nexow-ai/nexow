@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.86.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.86.1-dev.2...v0.86.1-dev.3) (2026-12-04)
+
+## [0.86.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.86.1-dev.1...v0.86.1-dev.2) (2026-12-04)
+
+
+### Features
+
+* **chrome:** mirror the accent line for a moved header or workspace bar ([f5e5682](https://github.com/nexow-ai/nexow/commit/f5e56823bc76aa7808e323885354cf084d2c65ae))
+* **chrome:** place the header and workspace bar from the theme layout ([7a0b7db](https://github.com/nexow-ai/nexow/commit/7a0b7dbb98fdb9c9dc7ce4bf670cf787cac7c56a))
+* **header:** hide the Search and Pages buttons from the panel buttons menu ([881f99f](https://github.com/nexow-ai/nexow/commit/881f99f644f61ef845a234bb718354b9c1a0f65e))
+* **themes:** add header position, direction and workspace bar side ([2039ab7](https://github.com/nexow-ai/nexow/commit/2039ab722d327a9910946d3d687f4514f752eb7b))
+
+## [0.86.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.86.0...v0.86.1-dev.1) (2026-12-04)
+
+
+### Features
+
+* **kwami:** add Eleven, the ElevenLabs orb, to the avatars ([f28c4e1](https://github.com/nexow-ai/nexow/commit/f28c4e1cb7645b327e236b697641f429e4af41b2))
+
 # [0.86.0](https://github.com/nexow-ai/nexow/compare/v0.85.0...v0.86.0) (2026-12-01)
 
 

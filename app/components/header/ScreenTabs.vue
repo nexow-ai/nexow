@@ -260,6 +260,9 @@ onMounted(() => { void collab.refresh() })
 // ladder follows the header's own, so a tab never grows by more than ~48px just
 // because somebody joined.
 const { isPhone } = usePhoneLayout()
+// Theme layout: a bottom header hangs its tabs from the bar's top edge and opens
+// its popovers upward; a mirrored one runs the strip right-to-left from the logo.
+const { headerBottom, headerRtl, headerMenuSide } = useChromeLayout()
 const stackMode = computed<'avatars' | 'count'>(() =>
   isPhone.value || headerCompact.value ? 'count' : 'avatars'
 )
@@ -571,12 +574,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <nav ref="navEl" class="relative flex min-w-0 flex-1 items-end gap-1 self-stretch overflow-visible transition-[opacity] duration-200 ease-out">
+  <nav
+    ref="navEl"
+    class="relative flex min-w-0 flex-1 gap-1 self-stretch overflow-visible transition-[opacity] duration-200 ease-out"
+    :class="[headerBottom ? 'items-start' : 'items-end', headerRtl ? 'flex-row-reverse' : '']"
+  >
     <template v-for="d in visibleDashboards" :key="d.id">
       <UPopover
         v-if="editingId === d.id"
         :open="true"
-        :content="{ side: 'bottom', align: 'start', onOpenAutoFocus: selectRenameField }"
+        :content="{ side: headerMenuSide, align: 'start', onOpenAutoFocus: selectRenameField }"
         @update:open="onEditorOpenChange"
       >
         <div
@@ -630,7 +637,7 @@ onBeforeUnmount(() => {
                 v-model:open="emojiPickerOpen"
                 :stickers="false"
                 logos="icon"
-                side="bottom"
+                :side="headerMenuSide"
                 align="start"
                 @select="onPickIcon"
               >
@@ -701,7 +708,7 @@ onBeforeUnmount(() => {
           :open="previewId === d.id && previewable(d)"
           :open-delay="450"
           :close-delay="80"
-          :content="{ side: 'bottom', align: 'start', sideOffset: 6 }"
+          :content="{ side: headerMenuSide, align: 'start', sideOffset: 6 }"
           :ui="{ content: 'w-64 p-0 overflow-hidden' }"
           @update:open="(open: boolean) => onPreview(d.id, open)"
         >
@@ -777,7 +784,7 @@ onBeforeUnmount(() => {
     <UPopover
       v-if="tabLayout.showOverflow"
       v-model:open="overflowOpen"
-      :content="{ side: 'bottom', align: 'start' }"
+      :content="{ side: headerMenuSide, align: 'start' }"
     >
       <UTooltip :text="t('screens.moreScreens', { count: overflowDashboards.length })" :disabled="overflowOpen">
         <button

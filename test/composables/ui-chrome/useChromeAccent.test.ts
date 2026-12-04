@@ -322,3 +322,40 @@ describe('useChromeAccentBeam', () => {
     expect(Object.keys(useChromeAccentBeam(ref(1000))).sort()).toEqual(['enabled', 'vars'])
   })
 })
+
+describe('chromeAccentPath — theme layout (mirror)', () => {
+  // Geometry handed over REFLECTED into the default frame comes back reflected: a
+  // bottom header / right-hand rail draws the default line turned over.
+  const W = 1000
+  const H = 800
+  const base = geo({ square: { top: 100, bottom: 132, left: 4 }, tabs: [tab(56, 180)] })
+  const reflect = (mirror: { x?: number, y?: number }) =>
+    points(chromeAccentPath(base)).map(p => ({
+      x: mirror.x != null ? mirror.x - p.x : p.x,
+      y: mirror.y != null ? mirror.y - p.y : p.y
+    }))
+
+  it.each([
+    ['header at the bottom', { y: H }],
+    ['rail on the right', { x: W }],
+    ['both', { x: W, y: H }]
+  ])('%s: the default line, reflected', (_label, mirror) => {
+    const got = points(chromeAccentPath({ ...base, mirror }))
+    const want = reflect(mirror)
+    expect(got).toHaveLength(want.length)
+    got.forEach((p, i) => {
+      expect(p.x).toBeCloseTo(want[i]!.x, 3)
+      expect(p.y).toBeCloseTo(want[i]!.y, 3)
+    })
+  })
+
+  it('never fuses the header rule into the panels once mirrored', () => {
+    const d = chromeAccentPath({ ...base, panel: stack(), mirror: { y: H } })
+    expect(subpathCount(d)).toBe(2) // rail+header, then the panels' own run
+  })
+
+  it('skips header tabs parked over the rail, where no rule runs', () => {
+    const d = chromeAccentPath(geo({ tabs: [tab(10, 40)] }))
+    expect(d).toBe(chromeAccentPath(geo()))
+  })
+})

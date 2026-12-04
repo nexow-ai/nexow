@@ -13,6 +13,8 @@ import {
   ELEVATIONS, GLASS_LEVELS, PANEL_GLASS, WIDGET_SURFACES, WIDGET_HOVERS,
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, GRADIENT_ANGLES, DEFAULT_GRADIENT_ANGLE,
   SPLASH_LOADER_COLOR_DEFAULTS, resolveSplashLoaderColors, accentGradientDef,
+  HEADER_POSITIONS, HEADER_DIRECTIONS, RAIL_SIDES,
+  type HeaderPositionKey, type HeaderDirectionKey, type RailSideKey,
   type CanvasPatternKey, type SplashLoaderKey, type LogoMode, type AuroraMotionKey,
   type LetterSpacingKey, type ElevationKey, type GlassLevelKey, type PanelGlassKey,
   type WidgetSurfaceKey, type WidgetHoverKey, type CanvasVignetteKey,
@@ -51,6 +53,28 @@ const densityItems = computed(() => (Object.keys(DENSITIES) as (keyof typeof DEN
 const minWidgetWidthItems = computed(() => (Object.entries(MIN_WIDGET_WIDTHS) as [keyof typeof MIN_WIDGET_WIDTHS, number][])
   .map(([value, px]) => ({ value, label: px === 0 ? t('themes.editor.minWidth.off') : String(px) })))
 const logoItems = computed(() => (Object.keys(LOGOS) as LogoMode[]).map(value => ({ value, label: t(`themes.editor.logo.${value}`) })))
+// Layout: where the header sits and which way it reads, per device class, and the
+// rail's side (desktop only — phones have no rail). One row per choice.
+const LAYOUT_ICONS: Record<string, string> = {
+  top: 'i-lucide-panel-top', bottom: 'i-lucide-panel-bottom',
+  ltr: 'i-lucide-arrow-right', rtl: 'i-lucide-arrow-left',
+  left: 'i-lucide-panel-left', right: 'i-lucide-panel-right'
+}
+const layoutOptions = (keys: string[]) => keys.map(value => ({
+  value, label: t(`themes.editor.layout.${value}`), icon: LAYOUT_ICONS[value]
+}))
+const layoutRows = computed(() => {
+  const p = prefs.value
+  const positions = layoutOptions(Object.keys(HEADER_POSITIONS))
+  const directions = layoutOptions(Object.keys(HEADER_DIRECTIONS))
+  return [
+    { key: 'headerDesktop', value: p.headerPosition.desktop, items: positions, set: (v: string) => { p.headerPosition.desktop = v as HeaderPositionKey } },
+    { key: 'headerMobile', value: p.headerPosition.mobile, items: positions, set: (v: string) => { p.headerPosition.mobile = v as HeaderPositionKey } },
+    { key: 'directionDesktop', value: p.headerDirection.desktop, items: directions, set: (v: string) => { p.headerDirection.desktop = v as HeaderDirectionKey } },
+    { key: 'directionMobile', value: p.headerDirection.mobile, items: directions, set: (v: string) => { p.headerDirection.mobile = v as HeaderDirectionKey } },
+    { key: 'rail', value: p.railSide, items: layoutOptions(Object.keys(RAIL_SIDES)), set: (v: string) => { p.railSide = v as RailSideKey } }
+  ]
+})
 const canvasScaleItems = computed(() => (Object.keys(CANVAS_PATTERN_SCALES) as (keyof typeof CANVAS_PATTERN_SCALES)[])
   .map(value => ({ value, label: String(CANVAS_PATTERN_SCALES[value]) })))
 
@@ -330,6 +354,10 @@ function customized(section: ResettableSection): boolean {
         || JSON.stringify(p.splashLoaderColors) !== JSON.stringify(d.splashLoaderColors)
         || p.splashAvatar !== d.splashAvatar
     case 'fonts': return JSON.stringify(p.fonts) !== JSON.stringify(d.fonts)
+    case 'layout':
+      return JSON.stringify(p.headerPosition) !== JSON.stringify(d.headerPosition)
+        || JSON.stringify(p.headerDirection) !== JSON.stringify(d.headerDirection)
+        || p.railSide !== d.railSide
     case 'accent':
       return JSON.stringify(p.themes[k].accent) !== JSON.stringify(d.themes[k].accent)
     case 'neutral': return p.themes[k].neutral !== d.themes[k].neutral || p.themes[k].neutralCustom !== d.themes[k].neutralCustom
@@ -642,6 +670,21 @@ function customized(section: ResettableSection): boolean {
           :items="densityItems"
           @update:model-value="prefs.density = $event as keyof typeof DENSITIES; touched()"
         />
+      </ThemesEditorSection>
+
+      <!-- Layout: the header's edge + direction (desktop / mobile) and the rail's side. -->
+      <ThemesEditorSection :title="t('themes.editor.layoutTitle')" icon="i-lucide-layout-panel-top" :customized="customized('layout')" @reset="resetSection('layout')">
+        <div class="flex flex-col gap-1.5">
+          <div v-for="row in layoutRows" :key="row.key" class="flex items-center justify-between gap-2 px-1">
+            <span class="text-xs text-muted">{{ t(`themes.editor.layout.${row.key}`) }}</span>
+            <UiSegmentedControl
+              :model-value="row.value"
+              :items="row.items"
+              @update:model-value="row.set(String($event)); touched()"
+            />
+          </div>
+        </div>
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.layoutHint') }}</p>
       </ThemesEditorSection>
 
       <!-- Depth: one multiplier every floating surface folds into its own shadow. -->

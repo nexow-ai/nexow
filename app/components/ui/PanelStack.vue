@@ -47,6 +47,9 @@ defineProps<{
 }>()
 
 const { isPanelOpen } = usePanelBehavior()
+// Overlaid, the stack floats clear of the header — under it, or above it when the
+// theme puts the header on the bottom edge.
+const { headerBottom } = useChromeLayout()
 const { expandedPanelId, collapsePanel } = usePanelExpand()
 const { t } = useI18n({ useScope: 'global' })
 // User-created custom panels: rendered after the static catalogue through ONE
@@ -529,7 +532,7 @@ watch(
     class="chrome-panel-stack flex shrink-0 transition-[top,box-shadow] duration-200 ease-out"
     :class="[
       overlay
-        ? 'chrome-panel-stack--overlay fixed top-(--nexow-chrome-bar-size) bottom-0 right-0 h-auto'
+        ? ['chrome-panel-stack--overlay fixed right-0 h-auto', headerBottom ? 'top-0 bottom-(--nexow-chrome-bar-size)' : 'top-(--nexow-chrome-bar-size) bottom-0']
         : 'chrome-panel-stack--docked relative h-full',
       expandedVisible ? 'z-[85]' : 'z-[70]',
       sheetSized ? 'chrome-panel-stack--sheet-sized' : ''

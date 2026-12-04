@@ -75,6 +75,12 @@ export interface ChromeGeo {
     tabs: PanelTab[]
   } | null
   radius: number
+  /** Theme layout: the header on the bottom edge (`y`) and/or the rail on the right
+   *  (`x`). The rail/header geometry above is then given REFLECTED into the default
+   *  frame (header on top, rail on the left) — reflected about `x` = the app
+   *  column's width and `y` = the overlay's height — and the path reflects it back.
+   *  The panel box is always in real coordinates: the stack never moves. */
+  mirror?: { x?: number, y?: number }
 }
 
 const EPS = 0.01
@@ -176,11 +182,14 @@ function mergeDodges(dodges: Dodge[], radius: number, furthest: (a: number, b: n
  * half a pixel adrift.
  */
 export function chromeAccentPath(geo: ChromeGeo): string {
-  const { rail, railDocked, headerBottom, square, tabs, radius, appColumnWidth, panel } = geo
+  const { rail, railDocked, headerBottom, square, radius, appColumnWidth, panel, mirror } = geo
   const colW = appColumnWidth
 
   const ax = rail ? rail.right - 0.5 : null // the rail's rule: a vertical axis
   const ay = headerBottom != null ? headerBottom - 0.5 : null // the header's: horizontal
+  // A layout that puts header controls over the rail (a mirrored header, or the rail
+  // on the far side) leaves those tabs where no rule runs — the rail's corner.
+  const tabs = ax != null && railDocked ? geo.tabs.filter(t => t.left >= ax - 1) : geo.tabs
 
   const railPts: Pt[] = []
   if (rail && ax != null) {
@@ -225,11 +234,24 @@ export function chromeAccentPath(geo: ChromeGeo): string {
   // are pulled onto one line (the app column's corner then drops out as collinear),
   // and otherwise — no header, or one slid away under auto-hide — the panels' rule
   // is a subpath of its own rather than a jog off the header's.
+  // Back from the default frame into the real one (see ChromeGeo.mirror). A
+  // reflection, so rounding the corners afterwards is exactly as it would be.
+  if (mirror) {
+    const back = (p: Pt): Pt => ({
+      x: mirror.x != null ? mirror.x - p.x : p.x,
+      y: mirror.y != null ? mirror.y - p.y : p.y
+    })
+    railPts.splice(0, railPts.length, ...railPts.map(back))
+    headPts.splice(0, headPts.length, ...headPts.map(back))
+  }
+
   const panelPts: Pt[] = []
   let fused = false
 
   if (panel?.docked) {
-    fused = ay != null && Math.abs(panel.headerBottom - 0.5 - ay) <= 1
+    // Moved off the default edges, the header's rule no longer meets the panels'
+    // title bars (they stay on top, beside the column), so they never fuse.
+    fused = !mirror && ay != null && Math.abs(panel.headerBottom - 0.5 - ay) <= 1
     const py = fused ? ay! : panel.headerBottom - 0.5
 
     panelPts.push({ x: panel.left, y: py })
