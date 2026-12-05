@@ -5,6 +5,8 @@
 // Framework-free on purpose — the caller owns where the growing string goes
 // (a transcript line, a ref), and owns cancellation via the two predicates.
 
+import { sleep } from '#shared/utils/time'
+
 export interface TypeOptions {
   /** Milliseconds per character. Punctuation waits ~7x this. */
   speed?: number
@@ -15,10 +17,6 @@ export interface TypeOptions {
 }
 
 const PAUSE_AFTER = '.!?,:;'
-
-function sleep(ms: number) {
-  return new Promise<void>(resolve => setTimeout(resolve, ms))
-}
 
 /** Feed `full` to `apply` progressively. Resolves once the whole string is out
  *  (or immediately on rush); resolves early and silently if disposed. */

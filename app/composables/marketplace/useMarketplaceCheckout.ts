@@ -32,6 +32,7 @@ import {
 } from '~/marketplace/receipts'
 import type { AssetKind } from '~/marketplace/assetTypes'
 import { parsePayouts, type PayoutLeg } from '~/marketplace/usdc'
+import { sleep } from '#shared/utils/time'
 
 export type CheckoutStep = 'idle' | 'quote' | 'paying' | 'verifying' | 'installing' | 'done' | 'error'
 
@@ -63,7 +64,6 @@ export interface CheckoutQuote {
  *  writes to it from a cold page load with no composable in sight. */
 export type { PendingReceipt }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 interface ConfirmResponse {
   status: 'paid' | 'pending' | 'rejected'
