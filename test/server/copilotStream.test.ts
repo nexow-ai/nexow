@@ -77,6 +77,10 @@ const gateState = vi.hoisted(() => ({
 // rounded up) — the house shape across every server-route suite; the real function's
 // own edge cases are pinned in test/server/billingUtils.test.ts. What the assertions
 // below own is which CHARS the route feeds it, not the divisor.
+const auth = vi.hoisted(() => ({ userId: 'user-1' as string | null }))
+vi.mock('~~/server/utils/requestUser', async () =>
+  (await import('./requestUserMock')).withRequireUserId({ requestUserId: async () => auth.userId }))
+
 vi.mock('~~/server/utils/billing/credits', () => ({
   estimateTokens: (chars: number) => Math.ceil(Math.max(0, chars) / 3.5),
   openCreditGate: vi.fn(async (event: unknown, opts: Record<string, unknown>) => {
@@ -245,6 +249,7 @@ const parkUntilAborted: ScriptStep = (signal) => new Promise<void>((_resolve, re
 })
 
 beforeEach(() => {
+  auth.userId = 'user-1'
   cfgState.runtimeConfig = { openrouterApiKey: 'sk-operator-key' }
   bodyToReturn = { model: 'claude-opus-4-8', messages: [{ role: 'user', content: 'what is the BTC price?' }] }
   gateState.opened = []
@@ -336,10 +341,17 @@ describe('POST /api/copilot/stream — auth and the credit hold', () => {
     expect(sdkState.streamArgs).toBeUndefined()
   })
 
-  it('refuses an anonymous caller — the gate is the auth wall, and it runs BEFORE the model', async () => {
-    // Auth for this route lives inside openCreditGate (serverSupabaseUser → 401).
-    // What the ROUTE owes is ordering: the rejection must escape before a single
-    // token of the operator's key is spent.
+  it('refuses an anonymous caller before reading the body or opening the gate', async () => {
+    auth.userId = null
+    bodyToReturn = undefined
+    await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
+    expect(gateState.opened).toHaveLength(0)
+    expect(sdkState.streamArgs).toBeUndefined()
+  })
+
+  it('lets a gate refusal escape BEFORE the model', async () => {
+    // The gate checks the session again (a revoked one, say). What the ROUTE owes is
+    // ordering: the rejection must escape before a single token of the operator's key is spent.
     gateState.openError = createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
     await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 401 })
     expect(sdkState.streamArgs).toBeUndefined()

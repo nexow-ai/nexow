@@ -9,6 +9,7 @@ import { validateTitleBody } from '../../utils/requestGuards'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { gateActivityFor } from '../../utils/widgetActivity'
 import { platformAiKey, platformClient } from '../../utils/platformAi'
+import { requireUserId } from '../../utils/requestUser'
 
 interface TitleBody {
   prompt?: string
@@ -17,6 +18,8 @@ interface TitleBody {
 }
 
 export default defineEventHandler(async (event) => {
+  // Strangers are refused before their input is read; the credit gate below checks again (memoized).
+  await requireUserId(event, 'Sign in to use platform AI')
   const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({

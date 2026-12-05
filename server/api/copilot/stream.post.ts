@@ -27,6 +27,7 @@ import { failAiNdjsonStream } from '../../utils/aiStreamFrames'
 import { estimateTokens, openCreditGate } from '../../utils/billing/credits'
 import { platformAiKey, platformClient } from '../../utils/platformAi'
 import { resolveNexowModel } from '~/ai/models'
+import { requireUserId } from '../../utils/requestUser'
 
 interface StreamBody {
   model?: string
@@ -54,6 +55,8 @@ function labelFromMessages(messages: unknown[]): string {
 }
 
 export default defineEventHandler(async (event) => {
+  // Strangers are refused before their input is read; the credit gate below checks again (memoized).
+  await requireUserId(event, 'Sign in to use platform AI')
   const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({ statusCode: 500, statusMessage: 'AI platform key not configured (set NUXT_OPENROUTER_API_KEY)' })
