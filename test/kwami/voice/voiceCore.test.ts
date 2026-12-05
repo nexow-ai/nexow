@@ -9,7 +9,8 @@ import { jarvisCommandsFor, jarvisHeard } from '~/kwami/voice/jarvisFeed'
 import { BUILTIN_SOULS, DEFAULT_SOUL, sanitizeSoul, soulAddendum, soulFromKwamiPreset, soulTtsStyle, SOUL_LIMITS } from '~/kwami/voice/soul'
 import { INITIAL_VOICE_STATE, avatarStateFor, voicePhase, voiceReducer, type VoiceAction, type VoiceState } from '~/kwami/voice/voiceMachine'
 import { percentile, pushTiming, summarizeTimings, turnTiming } from '~/kwami/voice/voiceMetrics'
-import { OPENAI_VOICES, personaById } from '~/kwami/voice/voicePersonas'
+import { ELEVEN_DEFAULT_VOICE, ELEVEN_VOICES, OPENAI_VOICES, personaById, voiceSampleUrl } from '~/kwami/voice/voicePersonas'
+import { ELEVEN_VOICES as KWAMI_ELEVEN_VOICES, VOICE_FALLBACK_TTS_VOICES } from 'kwami'
 import { DEFAULT_VOICE_SETTINGS, sanitizeVoiceSettings, ttsInstructions, withPersona, withVoiceEdit } from '~/kwami/voice/voiceSettings'
 import type { CopilotEvent } from '~/copilot/copilotTypes'
 
@@ -93,6 +94,21 @@ describe('voice settings', () => {
     expect(s.mode).toBe('handsFree')
     expect(s.engine).toBe('auto')
     expect(s.instructions.length).toBe(500)
+  })
+
+  it('keeps an ElevenLabs voice and reads its sample from its own folder', () => {
+    const alex = '7ilYbYb99yBZGMUUKSaf'
+    expect(sanitizeVoiceSettings({ voice: alex }).voice).toBe(alex)
+    expect(withVoiceEdit(DEFAULT_VOICE_SETTINGS, { voice: alex })).toMatchObject({ voice: alex, personaId: 'custom' })
+    expect(voiceSampleUrl(alex)).toBe(`/voices/elevenlabs/${alex}.mp3`)
+    expect(voiceSampleUrl('cedar')).toBe('/voices/openai/cedar.mp3')
+  })
+
+  it('offers exactly kwami\'s ElevenLabs voices, Rachel first as the fallback', () => {
+    const kwamiIds = (VOICE_FALLBACK_TTS_VOICES.elevenlabs ?? []).map((v) => v.id)
+    expect(ELEVEN_VOICES.map((v) => v.id)).toEqual(kwamiIds)
+    expect(KWAMI_ELEVEN_VOICES.every((v) => ELEVEN_VOICES.some((x) => x.id === v.id && x.name === v.name && x.paid))).toBe(true)
+    expect(ELEVEN_VOICES[0]!.id).toBe(ELEVEN_DEFAULT_VOICE)
   })
 
   it('only offers voices the Realtime API has', () => {
