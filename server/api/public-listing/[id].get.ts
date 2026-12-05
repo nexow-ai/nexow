@@ -11,8 +11,7 @@ import { serverSupabaseClient } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { docsOnlyTree, publishedDocsTree } from '~/widgets/docsPublic'
 import type { WidgetFile } from '~/widgets/files'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+import { isUuid } from '#shared/utils/uuid'
 
 export interface PublicListing {
   assetId: string
@@ -45,7 +44,7 @@ function httpsImage(media: unknown): string | null {
 
 export default defineEventHandler(async (event): Promise<{ listing: PublicListing | null }> => {
   const id = String(getRouterParam(event, 'id') ?? '').trim().toLowerCase()
-  if (!UUID_RE.test(id)) throw createError({ statusCode: 404, statusMessage: 'Listing not found' })
+  if (!isUuid(id)) throw createError({ statusCode: 404, statusMessage: 'Listing not found' })
 
   const client = await serverSupabaseClient<Database>(event)
   const { data, error } = await client.rpc('marketplace_asset_detail', { p_asset_id: id })

@@ -5,7 +5,8 @@
 
 import { requestClient, requireUserId } from '../../../../utils/requestUser'
 import { liveKitConfig, liveKitRoomName, removeLiveKitParticipant } from '../../../../utils/livekit'
-import { isUuid, liveRpcError, readJsonBody, roomIdParam } from '../../../../utils/roomLive'
+import { liveRpcError, readJsonBody, roomIdParam } from '../../../../utils/roomLive'
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event) => {
   const userId = await requireUserId(event, 'not_signed_in')

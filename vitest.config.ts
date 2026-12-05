@@ -63,6 +63,7 @@ export default defineVitestConfig({
       '@': app,
       '~~': root,
       '@@': root,
+      '#shared': join(root, 'shared'),
       '@vue/test-utils': vueTestUtils,
       '#supabase/server': supabaseServer,
       '#nexow-widget-apps-prelude': widgetAppsPrelude,

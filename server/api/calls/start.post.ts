@@ -6,7 +6,8 @@ import { requestClient, requireUserId } from '../../utils/requestUser'
 import { liveKitConfig } from '../../utils/livekit'
 import { callRpcError } from '../../utils/calls'
 import { ringCalleesByPush } from '../../utils/callPush'
-import { isUuid, readJsonBody } from '../../utils/roomLive'
+import { readJsonBody } from '../../utils/roomLive'
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event) => {
   if (!liveKitConfig(event)) throw createError({ statusCode: 503, statusMessage: 'calls_unavailable' })

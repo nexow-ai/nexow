@@ -19,6 +19,7 @@ import {
   type CallErrorCode, type CallMedia, type KwamiMode
 } from '~/community/calls/callApi'
 import type { Database } from '~/types/database.types'
+import { isUuid } from '#shared/utils/uuid'
 
 type LiveKitModule = typeof import('livekit-client')
 
@@ -36,7 +37,6 @@ export interface CallTile {
 
 export interface CallPeerInfo { id: string, name: string, avatarUrl: string | null }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const HEARTBEAT_MS = 30_000
 const RING_TIMEOUT_MS = 45_000
 
@@ -81,7 +81,7 @@ function rebuildTiles(): void {
     const mic = p.getTrackPublication('microphone' as Track.Source)
     return {
       id: p.identity,
-      kwami: !UUID_RE.test(p.identity),
+      kwami: !isUuid(p.identity),
       speaking: p.isSpeaking,
       micOn: !!mic && !mic.isMuted,
       video: cam && !cam.isMuted ? (cam.track?.mediaStreamTrack ?? null) : null,

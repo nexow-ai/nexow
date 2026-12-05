@@ -13,6 +13,7 @@
 
 import type { ProfileFeedMedia } from '~/types/profileFeed'
 import { graphemeCount } from '~/utils/community/chatEmoji'
+import { isUuid } from '#shared/utils/uuid'
 
 export const LIVE_TOPIC = 'community:live'
 export const LIVE_EVENT = 'activity'
@@ -61,14 +62,9 @@ export interface LiveEvent {
   muted?: boolean
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_EMOJI_KEYS = 24
 const MAX_MEDIA = 20
 const MAX_BODY = 20_000
-
-function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID_RE.test(value)
-}
 
 function count(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null

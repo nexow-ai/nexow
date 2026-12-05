@@ -13,6 +13,7 @@
 // again (never trusting the client), and the mirror re-hashes with it.
 
 import { isSolanaAddress } from '../marketplace/usdc'
+import { isUuid } from '#shared/utils/uuid'
 
 export const DAO_PAYLOAD_VERSION = 1
 
@@ -121,7 +122,6 @@ export type DaoValidation =
   | { ok: true; content: DaoProposalContent }
   | { ok: false; error: DaoPayloadError }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 function isWholeAmount(value: unknown, max: number): value is number {
@@ -168,11 +168,11 @@ export function validateDaoProposal(input: unknown, now = Date.now()): DaoValida
       const wallet = typeof p.recipientWallet === 'string' ? p.recipientWallet.trim() : ''
       const userId = typeof p.recipientUserId === 'string' ? p.recipientUserId.trim() : ''
       if (usdcCents > 0 && !isSolanaAddress(wallet)) return { ok: false, error: 'recipient_wallet_invalid' }
-      if (credits > 0 && !UUID_RE.test(userId)) return { ok: false, error: 'recipient_user_missing' }
+      if (credits > 0 && !isUuid(userId)) return { ok: false, error: 'recipient_user_missing' }
       payload = {
         kind: 'grant',
         recipientWallet: usdcCents > 0 ? wallet : null,
-        recipientUserId: UUID_RE.test(userId) ? userId.toLowerCase() : null,
+        recipientUserId: isUuid(userId) ? userId.toLowerCase() : null,
         usdcCents,
         credits
       }
@@ -212,7 +212,7 @@ export function validateDaoProposal(input: unknown, now = Date.now()): DaoValida
           const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
           const userId = typeof r.userId === 'string' ? r.userId.trim().toLowerCase() : ''
           const credits = r.credits
-          if (!UUID_RE.test(userId) || seen.has(userId)) return { ok: false, error: 'recipients_invalid' }
+          if (!isUuid(userId) || seen.has(userId)) return { ok: false, error: 'recipients_invalid' }
           if (!isWholeAmount(credits, DAO_MAX_CREDITS) || credits === 0) return { ok: false, error: 'recipients_invalid' }
           seen.add(userId)
           total += credits

@@ -7,15 +7,14 @@ import { daoError } from '../../../../utils/dao/errors'
 import { failOn } from '../../../../utils/dao/db'
 import { bountyView, usernames } from '../../../../utils/dao/views'
 import type { DaoBountyView } from '../../../../../app/dao/types'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event): Promise<DaoBountyView> => {
   const { db, userId } = await daoRoute(event)
   const id = routeUuid(event)
   const body = (await readBody<{ url?: unknown; assetId?: unknown; note?: unknown }>(event)) ?? {}
   const url = typeof body.url === 'string' ? body.url.trim() : ''
-  const assetId = typeof body.assetId === 'string' && UUID_RE.test(body.assetId) ? body.assetId : null
+  const assetId = typeof body.assetId === 'string' && isUuid(body.assetId) ? body.assetId : null
   const note = typeof body.note === 'string' ? body.note.trim().slice(0, 2000) : ''
   if (url && (!/^https:\/\//i.test(url) || url.length > 500)) daoError(400, 'invalid', 'url')
   if (!url && !assetId) daoError(400, 'invalid', 'a link or an asset is required')

@@ -18,10 +18,9 @@ import { serverSupabaseClient } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
 import { assertNotConnectedAppToken, bearerTokenFromAuthorization } from './widgetEmbed'
+import { isUuid } from '#shared/utils/uuid'
 
 type Db = SupabaseClient<Database>
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export interface PostEmbedPayload {
   /** The post id — also the key the runtime scopes state and store under. */
@@ -45,7 +44,7 @@ interface PostRow {
 
 export function assertSafePostId(value: string): string {
   const id = value.trim().toLowerCase()
-  if (!UUID_RE.test(id)) throw createError({ statusCode: 400, statusMessage: 'Invalid post id' })
+  if (!isUuid(id)) throw createError({ statusCode: 400, statusMessage: 'Invalid post id' })
   return id
 }
 

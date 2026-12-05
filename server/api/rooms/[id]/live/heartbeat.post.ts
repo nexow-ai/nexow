@@ -2,7 +2,8 @@
 // elsewhere, or past the 4 h cap — and the host's tab stops publishing.
 
 import { requestClient, requireUserId } from '../../../../utils/requestUser'
-import { isUuid, liveRpcError, readJsonBody, roomIdParam } from '../../../../utils/roomLive'
+import { liveRpcError, readJsonBody, roomIdParam } from '../../../../utils/roomLive'
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event) => {
   await requireUserId(event, 'not_signed_in')

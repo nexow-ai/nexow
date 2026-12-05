@@ -26,6 +26,7 @@ import { MAX_QUERY_ROWS, MAX_RECORD_BYTES, RECORD_COLLECTION_RE } from '~/widget
 import { appStringField, readAppBody } from '../../../utils/widgetApps/appRoutes'
 import { MAX_RECORDS_PER_WIDGET } from '../../../utils/widgetApi/execute'
 import { requireUserId } from '../../../utils/requestUser'
+import { isUuid } from '#shared/utils/uuid'
 
 // widget_api_* are not in the generated Database types, so the client is untyped here.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -41,7 +42,6 @@ const FILTER_VALUE_MAX = 500
 const FIELD_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 /** Bookkeeping columns; `id` is the Data table's name for `key`. */
 const COLUMNS: Record<string, string> = { id: 'key', key: 'key', created_at: 'created_at', updated_at: 'updated_at', created_by: 'created_by' }
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SELECT = 'key, data, created_by, created_at, updated_at'
 
 type Access = 'unpublished' | 'forbidden' | 'ok'
@@ -138,7 +138,7 @@ async function listRows(supabase: LooseClient, lineageId: string, body: Record<s
     if (!column || value === null) throw createError({ statusCode: 400, statusMessage: 'That filter cannot be applied' })
     // created_by is a uuid column: anything else would be a Postgres cast error, and the
     // honest answer to "rows written by <not an id>" is none.
-    if (column === 'created_by' && !UUID_RE.test(value)) return { rows: [], total: 0 }
+    if (column === 'created_by' && !isUuid(value)) return { rows: [], total: 0 }
     query = query.eq(column, value)
   }
 

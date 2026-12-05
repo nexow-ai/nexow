@@ -1,13 +1,13 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import type { PublicRoomSnapshot } from '~/types/chatRoom'
+import { isUuid } from '#shared/utils/uuid'
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ONLINE_WINDOW_MS = 2 * 60_000
 
 export default defineEventHandler(async (event): Promise<PublicRoomSnapshot> => {
   const id = String(getRouterParam(event, 'id') ?? '').trim().toLowerCase()
-  if (!UUID_RE.test(id)) {
+  if (!isUuid(id)) {
     throw createError({ statusCode: 404, statusMessage: 'Room not found' })
   }
 

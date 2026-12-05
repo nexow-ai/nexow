@@ -6,13 +6,12 @@ import { deviceMinutesCredits, numberRentCredits } from '~/billing/phonePricing'
 import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
 import { phoneCountryCleared, phoneNumbersEnabled, type PhonesConfig } from './config'
 import type { TwilioClient } from './twilio'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { isUuid } from '#shared/utils/uuid'
 
 /** A route param that must be a uuid, or 400. */
 export function uuidParam(event: H3Event, name: string): string {
   const raw = getRouterParam(event, name) ?? ''
-  if (!UUID_RE.test(raw)) throw createError({ statusCode: 400, statusMessage: `Invalid ${name}` })
+  if (!isUuid(raw)) throw createError({ statusCode: 400, statusMessage: `Invalid ${name}` })
   return raw.toLowerCase()
 }
 

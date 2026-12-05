@@ -3,7 +3,7 @@
 // cursor is the oldest started_at already shown.
 
 import { requestClient, requireUserId } from '../../utils/requestUser'
-import { isUuid } from '../../utils/roomLive'
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event) => {
   await requireUserId(event, 'not_signed_in')

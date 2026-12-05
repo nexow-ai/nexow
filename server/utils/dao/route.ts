@@ -6,6 +6,7 @@ import { serviceRoleClient } from '../supabaseService'
 import { requireDao, type DaoSettings } from './settings'
 import type { Db } from './db'
 import { daoError } from './errors'
+import { isUuid } from '#shared/utils/uuid'
 
 export interface DaoRoute {
   settings: DaoSettings
@@ -20,10 +21,8 @@ export async function daoRoute(event: H3Event): Promise<DaoRoute> {
   return { settings, db: serviceRoleClient(), userId }
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 export function routeUuid(event: H3Event, name = 'id'): string {
   const value = String(getRouterParam(event, name) ?? '')
-  if (!UUID_RE.test(value)) daoError(400, 'invalid', `${name} must be a uuid`)
+  if (!isUuid(value)) daoError(400, 'invalid', `${name} must be a uuid`)
   return value.toLowerCase()
 }

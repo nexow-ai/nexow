@@ -9,7 +9,7 @@ import { createError, getHeader, type H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import { readEventEnv } from './runtimeEnv'
-import { isUuid } from './roomLive'
+import { isUuid } from '#shared/utils/uuid'
 
 type Db = SupabaseClient<Database>
 export type CallRow = Database['public']['Tables']['calls']['Row']
