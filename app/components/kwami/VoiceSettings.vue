@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // How Kwami sounds and listens — kwami.io's Voice + Enhancements panels, for a voice that
 // runs on the OpenAI Realtime API (or the browser's own speech).
-import { creditsForVoiceMinutes } from '~/codegen/credits'
+import { creditsForElevenChars, creditsForVoiceMinutes } from '~/codegen/credits'
 import { browserSpeechSupport } from '~/kwami/voice/connections'
 import { pickVoiceEngine } from '~/kwami/voice/engines'
-import { OPENAI_VOICES, RECOMMENDED_VOICES, VOICE_PERSONAS, VOICE_SPEED_MAX, VOICE_SPEED_MIN, voiceLabel, voiceSampleUrl, type OpenAiVoiceId } from '~/kwami/voice/voicePersonas'
+import { ELEVEN_VOICES, OPENAI_VOICES, RECOMMENDED_VOICES, VOICE_PERSONAS, VOICE_SPEED_MAX, VOICE_SPEED_MIN, voiceLabel, voiceSampleUrl, type KwamiVoiceId } from '~/kwami/voice/voicePersonas'
 import { VOICE_IDLE_MINUTES, VOICE_INSTRUCTIONS_MAX, VOICE_LANGUAGES } from '~/kwami/voice/voiceSettings'
 import { isCloudMode } from '~/sync/mode'
 
@@ -32,6 +32,7 @@ const engineText = computed(() => {
   return p.engine === 'unavailable' ? t(`kwami.voice.engineUnavailable.${p.reason}`) : t(`kwami.voice.engines.${p.engine}`)
 })
 const perMinute = creditsForVoiceMinutes(1)
+const elevenPer1k = creditsForElevenChars(1000)
 
 const engineItems = computed(() => (['auto', 'openai', 'browser'] as const).map((v) => ({ value: v, label: t(`kwami.voice.enginePref.${v}`) })))
 const languageItems = computed(() => VOICE_LANGUAGES.map((v) => ({ value: v, label: t(`kwami.voice.languages.${v}`) })))
@@ -39,7 +40,7 @@ const languageItems = computed(() => VOICE_LANGUAGES.map((v) => ({ value: v, lab
 // Preview: the shipped sample for an OpenAI voice, the OS voice live for the browser engine.
 let preview: HTMLAudioElement | null = null
 const previewing = ref<string | null>(null)
-function playSample(id: OpenAiVoiceId) {
+function playSample(id: KwamiVoiceId) {
   preview?.pause()
   if (previewing.value === id) {
     previewing.value = null
@@ -171,6 +172,39 @@ const wakeNote = computed(() => {
                 class="mr-0.5"
                 :aria-label="t('kwami.voice.preview', { voice: voiceLabel(id) })"
                 @click="playSample(id)"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div v-if="pick.engine === 'platform'" class="flex flex-col gap-1.5">
+          <span class="text-[10px] text-dimmed">{{ t('kwami.voice.elevenVoices') }} · {{ t('kwami.voice.elevenPrice', { credits: elevenPer1k }) }}</span>
+          <div class="grid grid-cols-2 gap-1.5">
+            <div
+              v-for="v in ELEVEN_VOICES"
+              :key="v.id"
+              class="flex items-center gap-1 rounded-md ring-1 ring-inset transition-colors"
+              :class="voiceSettings.voice === v.id ? 'bg-primary/10 ring-primary/50' : 'bg-elevated/50 ring-default hover:bg-elevated'"
+              :title="v.paid ? t('kwami.voice.elevenPaid') : undefined"
+            >
+              <button
+                type="button"
+                class="min-w-0 flex-1 truncate px-2 py-1.5 text-left text-xs"
+                :class="voiceSettings.voice === v.id ? 'text-highlighted' : 'text-default'"
+                :aria-pressed="voiceSettings.voice === v.id"
+                @click="editVoice({ voice: v.id })"
+              >
+                {{ v.name }}<span v-if="v.language" class="ml-1 text-[9px] uppercase text-dimmed">{{ v.language.slice(0, 2) }}</span>
+              </button>
+              <UButton
+                :icon="previewing === v.id ? 'i-lucide-square' : 'i-lucide-play'"
+                color="neutral"
+                variant="ghost"
+                size="3xs"
+                square
+                class="mr-0.5"
+                :aria-label="t('kwami.voice.preview', { voice: v.name })"
+                @click="playSample(v.id)"
               />
             </div>
           </div>

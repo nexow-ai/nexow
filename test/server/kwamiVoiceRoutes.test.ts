@@ -1,6 +1,7 @@
 // @vitest-environment node
 //
-// /api/copilot/voice/{session,tick} — Kwami's Realtime voice on the platform key.
+// /api/copilot/voice/{session,tick,speak} — Kwami's Realtime voice on the platform key,
+// and the ElevenLabs mouth.
 // What must hold:
 //   * 401 before anything else; 503 on a server without an OpenAI key; 400 on a bad body;
 //   * the minted session can NEVER answer by itself (create_response false) and the
@@ -8,11 +9,13 @@
 //   * the first minutes are charged at mint, idempotently per session; an account that
 //     can't pay gets a 402 and NO secret;
 //   * an upstream failure costs nothing;
-//   * ticks charge one minute each, idempotently per (session, minute).
+//   * ticks charge one minute each, idempotently per (session, minute);
+//   * speak charges per character BEFORE ElevenLabs is called, once per (session, chunk),
+//     falls back to Rachel when the plan refuses a voice, and refunds an upstream failure.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
-import { creditsForVoiceMinutes, VOICE_PREPAID_MINUTES } from '~/codegen/credits'
+import { creditsForElevenChars, creditsForVoiceMinutes, VOICE_PREPAID_MINUTES } from '~/codegen/credits'
 
 const authState = vi.hoisted(() => ({ userId: 'u1' as string | null }))
 vi.mock('~~/server/utils/requestUser', () => ({
@@ -20,21 +23,25 @@ vi.mock('~~/server/utils/requestUser', () => ({
   requestClient: vi.fn(async () => ({}))
 }))
 
-const envState = vi.hoisted(() => ({ key: 'sk-platform' as string | undefined }))
+const envState = vi.hoisted(() => ({ key: 'sk-platform' as string | undefined, eleven: 'xi-platform' as string | undefined }))
 vi.mock('~~/server/utils/runtimeEnv', () => ({
-  readEventEnv: vi.fn((_e: unknown, name: string) => (name === 'NUXT_OPENAI_API_KEY' ? envState.key : undefined))
+  readEventEnv: vi.fn((_e: unknown, name: string) => (name === 'NUXT_OPENAI_API_KEY' ? envState.key : name === 'NUXT_ELEVENLABS_API_KEY' ? envState.eleven : undefined))
 }))
 
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: vi.fn(() => ({})) }))
 
 const charges = vi.hoisted(() => ({
   calls: [] as { userId: string, input: Record<string, unknown> }[],
+  refunds: [] as { userId: string, input: Record<string, unknown> }[],
   insufficient: false
 }))
 vi.mock('~~/server/utils/billing/credits', () => ({
   chargeFlatCredits: vi.fn(async (_db: unknown, userId: string, input: Record<string, unknown>) => {
     charges.calls.push({ userId, input })
     return { charged: charges.insufficient ? 0 : input.credits, granted: 0, insufficient: charges.insufficient }
+  }),
+  refundFlatCredits: vi.fn(async (_db: unknown, userId: string, input: Record<string, unknown>) => {
+    charges.refunds.push({ userId, input })
   })
 }))
 
@@ -50,7 +57,9 @@ beforeAll(() => {
 type Handler = (event: unknown) => Promise<any>
 let session: Handler
 let tick: Handler
+let speak: Handler
 beforeAll(async () => {
+  speak = (await import('~~/server/api/copilot/voice/speak.post')).default as unknown as Handler
   session = (await import('~~/server/api/copilot/voice/session.post')).default as unknown as Handler
   tick = (await import('~~/server/api/copilot/voice/tick.post')).default as unknown as Handler
 })
@@ -82,7 +91,9 @@ const GOOD = { sessionId: 'sess_abc123', voice: 'cedar', speed: 1, delivery: 'Ca
 beforeEach(() => {
   authState.userId = 'u1'
   envState.key = 'sk-platform'
+  envState.eleven = 'xi-platform'
   charges.calls = []
+  charges.refunds = []
   charges.insufficient = false
   h3State.body = { ...GOOD }
   fetchMock.mockReset()
@@ -173,5 +184,73 @@ describe('POST /api/copilot/voice/tick', () => {
   it('is 401 signed out', async () => {
     authState.userId = null
     expect((await caught(() => tick(event()))).statusCode).toBe(401)
+  })
+})
+
+describe('POST /api/copilot/voice/speak', () => {
+  const ALEX = '7ilYbYb99yBZGMUUKSaf'
+  const RACHEL = '21m00Tcm4TlvDq8ikWAM'
+  const CHUNK = { sessionId: 'sess_abc123', chunkId: 'k3', voice: ALEX, text: '  Hola,   ¿qué tal?  ', language: 'es' }
+  const mp3 = (status = 200) => new Response(status === 200 ? new Uint8Array([0xff, 0xfb]) : 'refused', { status })
+
+  beforeEach(() => {
+    h3State.body = { ...CHUNK }
+    fetchMock.mockResolvedValue(mp3())
+  })
+
+  it('is 401 signed out and 503 without a server ElevenLabs key, before any charge', async () => {
+    authState.userId = null
+    expect((await caught(() => speak(event()))).statusCode).toBe(401)
+    authState.userId = 'u1'
+    envState.eleven = undefined
+    const prev = process.env.NUXT_ELEVENLABS_API_KEY
+    delete process.env.NUXT_ELEVENLABS_API_KEY
+    try {
+      expect((await caught(() => speak(event()))).statusCode).toBe(503)
+    } finally {
+      if (prev !== undefined) process.env.NUXT_ELEVENLABS_API_KEY = prev
+    }
+    expect(charges.calls).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('is 400 on an OpenAI voice, an unknown voice or no text', async () => {
+    for (const bad of [{ voice: 'cedar' }, { voice: 'nope' }, { text: '   ' }, { chunkId: 'a b' }]) {
+      h3State.body = { ...CHUNK, ...bad }
+      expect((await caught(() => speak(event()))).statusCode).toBe(400)
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('charges per character once per chunk, then streams ElevenLabs back with the server key', async () => {
+    const out = await speak(event())
+    expect(out).toBeInstanceOf(ReadableStream)
+    const text = 'Hola, ¿qué tal?'
+    expect(charges.calls).toHaveLength(1)
+    expect(charges.calls[0]!.input).toMatchObject({ label: 'voice:speak', credits: creditsForElevenChars(text.length), idempotencyKey: 'kwami-eleven:u1:sess_abc123:k3' })
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe(`https://api.elevenlabs.io/v1/text-to-speech/${ALEX}/stream?output_format=mp3_44100_64`)
+    expect(init.headers['xi-api-key']).toBe('xi-platform')
+    expect(JSON.parse(init.body)).toEqual({ text, model_id: 'eleven_v4_turbo', language_code: 'es' })
+  })
+
+  it('never calls ElevenLabs for an account that cannot pay', async () => {
+    charges.insufficient = true
+    expect((await caught(() => speak(event()))).statusCode).toBe(402)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('reads with Rachel when the plan refuses a Voice Library voice', async () => {
+    fetchMock.mockResolvedValueOnce(mp3(402)).mockResolvedValueOnce(mp3())
+    await speak(event())
+    expect(fetchMock.mock.calls[1]![0]).toContain(`/text-to-speech/${RACHEL}/`)
+    expect(charges.refunds).toEqual([])
+  })
+
+  it('refunds the chunk when ElevenLabs fails', async () => {
+    fetchMock.mockResolvedValue(mp3(500))
+    expect((await caught(() => speak(event()))).statusCode).toBe(502)
+    expect(charges.refunds).toHaveLength(1)
+    expect(charges.refunds[0]!.input).toMatchObject({ credits: charges.calls[0]!.input.credits, idempotencyKey: 'kwami-eleven:u1:sess_abc123:k3:refund' })
   })
 })

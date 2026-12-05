@@ -207,6 +207,122 @@ export async function openRealtimeConnection(o: RealtimeConnectOptions): Promise
   }
 }
 
+// ─────────────────────────────── ElevenLabs mouth ───────────────────────────────
+//
+// An ElevenLabs voice on the platform engine: the realtime session stays as the ears
+// (it never speaks: `speak` is never called on it, and its turn detection never
+// answers), each chunk is read by /api/copilot/voice/speak and played here, in order.
+// A chunk is "done" once its audio has arrived, as a realtime chunk is once generated,
+// so the session fetches the next one while this one plays.
+
+export interface ElevenMouthOptions {
+  voice: string
+  /** Applied as playbackRate (pitch kept): ElevenLabs v4 ignores a speed. */
+  speed: number
+  handlers: VoiceConnectionHandlers
+  /** Reads one chunk aloud (the server route); rejects with `statusCode` on an HTTP error. */
+  speakChunk(chunk: { chunkId: string, voice: string, text: string }, signal: AbortSignal): Promise<Blob>
+}
+
+export async function withElevenMouth(openEars: (h: VoiceConnectionHandlers) => Promise<VoiceConnection>, o: ElevenMouthOptions): Promise<VoiceConnection> {
+  const h = o.handlers
+  const el = document.createElement('audio')
+  el.preservesPitch = true
+  el.defaultPlaybackRate = o.speed
+  // Through Web Audio, so the avatar gets the voice as a stream like any other engine's.
+  const ctx = new AudioContext()
+  const dest = ctx.createMediaStreamDestination()
+  const source = ctx.createMediaElementSource(el)
+  source.connect(ctx.destination)
+  source.connect(dest)
+
+  let ears: VoiceConnection
+  try {
+    ears = await openEars({ ...h, onRemoteStream() {}, onAudioStart() {}, onAudioStop() {}, onChunkDone() {} })
+  } catch (err) {
+    void ctx.close().catch(() => {})
+    throw err
+  }
+  h.onRemoteStream(dest.stream)
+
+  /** Bumped by silence/close: audio of an older chunk that arrives late is dropped. */
+  let gen = 0
+  let ctl = new AbortController()
+  const ready: string[] = []
+  let playing = false
+  let closed = false
+
+  const drop = (url: string) => {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+  }
+  const playNext = () => {
+    const url = ready.shift()
+    if (!url) {
+      if (playing) {
+        playing = false
+        h.onAudioStop()
+      }
+      return
+    }
+    el.src = url
+    el.playbackRate = o.speed
+    if (!playing) {
+      playing = true
+      h.onAudioStart()
+    }
+    void ctx.resume().catch(() => {})
+    el.play().catch(() => {
+      drop(url)
+      playNext()
+    })
+  }
+  el.onended = el.onerror = () => {
+    drop(el.src)
+    playNext()
+  }
+  const stop = () => {
+    gen++
+    ctl.abort()
+    ctl = new AbortController()
+    ready.splice(0).forEach(drop)
+    el.pause()
+    drop(el.src)
+    playing = false
+  }
+
+  return {
+    engine: ears.engine,
+    speak(chunkId, text) {
+      const mine = gen
+      o.speakChunk({ chunkId, voice: o.voice, text }, ctl.signal).then(
+        (blob) => {
+          if (mine !== gen || closed) return
+          ready.push(URL.createObjectURL(blob))
+          h.onChunkDone(chunkId, 'completed')
+          if (!playing) playNext()
+        },
+        (err: { statusCode?: number, status?: number, message?: string }) => {
+          if (mine !== gen || closed) return
+          if ((err?.statusCode ?? err?.status) === 402) return h.onError('noCredits')
+          console.warn('[kwami-voice] eleven chunk failed', err?.message ?? err)
+          h.onChunkDone(chunkId, 'failed')
+        }
+      )
+    },
+    silence: stop,
+    pressStart: () => ears.pressStart(),
+    pressEnd: () => ears.pressEnd(),
+    setMuted: (muted) => ears.setMuted(muted),
+    close() {
+      if (closed) return
+      closed = true
+      stop()
+      ears.close()
+      void ctx.close().catch(() => {})
+    }
+  }
+}
+
 // ─────────────────────────────── browser speech ───────────────────────────────
 
 interface SpeechRecognitionLike {
