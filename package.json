@@ -77,7 +77,7 @@
     "media:posters": "JITI_ALIAS='{\"~\":\"'\"$PWD\"'/app\"}' jiti scripts/backfill-video-posters.ts",
     "db:push": "supabase db push --remote",
     "stripe:push": "jiti scripts/sync-stripe-products.ts",
-    "sync:stripe": "pnpm stripe:push",
+    "sync:stripe": "bun run stripe:push",
     "typecheck": "nuxt typecheck",
     "lint": "eslint app server shared test --cache --cache-location node_modules/.cache/eslint --max-warnings 351",
     "release": "semantic-release",
