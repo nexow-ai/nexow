@@ -167,6 +167,21 @@ flowchart TB
     API --> Cloud
 ```
 
+### Where code lives
+
+| Where | What | May import |
+|---|---|---|
+| `shared/` | Pure TS used by both app and server (`#shared/…`) | `shared/` only (eslint `no-restricted-imports`) |
+| `app/<domain>/`, `app/utils/` | Client logic. The server may import a module here only if nothing it reaches imports Vue or Nuxt | `shared/`, app |
+| `app/composables/` | Vue state and effects | anything in app |
+| `app/components/` | UI. `components/ui/` holds primitives only; feature UI lives in its domain folder | anything in app |
+| `server/utils/` | Server-only | `shared/`, server, pure app modules |
+
+Two tests hold the line:
+
+- `test/server/serverBoundary.test.ts` walks the server's runtime imports and fails on any Vue or Nuxt code it reaches (type-only imports don't count). A module that mixes pure predicates with Vue state is split, as `billing/entitlements.ts` (pure) and `billing/premiumTier.ts` (the live ref) are.
+- `test/server/authMatrix.test.ts` calls every route as an anonymous visitor; each must refuse unless it is in the test's `PUBLIC` map, with its reason.
+
 ---
 
 ## 4. Client plugins & boot order
