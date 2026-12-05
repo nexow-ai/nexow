@@ -21,7 +21,7 @@ import { makeFakeDb, rowsIn, type Row } from './fakeAppDb'
 const db = makeFakeDb(['widget_app_deployments', 'widget_app_jobs', 'widget_app_runs', 'widget_app_secrets', 'widget_app_members', 'widget_app_signals', 'profiles'])
 
 const auth = vi.hoisted(() => ({ user: 'alice' as string | null, callerRpc: [] as { fn: string; args: Row }[], joinAnswer: { data: { role: 'member', status: 'active' }, error: null } as Row }))
-vi.mock('~~/server/utils/requestUser', () => ({
+vi.mock('~~/server/utils/requestUser', async () => (await import('../requestUserMock')).withRequireUserId({
   requestUserId: vi.fn(async () => auth.user),
   requestClient: vi.fn(async () => ({
     rpc: async (fn: string, args: Row) => { auth.callerRpc.push({ fn, args }); return auth.joinAnswer }

@@ -12,13 +12,12 @@
 //   { status: 'resumed' | 'active', jobId, events, createdAt } — follow / drive this job
 //   { status: 'missing' | 'byok' | 'done' }                    — nothing to continue: resend
 
-import { requestUserId } from '../../../utils/requestUser'
+import { requireUserId } from '../../../utils/requestUser'
 import { serviceRoleClient } from '../../../utils/supabaseService'
 import { resumeBuildJob } from '../../../utils/widgetBuildJobs'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = await requireUserId(event)
   const body = await readBody<{ turnId?: unknown } | null>(event).catch(() => null)
   const turnId = typeof body?.turnId === 'string' ? body.turnId : ''
   if (!turnId || turnId.length > 200) throw createError({ statusCode: 400, statusMessage: 'Bad turn id' })

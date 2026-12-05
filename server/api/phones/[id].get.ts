@@ -2,11 +2,11 @@
 // (GET routes are not rate-limited by the guard, so nothing here may cost anything).
 
 import { clientPhone } from '~/utils/phones/phoneKind'
-import { requestClient } from '../../utils/requestUser'
-import { requirePhoneUser, uuidParam } from '../../utils/phones/routes'
+import { requestClient, requireUserId } from '../../utils/requestUser'
+import { uuidParam } from '../../utils/phones/routes'
 
 export default defineEventHandler(async (event) => {
-  await requirePhoneUser(event)
+  await requireUserId(event, 'Sign in to use phones')
   const id = uuidParam(event, 'id')
   const client = await requestClient(event)
   const { data, error } = await client.from('phones').select('*').eq('id', id).maybeSingle()

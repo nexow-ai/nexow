@@ -2,12 +2,11 @@
 // and Kwami's summary when there is one. RLS (participants only) does the authorization; the
 // cursor is the oldest started_at already shown.
 
-import { requestClient, requestUserId } from '../../utils/requestUser'
+import { requestClient, requireUserId } from '../../utils/requestUser'
 import { isUuid } from '../../utils/roomLive'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'not_signed_in' })
+  await requireUserId(event, 'not_signed_in')
   const q = getQuery(event)
   const limit = Math.min(Math.max(Number(q.limit) || 30, 1), 100)
   const before = typeof q.before === 'string' && !Number.isNaN(Date.parse(q.before)) ? q.before : null

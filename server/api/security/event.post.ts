@@ -18,7 +18,7 @@
 // The worst an attacker can do by replaying this is write a TRUE statement into
 // their own log. That is the bar a self-reported security event has to clear.
 
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { clientIp, resolveGeo } from '../../utils/deviceGeo'
 import { recordSecurityEvent } from '../../utils/securityRows'
@@ -38,9 +38,7 @@ function isReportable(value: unknown): value is ReportableKind {
 const PASSWORD_CHANGE_WINDOW_MS = 2 * 60 * 1000
 
 export default defineEventHandler(async (event): Promise<{ recorded: boolean }> => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
-
+  const userId = await requireUserId(event)
   const body = await readBody<{ kind?: unknown }>(event)
   if (!isReportable(body?.kind)) {
     throw createError({ statusCode: 400, statusMessage: 'Unknown security event' })

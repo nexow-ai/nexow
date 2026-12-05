@@ -6,14 +6,13 @@
 // A run nobody is executing right now (queued, or a dead worker's) is settled here
 // with what its checkpoint holds, so the conversation shows a finished answer.
 
-import { requestUserId } from '../../../../utils/requestUser'
+import { requireUserId } from '../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../utils/supabaseService'
 import { cancelDetachedCopilotRun } from '../../../../utils/copilotRunner'
 import { cancelCopilotBuildJobs } from '../../../../utils/copilotBuildCancellation'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = await requireUserId(event)
   const id = getRouterParam(event, 'id') ?? ''
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw createError({ statusCode: 400, statusMessage: 'Bad run id' })
 

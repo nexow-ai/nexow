@@ -12,7 +12,7 @@
 //
 // Body: { commentId?: string, postId?: string }. Answers 202 { jobId } or 202 { jobId: null }.
 
-import { requestUserId } from '../../../utils/requestUser'
+import { requireUserId } from '../../../utils/requestUser'
 import { serviceRoleClient } from '../../../utils/supabaseService'
 import { readEventEnv } from '../../../utils/runtimeEnv'
 import {
@@ -28,9 +28,7 @@ import { platformAiKey } from '../../../utils/platformAi'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
-
+  const userId = await requireUserId(event)
   const body = (await readBody<{ commentId?: unknown; postId?: unknown }>(event).catch(() => null)) ?? {}
   const commentId = typeof body.commentId === 'string' && UUID_RE.test(body.commentId) ? body.commentId : null
   const postId = typeof body.postId === 'string' && UUID_RE.test(body.postId) ? body.postId : null

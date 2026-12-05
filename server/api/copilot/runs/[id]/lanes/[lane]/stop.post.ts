@@ -3,13 +3,12 @@
 // The rest of the crew and the run itself carry on: the runner polls crew_lane_stops
 // and aborts just this lane, which then reports "stopped by the user" to the director.
 
-import { requestUserId } from '../../../../../../utils/requestUser'
+import { requireUserId } from '../../../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../../../utils/supabaseService'
 import { requestLaneStop } from '../../../../../../utils/crewLaneStops'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = await requireUserId(event)
   const id = getRouterParam(event, 'id') ?? ''
   const lane = decodeURIComponent(getRouterParam(event, 'lane') ?? '')
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw createError({ statusCode: 400, statusMessage: 'Bad run id' })

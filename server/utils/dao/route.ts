@@ -1,7 +1,7 @@
 // Shared plumbing for /api/dao/* routes.
 
 import type { H3Event } from 'h3'
-import { requestUserId } from '../requestUser'
+import { requireUserId } from '../requestUser'
 import { serviceRoleClient } from '../supabaseService'
 import { requireDao, type DaoSettings } from './settings'
 import type { Db } from './db'
@@ -16,8 +16,7 @@ export interface DaoRoute {
 /** A signed-in caller on a deployment with the DAO configured. */
 export async function daoRoute(event: H3Event): Promise<DaoRoute> {
   const settings = requireDao(event)
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to take part in the DAO' })
+  const userId = await requireUserId(event, 'Sign in to take part in the DAO')
   return { settings, db: serviceRoleClient(), userId }
 }
 

@@ -92,7 +92,7 @@ vi.mock('~~/server/utils/dao/settings', () => ({
   })
 }))
 const auth = vi.hoisted(() => ({ userId: null as string | null }))
-vi.mock('~~/server/utils/requestUser', () => ({ requestUserId: vi.fn(async () => auth.userId) }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('../requestUserMock')).withRequireUserId({ requestUserId: vi.fn(async () => auth.userId) }))
 
 type Handler = (event: unknown) => Promise<any>
 let peopleRoute: Handler

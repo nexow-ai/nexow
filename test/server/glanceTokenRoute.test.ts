@@ -8,7 +8,7 @@ import { createError, defineEventHandler, type H3Event } from 'h3'
 
 const mocks = vi.hoisted(() => ({ live: vi.fn(), jwtOnly: vi.fn(), issue: vi.fn() }))
 
-vi.mock('~~/server/utils/requestUser', () => ({ requestLiveUserId: mocks.live, requestUserId: mocks.jwtOnly }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({ requestLiveUserId: mocks.live, requestUserId: mocks.jwtOnly }))
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({}) }))
 vi.mock('~~/server/utils/glanceFeed', () => ({ issueGlanceFeedToken: mocks.issue }))
 vi.mock('h3', async (original) => ({

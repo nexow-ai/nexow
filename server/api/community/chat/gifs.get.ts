@@ -14,7 +14,7 @@ import {
   klipyProviderConfig,
   toKlipySearchResponse
 } from '../../../utils/klipyAccess'
-import { requestUserId } from '../../../utils/requestUser'
+import { requireUserId } from '../../../utils/requestUser'
 import { hitRateLimit, pruneRateLimit, type RateLimitState } from '../../../utils/rateLimit'
 import { readBoolEnv } from '../../../utils/runtimeEnv'
 
@@ -23,9 +23,7 @@ const RATE_WINDOW_MS = 60_000
 const rateStore = new Map<string, RateLimitState>()
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to search GIFs' })
-
+  await requireUserId(event, 'Sign in to search GIFs')
   let query
   try {
     query = parseKlipyQuery(getQuery(event))

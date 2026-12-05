@@ -13,14 +13,15 @@ import { requirePhoneTier } from '../../../utils/phones/access'
 import { requirePhonesConfig } from '../../../utils/phones/config'
 import { genymotionClient, type GenyDisplay } from '../../../utils/phones/genymotion'
 import { loadOwnedPhone } from '../../../utils/phones/runner'
-import { requirePhoneUser, uuidParam } from '../../../utils/phones/routes'
+import { uuidParam } from '../../../utils/phones/routes'
 import { serviceRoleClient } from '../../../utils/supabaseService'
+import { requireUserId } from '../../../utils/requestUser'
 
 // A hardware profile never changes its screen; one read per isolate is plenty.
 const displayCache = new Map<string, GenyDisplay | null>()
 
 export default defineEventHandler(async (event) => {
-  const userId = await requirePhoneUser(event)
+  const userId = await requireUserId(event, 'Sign in to use phones')
   const config = requirePhonesConfig(event)
   await requirePhoneTier(event, 'create')
   const id = uuidParam(event, 'id')

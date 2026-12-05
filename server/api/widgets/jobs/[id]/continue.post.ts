@@ -20,7 +20,7 @@
 
 import { encodeActivity } from '../../../../../app/codegen/activity'
 import { BUILD_STREAM_KEEPALIVE_MS } from '../../../../../app/codegen/streamWatchdog'
-import { requestUserId } from '../../../../utils/requestUser'
+import { requireUserId } from '../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../utils/supabaseService'
 import { closeAiTextStream, failAiTextStream } from '../../../../utils/aiStreamFrames'
 import { claimBuildJob, executeBuildJob, failBuildJob, isDueBuildJob, parkForRetry } from '../../../../utils/widgetBuildJobs'
@@ -32,8 +32,7 @@ const MAX_ATTEMPTS = 3
 const TURN_RESET = '\f'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = await requireUserId(event)
   const id = getRouterParam(event, 'id') ?? ''
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw createError({ statusCode: 400, statusMessage: 'Bad job id' })
 

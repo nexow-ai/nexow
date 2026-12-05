@@ -18,7 +18,7 @@
 // the model can fail (see server/utils/aiStreamFrames.ts).
 
 import { validateCopilotRunBody, type CopilotRunFrame } from '../../../app/copilot/copilotRun'
-import { requestClient, requestUserId } from '../../utils/requestUser'
+import { requestClient, requireUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { COPILOT_RUN_LEASE_MS, createCopilotRun, executeCopilotRun, requeueCopilotRun, runWasCancelled, type AbortReason } from '../../utils/copilotRunner'
 import { platformAiKey } from '../../utils/platformAi'
@@ -28,9 +28,7 @@ import { platformAiKey } from '../../utils/platformAi'
 const DETACH_GRACE_MS = 20_000
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
-
+  const userId = await requireUserId(event, 'Sign in to use platform AI')
   const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({ statusCode: 500, statusMessage: 'AI platform key not configured (set NUXT_OPENROUTER_API_KEY)' })

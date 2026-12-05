@@ -8,7 +8,7 @@ import { createError, defineEventHandler, type H3Event } from 'h3'
 
 const mocks = vi.hoisted(() => ({ userId: vi.fn(), resume: vi.fn(), body: null as unknown }))
 
-vi.mock('~~/server/utils/requestUser', () => ({ requestUserId: mocks.userId }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({ requestUserId: mocks.userId }))
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({ db: true }) }))
 vi.mock('~~/server/utils/widgetBuildJobs', () => ({ resumeBuildJob: mocks.resume }))
 

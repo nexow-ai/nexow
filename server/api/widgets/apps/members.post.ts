@@ -11,9 +11,10 @@
 
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { appStringField, appTargetField, readAppBody, requireAppUser, resolveAppDeployment } from '../../../utils/widgetApps/appRoutes'
+import { appStringField, appTargetField, readAppBody, resolveAppDeployment } from '../../../utils/widgetApps/appRoutes'
 import { appTable } from '../../../utils/widgetApps/deployments'
 import type { MemberRow } from '../../../utils/widgetApps/deployService'
+import { requireUserId } from '../../../utils/requestUser'
 
 const DEFAULT_LIMIT = 50
 const MAX_LIMIT = 200
@@ -21,7 +22,7 @@ const SETTABLE_ROLES = new Set<MemberRow['role']>(['member', 'admin'])
 const SETTABLE_STATUSES = new Set<MemberRow['status']>(['active', 'pending', 'banned'])
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'use this app')
+  const userId = await requireUserId(event, 'Sign in to use this app')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const target = appTargetField(body)

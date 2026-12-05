@@ -4,7 +4,6 @@
 import type { H3Event } from 'h3'
 import { deviceMinutesCredits, numberRentCredits } from '~/billing/phonePricing'
 import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
-import { requestUserId } from '../requestUser'
 import { phoneCountryCleared, phoneNumbersEnabled, type PhonesConfig } from './config'
 import type { TwilioClient } from './twilio'
 
@@ -15,13 +14,6 @@ export function uuidParam(event: H3Event, name: string): string {
   const raw = getRouterParam(event, name) ?? ''
   if (!UUID_RE.test(raw)) throw createError({ statusCode: 400, statusMessage: `Invalid ${name}` })
   return raw.toLowerCase()
-}
-
-/** The caller's user id, or 401. */
-export async function requirePhoneUser(event: H3Event): Promise<string> {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to use phones' })
-  return userId
 }
 
 export interface PhoneCountryOffer {

@@ -10,11 +10,12 @@ import { deviceMinutesCredits, numberRentCredits } from '~/billing/phonePricing'
 import { requirePhoneSlot, requirePhoneTier } from '../../utils/phones/access'
 import { clientPhone } from '~/utils/phones/phoneKind'
 import { phoneCountry, phoneCountryCleared, phoneNumbersEnabled, requirePhonesConfig } from '../../utils/phones/config'
-import { availableCredits, requirePhoneUser } from '../../utils/phones/routes'
+import { availableCredits } from '../../utils/phones/routes'
 import { phoneDeps, runPhoneSteps } from '../../utils/phones/runner'
 import { twilioClient } from '../../utils/phones/twilio'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import type { PhoneRow } from '../../utils/phones/claim'
+import { requireUserId } from '../../utils/requestUser'
 
 interface Body {
   /** False for the Android device alone. Absent means a number (the original API). */
@@ -31,7 +32,7 @@ const MIN_MINUTES_AT_CREATE = 10
 const INLINE_BUDGET_MS = 25_000
 
 export default defineEventHandler(async (event) => {
-  await requirePhoneUser(event)
+  await requireUserId(event, 'Sign in to use phones')
   const config = requirePhonesConfig(event)
   const { userId, tier } = await requirePhoneTier(event, 'create')
 

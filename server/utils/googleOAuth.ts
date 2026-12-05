@@ -11,7 +11,7 @@
 
 import { randomBytes } from 'node:crypto'
 import { createError, deleteCookie, getCookie, getQuery, getRequestURL, sendRedirect, setCookie, setHeader, type H3Event } from 'h3'
-import { requestUserId } from './requestUser'
+import { requireUserId } from './requestUser'
 import { serviceRoleClient } from './supabaseService'
 import { decryptSecret, encryptSecret } from './secretBox'
 import { readEventEnv } from './runtimeEnv'
@@ -139,10 +139,8 @@ export function hasScopes(granted: string[], service: GoogleService): boolean {
   return SERVICE_SCOPES[service].every((s) => granted.includes(s))
 }
 
-export async function requireGoogleUser(event: H3Event): Promise<string> {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to connect Google' })
-  return userId
+export function requireGoogleUser(event: H3Event): Promise<string> {
+  return requireUserId(event, 'Sign in to connect Google')
 }
 
 export async function saveGoogleAccount(

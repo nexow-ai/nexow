@@ -1,9 +1,10 @@
 // POST /api/vms/terms { version } — record acceptance of the PC acceptable-use terms.
-import { requireVmUser, vmDeps } from '../../utils/vm/routeContext'
+import { vmDeps } from '../../utils/vm/routeContext'
 import { VM_TERMS_VERSION } from '~/widgets/vm/terms'
+import { requireUserId } from '../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireVmUser(event, 'accept the terms')
+  const userId = await requireUserId(event, 'Sign in to accept the terms')
   const body = (await readBody(event)) as { version?: number }
   if (body?.version !== VM_TERMS_VERSION) {
     throw createError({ statusCode: 400, statusMessage: `terms version must be ${VM_TERMS_VERSION}` })

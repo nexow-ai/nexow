@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-vi.mock('~~/server/utils/requestUser', () => ({ requestUserId: vi.fn() }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({ requestUserId: vi.fn() }))
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({}) }))
 
 import { chargeFlatCredits, holdFlatCredits, refundFlatCredits, settleFlatHold, type FlatChargeInput } from '~~/server/utils/billing/credits'

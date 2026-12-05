@@ -14,7 +14,6 @@ import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { RouteAuth } from '~/widgets/apps/manifest'
-import { requestUserId } from '../requestUser'
 import {
   appRpc,
   loadCanonicalDeployment,
@@ -29,13 +28,6 @@ export type AppTarget = 'canonical' | 'own'
 
 /** Upper bound on any id-ish string a body may carry (lineage ids, names, slugs). */
 export const APP_ID_MAX = 200
-
-/** The caller, or a 401. The message names the action so the client's toast can. */
-export async function requireAppUser(event: H3Event, action = 'use widget apps'): Promise<string> {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: `Sign in to ${action}` })
-  return userId
-}
 
 /** The body as a plain JSON object, or a 400. Arrays and scalars are refused: every
  *  route here reads named fields, and `body.lineageId` on an array is `undefined`

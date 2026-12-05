@@ -23,8 +23,9 @@ import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { MAX_QUERY_ROWS, MAX_RECORD_BYTES, RECORD_COLLECTION_RE } from '~/widgets/apiSpec'
-import { appStringField, readAppBody, requireAppUser } from '../../../utils/widgetApps/appRoutes'
+import { appStringField, readAppBody } from '../../../utils/widgetApps/appRoutes'
 import { MAX_RECORDS_PER_WIDGET } from '../../../utils/widgetApi/execute'
+import { requireUserId } from '../../../utils/requestUser'
 
 // widget_api_* are not in the generated Database types, so the client is untyped here.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -191,7 +192,7 @@ async function deleteRow(supabase: LooseClient, lineageId: string, body: Record<
 }
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'see this widget\'s data')
+  const userId = await requireUserId(event, 'Sign in to see this widget\'s data')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const op = body.op

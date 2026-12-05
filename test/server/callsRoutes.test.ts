@@ -19,7 +19,7 @@ const PEER = '44444444-4444-4444-8444-444444444444'
 
 const authState = vi.hoisted(() => ({ userId: 'u1' as string | null }))
 const rpc = vi.hoisted(() => vi.fn())
-vi.mock('~~/server/utils/requestUser', () => ({
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({
   requestUserId: vi.fn(async () => authState.userId),
   requestClient: vi.fn(async () => ({ rpc }))
 }))

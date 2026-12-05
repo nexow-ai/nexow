@@ -8,11 +8,12 @@
 
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { appStringField, readAppBody, requireAppUser } from '../../../utils/widgetApps/appRoutes'
+import { appStringField, readAppBody } from '../../../utils/widgetApps/appRoutes'
 import { loadCanonicalDeployment } from '../../../utils/widgetApps/deployments'
+import { requireUserId } from '../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  await requireAppUser(event, 'use this app')
+  await requireUserId(event, 'Sign in to use this app')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const supabase = serverSupabaseServiceRole<Database>(event)
