@@ -4,7 +4,8 @@
 // is safe to embed in an idempotency key.
 
 import { VOICE_MAX_SESSION_MINUTES, VOICE_PREPAID_MINUTES } from '../../codegen/credits'
-import { isOpenAiVoice, type OpenAiVoiceId } from './voicePersonas'
+import { SPEECH_MAX_CHUNK_CHARS } from './speech'
+import { isElevenVoice, isOpenAiVoice, type OpenAiVoiceId } from './voicePersonas'
 import { clampSpeed, VOICE_INSTRUCTIONS_MAX, VOICE_LANGUAGES, type VoiceLanguage, type VoiceMode } from './voiceSettings'
 
 /** Delivery = persona instructions + soul tone. */
@@ -41,6 +42,33 @@ export function validateVoiceSessionBody(body: unknown): Parsed<VoiceSessionRequ
     ? (o.uiLanguage as Exclude<VoiceLanguage, 'auto'>)
     : undefined
   return { ok: true, value: { sessionId, voice: o.voice, speed: clampSpeed(o.speed), delivery, language, ...(uiLanguage ? { uiLanguage } : {}), mode } }
+}
+
+/** One chunk is at most SPEECH_MAX_CHUNK_CHARS; a cut-in line or the tail can run a bit longer. */
+export const VOICE_SPEAK_MAX_CHARS = SPEECH_MAX_CHUNK_CHARS * 2
+
+const CHUNK_ID = /^[A-Za-z0-9_-]{1,32}$/
+
+export interface VoiceSpeakRequest {
+  sessionId: string
+  chunkId: string
+  voice: string
+  text: string
+  language: VoiceLanguage
+}
+
+export function validateVoiceSpeakBody(body: unknown): Parsed<VoiceSpeakRequest> {
+  const o = rec(body)
+  if (!o) return { ok: false, message: 'Missing body' }
+  const sessionId = typeof o.sessionId === 'string' ? o.sessionId : ''
+  if (!SESSION_ID.test(sessionId)) return { ok: false, message: 'Bad sessionId' }
+  const chunkId = typeof o.chunkId === 'string' ? o.chunkId : ''
+  if (!CHUNK_ID.test(chunkId)) return { ok: false, message: 'Bad chunkId' }
+  if (!isElevenVoice(o.voice)) return { ok: false, message: 'Unknown voice' }
+  const text = typeof o.text === 'string' ? o.text.replace(/\s+/g, ' ').trim().slice(0, VOICE_SPEAK_MAX_CHARS) : ''
+  if (!text) return { ok: false, message: 'Missing text' }
+  const language = typeof o.language === 'string' && (VOICE_LANGUAGES as readonly string[]).includes(o.language) ? (o.language as VoiceLanguage) : 'auto'
+  return { ok: true, value: { sessionId, chunkId, voice: o.voice, text, language } }
 }
 
 export interface VoiceTickRequest {

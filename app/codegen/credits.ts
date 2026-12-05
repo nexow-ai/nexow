@@ -126,6 +126,17 @@ export function creditsForVoiceMinutes(minutes: number): number {
   return Math.ceil((VOICE_CENTS_PER_MINUTE * minutes * 1_000_000) / PEG_CENTS)
 }
 
+// An ElevenLabs voice reads each chunk through /api/copilot/voice/speak, billed per
+// character on top of the session's minutes (which still pay for the ears). Near list
+// price, as LEX (lexdictum.es) charges it: about $0.05 per 1,000 characters.
+export const VOICE_ELEVEN_CENTS_PER_1K_CHARS = 5
+
+/** Credits for reading `chars` characters with an ElevenLabs voice. */
+export function creditsForElevenChars(chars: number): number {
+  if (!(chars > 0)) return 0
+  return Math.ceil((VOICE_ELEVEN_CENTS_PER_1K_CHARS * chars * 1_000) / PEG_CENTS)
+}
+
 /** Credits for `minutes` of hibernated snapshot storage: a per-GB-month rate prorated to
  *  the minute (30-day month). Cheap by design — a stopped PC should cost cents/day, not
  *  the compute rate. Ceil once over the interval, same contract as creditsForVmMinutes. */

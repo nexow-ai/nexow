@@ -8,12 +8,12 @@ import { localeBcp47 } from '~/utils/ui/localeTags'
 import type { VoiceEnginePreference } from './engines'
 import { DEFAULT_SOUL, sanitizeSoul, type KwamiSoul } from './soul'
 import {
-  isOpenAiVoice,
+  isKwamiVoice,
   personaById,
   VOICE_PERSONA_IDS,
   VOICE_SPEED_MAX,
   VOICE_SPEED_MIN,
-  type OpenAiVoiceId,
+  type KwamiVoiceId,
   type VoicePersonaId
 } from './voicePersonas'
 
@@ -42,7 +42,8 @@ export interface KwamiVoiceSettings {
   rev: number
   engine: VoiceEnginePreference
   personaId: VoicePersonaId
-  voice: OpenAiVoiceId
+  /** An OpenAI Realtime voice, or an ElevenLabs id (platform engine only). */
+  voice: KwamiVoiceId
   speed: number
   /** Delivery direction for the TTS model. */
   instructions: string
@@ -99,7 +100,7 @@ export function sanitizeVoiceSettings(input: unknown): KwamiVoiceSettings {
     rev: VOICE_SETTINGS_REV,
     engine: oneOf(o.engine, ['auto', 'openai', 'browser'] as const, d.engine),
     personaId: oneOf(o.personaId, VOICE_PERSONA_IDS, d.personaId),
-    voice: isOpenAiVoice(o.voice) ? o.voice : d.voice,
+    voice: isKwamiVoice(o.voice) ? o.voice : d.voice,
     speed: o.speed === undefined ? d.speed : clampSpeed(o.speed),
     instructions: typeof o.instructions === 'string' ? o.instructions.trim().slice(0, VOICE_INSTRUCTIONS_MAX) : d.instructions,
     language: oneOf(o.language, VOICE_LANGUAGES, d.language),
