@@ -180,7 +180,7 @@ watch(
     <AccountSignupBonusModal />
 
     <!-- Release highlights — static toast, once per version (teleports to <body>). -->
-    <UiReleaseBanner />
+    <ShellReleaseBanner />
 
     <!-- Post-Stripe-checkout return: celebrate the upgrade / top-up, refresh balance. -->
     <AccountBillingReturn />

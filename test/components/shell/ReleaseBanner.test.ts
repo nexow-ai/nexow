@@ -1,6 +1,6 @@
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import ReleaseBanner from '~/components/ui/ReleaseBanner.vue'
+import ReleaseBanner from '~/components/shell/ReleaseBanner.vue'
 
 const banner = {
   visible: ref(true),

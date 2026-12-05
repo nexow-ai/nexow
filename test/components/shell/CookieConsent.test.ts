@@ -1,4 +1,4 @@
-// First-run cookie consent rendered by the app (app/components/ui/CookieConsent.vue).
+// First-run cookie consent rendered by the app (app/components/shell/CookieConsent.vue).
 //
 // The regression: with the boot splash out of the build, nothing asked for consent,
 // and the auth wall holds its sign-in modal until consent exists — a fresh browser
@@ -7,7 +7,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import CookieConsent from '~/components/ui/CookieConsent.vue'
+import CookieConsent from '~/components/shell/CookieConsent.vue'
 import { COOKIE_CONSENT_EVENT, COOKIE_CONSENT_KEY } from '~/utils/cookieConsent'
 
 describe('CookieConsent', () => {
