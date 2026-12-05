@@ -21,14 +21,11 @@ function bundle(overrides: Partial<BackupBundle> = {}): BackupBundle {
 
 /** Stub the auto-imported global $fetch used by app/sync/credentials.ts. */
 function stubFetch(impl: (url: string, opts: { body: unknown }) => unknown) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).$fetch = vi.fn(impl)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (globalThis as any).$fetch as ReturnType<typeof vi.fn>
 }
 
 afterEach(() => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (globalThis as any).$fetch
 })
 
