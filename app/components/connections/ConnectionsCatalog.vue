@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { whenIdle } from '~/utils/idle'
+import type { CatalogFilterOption } from '~/components/connections/CatalogFilterGroup.vue'
 import {
   ASSET_CLASSES,
   ASSET_CLASS_ICONS,
@@ -63,6 +64,8 @@ import { usePanelBehavior } from '~/composables/ui-chrome/usePanelBehavior'
 const props = defineProps<{
   tab: ConnectionsTab
 }>()
+
+const { t } = useI18n({ useScope: 'global' })
 
 const { ensureLoaded } = useConnections()
 const { connectionCount, connected } = useVenueConnectionState()
@@ -579,6 +582,63 @@ function quickChipClass(active: boolean) {
   ]
 }
 
+// The facet groups, in display order: each renders as one CatalogFilterGroup.
+interface FilterGroup {
+  key: FilterGroupKey
+  show: boolean
+  dot: string
+  title: string
+  selected: readonly string[]
+  pick: (id: string) => void
+  options: CatalogFilterOption[]
+}
+const filterGroups = computed((): FilterGroup[] => {
+  const option = (id: string, label: string, description: string, icon: string | undefined, count: number | undefined, valid?: ReadonlySet<string>): CatalogFilterOption =>
+    ({ id, label, description, icon, count, disabled: valid ? !valid.has(id) : false })
+  return [
+    {
+      key: 'venueType', show: showVenueTypeFacet.value, dot: CATALOG_FACET_COLORS.venue_type.dot,
+      title: t('connections.catalog.venueType'), selected: selectedVenueTypes.value, pick: toggleVenueType,
+      options: tabVenueTypes.value.map((vt) => option(vt.id, t(venueTypeLabelKey(vt.id)), t(venueTypeDescriptionKey(vt.id)), VENUE_TYPE_ICONS[vt.id], venueTypeCounts.value[vt.id], validVenueTypes.value))
+    },
+    {
+      key: 'capability', show: showCapabilityFacet.value, dot: CATALOG_FACET_COLORS.capability.dot,
+      title: t('connections.catalog.capability'), selected: selectedCapabilities.value, pick: (id: string) => toggleCapability(id as Capability),
+      options: tabCapabilities.value.map((cap) => option(cap, t(capabilityLabelKey(cap)), t(capabilityDescriptionKey(cap)), CAPABILITY_ICONS[cap], capabilityCounts.value[cap], validCapabilities.value))
+    },
+    {
+      key: 'assetClass', show: showMarketFacets.value, dot: CATALOG_FACET_COLORS.asset_class.dot,
+      title: t('connections.catalog.assetClass'), selected: selectedAssetClasses.value, pick: toggleAssetClass,
+      options: ASSET_CLASSES.map((ac) => option(ac.id, ac.name, t(assetClassDescriptionKey(ac.id)), ASSET_CLASS_ICONS[ac.id], assetClassCounts.value[ac.id]))
+    },
+    {
+      key: 'instrumentType', show: showMarketFacets.value, dot: CATALOG_FACET_COLORS.instrument_type.dot,
+      title: t('connections.catalog.instrumentType'), selected: selectedInstrumentTypes.value, pick: toggleInstrumentType,
+      options: INSTRUMENT_TYPES.map((it) => option(it.id, it.label, t(instrumentTypeDescriptionKey(it.id)), INSTRUMENT_TYPE_ICONS[it.id], instrumentTypeCounts.value[it.id], validInstruments.value))
+    },
+    {
+      key: 'chain', show: tabChains.value.length > 0, dot: CATALOG_FACET_COLORS.chain.dot,
+      title: t('connections.catalog.chain'), selected: selectedChains.value, pick: toggleChain,
+      options: tabChains.value.map((c) => option(c.id, t(chainLabelKey(c.id)), t(chainDescriptionKey(c.id)), CHAIN_ICONS[c.id], chainCounts.value[c.id], validChains.value))
+    },
+    {
+      key: 'walletType', show: tabWalletTypes.value.length > 0, dot: CATALOG_FACET_COLORS.wallet_type.dot,
+      title: t('connections.catalog.walletType'), selected: selectedWalletTypes.value, pick: toggleWalletType,
+      options: tabWalletTypes.value.map((w) => option(w.id, t(walletTypeLabelKey(w.id)), t(walletTypeDescriptionKey(w.id)), WALLET_TYPE_ICONS[w.id], walletTypeCounts.value[w.id], validWalletTypes.value))
+    },
+    {
+      key: 'connectivity', show: tabConnectivity.value.length > 0, dot: CATALOG_FACET_COLORS.connectivity.dot,
+      title: t('connections.catalog.connectivity'), selected: selectedConnectivity.value, pick: toggleConnectivity,
+      options: tabConnectivity.value.map((c) => option(c.id, t(connectivityLabelKey(c.id)), t(connectivityDescriptionKey(c.id)), CONNECTIVITY_ICONS[c.id], connectivityCounts.value[c.id], validConnectivity.value))
+    },
+    {
+      key: 'region', show: tabRegions.value.length > 0, dot: CATALOG_FACET_COLORS.region.dot,
+      title: t('connections.catalog.region'), selected: selectedRegions.value, pick: toggleRegion,
+      options: tabRegions.value.map((r) => option(r.id, t(regionLabelKey(r.id)), t(regionDescriptionKey(r.id)), REGION_ICONS[r.id], regionCounts.value[r.id], validRegions.value))
+    }
+  ]
+})
+
 function setFilterGroupOpen(group: FilterGroupKey, event: Event) {
   filterGroupsOpen.value = {
     ...filterGroupsOpen.value,
@@ -586,14 +646,6 @@ function setFilterGroupOpen(group: FilterGroupKey, event: Event) {
   }
 }
 
-function filterChipClass(active: boolean) {
-  return [
-    'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] leading-4 transition disabled:cursor-not-allowed disabled:opacity-30',
-    active
-      ? 'border-primary/30 bg-primary/10 text-primary'
-      : 'border-transparent bg-elevated/30 text-toned hover:border-default hover:bg-elevated'
-  ]
-}
 </script>
 
 <template>
@@ -646,399 +698,18 @@ function filterChipClass(active: boolean) {
         </span>
       </summary>
       <div class="flex flex-col gap-1 px-1 pb-1">
-      <details
-        v-if="showVenueTypeFacet"
-        class="catalog-filter-group"
-        :open="filterGroupsOpen.venueType"
-        @toggle="setFilterGroupOpen('venueType', $event)"
-      >
-        <summary class="catalog-filter-summary">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.venue_type.dot" />
-            <span class="truncate">{{ $t('connections.catalog.venueType') }}</span>
-          </span>
-          <span class="flex items-center gap-1.5">
-            <span
-              v-if="selectedVenueTypes.length"
-              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
-            >{{ selectedVenueTypes.length }}</span>
-            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
-          </span>
-        </summary>
-        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
-          <ConnectionsCatalogFacetHint
-            v-for="vt in tabVenueTypes"
-            :key="vt.id"
-            :label="$t(venueTypeLabelKey(vt.id))"
-            :description="$t(venueTypeDescriptionKey(vt.id))"
-            :icon="VENUE_TYPE_ICONS[vt.id]"
-            :count="venueTypeCounts[vt.id]"
-          >
-            <span
-              class="inline-flex"
-              :class="!validVenueTypes.has(vt.id) ? 'cursor-not-allowed' : undefined"
-            >
-              <button
-                type="button"
-                :disabled="!validVenueTypes.has(vt.id)"
-                :class="filterChipClass(selectedVenueTypes.includes(vt.id))"
-                @click="toggleVenueType(vt.id)"
-              >
-                <UIcon
-                  v-if="VENUE_TYPE_ICONS[vt.id]"
-                  :name="VENUE_TYPE_ICONS[vt.id]"
-                  class="size-3 shrink-0"
-                />
-                {{ $t(venueTypeLabelKey(vt.id)) }}
-              </button>
-            </span>
-          </ConnectionsCatalogFacetHint>
-        </div>
-      </details>
-
-      <details
-        v-if="showCapabilityFacet"
-        class="catalog-filter-group"
-        :open="filterGroupsOpen.capability"
-        @toggle="setFilterGroupOpen('capability', $event)"
-      >
-        <summary class="catalog-filter-summary">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.capability.dot" />
-            <span class="truncate">{{ $t('connections.catalog.capability') }}</span>
-          </span>
-          <span class="flex items-center gap-1.5">
-            <span
-              v-if="selectedCapabilities.length"
-              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
-            >{{ selectedCapabilities.length }}</span>
-            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
-          </span>
-        </summary>
-        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
-          <ConnectionsCatalogFacetHint
-            v-for="cap in tabCapabilities"
-            :key="cap"
-            :label="$t(capabilityLabelKey(cap))"
-            :description="$t(capabilityDescriptionKey(cap))"
-            :icon="CAPABILITY_ICONS[cap]"
-            :count="capabilityCounts[cap]"
-          >
-            <span
-              class="inline-flex"
-              :class="!validCapabilities.has(cap) ? 'cursor-not-allowed' : undefined"
-            >
-              <button
-                type="button"
-                :disabled="!validCapabilities.has(cap)"
-                :class="filterChipClass(selectedCapabilities.includes(cap))"
-                @click="toggleCapability(cap)"
-              >
-                <UIcon
-                  v-if="CAPABILITY_ICONS[cap]"
-                  :name="CAPABILITY_ICONS[cap]"
-                  class="size-3 shrink-0"
-                />
-                {{ $t(capabilityLabelKey(cap)) }}
-              </button>
-            </span>
-          </ConnectionsCatalogFacetHint>
-        </div>
-      </details>
-
-      <details
-        v-if="showMarketFacets"
-        class="catalog-filter-group"
-        :open="filterGroupsOpen.assetClass"
-        @toggle="setFilterGroupOpen('assetClass', $event)"
-      >
-        <summary class="catalog-filter-summary">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.asset_class.dot" />
-            <span class="truncate">{{ $t('connections.catalog.assetClass') }}</span>
-          </span>
-          <span class="flex items-center gap-1.5">
-            <span
-              v-if="selectedAssetClasses.length"
-              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
-            >{{ selectedAssetClasses.length }}</span>
-            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
-          </span>
-        </summary>
-        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
-          <ConnectionsCatalogFacetHint
-            v-for="ac in ASSET_CLASSES"
-            :key="ac.id"
-            :label="ac.name"
-            :description="$t(assetClassDescriptionKey(ac.id))"
-            :icon="ASSET_CLASS_ICONS[ac.id]"
-            :count="assetClassCounts[ac.id]"
-          >
-            <button
-              type="button"
-              :class="filterChipClass(selectedAssetClasses.includes(ac.id))"
-              @click="toggleAssetClass(ac.id)"
-            >
-              <UIcon
-                v-if="ASSET_CLASS_ICONS[ac.id]"
-                :name="ASSET_CLASS_ICONS[ac.id]"
-                class="size-3 shrink-0"
-              />
-              {{ ac.name }}
-            </button>
-          </ConnectionsCatalogFacetHint>
-        </div>
-      </details>
-
-      <details
-        v-if="showMarketFacets"
-        class="catalog-filter-group"
-        :open="filterGroupsOpen.instrumentType"
-        @toggle="setFilterGroupOpen('instrumentType', $event)"
-      >
-        <summary class="catalog-filter-summary">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.instrument_type.dot" />
-            <span class="truncate">{{ $t('connections.catalog.instrumentType') }}</span>
-          </span>
-          <span class="flex items-center gap-1.5">
-            <span
-              v-if="selectedInstrumentTypes.length"
-              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
-            >{{ selectedInstrumentTypes.length }}</span>
-            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
-          </span>
-        </summary>
-        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
-          <ConnectionsCatalogFacetHint
-            v-for="it in INSTRUMENT_TYPES"
-            :key="it.id"
-            :label="it.label"
-            :description="$t(instrumentTypeDescriptionKey(it.id))"
-            :icon="INSTRUMENT_TYPE_ICONS[it.id]"
-            :count="instrumentTypeCounts[it.id]"
-          >
-            <span
-              class="inline-flex"
-              :class="!validInstruments.has(it.id) ? 'cursor-not-allowed' : undefined"
-            >
-              <button
-                type="button"
-                :disabled="!validInstruments.has(it.id)"
-                :class="filterChipClass(selectedInstrumentTypes.includes(it.id))"
-                @click="toggleInstrumentType(it.id)"
-              >
-                <UIcon
-                  v-if="INSTRUMENT_TYPE_ICONS[it.id]"
-                  :name="INSTRUMENT_TYPE_ICONS[it.id]"
-                  class="size-3 shrink-0"
-                />
-                {{ it.label }}
-              </button>
-            </span>
-          </ConnectionsCatalogFacetHint>
-        </div>
-      </details>
-
-      <details
-        v-if="tabChains.length"
-        class="catalog-filter-group"
-        :open="filterGroupsOpen.chain"
-        @toggle="setFilterGroupOpen('chain', $event)"
-      >
-        <summary class="catalog-filter-summary">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.chain.dot" />
-            <span class="truncate">{{ $t('connections.catalog.chain') }}</span>
-          </span>
-          <span class="flex items-center gap-1.5">
-            <span
-              v-if="selectedChains.length"
-              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
-            >{{ selectedChains.length }}</span>
-            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
-          </span>
-        </summary>
-        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
-          <ConnectionsCatalogFacetHint
-            v-for="c in tabChains"
-            :key="c.id"
-            :label="$t(chainLabelKey(c.id))"
-            :description="$t(chainDescriptionKey(c.id))"
-            :icon="CHAIN_ICONS[c.id]"
-            :count="chainCounts[c.id]"
-          >
-            <span
-              class="inline-flex"
-              :class="!validChains.has(c.id) ? 'cursor-not-allowed' : undefined"
-            >
-              <button
-                type="button"
-                :disabled="!validChains.has(c.id)"
-                :class="filterChipClass(selectedChains.includes(c.id))"
-                @click="toggleChain(c.id)"
-              >
-                <UIcon
-                  v-if="CHAIN_ICONS[c.id]"
-                  :name="CHAIN_ICONS[c.id]"
-                  class="size-3 shrink-0"
-                />
-                {{ $t(chainLabelKey(c.id)) }}
-              </button>
-            </span>
-          </ConnectionsCatalogFacetHint>
-        </div>
-      </details>
-
-      <details
-        v-if="tabWalletTypes.length"
-        class="catalog-filter-group"
-        :open="filterGroupsOpen.walletType"
-        @toggle="setFilterGroupOpen('walletType', $event)"
-      >
-        <summary class="catalog-filter-summary">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.wallet_type.dot" />
-            <span class="truncate">{{ $t('connections.catalog.walletType') }}</span>
-          </span>
-          <span class="flex items-center gap-1.5">
-            <span
-              v-if="selectedWalletTypes.length"
-              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
-            >{{ selectedWalletTypes.length }}</span>
-            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
-          </span>
-        </summary>
-        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
-          <ConnectionsCatalogFacetHint
-            v-for="w in tabWalletTypes"
-            :key="w.id"
-            :label="$t(walletTypeLabelKey(w.id))"
-            :description="$t(walletTypeDescriptionKey(w.id))"
-            :icon="WALLET_TYPE_ICONS[w.id]"
-            :count="walletTypeCounts[w.id]"
-          >
-            <span
-              class="inline-flex"
-              :class="!validWalletTypes.has(w.id) ? 'cursor-not-allowed' : undefined"
-            >
-              <button
-                type="button"
-                :disabled="!validWalletTypes.has(w.id)"
-                :class="filterChipClass(selectedWalletTypes.includes(w.id))"
-                @click="toggleWalletType(w.id)"
-              >
-                <UIcon
-                  v-if="WALLET_TYPE_ICONS[w.id]"
-                  :name="WALLET_TYPE_ICONS[w.id]"
-                  class="size-3 shrink-0"
-                />
-                {{ $t(walletTypeLabelKey(w.id)) }}
-              </button>
-            </span>
-          </ConnectionsCatalogFacetHint>
-        </div>
-      </details>
-
-      <details
-        v-if="tabConnectivity.length"
-        class="catalog-filter-group"
-        :open="filterGroupsOpen.connectivity"
-        @toggle="setFilterGroupOpen('connectivity', $event)"
-      >
-        <summary class="catalog-filter-summary">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.connectivity.dot" />
-            <span class="truncate">{{ $t('connections.catalog.connectivity') }}</span>
-          </span>
-          <span class="flex items-center gap-1.5">
-            <span
-              v-if="selectedConnectivity.length"
-              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
-            >{{ selectedConnectivity.length }}</span>
-            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
-          </span>
-        </summary>
-        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
-          <ConnectionsCatalogFacetHint
-            v-for="c in tabConnectivity"
-            :key="c.id"
-            :label="$t(connectivityLabelKey(c.id))"
-            :description="$t(connectivityDescriptionKey(c.id))"
-            :icon="CONNECTIVITY_ICONS[c.id]"
-            :count="connectivityCounts[c.id]"
-          >
-            <span
-              class="inline-flex"
-              :class="!validConnectivity.has(c.id) ? 'cursor-not-allowed' : undefined"
-            >
-              <button
-                type="button"
-                :disabled="!validConnectivity.has(c.id)"
-                :class="filterChipClass(selectedConnectivity.includes(c.id))"
-                @click="toggleConnectivity(c.id)"
-              >
-                <UIcon
-                  v-if="CONNECTIVITY_ICONS[c.id]"
-                  :name="CONNECTIVITY_ICONS[c.id]"
-                  class="size-3 shrink-0"
-                />
-                {{ $t(connectivityLabelKey(c.id)) }}
-              </button>
-            </span>
-          </ConnectionsCatalogFacetHint>
-        </div>
-      </details>
-
-      <details
-        v-if="tabRegions.length"
-        class="catalog-filter-group"
-        :open="filterGroupsOpen.region"
-        @toggle="setFilterGroupOpen('region', $event)"
-      >
-        <summary class="catalog-filter-summary">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span class="size-1.5 shrink-0 rounded-full" :class="CATALOG_FACET_COLORS.region.dot" />
-            <span class="truncate">{{ $t('connections.catalog.region') }}</span>
-          </span>
-          <span class="flex items-center gap-1.5">
-            <span
-              v-if="selectedRegions.length"
-              class="rounded bg-primary/10 px-1 text-[10px] text-primary"
-            >{{ selectedRegions.length }}</span>
-            <UIcon name="i-lucide-chevron-down" class="catalog-filter-chevron size-3 text-dimmed" />
-          </span>
-        </summary>
-        <div class="flex flex-wrap gap-1 px-1 pb-1 pt-0.5">
-          <ConnectionsCatalogFacetHint
-            v-for="r in tabRegions"
-            :key="r.id"
-            :label="$t(regionLabelKey(r.id))"
-            :description="$t(regionDescriptionKey(r.id))"
-            :icon="REGION_ICONS[r.id]"
-            :count="regionCounts[r.id]"
-          >
-            <span
-              class="inline-flex"
-              :class="!validRegions.has(r.id) ? 'cursor-not-allowed' : undefined"
-            >
-              <button
-                type="button"
-                :disabled="!validRegions.has(r.id)"
-                :class="filterChipClass(selectedRegions.includes(r.id))"
-                @click="toggleRegion(r.id)"
-              >
-                <UIcon
-                  v-if="REGION_ICONS[r.id]"
-                  :name="REGION_ICONS[r.id]"
-                  class="size-3 shrink-0"
-                />
-                {{ $t(regionLabelKey(r.id)) }}
-              </button>
-            </span>
-          </ConnectionsCatalogFacetHint>
-        </div>
-      </details>
+      <template v-for="group in filterGroups" :key="group.key">
+        <ConnectionsCatalogFilterGroup
+          v-if="group.show"
+          :open="filterGroupsOpen[group.key]"
+          :dot="group.dot"
+          :title="group.title"
+          :selected="group.selected"
+          :options="group.options"
+          @toggle="setFilterGroupOpen(group.key, $event)"
+          @pick="group.pick"
+        />
+      </template>
       </div>
     </details>
 
@@ -1247,7 +918,7 @@ function filterChipClass(active: boolean) {
   background-color: color-mix(in oklch, var(--ui-bg-elevated, var(--ui-bg)) 40%, transparent);
 }
 
-.catalog-filter-summary {
+.catalog-filter-group :deep(.catalog-filter-summary) {
   display: flex;
   min-height: 1.75rem;
   cursor: pointer;
@@ -1261,19 +932,19 @@ function filterChipClass(active: boolean) {
   color: var(--ui-text-muted);
 }
 
-.catalog-filter-summary::-webkit-details-marker {
+.catalog-filter-group :deep(.catalog-filter-summary::-webkit-details-marker) {
   display: none;
 }
 
-.catalog-filter-summary:hover {
+.catalog-filter-group :deep(.catalog-filter-summary:hover) {
   color: var(--ui-text);
 }
 
-.catalog-filter-chevron {
+.catalog-filter-group :deep(.catalog-filter-chevron) {
   transition: transform 0.16s ease;
 }
 
-.catalog-filter-group[open] .catalog-filter-chevron {
+.catalog-filter-group[open] :deep(.catalog-filter-chevron) {
   transform: rotate(180deg);
 }
 
