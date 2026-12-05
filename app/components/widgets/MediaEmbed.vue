@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EmbeddedMedia, WebEmbedBlock } from '~/widgets/embedMedia'
-import { youtubeWatchUrl } from '~/widgets/embedMedia'
 import { isPlanRefusal, postEmbedJson } from '~/widgets/webEmbedRoutes'
 import {
   groupOf,
@@ -16,6 +15,8 @@ import type { CloudBrowserPage } from '~/composables/widgets/useCloudBrowser'
 import { finderEntries } from '~/widgets/widgetFinder'
 import { hostOf, isKnownBlocked, rememberHostVerdict, type HostVerdict } from '~/widgets/knownBlockedSites'
 import { notify } from '~/utils/notify'
+import { useHlsVideo } from '~/composables/widgets/useHlsVideo'
+import { useYoutubePlayability } from '~/composables/widgets/useYoutubePlayability'
 
 const props = defineProps<{
   media: EmbeddedMedia
@@ -72,19 +73,6 @@ const localBlock = ref<WebEmbedBlock | null>(null)
 const embedFrameEl = ref<HTMLIFrameElement | null>(null)
 /** The cloud browser's live view. */
 const remoteFrameEl = ref<HTMLIFrameElement | null>(null)
-const youtubeErrorCode = ref<number | null>(null)
-/** Bumped to force a fresh iframe when the viewer retries a refused video. */
-const youtubeAttempt = ref(0)
-const directVideoEl = ref<HTMLVideoElement | null>(null)
-const videoError = ref('')
-const videoLoading = ref(false)
-/** Set once a load has fallen back to the server relay — so a second fatal error
- *  is reported as a real failure instead of retried forever. */
-const videoUsingRelay = ref(false)
-// Type-only import: hls.js itself is loaded dynamically (see setupDirectVideo), so
-// it never lands in the initial bundle for widgets that don't embed HLS video.
-type HlsInstance = import('hls.js').default
-let hlsPlayer: HlsInstance | null = null
 const webZoom = ref(1)
 const embedSize = ref({ width: 960, height: 640 })
 let checkSeq = 0
@@ -228,179 +216,17 @@ async function checkWebBlock(): Promise<void> {
     console.warn('[nexow] web embed component preflight failed', err)
   }
 }
-const HLS_CONTENT_TYPE = 'application/vnd.apple.mpegurl'
-const isDirectHls = computed(() => props.media.kind === 'video' && props.media.contentType === HLS_CONTENT_TYPE)
+// A direct video: plain files play off <source>; HLS needs hls.js (see useHlsVideo).
+const {
+  directVideoEl, videoError, videoLoading, videoUsingRelay, isDirectHls,
+  setupDirectVideo, teardownDirectVideo, retryDirectVideo
+} = useHlsVideo(() => props.media, (key) => t(key))
 
-/** Route an HLS URL through the server relay (see server/utils/hlsRelay.ts) —
- *  the "ask our server for help" fallback for a stream whose CORS policy blocks
- *  the browser from reaching it directly. */
-function relayVideoUrl(url: string): string {
-  return `/api/connections/video-relay?u=${encodeURIComponent(url)}`
-}
-
-function teardownDirectVideo(): void {
-  hlsPlayer?.destroy()
-  hlsPlayer = null
-  if (directVideoEl.value) {
-    directVideoEl.value.removeAttribute('src')
-    directVideoEl.value.load()
-  }
-}
-
-/**
- * Mount an HLS (.m3u8) stream into `directVideoEl`. Safari plays HLS natively off
- * a plain `src`; every other engine has no native HLS support at all, so this is
- * what actually makes a live camera/TV stream play there instead of silently
- * spinning forever (see the codegen VIDEO/EMBEDDED MEDIA prompt sections — this
- * is the host-level ctx.embed.media() path, unrestricted by the widget sandbox's
- * CSP, which is why the fix belongs here and not inside the sandbox).
- *
- * `viaRelay` is the "ask our server for help" fallback: a fatal hls.js load error
- * (most commonly the upstream's CORS policy not allowing this origin) retries
- * ONCE through the server relay, which fetches server-to-server and rewrites the
- * manifest so CORS no longer applies. A second fatal error is reported for real.
- */
-async function setupDirectVideo(viaRelay = false): Promise<void> {
-  const media = props.media
-  if (media.kind !== 'video') return
-  teardownDirectVideo()
-  videoError.value = ''
-  videoUsingRelay.value = viaRelay
-  const el = directVideoEl.value
-  if (!el) return
-  if (media.contentType !== HLS_CONTENT_TYPE) {
-    // Plain MP4/WebM/Ogg — the <source> element in the template handles this
-    // natively, no JS needed.
-    return
-  }
-  const sourceUrl = viaRelay ? relayVideoUrl(media.url) : media.url
-  if (el.canPlayType(HLS_CONTENT_TYPE)) {
-    // Safari (and any engine with genuine native HLS support) — a plain src does
-    // everything hls.js would, without the extra ~150KB dependency.
-    el.src = sourceUrl
-    return
-  }
-  videoLoading.value = true
-  try {
-    const { default: Hls } = await import('hls.js')
-    if (!Hls.isSupported()) {
-      videoError.value = t('widget.video.unsupported')
-      return
-    }
-    // Re-check: the embed may have moved on (media changed, component unmounted)
-    // while the dynamic import was in flight.
-    if (props.media !== media || directVideoEl.value !== el) return
-    const hls = new Hls()
-    hlsPlayer = hls
-    hls.on(Hls.Events.ERROR, (_event, data) => {
-      if (!data.fatal) return
-      if (!viaRelay) {
-        // First failure — most often CORS. Ask the server for help once before
-        // giving up.
-        void setupDirectVideo(true)
-        return
-      }
-      videoError.value = t('widget.video.failed')
-      hls.destroy()
-      hlsPlayer = null
-    })
-    hls.loadSource(sourceUrl)
-    hls.attachMedia(el)
-  } catch (err) {
-    videoError.value = errorText(err) || t('widget.video.failed')
-  } finally {
-    videoLoading.value = false
-  }
-}
-
-function retryDirectVideo(): void {
-  void setupDirectVideo(false)
-}
-
-// --- YouTube playability ------------------------------------------------------
-//
-// A cross-origin iframe tells the host nothing about what it is showing, so a
-// dead video used to render as YouTube's own black "Video unavailable" card:
-// no explanation, no way out, and identical to a bug in our embed pipeline.
-//
-// YouTube's IFrame API is a postMessage channel, and it is enough on its own —
-// send the player a `listening` handshake and it answers with its events,
-// `onError` among them. Loading YouTube's iframe_api script would do the same,
-// but this way nothing third-party executes on our origin, and unlike a
-// server-side preflight the check runs in the viewer's own browser with their
-// own session, where the answer is the one they will actually get.
-
-const YOUTUBE_ORIGIN_RE = /^https:\/\/([\w-]+\.)*youtube(-nocookie)?\.com$/
-const YOUTUBE_HANDSHAKE_INTERVAL = 400
-const YOUTUBE_HANDSHAKE_TIMEOUT = 10000
-
-const isYoutubeEmbed = computed(() => props.media.kind === 'iframe' && props.media.provider === 'youtube')
-
-/**
- * The src actually given to the iframe. YouTube needs `enablejsapi` plus our
- * `origin` before it will talk back; every other provider gets its URL
- * untouched. `media.url` stays the canonical one — it is what the widgets panel
- * records and what "open original" points at.
- */
-const iframeSrc = computed(() => {
-  if (props.media.kind !== 'iframe') return ''
-  if (!isYoutubeEmbed.value || typeof window === 'undefined') return props.media.url
-  const url = new URL(props.media.url)
-  url.searchParams.set('enablejsapi', '1')
-  url.searchParams.set('origin', window.location.origin)
-  return url.toString()
-})
-
-const youtubeFallbackUrl = computed(() =>
-  isYoutubeEmbed.value ? youtubeWatchUrl(props.media.url) : null
-)
-
-/** YouTube's documented onError codes. 101 and 150 are the same refusal and
- *  cover the stale-live-stream case that started all this: a broadcast that has
- *  ended, whose recording the owner never published. */
-const youtubeErrorText = computed(() => {
-  switch (youtubeErrorCode.value) {
-    case null: return ''
-    case 2: return t('widget.web.youtube.badId')
-    case 5: return t('widget.web.youtube.playerFailed')
-    case 100: return t('widget.web.youtube.gone')
-    case 101:
-    case 150: return t('widget.web.youtube.notEmbeddable')
-    default: return t('widget.web.youtube.unknown')
-  }
-})
-
-let youtubeHandshakeTimer: ReturnType<typeof setInterval> | null = null
-let youtubeHandshakeStopper: ReturnType<typeof setTimeout> | null = null
-
-function stopYoutubeHandshake(): void {
-  if (youtubeHandshakeTimer) clearInterval(youtubeHandshakeTimer)
-  if (youtubeHandshakeStopper) clearTimeout(youtubeHandshakeStopper)
-  youtubeHandshakeTimer = null
-  youtubeHandshakeStopper = null
-}
-
-function sendYoutubeHandshake(): void {
-  const frame = embedFrameEl.value?.contentWindow
-  if (!frame) return
-  frame.postMessage(
-    JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
-    new URL(props.media.url).origin
-  )
-}
-
-/** Called on the iframe's load event: the player only answers a handshake once
- *  its document is up, and it may need a few tries before it is listening. */
-function watchYoutubeFrame(): void {
-  stopYoutubeHandshake()
-  if (!isYoutubeEmbed.value || typeof window === 'undefined') return
-  sendYoutubeHandshake()
-  youtubeHandshakeTimer = setInterval(sendYoutubeHandshake, YOUTUBE_HANDSHAKE_INTERVAL)
-  // The player answers within a second or two when it is going to answer at
-  // all; past that it is either happy or mute, and either way there is nothing
-  // left to ask.
-  youtubeHandshakeStopper = setTimeout(stopYoutubeHandshake, YOUTUBE_HANDSHAKE_TIMEOUT)
-}
+// YouTube embeds report a dead video through postMessage (see useYoutubePlayability).
+const {
+  youtubeErrorCode, youtubeAttempt, isYoutubeEmbed, iframeSrc, youtubeFallbackUrl, youtubeErrorText,
+  stopYoutubeHandshake, watchYoutubeFrame, onYoutubeMessage, retryYoutube
+} = useYoutubePlayability(() => props.media, embedFrameEl, (key) => t(key))
 
 /** When the live view last reopened itself after a disconnect — at most once a minute,
  *  so a session that dies on arrival lands on Try again instead of a loop. */
@@ -518,24 +344,7 @@ function onFrameMessage(event: MessageEvent): void {
     void onRemoteDisconnected()
     return
   }
-  const frame = embedFrameEl.value
-  if (!frame || event.source !== frame.contentWindow) return
-  if (!YOUTUBE_ORIGIN_RE.test(event.origin)) return
-  let payload: { event?: string, info?: unknown }
-  try {
-    payload = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
-  } catch {
-    return
-  }
-  if (payload?.event === 'onReady') stopYoutubeHandshake()
-  // onError arrives just after onReady — the player initialises and only then
-  // reports that it has nothing to play.
-  if (payload?.event === 'onError') youtubeErrorCode.value = Number(payload.info)
-}
-
-function retryYoutube(): void {
-  youtubeErrorCode.value = null
-  youtubeAttempt.value++
+  onYoutubeMessage(event)
 }
 
 function clampDimension(value: number, min: number, max: number): number {
