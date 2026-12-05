@@ -66,7 +66,7 @@ onBeforeUnmount(stopScan)
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="t('native.scan.title')" :description="t('native.scan.hint')">
+  <UiModal v-model:open="open" :title="t('native.scan.title')" :description="t('native.scan.hint')">
     <template #body>
       <div class="flex flex-col gap-3">
         <p v-if="!scannerSupported" class="text-xs text-muted">
@@ -112,5 +112,5 @@ onBeforeUnmount(stopScan)
         </template>
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>

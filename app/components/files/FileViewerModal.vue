@@ -23,7 +23,7 @@ const open = computed({
 </script>
 
 <template>
-  <UModal
+  <UiModal
     v-model:open="open"
     fullscreen
     :title="props.pointer.name"
@@ -41,5 +41,5 @@ const open = computed({
         @saved="emit('saved', $event)"
       />
     </template>
-  </UModal>
+  </UiModal>
 </template>

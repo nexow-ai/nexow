@@ -68,7 +68,7 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <UModal :open="open" :title="t('phones.close.title')" :description="body" @update:open="emit('update:open', $event)">
+  <UiModal :open="open" :title="t('phones.close.title')" :description="body" @update:open="emit('update:open', $event)">
     <template #body>
       <p v-if="error" class="mb-2 text-xs text-error">{{ error }}</p>
       <p v-if="confirming" class="mb-2 rounded-md bg-error/10 px-2.5 py-1.5 text-xs text-error" data-phone-delete-confirm>
@@ -82,5 +82,5 @@ async function remove(): Promise<void> {
         <UButton v-if="!gone" color="primary" size="sm" :disabled="busy" @click="keep">{{ t('phones.close.keep') }}</UButton>
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>
