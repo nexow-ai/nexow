@@ -24,7 +24,7 @@ import { cloudBrowserFor, liveByGroup, pendingJoin } from '~/widgets/cloudBrowse
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
 import { resolveMediaEmbed } from '~/widgets/embedMedia'
-import { setPremiumTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 import { resetKnownBlockedSitesForTests } from '~/widgets/knownBlockedSites'
 
 const authMock = vi.hoisted(() => ({

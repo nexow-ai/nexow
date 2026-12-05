@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import PreviewStage from '~/components/themes/PreviewStage.vue'
 import { useAppearance, __resetAppearanceApplyLayer } from '~/composables/settings/useAppearance'
-import { setPremiumTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 
 // The stage's whole value rests on ONE property: it wears the same classes the
 // app wears, so the stylesheet the apply layer emitted paints it identically. A

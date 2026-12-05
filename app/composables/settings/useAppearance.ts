@@ -22,7 +22,8 @@ import { computed, useAppConfig, useColorMode, useState, watch, watchEffect } fr
 import { rampFromHex, rampFromGradient, rgbHueRamp, hexToChromaHue, neutralRampFromHex, isHex, SHADES } from '~/utils/appearance/colorRamp'
 import { profilePageThemeOverride, resolveProfileThemePrefs, profileSurfacePrefs } from '~/utils/profile/theme'
 import { MAX_THEMES, type UserTheme } from '~/themes/contract'
-import { premiumTier, meetsTier, type AppearanceTier } from '~/billing/entitlements'
+import { meetsTier, type AppearanceTier } from '~/billing/entitlements'
+import { premiumTier } from '~/billing/premiumTier'
 import {
   THEME_COLOR_DOMAINS, COLOR_DOMAIN_KEYS, domainFieldKeys, emptyDomain,
   type ColorDomainKey, type ThemeDomainField

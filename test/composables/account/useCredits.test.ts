@@ -14,12 +14,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useCredits } from '~/composables/account/useCredits'
-import {
-  PREMIUM_TIER_CACHE_KEY,
-  PREMIUM_UI_CACHE_KEY,
-  premiumTier,
-  premiumUi
-} from '~/billing/entitlements'
+import { PREMIUM_TIER_CACHE_KEY, PREMIUM_UI_CACHE_KEY, premiumTier, premiumUi } from '~/billing/premiumTier'
 
 interface BalanceBody {
   balance?: number
