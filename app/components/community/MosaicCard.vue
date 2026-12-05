@@ -23,6 +23,7 @@ import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfileP
 import { useCommunityLive } from '~/composables/community/useCommunityLive'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 import { firstFrameSrc, mediaPosterUrl } from '~/utils/community/postVideoPoster'
+import { formatDuration } from '~/utils/community/dmMedia'
 
 const props = withDefaults(defineProps<{
   item: CommunityFeedItem
@@ -122,11 +123,6 @@ function onVideoMeta(event: Event) {
   const video = event.target as HTMLVideoElement
   if (Number.isFinite(video.duration) && video.duration > 0) duration.value = video.duration
   noteSize(video.videoWidth, video.videoHeight)
-}
-
-function formatDuration(seconds: number): string {
-  const s = Math.round(seconds)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
 const videoEl = ref<HTMLVideoElement | null>(null)
