@@ -80,6 +80,8 @@ beforeAll(async () => {
   routes.pause = (await import('~~/server/api/widgets/apps/pause.post')).default as Handler
   routes.data = (await import('~~/server/api/widgets/apps/data.post')).default as Handler
   routes.status = (await import('~~/server/api/widgets/apps/status.get')).default as Handler
+  routes.agents = (await import('~~/server/api/widgets/apps/agents.post')).default as Handler
+  routes.approve = (await import('~~/server/api/widgets/apps/approve.post')).default as Handler
 })
 afterAll(() => {
   if (PREV.secrets === undefined) delete process.env.NUXT_SECRETS_KEY
@@ -138,7 +140,7 @@ beforeEach(async () => {
 })
 
 describe('authentication', () => {
-  it.each(['deploy', 'undeploy', 'call', 'resolve', 'me', 'join', 'members', 'secrets', 'runJob', 'pause', 'data', 'status'])('%s answers 401 signed out, before any query', async (name) => {
+  it.each(['deploy', 'undeploy', 'call', 'resolve', 'me', 'join', 'members', 'secrets', 'runJob', 'pause', 'data', 'status', 'agents', 'approve'])('%s answers 401 signed out, before any query', async (name) => {
     auth.user = null
     const r = await call(name, { lineageId: 'lin-1', widgetId: 'w1' }, { lineageId: 'lin-1' })
     expect(r.status).toBe(401)
@@ -414,5 +416,35 @@ describe('me / join / members', () => {
     auth.user = 'bob'
     expect((await call('members', { lineageId: 'lin-1', op: 'setRole', userId: 'alice', role: 'member' })).status).toBe(403)
     expect(rowsIn(db, 'widget_app_members')[0]).toMatchObject({ user_id: 'alice', role: 'owner', status: 'active' })
+  })
+})
+
+describe('approve / agents', () => {
+  const HELD = { ...MANIFEST, api: { ...MANIFEST.api, admin: { method: 'POST', auth: 'owner' } }, heldRoutes: { admin: 'public' }, agents: { scout: {} } }
+
+  it('approve is deployer-only: another account changes nothing', async () => {
+    dep({ manifest: HELD })
+    rowsIn(db, 'widget_app_jobs').push({ deployment_id: 'dep-1', name: 'poll', enabled: false, pause_reason: 'approval' })
+    auth.user = 'bob'
+    expect((await call('approve', { lineageId: 'lin-1' })).status).toBe(404)
+    expect(rowsIn(db, 'widget_app_deployments')[0]!.manifest).toEqual(HELD)
+    expect(rowsIn(db, 'widget_app_jobs')[0]).toMatchObject({ enabled: false, pause_reason: 'approval' })
+
+    auth.user = 'alice'
+    expect((await call('approve', { lineageId: 'lin-1' })).body).toEqual({ ok: true })
+    expect(rowsIn(db, 'widget_app_deployments')[0]!.manifest).toMatchObject({ api: { admin: { auth: 'public' } } })
+    expect(rowsIn(db, 'widget_app_deployments')[0]!.manifest).not.toHaveProperty('heldRoutes')
+    expect(rowsIn(db, 'widget_app_jobs')[0]).toMatchObject({ enabled: true, pause_reason: null })
+  })
+
+  it('agents refuses a non-deployer, a bad or undeclared agent and an unknown op', async () => {
+    dep({ manifest: HELD })
+    auth.user = 'bob'
+    expect((await call('agents', { lineageId: 'lin-1', agent: 'scout', op: 'run' })).status).toBe(404)
+    auth.user = 'alice'
+    expect((await call('agents', { lineageId: 'lin-1', agent: '../scout', op: 'run' })).status).toBe(400)
+    expect((await call('agents', { lineageId: 'lin-1', agent: 'ghost', op: 'run' })).status).toBe(404)
+    expect((await call('agents', { lineageId: 'lin-1', agent: 'scout', op: 'drop' })).status).toBe(400)
+    expect(engine.requests).toHaveLength(0)
   })
 })
