@@ -15,21 +15,10 @@
 // docs/browser-direct-connectors.md): there is no public host to call.
 
 import { Agent } from 'undici'
+import { isLoopbackHost } from './net/privateHost'
 
 /** Shared dispatcher that tolerates the gateway's self-signed localhost cert. */
 export const ibGatewayAgent = new Agent({ connect: { rejectUnauthorized: false } })
-
-/** True for hosts that resolve to the local machine — the only place a user's IB
- *  Client Portal Gateway can run. Anything else is rejected so the proxy can't be
- *  pointed at arbitrary internal services. */
-export function isLoopbackHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '') // strip IPv6 brackets
-  if (h === 'localhost' || h.endsWith('.localhost')) return true
-  if (h === '::1' || h === '0.0.0.0') return true
-  if (h === '127.0.0.1') return true
-  // Any 127.x.x.x address is loopback.
-  return /^127(\.\d{1,3}){3}$/.test(h)
-}
 
 /** Validate + normalize a user-supplied gateway base URL. Returns the trimmed base
  *  (no trailing slash) or throws a human-readable Error. */

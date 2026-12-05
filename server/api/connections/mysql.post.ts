@@ -26,6 +26,7 @@ import {
   parseMysqlPort,
   type MysqlFieldLike
 } from '../../utils/mysql'
+import { isRefusedDbHost, PRIVATE_DB_HOST_MESSAGE } from '../../utils/net/privateHost'
 
 interface MysqlProxyBody {
   host?: string
@@ -55,6 +56,7 @@ export default defineEventHandler(async (event) => {
   const password = body?.password ?? ''
 
   if (!host) throw createError({ statusCode: 400, statusMessage: 'MySQL host is required' })
+  if (isRefusedDbHost(host)) throw createError({ statusCode: 400, statusMessage: PRIVATE_DB_HOST_MESSAGE })
   if (!database) throw createError({ statusCode: 400, statusMessage: 'MySQL database is required' })
   if (!sql) throw createError({ statusCode: 400, statusMessage: 'A SQL query is required' })
   if (!isReadOnlyMysqlSql(sql)) {

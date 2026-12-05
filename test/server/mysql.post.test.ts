@@ -61,7 +61,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 const validBody = (over: Record<string, unknown> = {}) => ({
-  host: 'localhost',
+  host: 'db.example.com',
   port: '3306',
   database: 'mydb',
   user: 'reader',
@@ -107,6 +107,14 @@ describe('POST /api/connections/mysql', () => {
     const res = (await handler(fakeEvent())) as { rowCount: number; rows: unknown[] }
     expect(res.rowCount).toBe(2)
     expect(res.rows).toHaveLength(2)
+  })
+
+  it('refuses a private or local host before connecting (our own network in production)', async () => {
+    for (const host of [{ host: 'localhost' }, { host: '127.0.0.1' }, { host: '192.168.1.10' }, { host: 'db.internal' }]) {
+      bodyToReturn = validBody(host)
+      await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400, statusMessage: expect.stringContaining('not reachable') })
+    }
+    expect(createConnectionMock).not.toHaveBeenCalled()
   })
 
   it('rejects a missing host / database / sql with 400 and never connects', async () => {

@@ -102,7 +102,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 const validBody = (over: Record<string, unknown> = {}) => ({
-  uri: 'mongodb://localhost:27017',
+  uri: 'mongodb://db.example.com:27017',
   database: 'mkt',
   command: '{"collection":"trades","op":"find","filter":{"sym":"BTCUSD"},"limit":100}',
   ...over
@@ -124,7 +124,7 @@ describe('POST /api/connections/mongodb', () => {
       ],
       rowCount: 2
     })
-    expect(getLastUri()).toBe('mongodb://localhost:27017')
+    expect(getLastUri()).toBe('mongodb://db.example.com:27017')
     expect(getLastDbName()).toBe('mkt')
     expect(getLastOptions()!.serverSelectionTimeoutMS).toBeGreaterThan(0)
     const [filter, opts] = findMock.mock.calls[0] as unknown as [Record<string, unknown>, Record<string, unknown>]
@@ -178,6 +178,14 @@ describe('POST /api/connections/mongodb', () => {
     }
     expect(MongoClientMock).not.toHaveBeenCalled()
     expect(connectMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses a private or local host before connecting (our own network in production)', async () => {
+    for (const host of [{ uri: 'mongodb://localhost:27017' }, { uri: 'mongodb://u:p@db.example.com:27017,10.0.0.7:27017/x' }, { uri: 'mongodb://[::1]:27017' }, { uri: 'mongodb+srv://cluster.internal' }]) {
+      bodyToReturn = validBody(host)
+      await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400, statusMessage: expect.stringContaining('not reachable') })
+    }
+    expect(MongoClientMock).not.toHaveBeenCalled()
   })
 
   it('clamps the command limit by the body limit (host clamp wins when tighter)', async () => {

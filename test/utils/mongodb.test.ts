@@ -16,7 +16,8 @@ import {
   mapMongoRows,
   mongoError,
   mongoUri,
-  parseMongoCommand
+  parseMongoCommand,
+  mongoUriHosts
 } from '~~/server/utils/mongodb'
 import { mongodb } from '~/connections/providers/mongodb'
 
@@ -223,5 +224,16 @@ describe('mongodb adapter transport', () => {
 
   it('query() rejects when the venue is not connected', () => {
     expect(() => mongodb.query!({ sql: '{"op":"ping"}' }, null)).toThrow(/connect/i)
+  })
+})
+
+describe('mongoUriHosts', () => {
+  it.each([
+    ['mongodb://localhost:27017', ['localhost']],
+    ['mongodb+srv://u:p@cluster0.abc.mongodb.net/db?retryWrites=true', ['cluster0.abc.mongodb.net']],
+    ['mongodb://u:p%40x@h1:27017,h2,[::1]:27018/db', ['h1', 'h2', '[::1]']],
+    ['mongodb://db.example.com', ['db.example.com']]
+  ])('%s → %j', (uri, hosts) => {
+    expect(mongoUriHosts(uri)).toEqual(hosts)
   })
 })

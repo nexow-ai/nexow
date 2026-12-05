@@ -13,6 +13,7 @@
 
 import { Client } from 'pg'
 import { PG_MAX_ROWS, isReadOnlyPgSql, mapPgResult, parsePgPort, pgError, pgSslConfig } from '../../utils/postgres'
+import { isRefusedDbHost, PRIVATE_DB_HOST_MESSAGE } from '../../utils/net/privateHost'
 
 interface PostgresProxyBody {
   host?: string
@@ -40,6 +41,7 @@ export default defineEventHandler(async (event) => {
   const password = body?.password ?? ''
 
   if (!host) throw createError({ statusCode: 400, statusMessage: 'PostgreSQL host is required' })
+  if (isRefusedDbHost(host)) throw createError({ statusCode: 400, statusMessage: PRIVATE_DB_HOST_MESSAGE })
   if (!database) throw createError({ statusCode: 400, statusMessage: 'PostgreSQL database is required' })
   if (!sql) throw createError({ statusCode: 400, statusMessage: 'A SQL query is required' })
   if (!isReadOnlyPgSql(sql)) {
