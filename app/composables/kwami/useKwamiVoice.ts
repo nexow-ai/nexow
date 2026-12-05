@@ -31,14 +31,15 @@ import { useKwamiVoiceSettings } from '~/composables/kwami/useKwamiVoiceSettings
 import { isCloudMode } from '~/sync/mode'
 import { notify } from '~/utils/notify'
 import type { CopilotEvent, CopilotMessage } from '~/copilot/copilotTypes'
-import { browserSpeechSupport, openBrowserConnection, openRealtimeConnection, type VoiceConnection, type VoiceConnectionHandlers } from '~/kwami/voice/connections'
+import { browserSpeechSupport, openBrowserConnection, openRealtimeConnection, withElevenMouth, type VoiceConnection, type VoiceConnectionHandlers } from '~/kwami/voice/connections'
 import { pickVoiceEngine, type VoiceEngineId } from '~/kwami/voice/engines'
 import { realtimeSessionConfig, speechLanguage } from '~/kwami/voice/realtime'
 import { soulAddendum, soulTtsStyle } from '~/kwami/voice/soul'
 import { createSpeechChunker, textDelta, type SpeechChunker } from '~/kwami/voice/speech'
 import { INITIAL_VOICE_STATE, voicePhase, voiceReducer, type VoiceAction, type VoiceErrorCode, type VoiceState } from '~/kwami/voice/voiceMachine'
 import { pushTiming, summarizeTimings, turnTiming, type VoiceTurnMarks, type VoiceTurnTiming } from '~/kwami/voice/voiceMetrics'
-import { sanitizeVoiceSettings, ttsInstructions, voiceBcp47, VOICE_QUICK_MODEL, type KwamiVoiceSettings } from '~/kwami/voice/voiceSettings'
+import { DEFAULT_VOICE_SETTINGS, sanitizeVoiceSettings, ttsInstructions, voiceBcp47, VOICE_QUICK_MODEL, type KwamiVoiceSettings } from '~/kwami/voice/voiceSettings'
+import { isElevenVoice, isOpenAiVoice } from '~/kwami/voice/voicePersonas'
 import { overallLevel } from '~/kwami/voice/bandLevels'
 import { matchIntent } from '~/kwami/voice/voiceIntents'
 import { acceptsAnswer, matchAnswer, isConfirmationRevision, readBack, voiceConfirmLocale, type ReadBackRequest } from '~/kwami/voice/voiceConfirm'
@@ -775,24 +776,36 @@ export function useKwamiVoice() {
       if (pick.engine === 'browser') {
         conn = openBrowserConnection({ lang: voiceBcp47(s.language, locale.value), voiceURI: s.browserVoice, speed: s.speed, handlers })
       } else {
-        mic = await openMic()
-        micStream.value = mic
-        attachMeter(mic, 'mic')
+        const micNow = (mic = await openMic())
+        micStream.value = micNow
+        attachMeter(micNow, 'mic')
         const delivery = ttsInstructions(s, soulTtsStyle(s.soul))
         // The app's language is the voice's default accent ('auto' still reads each text
         // in its own language's accent).
         const uiLanguage = speechLanguage(locale.value.slice(0, 2).toLowerCase())
-        const voiceOpts = { voice: s.voice, speed: s.speed, delivery, language: s.language, ...(uiLanguage ? { uiLanguage } : {}), mode: s.mode }
+        // An ElevenLabs voice is a platform mouth: the realtime session (the ears, and the
+        // mouth on a private key) gets the default voice.
+        const realtimeVoice = isOpenAiVoice(s.voice) ? s.voice : DEFAULT_VOICE_SETTINGS.voice
+        const voiceOpts = { voice: realtimeVoice, speed: s.speed, delivery, language: s.language, ...(uiLanguage ? { uiLanguage } : {}), mode: s.mode }
         if (pick.engine === 'platform') {
-          sessionId = uid()
+          const sid = (sessionId = uid())
           const minted = await $fetch<{ value: string, prepaidMinutes: number }>('/api/copilot/voice/session', {
             method: 'POST',
-            body: { sessionId, ...voiceOpts }
+            body: { sessionId: sid, ...voiceOpts }
           })
-          conn = await openRealtimeConnection({ token: minted.value, mic, handlers, engine: 'platform' })
+          const openEars = (h: VoiceConnectionHandlers) => openRealtimeConnection({ token: minted.value, mic: micNow, handlers: h, engine: 'platform' })
+          conn = isElevenVoice(s.voice)
+            ? await withElevenMouth(openEars, {
+                voice: s.voice,
+                speed: s.speed,
+                handlers,
+                speakChunk: (chunk, signal) =>
+                  $fetch<Blob>('/api/copilot/voice/speak', { method: 'POST', body: { sessionId: sid, ...chunk, language: s.language }, signal, responseType: 'blob' })
+              })
+            : await openEars(handlers)
           startTicks(minted.prepaidMinutes)
         } else {
-          conn = await openRealtimeConnection({ token: userKey, session: realtimeSessionConfig(voiceOpts), mic, handlers, engine: 'openai-direct' })
+          conn = await openRealtimeConnection({ token: userKey, session: realtimeSessionConfig(voiceOpts), mic: micNow, handlers, engine: 'openai-direct' })
         }
       }
       engine.value = pick.engine
