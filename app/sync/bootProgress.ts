@@ -39,15 +39,8 @@ const STAGES: Record<BootStage, { from: number, to: number }> = {
   widgets: { from: 72, to: 98 }
 }
 
-/** What the splash may be told to print under the bar (localized there). */
-export interface BootStatus {
-  key: 'widgets'
-  done: number
-  total: number
-}
-
 interface SplashWindow extends Window {
-  nexowSplashProgress?: (value: number, ceiling?: number, status?: BootStatus | null) => void
+  nexowSplashProgress?: (value: number, ceiling?: number) => void
   nexowSplashQuiet?: () => void
 }
 
@@ -123,7 +116,7 @@ function splash(): SplashWindow | null {
  * ceiling handed to the splash is the stage's own end, so the idle creep between two
  * reports can approach the next phase but never enter it.
  */
-export function bootStage(stage: BootStage, fraction = 0, status?: BootStatus | null): void {
+export function bootStage(stage: BootStage, fraction = 0): void {
   // A phase report is proof the boot is alive, even when the bar itself cannot
   // move (a retry re-entering an earlier phase). The splash's hang clock reads it.
   touchBootActivity()
@@ -132,7 +125,7 @@ export function bootStage(stage: BootStage, fraction = 0, status?: BootStatus | 
   const f = fraction > 1 ? 1 : fraction < 0 ? 0 : fraction
   const value = span.from + (span.to - span.from) * f
   if (value > _reported) _reported = value
-  splash()?.nexowSplashProgress?.(_reported, span.to, status ?? null)
+  splash()?.nexowSplashProgress?.(_reported, span.to)
 }
 
 /** Stop the splash's decorative canvas loop: everything left in the boot is

@@ -19,7 +19,7 @@ import {
   __resetBootProgress
 } from '~/sync/bootProgress'
 
-type Report = [value: number, ceiling: number | undefined, status: unknown]
+type Report = [value: number, ceiling: number | undefined]
 
 const reports: Report[] = []
 const quiet = vi.fn()
@@ -29,8 +29,8 @@ beforeEach(() => {
   quiet.mockClear()
   __resetBootProgress()
   Object.assign(window, {
-    nexowSplashProgress: (value: number, ceiling?: number, status?: unknown) => {
-      reports.push([value, ceiling, status])
+    nexowSplashProgress: (value: number, ceiling?: number) => {
+      reports.push([value, ceiling])
     },
     nexowSplashQuiet: quiet
   })
@@ -69,11 +69,6 @@ describe('boot progress', () => {
     resetBootProgress()
     bootStage('widgets', -1)
     expect(last()[0]).toBe(72)
-  })
-
-  it('passes a real step through for the splash to print', () => {
-    bootStage('widgets', 0.25, { key: 'widgets', done: 3, total: 12 })
-    expect(last()[2]).toEqual({ key: 'widgets', done: 3, total: 12 })
   })
 
   it('measures hydration against what the last boot actually cost', () => {
