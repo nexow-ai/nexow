@@ -45,8 +45,8 @@
       <span></span><span></span><span></span>
     </div>
     <div class="nexow-splash__percent" aria-hidden="true">0%</div>
-    <!-- Rotating boot-status line: one plausible step first, then a shuffled
-         mix of real work and deadpan filler (see STATUS_LINES below). -->
+    <!-- Rotating boot-status line: a shuffled mix of deadpan filler, random from
+         the first line on (see STATUS_LINES below). -->
     <div class="nexow-splash__status" aria-hidden="true"></div>
   </div>
   <!-- First-run cookie consent (browser-only SPA shell). Fixed under the loader cluster;
@@ -1225,12 +1225,11 @@
     }
 
     // ── Rotating status line ──────────────────────────────────────────────────
-    // The first line is always the plausible one; the rest shuffle each boot so
-    // the deadpan filler lands in a different order every time. Purely cosmetic:
+    // Every line shuffles each boot, the first included, so the deadpan filler
+    // lands in a different order every time. Purely cosmetic:
     // nothing here reads real boot state beyond `phase`.
     const STATUS_LINES = {
       en: [
-        'Initializing widgets…',
         'Optimizing the window…',
         'Reticulating splines…',
         'Waking up the bots…',
@@ -1347,7 +1346,6 @@
         'Running `git blame` on the universe…'
       ],
       es: [
-        'Inicializando widgets…',
         'Optimizando la ventana…',
         'Reticulando splines…',
         'Despertando a los bots…',
@@ -1466,7 +1464,6 @@
       // Shorter lists on purpose: this file ships inline in the first-visit
       // payload (perf-budget.json), and a dozen lines cover any real boot.
       pt: [
-        'Inicializando widgets…',
         'Otimizando a janela…',
         'Acordando os bots…',
         'Negociando com a API…',
@@ -1480,7 +1477,6 @@
         'Consultando o patinho de borracha…'
       ],
       fr: [
-        'Initialisation des widgets…',
         'Optimisation de la fenêtre…',
         'Réveil des bots…',
         'Négociation avec l’API…',
@@ -1494,7 +1490,6 @@
         'Consultation du canard en plastique…'
       ],
       de: [
-        'Widgets werden initialisiert…',
         'Fenster wird optimiert…',
         'Die Bots werden geweckt…',
         'Verhandlungen mit der API…',
@@ -1508,7 +1503,6 @@
         'Die Quietscheente wird befragt…'
       ],
       zh: [
-        '正在初始化小组件…',
         '正在优化窗口…',
         '正在唤醒机器人…',
         '正在与 API 谈判…',
@@ -1522,7 +1516,6 @@
         '正在请教小黄鸭…'
       ],
       ja: [
-        'ウィジェットを初期化しています…',
         'ウィンドウを最適化しています…',
         'ボットを起こしています…',
         'API と交渉しています…',
@@ -1539,12 +1532,11 @@
     const statusEl = splash.querySelector('.nexow-splash__status')
     if (statusEl) {
       const lines = localized(STATUS_LINES)
-      const order = lines.slice(1)
+      const order = lines.slice()
       for (let i = order.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1))
         ;[order[i], order[j]] = [order[j], order[i]]
       }
-      order.unshift(lines[0])
       let statusIdx = 0
       statusEl.textContent = order[0]
       writeStatus = (text) => {
