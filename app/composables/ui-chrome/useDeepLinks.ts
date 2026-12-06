@@ -167,12 +167,6 @@ export function useDeepLinks() {
           account.openInboxSection('notices')
           return
         }
-        // Legacy: Inbox was an Account tab; it is a Community tab now.
-        if (sub === 'inbox') {
-          account.accountOpen.value = false
-          account.openInboxSection('inbox')
-          return
-        }
         const tab = resolveAccountTab(sub)
         if (tab) account.openAccountTab(tab)
         else account.accountOpen.value = true

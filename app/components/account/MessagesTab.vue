@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Community → Inbox (hub mode) / the dock's Messages popup (flat mode): the DM home.
+// Community / Account → Inbox (hub mode) / the dock's Messages popup (flat mode): the DM home.
 //
 // HUB MODE (`hub`) is the Community Inbox: everything that reaches you, in four
 // sections instead of eight flat tabs — Chats (DMs + groups), People (friends ·

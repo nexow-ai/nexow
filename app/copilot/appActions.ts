@@ -41,7 +41,7 @@ export type AppSurface = (typeof APP_SURFACES)[number]
 export const SURFACE_TABS: Readonly<Record<AppSurface, readonly string[]>> = {
   copilot: ['kwami', 'chat', 'history', 'skills'],
   kwami: [],
-  account: ['profile', 'reputation', 'usage', 'plans'],
+  account: ['profile', 'inbox', 'reputation', 'usage', 'plans'],
   community: ['discover', 'chat', 'dao', 'following', 'people', 'search', 'messages', 'contacts', 'inbox'],
   marketplace: ['widget', 'screen', 'workspace', 'bot', 'agent', 'theme', 'store', 'purchases', 'royalties'],
   library: ['on-canvas', 'library', 'marketplace', 'groups', 'screens', 'workspaces'],
