@@ -124,11 +124,18 @@ async function commitActiveAsset(next: AssetPointer): Promise<string | null> {
   if (!a || !props.commitAssets) return t('files.state.missing')
   return props.commitAssets({ put: [{ path: a.path, pointer: next }] })
 }
-async function removeActiveAsset() {
+// The uploaded file a remove waits on; the dialog at the bottom confirms it.
+const pendingAssetRemove = ref<{ path: string, name: string } | null>(null)
+function removeActiveAsset() {
   const a = activeAsset.value
   if (!a || !props.commitAssets) return
-  if (!window.confirm(t('widget.code.removeFileConfirm', { name: a.pointer.name }))) return
-  const error = await props.commitAssets({ remove: [a.path] })
+  pendingAssetRemove.value = { path: a.path, name: a.pointer.name }
+}
+async function onAssetRemoveConfirmed() {
+  const target = pendingAssetRemove.value
+  pendingAssetRemove.value = null
+  if (!target || !props.commitAssets) return
+  const error = await props.commitAssets({ remove: [target.path] })
   if (error) notify({ level: 'error', title: error, force: true })
 }
 const activeFileCode = computed(
@@ -157,7 +164,7 @@ onBeforeUnmount(() => emit('dirty', false))
 
 // --- File actions: new / rename / delete a text file ------------------------------------
 // Each is ONE commit (the pending edits ride along), so none of them can lose what is on
-// screen. A plain prompt/confirm keeps the surface small; the plan refuses anything unsafe.
+// screen. The in-app prompt/confirm dialogs keep the surface small; the plan refuses anything unsafe.
 const renamable = computed(() =>
   !props.readOnly && !!props.editFiles && !isEntryActive.value && !activeAsset.value
   && activePath.value !== README_PATH
@@ -591,6 +598,15 @@ const explorerCollapsed = useState('nexow-code-explorer-collapsed', () => false)
       :cancel-label="t('common.cancel')"
       @update:open="(v: boolean) => { if (!v) pendingDelete = null }"
       @confirm="onDeleteConfirmed"
+    />
+    <UiConfirmModal
+      :open="!!pendingAssetRemove"
+      :title="t('widget.code.removeFile')"
+      :description="t('widget.code.removeFileConfirm', { name: pendingAssetRemove?.name ?? '' })"
+      :confirm-label="t('widget.code.removeFile')"
+      :cancel-label="t('common.cancel')"
+      @update:open="(v: boolean) => { if (!v) pendingAssetRemove = null }"
+      @confirm="onAssetRemoveConfirmed"
     />
   </div>
 </template>

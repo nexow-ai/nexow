@@ -358,6 +358,31 @@ describe('CodeTab', () => {
       vi.unstubAllGlobals()
     })
 
+    it('removes an uploaded file only after the in-app confirmation', async () => {
+      const confirm = vi.fn()
+      vi.stubGlobal('confirm', confirm)
+      const pointer = { $asset: 1, name: 'Report.pdf', sha256: 'a'.repeat(64), size: 10, ext: 'pdf', owner: '' }
+      const withAsset: WidgetVersion = {
+        ...activeVersion,
+        files: [{ path: 'index.js', code: 'entry' }, { path: 'assets/report.pdf.json', code: JSON.stringify(pointer) }]
+      }
+      const commitAssets = vi.fn(async () => null)
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: withAsset, isModified: false, commitAssets },
+        global: { stubs: { FilesFileViewer: true } }
+      })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'assets/report.pdf.json')
+      await nextTick()
+      await wrapper.find('button[aria-label="Remove this file from the widget"]').trigger('click')
+      const dialog = wrapper.findAllComponents({ name: 'UiConfirmModal' }).find((d) => d.props('open'))!
+      expect(dialog.props('description')).toContain('Report.pdf')
+      expect(commitAssets).not.toHaveBeenCalled()
+      dialog.vm.$emit('confirm')
+      await vi.waitFor(() => expect(commitAssets).toHaveBeenCalledWith({ remove: ['assets/report.pdf.json'] }))
+      expect(confirm).not.toHaveBeenCalled()
+      vi.unstubAllGlobals()
+    })
+
     it('drops an edit that returns to the stored text', async () => {
       const multi: WidgetVersion = {
         ...activeVersion,

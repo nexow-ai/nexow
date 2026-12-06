@@ -118,8 +118,13 @@ function setEditing(v: boolean) {
   emit('update:editing', v)
 }
 
+// Unsaved edits are only dropped after the dialog at the bottom confirms it.
+const discardOpen = ref(false)
 function discard() {
-  if (dirty.value && !window.confirm(t('files.discardConfirm', { name: props.pointer.name }))) return
+  if (dirty.value) discardOpen.value = true
+  else discardEdits()
+}
+function discardEdits() {
   formatError.value = ''
   setEditing(false)
 }
@@ -303,5 +308,13 @@ defineExpose({ save, discard, editing })
         </div>
       </template>
     </div>
+    <UiConfirmModal
+      v-model:open="discardOpen"
+      :title="t('files.discardConfirm', { name: pointer.name })"
+      :confirm-label="t('files.toolbar.discard')"
+      confirm-icon="i-lucide-undo-2"
+      :cancel-label="t('common.cancel')"
+      @confirm="discardEdits"
+    />
   </div>
 </template>
