@@ -79,7 +79,7 @@
     "stripe:push": "jiti scripts/sync-stripe-products.ts",
     "sync:stripe": "bun run stripe:push",
     "typecheck": "nuxt typecheck",
-    "lint": "eslint app server shared test --cache --cache-location node_modules/.cache/eslint --max-warnings 340",
+    "lint": "eslint app server shared test --cache --cache-location node_modules/.cache/eslint --max-warnings 211",
     "release": "semantic-release",
     "prepare": "husky",
     "deploy:dev": "bun run build && wrangler deploy -c workers/widget-apps-outbound/wrangler.jsonc --env dev && wrangler deploy -c workers/sandbox-host/wrangler.jsonc --env dev && wrangler deploy --env dev --keep-vars",
