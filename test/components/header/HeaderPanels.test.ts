@@ -100,7 +100,7 @@ describe('HeaderPanels — removing a widget panel from the menu', () => {
     openMap().value = {}
     // Every button hidden: the strip is one trigger whose popover lists all panels.
     useState<Record<string, boolean>>('nexow-panels-hidden').value = Object.fromEntries(
-      ['copilot', 'account', 'community', 'marketplace', 'library', 'connectors', 'settings', PANEL.id].map(id => [id, true])
+      ['copilot', 'account', 'community', 'library', 'connectors', 'settings', PANEL.id].map(id => [id, true])
     )
   })
 
@@ -114,7 +114,7 @@ describe('HeaderPanels — removing a widget panel from the menu', () => {
 
   it('offers the cross on widget panels only, with a translated name', async () => {
     const wrapper = await openList()
-    expect(rows().length).toBe(8)
+    expect(rows().length).toBe(7)
     expect(document.body.querySelectorAll('.panel-row-remove')).toHaveLength(1)
     expect(cross(PANEL.id)!.getAttribute('aria-label')).toBe('Remove panel: Race finder')
     expect(cross('settings')).toBeNull()

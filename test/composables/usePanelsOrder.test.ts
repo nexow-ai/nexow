@@ -43,8 +43,8 @@ describe('usePanels order', () => {
 
   it('drops a button past the one it was dragged onto, rightwards', async () => {
     const p = await mountPanels()
-    p.movePanel('copilot', 'marketplace')
-    expect(p.orderedPanels.value.map(a => a.id).slice(0, 3)).toEqual(['community', 'marketplace', 'copilot'])
+    p.movePanel('copilot', 'library')
+    expect(p.orderedPanels.value.map(a => a.id).slice(0, 3)).toEqual(['community', 'library', 'copilot'])
     expect(p.customOrder.value).toBe(true)
   })
 

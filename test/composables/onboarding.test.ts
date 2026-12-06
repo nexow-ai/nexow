@@ -130,9 +130,12 @@ describe('tour script', () => {
     }
   })
 
-  it('drives each panel at most once, so the walkthrough never doubles back', () => {
+  // A panel may hold several stops (Widgets, then its Marketplace tab), but they run
+  // back to back: once the tour leaves a panel it never comes back to it.
+  it('drives each panel in one run of stops, so the walkthrough never doubles back', () => {
     const panels = TOUR_STOPS.map(s => s.panel).filter(Boolean)
-    expect(new Set(panels).size).toBe(panels.length)
+    const runs = panels.filter((p, i) => p !== panels[i - 1])
+    expect(new Set(runs).size).toBe(runs.length)
   })
 
   // The setup has just installed the user's examples: the tour opens on one of them

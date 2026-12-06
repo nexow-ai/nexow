@@ -14,7 +14,7 @@ interface SwitcherProbe {
   panelSwitcher: Ref<boolean>
   accountOpen: Ref<boolean>
   libraryOpen: Ref<boolean>
-  marketplaceOpen: Ref<boolean>
+  communityOpen: Ref<boolean>
 }
 
 function resetAll() {
@@ -26,7 +26,6 @@ function resetAll() {
   useCommunity().communityOpen.value = false
   useCopilotPanel().copilotOpen.value = false
   useWidgetLibrary().libraryOpen.value = false
-  useMarketplacePanel().marketplaceOpen.value = false
   useConnectionsPanel().connectionsOpen.value = false
   useSettings().settingsOpen.value = false
   useState<string[]>('nexow-panels-open-order').value = []
@@ -45,7 +44,7 @@ async function mountSwitcher(seed?: (p: SwitcherProbe) => void): Promise<Switche
         panelSwitcher: pb.panelSwitcher,
         accountOpen: useAccount().accountOpen,
         libraryOpen: useWidgetLibrary().libraryOpen,
-        marketplaceOpen: useMarketplacePanel().marketplaceOpen
+        communityOpen: useCommunity().communityOpen
       }
       seed?.(probe)
       return () => h('div')
@@ -73,16 +72,16 @@ describe('usePanelBehavior single-panel switcher', () => {
     await nextTick()
     expect(p.libraryOpen.value).toBe(true)
 
-    // Opening marketplace while the switcher is active evicts library — one panel at a time.
-    p.marketplaceOpen.value = true
+    // Opening community while the switcher is active evicts library — one panel at a time.
+    p.communityOpen.value = true
     await nextTick()
     expect(p.libraryOpen.value).toBe(false)
-    expect(p.marketplaceOpen.value).toBe(true)
+    expect(p.communityOpen.value).toBe(true)
 
     // And opening a third closes the second.
     p.accountOpen.value = true
     await nextTick()
-    expect(p.marketplaceOpen.value).toBe(false)
+    expect(p.communityOpen.value).toBe(false)
     expect(p.accountOpen.value).toBe(true)
   })
 
@@ -90,25 +89,25 @@ describe('usePanelBehavior single-panel switcher', () => {
     const p = await mountSwitcher()
     // panelSwitcher defaults false, wide viewport ⇒ switcher inactive.
     p.libraryOpen.value = true
-    p.marketplaceOpen.value = true
+    p.communityOpen.value = true
     await nextTick()
 
     expect(p.libraryOpen.value).toBe(true)
-    expect(p.marketplaceOpen.value).toBe(true)
+    expect(p.communityOpen.value).toBe(true)
   })
 
   it('keeps only the last (strip order) when the switcher is toggled on with several open', async () => {
     const p = await mountSwitcher()
     p.libraryOpen.value = true
-    p.marketplaceOpen.value = true
+    p.communityOpen.value = true
     await nextTick()
     expect(p.libraryOpen.value).toBe(true)
-    expect(p.marketplaceOpen.value).toBe(true)
+    expect(p.communityOpen.value).toBe(true)
 
-    // Turning the switcher on keeps the last in PANEL_ACTIONS order (library after marketplace).
+    // Turning the switcher on keeps the last in PANEL_ACTIONS order (library after community).
     p.panelSwitcher.value = true
     await nextTick()
     expect(p.libraryOpen.value).toBe(true)
-    expect(p.marketplaceOpen.value).toBe(false)
+    expect(p.communityOpen.value).toBe(false)
   })
 })

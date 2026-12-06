@@ -1,13 +1,15 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import MarketplacePanel from '~/components/marketplace/MarketplacePanel.vue'
+import LibraryMarketplaceTab from '~/components/library/LibraryMarketplaceTab.vue'
 import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
 import { isStoreTab, useStorePanel } from '~/composables/ui-chrome/useStorePanel'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
+import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
 
-// The panel shell is under test — catalogue RPCs and the live activity channel
-// are other suites. Stub them so opening the panel does not subscribe realtime.
+// The tab's own chrome is under test — catalogue RPCs and the live activity channel
+// are other suites. Stub them so mounting the tab does not subscribe realtime. The
+// widgets panel mounts this tab only while it is open on it (LibraryPanel.test.ts).
 const stubs = {
   MarketplaceCatalogue: true,
   MarketplaceActivityFeed: true,
@@ -15,46 +17,45 @@ const stubs = {
   MarketplaceTemplatesShelf: true
 }
 
-const mount = () => mountSuspended(MarketplacePanel, { global: { stubs } })
+const mount = () => mountSuspended(LibraryMarketplaceTab, { global: { stubs } })
 
-describe('MarketplacePanel', () => {
+describe('LibraryMarketplaceTab', () => {
   beforeEach(() => {
     const marketplace = useMarketplacePanel()
     marketplace.marketplaceOpen.value = false
+    useWidgetLibrary().libraryTab.value = 'on-canvas'
     marketplace.marketplaceView.value = 'browse'
     useStorePanel().storeTab.value = 'listings'
     usePersistedBooleanState('nexow-marketplace-live-open', true).value = true
   })
 
-  it('collapses to zero width and mounts no catalogue while closed', async () => {
+  it('renders the catalogue', async () => {
     const wrapper = await mount()
-    expect(wrapper.find('aside').attributes('style')).toContain('width: 0px')
-    expect(wrapper.find('marketplace-catalogue-stub').exists()).toBe(false)
-  })
-
-  it('renders the catalogue when open', async () => {
-    const { marketplaceOpen } = useMarketplacePanel()
-    marketplaceOpen.value = true
-    const wrapper = await mount()
-    // Width is an inline style (resizable panels), not a fixed Tailwind class. The
-    // default is two card columns wide — the shelf is a mosaic, and a panel that
-    // opens one column wide is a list until somebody drags it.
-    expect(wrapper.find('aside').attributes('style')).toContain('width: 420px')
-    expect(wrapper.text()).toContain('Marketplace')
     expect(wrapper.find('marketplace-catalogue-stub').exists()).toBe(true)
   })
 
-  it('the close button collapses the panel', async () => {
+  // The Marketplace was a top-level panel until 2026-12-06. Its open flag is a facade
+  // over the widgets panel now, so every caller and shortcut keeps working.
+  it('opens as the widgets panel on its Marketplace tab', () => {
     const { marketplaceOpen } = useMarketplacePanel()
+    const { libraryOpen, libraryTab } = useWidgetLibrary()
     marketplaceOpen.value = true
-    const wrapper = await mount()
-    await wrapper.find('button[aria-label="Close marketplace"]').trigger('click')
+    expect(libraryOpen.value).toBe(true)
+    expect(libraryTab.value).toBe('marketplace')
+
+    // Another tab of the same panel is not the Marketplace, and closing the
+    // Marketplace then leaves it alone.
+    libraryTab.value = 'library'
     expect(marketplaceOpen.value).toBe(false)
+    marketplaceOpen.value = false
+    expect(libraryOpen.value).toBe(true)
+
+    libraryTab.value = 'marketplace'
+    marketplaceOpen.value = false
+    expect(libraryOpen.value).toBe(false)
   })
 
   it('wears the same disclosure as the Account and Connectors panels', async () => {
-    const { marketplaceOpen } = useMarketplacePanel()
-    marketplaceOpen.value = true
     const wrapper = await mount()
     // A panel subheader row (its tab-strip glow dropped in CSS), not a bare button.
     const row = wrapper.find('.marketplace-live-subheader')
@@ -72,8 +73,6 @@ describe('MarketplacePanel', () => {
   })
 
   it('folds the live strip when the catalogue scrolls', async () => {
-    const { marketplaceOpen } = useMarketplacePanel()
-    marketplaceOpen.value = true
     const wrapper = await mount()
     const toggle = wrapper.find('button[aria-expanded]')
     expect(toggle.attributes('aria-expanded')).toBe('true')
@@ -91,8 +90,6 @@ describe('MarketplacePanel', () => {
   })
 
   it('ignores catalogue scroll while still pinned at the top', async () => {
-    const { marketplaceOpen } = useMarketplacePanel()
-    marketplaceOpen.value = true
     const wrapper = await mount()
 
     await wrapper.getComponent({ name: 'MarketplaceCatalogue' }).vm.$emit(
@@ -111,8 +108,7 @@ describe('MarketplacePanel', () => {
       wrapper.find(`[data-testid="marketplace-tabs"] button[aria-label="${label}"]`)
 
     it('switches between the catalogue and the templates', async () => {
-      const { marketplaceOpen, marketplaceView } = useMarketplacePanel()
-      marketplaceOpen.value = true
+      const { marketplaceView } = useMarketplacePanel()
       const wrapper = await mount()
       expect(wrapper.find('marketplace-templates-shelf-stub').exists()).toBe(false)
 
@@ -123,7 +119,7 @@ describe('MarketplacePanel', () => {
       // The live strip is about the community's shelf.
       expect(wrapper.find('.marketplace-live-slot').exists()).toBe(false)
       // The Store is still a press away.
-      expect(wrapper.find('header button[aria-label="Store"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="marketplace-tabs"] button[aria-label="Store"]').exists()).toBe(true)
 
       await tab(wrapper, 'Browse').trigger('click')
       expect(marketplaceView.value).toBe('browse')
@@ -131,21 +127,12 @@ describe('MarketplacePanel', () => {
     })
 
     it('gives way to the Store, which has shelf tabs of its own', async () => {
-      const { marketplaceOpen, marketplaceView } = useMarketplacePanel()
-      marketplaceOpen.value = true
-      marketplaceView.value = 'store'
+      useMarketplacePanel().marketplaceView.value = 'store'
       const wrapper = await mount()
       expect(wrapper.find('[data-testid="marketplace-tabs"]').exists()).toBe(false)
     })
 
-    it('mounts no templates while the panel is closed', async () => {
-      useMarketplacePanel().marketplaceView.value = 'templates'
-      const wrapper = await mount()
-      expect(wrapper.find('marketplace-templates-shelf-stub').exists()).toBe(false)
-      expect(wrapper.find('[data-testid="marketplace-tabs"]').exists()).toBe(false)
-    })
-
-    it('openMarketplaceTemplates opens the panel on the tab', () => {
+    it('openMarketplaceTemplates opens the tab on Templates', () => {
       const { marketplaceOpen, marketplaceView, openMarketplaceTemplates } = useMarketplacePanel()
       openMarketplaceTemplates()
       expect(marketplaceOpen.value).toBe(true)
@@ -157,37 +144,28 @@ describe('MarketplacePanel', () => {
   // The ledger is MarketplaceMyListings (its own suite, and a stack of Supabase
   // calls), so it is stubbed: this protects how the Marketplace HOSTS it.
   describe('Store view', () => {
-    // No tab row (2026-11-02): browsing is the panel's job, so the Store is a bag
-    // button in the title bar and the way back is an arrow in the same place.
-    it('opens the Store from the title bar and comes back to the shelf', async () => {
-      const { marketplaceOpen, marketplaceView } = useMarketplacePanel()
-      marketplaceOpen.value = true
+    // No tab of its own: browsing is the job, so the Store is a bag button at the end
+    // of the Browse / Templates row, and that row gives way to an arrow back.
+    it('opens the Store from the tab row and comes back to the shelf', async () => {
+      const { marketplaceView } = useMarketplacePanel()
       const wrapper = await mount()
-      // Scoped to the title bar since the Templates tab arrived: the row under it
-      // now has a "Browse" tab (catalogue / templates), which is not this arrow.
-      expect(wrapper.find('header button[aria-label="Browse"]').exists()).toBe(false)
-      expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(false)
+      const tabs = () => wrapper.find('[data-testid="marketplace-tabs"]')
+      expect(wrapper.find('button[aria-label="Refresh"]').exists()).toBe(false)
 
-      await wrapper.find('header button[aria-label="Store"]').trigger('click')
+      await tabs().find('button[aria-label="Store"]').trigger('click')
       expect(marketplaceView.value).toBe('store')
       expect(wrapper.find('marketplace-my-listings-stub').exists()).toBe(true)
       expect(wrapper.find('marketplace-catalogue-stub').exists()).toBe(false)
       // The live strip is about the shop, not your ledger.
       expect(wrapper.find('.marketplace-live-slot').exists()).toBe(false)
-      // Refresh is chrome: it belongs to the bar, on every shelf.
-      expect(wrapper.find('header button[aria-label="Refresh"]').exists()).toBe(true)
-      // The Store button gives way to the arrow back.
-      expect(wrapper.find('header button[aria-label="Store"]').exists()).toBe(false)
+      // Refresh belongs to the Store's row, on every shelf.
+      expect(wrapper.find('button[aria-label="Refresh"]').exists()).toBe(true)
+      // The tab row (and its Store button) gives way to the arrow back.
+      expect(tabs().exists()).toBe(false)
 
-      await wrapper.find('header button[aria-label="Browse"]').trigger('click')
+      await wrapper.find('button[aria-label="Browse"]').trigger('click')
       expect(marketplaceView.value).toBe('browse')
       expect(wrapper.find('marketplace-catalogue-stub').exists()).toBe(true)
-    })
-
-    it('mounts no ledger while the panel is closed, even on the Store view', async () => {
-      useMarketplacePanel().marketplaceView.value = 'store'
-      const wrapper = await mount()
-      expect(wrapper.find('marketplace-my-listings-stub').exists()).toBe(false)
     })
 
     it('openStore lands on a named shelf and leaves the shelf alone without one', () => {
