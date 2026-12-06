@@ -14,10 +14,11 @@ import { getRequestHeader, type H3Event } from 'h3'
 
 export const INTERNAL_CALL_HEADER = 'x-nexow-internal'
 
-const TOKEN = randomUUID()
+// Minted on first use: Workers forbid generating random values in global scope.
+let TOKEN: string | undefined
 
 export function internalCallToken(): string {
-  return TOKEN
+  return (TOKEN ??= randomUUID())
 }
 
 /** A path Nitro serves in-process: one leading slash, not `//host` or `/\host`, which a
@@ -30,6 +31,6 @@ export function isInternalCall(event: H3Event): boolean {
   const given = getRequestHeader(event, INTERNAL_CALL_HEADER)
   if (!given) return false
   const a = Buffer.from(given)
-  const b = Buffer.from(TOKEN)
+  const b = Buffer.from(internalCallToken())
   return a.length === b.length && timingSafeEqual(a, b)
 }
