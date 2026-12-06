@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.89.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.89.1-dev.2...v0.89.1-dev.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **server:** mint the internal-call token on first use ([291e12a](https://github.com/nexow-ai/nexow/commit/291e12a04c01505bcb747b6a0135f84f857e6b33))
+
 ## [0.89.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.89.1-dev.1...v0.89.1-dev.2) (2026-12-06)
 
 
