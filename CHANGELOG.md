@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.90.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.90.1-dev.1...v0.90.1-dev.2) (2026-12-06)
+
+
+### Features
+
+* **library:** move the Marketplace into the widgets panel, replacing Apps ([0b9daa3](https://github.com/nexow-ai/nexow/commit/0b9daa3c4208858b851d9a9db9814b011b7634bc))
+
 ## [0.90.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.90.0...v0.90.1-dev.1) (2026-12-06)
 
 
