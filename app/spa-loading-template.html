@@ -69,6 +69,10 @@
        modal lock); without this override the first-run cookie Accept button
        inherits the lock and dead-clicks, leaving the splash stuck at 88%. */
     pointer-events: auto;
+    /* Cancel the app's UI zoom (useUiZoom: CSS `zoom` on <html>). The boot
+       re-applies the account's saved zoom mid-hydration (reloadUiZoom), which
+       otherwise scaled the whole loader up around 40-60%. */
+    zoom: calc(1 / var(--nexow-ui-zoom, 1));
     display: flex;
     align-items: center;
     justify-content: center;
