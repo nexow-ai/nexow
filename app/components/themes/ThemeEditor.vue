@@ -319,6 +319,10 @@ function setColor<T extends object>(obj: T, key: keyof T, val: string | null) {
   (obj as Record<string, string | null>)[key as string] = val
   touched()
 }
+/** A colour row of one domain (ThemesColorRows reports its field by name). */
+function setDomainColor(domain: ColorDomainKey, key: string, val: string | null) {
+  setColor(activeTheme.value[domain] as unknown as Record<string, string | null>, key, val)
+}
 function setSplashLoaderColor(key: keyof SplashLoaderThemeColors, val: string | null) {
   prefs.value.splashLoaderColors[activeKey.value][key] = val
   touched()
@@ -616,36 +620,12 @@ function customized(section: ResettableSection): boolean {
 
       <!-- Surfaces -->
       <ThemesEditorSection :title="t('themes.editor.surfaces.title')" icon="i-lucide-layers" :customized="customized('surfaces')" @reset="resetSection('surfaces')">
-        <div
-          v-for="f in surfaceFields"
-          :key="f.key"
-          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-        >
-          <span>{{ f.label }}</span>
-          <ThemesColorPopover
-            :model-value="activeTheme.surfaces[f.key]"
-            :fallback="modeFallback(f)"
-            clearable
-            @update:model-value="setColor(activeTheme.surfaces, f.key, $event)"
-          />
-        </div>
+        <ThemesColorRows :fields="surfaceFields" :values="activeTheme.surfaces" :fallback="modeFallback" @set="(key, value) => setDomainColor('surfaces', key, value)" />
       </ThemesEditorSection>
 
       <!-- Text (Heading / Body / Muted → Nuxt UI's text scale) -->
       <ThemesEditorSection :title="t('themes.editor.text.title')" icon="i-lucide-type" :customized="customized('text')" @reset="resetSection('text')">
-        <div
-          v-for="f in textFields"
-          :key="f.key"
-          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-        >
-          <span>{{ f.label }}</span>
-          <ThemesColorPopover
-            :model-value="activeTheme.text[f.key]"
-            :fallback="modeFallback(f)"
-            clearable
-            @update:model-value="setColor(activeTheme.text, f.key, $event)"
-          />
-        </div>
+        <ThemesColorRows :fields="textFields" :values="activeTheme.text" :fallback="modeFallback" @set="(key, value) => setDomainColor('text', key, value)" />
       </ThemesEditorSection>
 
       <!-- Radius (app chrome; widget radius lives in the Widgets tab) -->
@@ -829,19 +809,7 @@ function customized(section: ResettableSection): boolean {
       </ThemesEditorSection>
 
       <ThemesEditorSection :title="t('themes.editor.canvas.title')" icon="i-lucide-layout-dashboard" :customized="customized('canvas')" @reset="resetSection('canvas')">
-        <div
-          v-for="f in canvasFields"
-          :key="f.key"
-          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-        >
-          <span>{{ f.label }}</span>
-          <ThemesColorPopover
-            :model-value="activeTheme.canvas[f.key]"
-            :fallback="modeFallback(f)"
-            clearable
-            @update:model-value="setColor(activeTheme.canvas, f.key, $event)"
-          />
-        </div>
+        <ThemesColorRows :fields="canvasFields" :values="activeTheme.canvas" :fallback="modeFallback" @set="(key, value) => setDomainColor('canvas', key, value)" />
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.canvas.hint') }}</p>
       </ThemesEditorSection>
 
@@ -859,19 +827,7 @@ function customized(section: ResettableSection): boolean {
     <!-- ======================= Widgets ======================= -->
     <div v-else-if="tab === 'widgets'" class="p-2">
       <ThemesEditorSection :title="t('themes.editor.internalWidgets')" icon="i-lucide-layout-grid" :customized="customized('widgets')" @reset="resetSection('widgets')">
-        <div
-          v-for="f in widgetFields"
-          :key="f.key"
-          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-        >
-          <span>{{ f.label }}</span>
-          <ThemesColorPopover
-            :model-value="activeTheme.widgets[f.key]"
-            :fallback="widgetFallback(f.key)"
-            clearable
-            @update:model-value="setColor(activeTheme.widgets, f.key, $event)"
-          />
-        </div>
+        <ThemesColorRows :fields="widgetFields" :values="activeTheme.widgets" :fallback="(f) => widgetFallback(f.key as keyof ThemeDef['widgets'])" @set="(key, value) => setDomainColor('widgets', key, value)" />
         <div class="mt-1 flex items-center justify-between gap-2 px-1">
           <span class="text-xs text-muted">{{ t('themes.editor.widgetRadius') }}</span>
           <div class="flex items-center gap-2">
@@ -907,19 +863,7 @@ function customized(section: ResettableSection): boolean {
     <!-- ======================= Panels ======================= -->
     <div v-else-if="tab === 'panels'" class="p-2">
       <ThemesEditorSection :title="t('themes.editor.panels.title')" icon="i-lucide-panel-right" :customized="customized('panels')" @reset="resetSection('panels')">
-        <div
-          v-for="f in panelFields"
-          :key="f.key"
-          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-        >
-          <span>{{ f.label }}</span>
-          <ThemesColorPopover
-            :model-value="activeTheme.panels[f.key]"
-            :fallback="modeFallback(f)"
-            clearable
-            @update:model-value="setColor(activeTheme.panels, f.key, $event)"
-          />
-        </div>
+        <ThemesColorRows :fields="panelFields" :values="activeTheme.panels" :fallback="modeFallback" @set="(key, value) => setDomainColor('panels', key, value)" />
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.panels.hint') }}</p>
       </ThemesEditorSection>
 
@@ -1074,55 +1018,19 @@ function customized(section: ResettableSection): boolean {
       </ThemesEditorSection>
 
       <ThemesEditorSection :title="t('themes.editor.modal.title')" icon="i-lucide-app-window" :customized="customized('modal')" @reset="resetSection('modal')">
-        <div
-          v-for="f in modalFields"
-          :key="f.key"
-          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-        >
-          <span>{{ f.label }}</span>
-          <ThemesColorPopover
-            :model-value="activeTheme.modal[f.key]"
-            :fallback="modeFallback(f)"
-            clearable
-            @update:model-value="setColor(activeTheme.modal, f.key, $event)"
-          />
-        </div>
+        <ThemesColorRows :fields="modalFields" :values="activeTheme.modal" :fallback="modeFallback" @set="(key, value) => setDomainColor('modal', key, value)" />
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.modal.hint') }}</p>
       </ThemesEditorSection>
 
       <ThemesEditorSection :title="t('themes.editor.toast.title')" icon="i-lucide-bell" :customized="customized('toast')" @reset="resetSection('toast')">
-        <div
-          v-for="f in toastFields"
-          :key="f.key"
-          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-        >
-          <span>{{ f.label }}</span>
-          <ThemesColorPopover
-            :model-value="activeTheme.toast[f.key]"
-            :fallback="modeFallback(f)"
-            clearable
-            @update:model-value="setColor(activeTheme.toast, f.key, $event)"
-          />
-        </div>
+        <ThemesColorRows :fields="toastFields" :values="activeTheme.toast" :fallback="modeFallback" @set="(key, value) => setDomainColor('toast', key, value)" />
       </ThemesEditorSection>
     </div>
 
     <!-- ======================= Profile ======================= -->
     <div v-else class="p-2">
       <ThemesEditorSection :title="t('themes.editor.profile.title')" icon="i-lucide-user-round" :customized="customized('profile')" @reset="resetSection('profile')">
-        <div
-          v-for="f in profileFields"
-          :key="f.key"
-          class="flex items-center justify-between gap-2 px-1 py-1 text-xs text-muted"
-        >
-          <span>{{ f.label }}</span>
-          <ThemesColorPopover
-            :model-value="activeTheme.profile[f.key]"
-            :fallback="modeFallback(f)"
-            clearable
-            @update:model-value="setColor(activeTheme.profile, f.key, $event)"
-          />
-        </div>
+        <ThemesColorRows :fields="profileFields" :values="activeTheme.profile" :fallback="modeFallback" @set="(key, value) => setDomainColor('profile', key, value)" />
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.profile.hint') }}</p>
       </ThemesEditorSection>
 
