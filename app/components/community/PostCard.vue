@@ -33,10 +33,9 @@ import { formatUsdc } from '~/marketplace/usdc'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
 import { useCommunityLive } from '~/composables/community/useCommunityLive'
 import type { ReportReason } from '~/composables/community/useCommunityReport'
-import type { PostCardPost, ProfileFeedMedia, WidgetArtifact } from '~/types/profileFeed'
+import type { PostCardPost, WidgetArtifact } from '~/types/profileFeed'
 import type { Database } from '~/types/database.types'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
-import { firstFrameSrc, mediaPosterUrl } from '~/utils/community/postVideoPoster'
 
 const props = withDefaults(defineProps<{
   post: PostCardPost
@@ -105,8 +104,6 @@ const interactions = inject(PROFILE_POST_INTERACTIONS_KEY, null)
 const editing = ref(false)
 // The permalink panel is the post's home: its thread is the point, not a toggle.
 const showComments = ref(props.variant === 'panel')
-/** Focus modal live stage — same expand/collapse as MarketplaceAssetPage. */
-const previewExpanded = ref(true)
 
 const showInteractions = computed(() => props.interactive && !!interactions)
 const draft = ref('')
@@ -666,62 +663,9 @@ async function saveEdit() {
   editing.value = false
 }
 
-function mediaAlt(item: ProfileFeedMedia, index: number): string {
-  return `${props.authorName} media ${index + 1}: ${item.media_type}`
-}
-
 // Fullscreen viewer for the clicked image (null = closed). The carousel shows
 // object-cover crops; the lightbox is where the photo appears whole.
 const lightboxIndex = ref<number | null>(null)
-
-// Route horizontal mouse/trackpad scrolling to the media carousel explicitly —
-// sideways gestures (trackpad swipe, tilt wheel, shift+wheel) must slide the
-// carousel on every surface instead of bubbling to an ancestor scroller or the
-// browser's back/forward swipe. Deltas are accumulated into one-figure steps:
-// scroll-snap re-snaps programmatic scrolls immediately, so pixel-wise
-// `scrollLeft +=` from a snap point always springs back (a 120px tick can
-// never escape a ~590px-wide figure). Stepping a full figure per gesture works
-// with the snap instead of fighting it. Vertical wheel keeps scrolling the feed.
-let wheelAccum = 0
-let wheelCooldownUntil = 0
-
-function onMediaWheel(event: WheelEvent) {
-  const el = event.currentTarget as HTMLElement
-  if (el.scrollWidth <= el.clientWidth) return
-  const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY)
-  const delta = horizontal ? event.deltaX : event.shiftKey ? event.deltaY : 0
-  if (!delta) return
-  const atStart = el.scrollLeft <= 0 && delta < 0
-  const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && delta > 0
-  if (atStart || atEnd) {
-    wheelAccum = 0
-    return
-  }
-  event.preventDefault()
-  event.stopPropagation()
-  const now = Date.now()
-  if (now < wheelCooldownUntil) return
-  wheelAccum += delta
-  if (Math.abs(wheelAccum) < 50) return
-  stepCarousel(el, wheelAccum > 0 ? 1 : -1)
-  wheelAccum = 0
-  wheelCooldownUntil = now + 350
-}
-
-/** Scroll to the exact offset of the previous/next figure — a snap position,
- *  so the snap engine agrees with the target instead of springing back. */
-function stepCarousel(el: HTMLElement, dir: 1 | -1) {
-  const children = [...el.children] as HTMLElement[]
-  if (!children.length) return
-  const base = children[0]!.offsetLeft
-  const offsets = children.map((child) => child.offsetLeft - base)
-  let index = 0
-  for (let i = 1; i < offsets.length; i++) {
-    if (Math.abs(offsets[i]! - el.scrollLeft) < Math.abs(offsets[index]! - el.scrollLeft)) index = i
-  }
-  const target = offsets[Math.min(offsets.length - 1, Math.max(0, index + dir))]!
-  el.scrollTo({ left: target, behavior: 'smooth' })
-}
 
 function beforeCommentsEnter(el: Element) {
   const node = el as HTMLElement
@@ -871,51 +815,12 @@ defineExpose({
       @doubletap="onMediaDoubleTap"
     />
 
-    <div
+    <CommunityPostMediaCarousel
       v-if="post.media.length && isFocus"
-      class="flex snap-x gap-2 overflow-x-auto"
-      :class="[
-        isFocus ? 'pb-0' : 'mt-3 pb-1',
-        post.media.length === 1 ? '' : 'scroll-px-1'
-      ]"
-      @wheel="onMediaWheel"
-    >
-      <figure
-        v-for="(item, index) in post.media"
-        :key="item.id"
-        class="min-w-full snap-start overflow-hidden bg-default"
-        :class="[
-          isFocus ? 'rounded-md' : 'rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)]',
-          post.media.length === 1 ? '' : 'sm:min-w-[82%]'
-        ]"
-      >
-        <button
-          v-if="item.media_type === 'image'"
-          type="button"
-          class="block w-full cursor-zoom-in"
-          :aria-label="t('community.mediaViewer.open')"
-          @click.stop="lightboxIndex = index"
-        >
-          <img
-            :src="item.url"
-            :alt="mediaAlt(item, index)"
-            class="w-full object-cover"
-            :class="isFocus ? 'max-h-[min(28rem,70vw)]' : 'max-h-[520px]'"
-            loading="lazy"
-          >
-        </button>
-        <video
-          v-else
-          :src="mediaPosterUrl(item) ? item.url : firstFrameSrc(item.url)"
-          :poster="mediaPosterUrl(item)"
-          preload="metadata"
-          class="w-full bg-black"
-          :class="isFocus ? 'max-h-[min(28rem,70vw)]' : 'max-h-[520px]'"
-          controls
-          playsinline
-        />
-      </figure>
-    </div>
+      :media="post.media"
+      :author-name="authorName"
+      @open="(index: number) => { lightboxIndex = index }"
+    />
 
     <!-- Click-to-zoom: the carousel crops (object-cover); the lightbox shows the
          photo whole. -->
@@ -948,84 +853,14 @@ defineExpose({
 
     <!-- Focus (marketplace shell): gallery frame + expandable phone-shaped (9:16)
          stage, same as MarketplaceAssetPage. Feed/profile keep the artifact chrome card. -->
-    <div
+    <CommunityPostFocusStage
       v-if="widgetArtifact && isFocus"
-      class="relative overflow-hidden rounded-lg border border-[color-mix(in_oklch,gray_40%,transparent)] bg-elevated/40"
-    >
-      <div
-        v-if="locked"
-        class="flex aspect-square flex-col items-center justify-center gap-2 bg-primary/5 px-6 py-8 text-center"
-      >
-        <span class="flex size-10 items-center justify-center rounded-full bg-primary/10">
-          <UIcon name="i-lucide-lock" class="size-5 text-primary" />
-        </span>
-        <p class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
-          <UiSolanaMark :size="13" />
-          {{ formatUsdc(listingStamps.priceUsdc) }}
-        </p>
-        <p class="max-w-xs text-[11px] leading-4 text-muted">{{ t('marketplace.lockedPostHint') }}</p>
-        <div class="flex items-center gap-1.5">
-          <UButton
-            :label="t('community.artifact.add')"
-            icon="i-lucide-bookmark"
-            color="neutral"
-            variant="soft"
-            size="xs"
-            @click="openPurchaseGate('library')"
-          />
-          <UButton
-            :label="t('community.artifact.addToCanvas')"
-            icon="i-lucide-git-fork"
-            color="primary"
-            variant="soft"
-            size="xs"
-            @click="openPurchaseGate('canvas')"
-          />
-        </div>
-      </div>
-      <template v-else>
-        <div
-          class="relative mx-auto w-full transition-[max-width] duration-300 ease-out motion-reduce:transition-none"
-          :class="previewExpanded ? 'max-w-[min(100%,45vh)]' : 'max-w-[min(100%,25vh)]'"
-        >
-          <div class="aspect-[9/16] w-full overflow-hidden rounded-2xl">
-            <CommunityWidgetPreview
-              :post-id="post.id"
-              :artifact="widgetArtifact"
-              compact
-              eager
-              :paused="!previewExpanded"
-              class="size-full"
-            />
-          </div>
-          <UTooltip
-            :text="previewExpanded
-              ? t('marketplace.item.minimizePreview')
-              : t('marketplace.item.expandPreview')"
-          >
-            <UButton
-              :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
-              color="neutral"
-              variant="soft"
-              size="xs"
-              square
-              class="absolute right-2 top-2 z-10 shadow-sm"
-              :aria-label="previewExpanded
-                ? t('marketplace.item.minimizePreview')
-                : t('marketplace.item.expandPreview')"
-              @click="previewExpanded = !previewExpanded"
-            />
-          </UTooltip>
-        </div>
-      </template>
-      <div
-        v-if="locked"
-        class="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-default/90 px-2 py-1 text-[10px] font-semibold text-primary shadow-sm backdrop-blur"
-      >
-        <UIcon name="i-lucide-lock" class="size-3" />
-        {{ t('marketplace.item.lockedBadge') }}
-      </div>
-    </div>
+      :post-id="post.id"
+      :artifact="widgetArtifact"
+      :locked="locked"
+      :price-usdc="listingStamps.priceUsdc"
+      @purchase="openPurchaseGate"
+    />
 
     <!-- Focus: Save / Fork + connector chips under the gallery (marketplace
          puts install beside the title; here they sit with the post chrome).
@@ -1035,61 +870,11 @@ defineExpose({
       v-if="widgetArtifact && (isFocus || isPanel)"
       class="flex flex-wrap items-center gap-2"
     >
-      <div
+      <CommunityPostConnectors
         v-if="connectorVenues.length || customSource"
-        class="flex min-w-0 flex-1 flex-wrap items-center gap-1"
-        :aria-label="t('widget.connections.title')"
-      >
-        <UTooltip
-          v-for="row in connectorVenues"
-          :key="row.venueId"
-          :text="isMissingConnection(row)
-            ? t('community.artifact.connectorMissing', { name: row.name })
-            : row.name"
-        >
-          <button
-            type="button"
-            class="inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] transition-colors"
-            :class="isMissingConnection(row)
-              ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
-              : 'border-default bg-elevated/40 text-muted hover:bg-elevated'"
-            @click="openVenueConnector(row.venueId)"
-          >
-            <span
-              class="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
-              :class="row.venue?.logoUrl
-                ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
-                : 'bg-elevated'"
-            >
-              <img
-                v-if="row.venue?.logoUrl"
-                :src="row.venue.logoUrl"
-                :alt="row.name"
-                class="size-full"
-                :class="row.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-px'"
-              >
-              <span v-else class="text-[8px] font-semibold text-muted">{{ row.name.charAt(0) }}</span>
-            </span>
-            <span class="truncate">{{ row.name }}</span>
-            <UIcon
-              v-if="isMissingConnection(row)"
-              name="i-lucide-triangle-alert"
-              class="size-3 shrink-0"
-            />
-          </button>
-        </UTooltip>
-        <UTooltip
-          v-if="customSource"
-          :text="customSource.hosts.length ? customSource.hosts.join(', ') : t('widget.connections.customHint')"
-        >
-          <span
-            class="inline-flex max-w-full items-center gap-1 rounded-full border border-default bg-elevated/40 px-1.5 py-0.5 text-[11px] text-muted"
-          >
-            <UIcon name="i-lucide-globe" class="size-3 shrink-0" />
-            <span class="truncate">{{ t('widget.connections.custom') }}</span>
-          </span>
-        </UTooltip>
-      </div>
+        :venues="connectorVenues"
+        :custom="customSource"
+      />
       <div class="flex shrink-0 items-center gap-1" :class="isPanel ? '' : 'ml-auto'">
         <p class="mr-1 text-[11px] text-dimmed">
           {{ t('community.artifact.versions', { n: widgetVersionCount }) }}<template v-if="installCount"> · {{ t('community.artifact.installs', { n: installCount }) }}</template><template v-if="priced"> · <span class="font-medium text-primary">{{ locked ? formatUsdc(listingStamps.priceUsdc) : t('marketplace.owned') }}</span></template>
@@ -1191,50 +976,12 @@ defineExpose({
           </p>
         </div>
         <!-- Data sources as a logo stack; a missing connection gets a warning dot. -->
-        <div
+        <CommunityPostConnectors
           v-if="connectorVenues.length || customSource"
-          class="flex shrink-0 items-center -space-x-1.5"
-          :aria-label="t('widget.connections.title')"
-        >
-          <UTooltip
-            v-for="row in connectorVenues.slice(0, 4)"
-            :key="row.venueId"
-            :text="isMissingConnection(row)
-              ? t('community.artifact.connectorMissing', { name: row.name })
-              : row.name"
-          >
-            <button
-              type="button"
-              class="relative flex size-6 items-center justify-center overflow-hidden rounded-full ring-2 ring-[var(--ui-bg)] transition-transform hover:z-10 hover:scale-110"
-              :class="row.venue?.logoUrl
-                ? row.venue.logoFit === 'contain' ? 'bg-white' : 'bg-default'
-                : 'bg-elevated'"
-              :aria-label="row.name"
-              @click="openVenueConnector(row.venueId)"
-            >
-              <img
-                v-if="row.venue?.logoUrl"
-                :src="row.venue.logoUrl"
-                :alt="row.name"
-                class="size-full"
-                :class="row.venue.logoFit === 'cover' ? 'object-cover' : 'object-contain p-0.5'"
-              >
-              <span v-else class="text-[9px] font-semibold text-muted">{{ row.name.charAt(0) }}</span>
-              <span
-                v-if="isMissingConnection(row)"
-                class="absolute right-0 top-0 size-2 rounded-full bg-warning ring-1 ring-[var(--ui-bg)]"
-              />
-            </button>
-          </UTooltip>
-          <UTooltip
-            v-if="customSource"
-            :text="customSource.hosts.length ? customSource.hosts.join(', ') : t('widget.connections.customHint')"
-          >
-            <span class="flex size-6 items-center justify-center rounded-full bg-elevated text-muted ring-2 ring-[var(--ui-bg)]">
-              <UIcon name="i-lucide-globe" class="size-3.5" />
-            </span>
-          </UTooltip>
-        </div>
+          :venues="connectorVenues"
+          :custom="customSource"
+          stack
+        />
         <!-- Save / Fork always. Locked listings open the purchase gate first. -->
         <div class="flex shrink-0 items-center gap-1">
           <UTooltip :text="t('community.artifact.addToCanvas')">
