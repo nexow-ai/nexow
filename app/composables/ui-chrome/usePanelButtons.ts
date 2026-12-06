@@ -34,7 +34,6 @@ export function usePanelButtons() {
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
-  const { marketplaceOpen } = useMarketplacePanel()
   const { settingsOpen } = useSettings()
   const { kbdsFor } = useShortcutConfig()
   const { t } = useI18n({ useScope: 'global' })
@@ -101,15 +100,6 @@ export function usePanelButtons() {
           kbds: kbdsFor('toggle-community'),
           isOpen: () => communityOpen.value,
           toggle: () => { communityOpen.value = !communityOpen.value }
-        }
-      case 'marketplace':
-        return {
-          id,
-          icon: 'i-lucide-store',
-          label: t('header.marketplace'),
-          kbds: kbdsFor('toggle-marketplace'),
-          isOpen: () => marketplaceOpen.value,
-          toggle: () => { marketplaceOpen.value = !marketplaceOpen.value }
         }
       case 'settings':
         return {

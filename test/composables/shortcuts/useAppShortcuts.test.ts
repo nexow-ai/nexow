@@ -93,7 +93,6 @@ function panelFlags() {
     useCopilotPanel().copilotOpen,
     useAccount().accountOpen,
     communityOpen,
-    useMarketplacePanel().marketplaceOpen,
     useSettings().settingsOpen
   ]
 }

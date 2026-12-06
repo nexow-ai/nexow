@@ -45,8 +45,8 @@
       <span></span><span></span><span></span>
     </div>
     <div class="nexow-splash__percent" aria-hidden="true">0%</div>
-    <!-- Rotating boot-status line: one plausible step first, then a shuffled
-         mix of real work and deadpan filler (see STATUS_LINES below). -->
+    <!-- Rotating boot-status line: a shuffled mix of deadpan filler, random from
+         the first line on (see STATUS_LINES below). -->
     <div class="nexow-splash__status" aria-hidden="true"></div>
   </div>
   <!-- First-run cookie consent (browser-only SPA shell). Fixed under the loader cluster;
@@ -69,6 +69,10 @@
        modal lock); without this override the first-run cookie Accept button
        inherits the lock and dead-clicks, leaving the splash stuck at 88%. */
     pointer-events: auto;
+    /* Cancel the app's UI zoom (useUiZoom: CSS `zoom` on <html>). The boot
+       re-applies the account's saved zoom mid-hydration (reloadUiZoom), which
+       otherwise scaled the whole loader up around 40-60%. */
+    zoom: calc(1 / var(--nexow-ui-zoom, 1));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -722,10 +726,6 @@
     let realDriven = false
     let realTarget = 0
     let realCeiling = 0
-    // Set while the app is naming a real step ("3 of 12 widgets"); the deadpan
-    // rotation below stands down for as long as there is something true to say.
-    let pinnedStatus = null
-    let writeStatus = null
     // Set while the App Lock glass covers the splash — see nexowSplashPause below.
     let paused = false
     const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -1036,23 +1036,12 @@
 
     // ── Driven from the app: app/sync/bootProgress.ts ─────────────────────────
     // `value` is where the boot actually is (0-98), `ceiling` the end of the phase
-    // it is in, and `status` an optional real step to print under the bar. Ignored
-    // once the splash is finishing: nothing the boot says can reopen it.
-    const STATUS_TEXT = {
-      widgets: {
-        en: (s) => `Starting your widgets… ${s.done}/${s.total}`,
-        es: (s) => `Arrancando tus widgets… ${s.done}/${s.total}`,
-        pt: (s) => `Iniciando seus widgets… ${s.done}/${s.total}`,
-        fr: (s) => `Démarrage de vos widgets… ${s.done}/${s.total}`,
-        de: (s) => `Deine Widgets werden gestartet… ${s.done}/${s.total}`,
-        zh: (s) => `正在启动你的小组件… ${s.done}/${s.total}`,
-        ja: (s) => `ウィジェットを起動しています… ${s.done}/${s.total}`
-      }
-    }
+    // it is in. Ignored once the splash is finishing: nothing the boot says can
+    // reopen it.
     // The splash runs before the app (and its i18n) exists, so it reads the
     // locale cookie itself. Any locale without its own copy falls back to English.
     const localized = (table) => table[splashLocale()] || table.en
-    window.nexowSplashProgress = (value, ceiling, status) => {
+    window.nexowSplashProgress = (value, ceiling) => {
       if (phase !== 'loading') return
       const v = Math.max(0, Math.min(98, Number(value) || 0))
       const c = Math.max(v, Math.min(98, Number(ceiling == null ? v : ceiling) || 0))
@@ -1066,13 +1055,6 @@
       if (v > realTarget) realTarget = v
       if (c > realCeiling) realCeiling = c
       if (realTarget > target) target = realTarget
-      if (status && STATUS_TEXT[status.key]) {
-        const line = localized(STATUS_TEXT[status.key])(status)
-        if (line !== pinnedStatus) {
-          pinnedStatus = line
-          writeStatus?.(line)
-        }
-      }
       ensureTick()
     }
 
@@ -1095,7 +1077,6 @@
       realDriven = false
       realTarget = 0
       realCeiling = 0
-      pinnedStatus = null
       lastTick = performance.now()
       retainInDom = false
       splash.classList.remove('nexow-splash--hide', 'nexow-splash--reveal', 'nexow-splash--finishing')
@@ -1221,12 +1202,11 @@
     }
 
     // ── Rotating status line ──────────────────────────────────────────────────
-    // The first line is always the plausible one; the rest shuffle each boot so
-    // the deadpan filler lands in a different order every time. Purely cosmetic:
+    // Every line shuffles each boot, the first included, so the deadpan filler
+    // lands in a different order every time. Purely cosmetic:
     // nothing here reads real boot state beyond `phase`.
     const STATUS_LINES = {
       en: [
-        'Initializing widgets…',
         'Optimizing the window…',
         'Reticulating splines…',
         'Waking up the bots…',
@@ -1343,7 +1323,6 @@
         'Running `git blame` on the universe…'
       ],
       es: [
-        'Inicializando widgets…',
         'Optimizando la ventana…',
         'Reticulando splines…',
         'Despertando a los bots…',
@@ -1462,7 +1441,6 @@
       // Shorter lists on purpose: this file ships inline in the first-visit
       // payload (perf-budget.json), and a dozen lines cover any real boot.
       pt: [
-        'Inicializando widgets…',
         'Otimizando a janela…',
         'Acordando os bots…',
         'Negociando com a API…',
@@ -1476,7 +1454,6 @@
         'Consultando o patinho de borracha…'
       ],
       fr: [
-        'Initialisation des widgets…',
         'Optimisation de la fenêtre…',
         'Réveil des bots…',
         'Négociation avec l’API…',
@@ -1490,7 +1467,6 @@
         'Consultation du canard en plastique…'
       ],
       de: [
-        'Widgets werden initialisiert…',
         'Fenster wird optimiert…',
         'Die Bots werden geweckt…',
         'Verhandlungen mit der API…',
@@ -1504,7 +1480,6 @@
         'Die Quietscheente wird befragt…'
       ],
       zh: [
-        '正在初始化小组件…',
         '正在优化窗口…',
         '正在唤醒机器人…',
         '正在与 API 谈判…',
@@ -1518,7 +1493,6 @@
         '正在请教小黄鸭…'
       ],
       ja: [
-        'ウィジェットを初期化しています…',
         'ウィンドウを最適化しています…',
         'ボットを起こしています…',
         'API と交渉しています…',
@@ -1535,21 +1509,13 @@
     const statusEl = splash.querySelector('.nexow-splash__status')
     if (statusEl) {
       const lines = localized(STATUS_LINES)
-      const order = lines.slice(1)
+      const order = lines.slice()
       for (let i = order.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1))
         ;[order[i], order[j]] = [order[j], order[i]]
       }
-      order.unshift(lines[0])
       let statusIdx = 0
       statusEl.textContent = order[0]
-      writeStatus = (text) => {
-        statusEl.classList.add('nexow-splash__status--swap')
-        setTimeout(() => {
-          statusEl.textContent = text
-          statusEl.classList.remove('nexow-splash__status--swap')
-        }, 250)
-      }
       const statusTimer = setInterval(() => {
         // Splash gone for good — stop. 'dismissed' (wall) idles instead: a
         // post-wall sign-in restores the splash and the rotation picks back up.
@@ -1558,8 +1524,6 @@
           return
         }
         if (phase !== 'loading') return
-        // The app is naming a real step — don't talk over it.
-        if (pinnedStatus) return
         statusIdx = (statusIdx + 1) % order.length
         statusEl.classList.add('nexow-splash__status--swap')
         setTimeout(() => {

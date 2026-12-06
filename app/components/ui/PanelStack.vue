@@ -28,9 +28,9 @@
 // has been opened.
 //
 // CHUNK LOAD FAILURES. A Nuxt restart (`.nuxt/dist` wiped mid-session) or a stale
-// deploy hash makes `import('./MarketplacePanel.vue')` 503. The browser caches that
+// deploy hash makes `import('./LibraryPanel.vue')` 503. The browser caches that
 // rejected module promise, so remounting the same Lazy* URL never hits the network
-// again — the open flag still flips (URL gains `?marketplace=…`) but no `<aside>`
+// again — the open flag still flips (URL gains `?library=…`) but no `<aside>`
 // appears. The only reliable recovery is reloading the app once the server is back;
 // open state lives in sessionStorage, so the panel the user wanted comes back with
 // the reload. Debounced + capped so a warm-up storm of 503s cannot loop.
@@ -363,7 +363,6 @@ const CHUNK_MARK: Record<string, string> = {
   account: 'AccountPanel',
   reputation: 'ReputationPanel',
   community: 'CommunityPanel',
-  marketplace: 'MarketplacePanel',
   store: 'marketplace/StorePanel',
   connectors: 'ConnectionsPanel',
   themes: 'ThemesPanel',
@@ -498,7 +497,6 @@ const FRAME_TITLE_KEY: Record<string, string> = {
   copilot: 'copilot.title',
   account: 'header.account',
   community: 'community.title',
-  marketplace: 'marketplace.title',
   library: 'library.title',
   connectors: 'connections.title',
   settings: 'settings.title'

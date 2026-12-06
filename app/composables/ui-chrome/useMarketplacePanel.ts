@@ -1,10 +1,12 @@
-// Open/close flag for the top-level Marketplace side panel (graduated from the
-// widgets panel's Marketplace tab). Mirrors useBotsPanel / useCommunity: the flag
-// is shared, persisted state so the header strip button, the dock shortcut and the
-// in-flow panel stay in sync. Browsing is public — the catalogue reads
+// The Marketplace — the community catalogue, the official Templates and your Store —
+// as it lives inside the widgets panel (Widgets → Marketplace, the slot the Apps tab
+// had). It was a top-level side panel until 2026-12-06; it folded into the widgets
+// panel, and this composable kept its name and API so the `toggle-marketplace`
+// shortcut, `?marketplace=…` links and every `openMarketplace()` caller don't have to
+// know where it is hosted. Browsing is public — the catalogue reads
 // `browse_widget_posts`, so signed-out users can open it too.
 //
-// The panel has three views: Browse (the catalogue), Templates (the official
+// The tab has three views: Browse (the catalogue), Templates (the official
 // ready-made widgets — the phone app's Templates tab) and Store (YOUR side of the
 // marketplace — listings, purchases, royalties; see useStorePanel). Store was a
 // top-level panel of its own until 2026-11-01.
@@ -14,7 +16,18 @@ export const MARKETPLACE_VIEWS = ['browse', 'templates', 'store'] as const
 export type MarketplaceView = (typeof MARKETPLACE_VIEWS)[number]
 
 export function useMarketplacePanel() {
-  const marketplaceOpen = usePersistedBooleanState('nexow-marketplace-open')
+  const { libraryOpen, libraryTab, openLibraryTab } = useWidgetLibrary()
+  const showing = () => libraryOpen.value && libraryTab.value === 'marketplace'
+  /** True while the widgets panel is open on its Marketplace tab. Writable so a
+   *  toggle reads naturally: true opens it there; false closes the widgets panel,
+   *  but only when it is showing the Marketplace — never someone's Library. */
+  const marketplaceOpen = computed<boolean>({
+    get: showing,
+    set: (open) => {
+      if (open) openLibraryTab('marketplace')
+      else if (showing()) libraryOpen.value = false
+    }
+  })
   // Browse, Templates or Store. Not persisted, like the account tab: the URL mirrors
   // it (`/?marketplace=templates`, `/?marketplace=store`), which is what brings it
   // back on a reload.
@@ -44,14 +57,14 @@ export function useMarketplacePanel() {
     marketplaceOpen.value = true
   }
 
-  /** Open one listing's page. Does NOT open the catalogue panel behind it: a
-   *  `?market=…` link is about that one thing. */
-  /** Open the panel on the Templates tab — the official ready-made widgets. */
+  /** Open the tab on the Templates view — the official ready-made widgets. */
   function openMarketplaceTemplates() {
     marketplaceView.value = 'templates'
     marketplaceOpen.value = true
   }
 
+  /** Open one listing's page. Does NOT open the catalogue behind it: a
+   *  `?market=…` link is about that one thing. */
   function openMarketItem(assetId: string) {
     marketItemId.value = assetId || null
   }

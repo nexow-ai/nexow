@@ -1,5 +1,5 @@
-// The full-page views of the panels, in the app shell: /copilot, /marketplace,
-// /connectors, /settings, /account, /widgets. A page is the panel's own component
+// The full-page views of the panels, in the app shell: /copilot, /connectors,
+// /settings, /account, /widgets. A page is the panel's own component
 // rendered in page mode (usePanelPage) — the same state, the same actions, the same
 // stores as the side panel on the canvas, laid out for the width of a page.
 //
@@ -11,7 +11,6 @@ import type { Ref } from 'vue'
 import { PANEL_ACTIONS } from './usePanels'
 import { isCopilotTab } from './useCopilotPanel'
 import { isAccountTab } from './useAccount'
-import { MARKETPLACE_VIEWS } from './useMarketplacePanel'
 import { isSettingsTab } from '~/composables/settings/useSettings'
 import { isLibraryTab } from '~/composables/library/useWidgetLibrary'
 import { CONNECTIONS_TABS } from '~/connections/connectionCatalog'
@@ -32,12 +31,6 @@ export const PANEL_PAGES: Record<string, PanelPageDef> = {
     id: 'copilot',
     tab: () => useCopilotPanel().copilotTab as Ref<string>,
     isTab: isCopilotTab,
-    sidenav: false
-  },
-  marketplace: {
-    id: 'marketplace',
-    tab: () => useMarketplacePanel().marketplaceView as Ref<string>,
-    isTab: (v) => (MARKETPLACE_VIEWS as readonly string[]).includes(v),
     sidenav: false
   },
   library: {
@@ -79,8 +72,8 @@ export const SHORTCUT_PAGES: Record<string, string> = {
   'toggle-account': '/account',
   'toggle-reputation': '/account/reputation',
   'toggle-community': '/community',
-  'toggle-marketplace': '/marketplace',
-  'toggle-store': '/marketplace/store',
+  'toggle-marketplace': '/widgets/marketplace',
+  'toggle-store': '/widgets/marketplace',
   'toggle-library': '/widgets',
   'toggle-connectors': '/connectors',
   'toggle-settings': '/settings',
@@ -117,6 +110,8 @@ export function pagePathForDeepLink(query: DeepLinkQuery): { path: string, query
     if (!def || !base) continue
     return { path: sub && def.isTab(sub) ? `${base}/${sub}` : base, query: stripDeepLink(query) }
   }
+  // The Marketplace is a tab of the widgets panel: its links land on that tab's page.
+  if (surfaces.marketplace !== undefined) return { path: `${panelPagePath('library')}/marketplace`, query: stripDeepLink(query) }
   return null
 }
 

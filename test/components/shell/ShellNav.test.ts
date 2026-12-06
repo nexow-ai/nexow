@@ -55,19 +55,19 @@ describe('ShellNav — the canvas panel strip, as a navigation column', () => {
     const strip = await mountSuspended(HeaderPanels)
     const nav = await mountSuspended(ShellNav)
     expect(navIds(nav)).toEqual(stripIds(strip))
-    expect(navIds(nav)).toEqual(expect.arrayContaining(['copilot', 'marketplace', 'connectors', 'settings', 'account']))
+    expect(navIds(nav)).toEqual(expect.arrayContaining(['copilot', 'connectors', 'settings', 'account']))
     // Each entry is named by the catalogue's own key — the one the strip's menu uses.
     const { t } = useNuxtApp().$i18n
     for (const a of PANEL_ACTIONS) expect(navNames(nav)[a.id], a.id).toBe(t(`header.${a.labelKey}`))
   })
 
   it('follows the strip when the user reorders it or hides a button', async () => {
-    useState<string[]>('nexow-panels-order').value = ['settings', 'copilot', 'marketplace']
+    useState<string[]>('nexow-panels-order').value = ['settings', 'copilot', 'connectors']
     useState<Record<string, boolean>>('nexow-panels-hidden').value = { library: true }
     const strip = await mountSuspended(HeaderPanels)
     const nav = await mountSuspended(ShellNav)
     expect(navIds(nav)).toEqual(stripIds(strip))
-    expect(navIds(nav).slice(0, 3)).toEqual(['settings', 'copilot', 'marketplace'])
+    expect(navIds(nav).slice(0, 3)).toEqual(['settings', 'copilot', 'connectors'])
     expect(navIds(nav)).not.toContain('library')
     // The corner entry stays last, as it holds the strip's right end.
     expect(navIds(nav).at(-1)).toBe('account')

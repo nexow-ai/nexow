@@ -35,6 +35,9 @@ const loading = ref(false)
 
 let channel: RealtimeChannel | null = null
 let channelSeq = 0
+// Refcounted like useDmPresence: the dock popup and the Community / Account
+// Inbox hubs can each hold the channel without tearing it down under the others.
+let refCount = 0
 
 export function useDirectConversations() {
   const supabase = useSupabaseClient<Database>()
@@ -84,7 +87,8 @@ export function useDirectConversations() {
   }
 
   function stopRealtime(): void {
-    if (!channel) return
+    refCount = Math.max(0, refCount - 1)
+    if (refCount > 0 || !channel) return
     void supabase.removeChannel(channel)
     channel = null
   }
@@ -93,7 +97,8 @@ export function useDirectConversations() {
     if (!import.meta.client) return
     const uid = auth.userId.value
     if (!uid) return
-    stopRealtime()
+    refCount += 1
+    if (channel) return
     // No column filter: Realtime enforces RLS per subscriber, so we only receive
     // changes to conversations the viewer participates in. Any insert (new thread)
     // or update (last-message bump on either side) re-pulls the ordered list — the

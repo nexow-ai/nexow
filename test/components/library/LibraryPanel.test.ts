@@ -3,16 +3,16 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent } from 'vue'
 import LibraryPanel from '~/components/library/LibraryPanel.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
-import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
+import { useWidgetLibrary, type LibraryPanelTab } from '~/composables/library/useWidgetLibrary'
 
-// LibraryPanel has six icon tabs (On canvas / Library / Apps / Groups / Screens /
-// Workspaces). The On canvas tab lists open widgets; the Library tab lists
+// LibraryPanel has six icon tabs (On canvas / Library / Marketplace / Groups /
+// Screens / Workspaces). The On canvas tab lists open widgets; the Library tab lists
 // persisted ones; Screens and Workspaces hold saved dashboard configurations — the
 // larger units the marketplace publishes. With a fresh store every tab shows a
 // welcome panel with a create action. There is deliberately NO Links tab: a Link is
 // per-widget data, managed from the widget editor's own Links tab.
 describe('LibraryPanel', () => {
-  async function mountLibrary(tab: 'on-canvas' | 'library' | 'apps' | 'groups' | 'screens' | 'workspaces' = 'on-canvas') {
+  async function mountLibrary(tab: LibraryPanelTab = 'on-canvas') {
     const Host = defineComponent({
       components: { LibraryPanel },
       setup() {
@@ -30,6 +30,7 @@ describe('LibraryPanel', () => {
     const wrapper = await mountLibrary()
     expect(tabButton(wrapper, 'On canvas').exists()).toBe(true)
     expect(tabButton(wrapper, 'Library').exists()).toBe(true)
+    expect(tabButton(wrapper, 'Marketplace').exists()).toBe(true)
     expect(tabButton(wrapper, 'Groups').exists()).toBe(true)
     expect(tabButton(wrapper, 'Screens').exists()).toBe(true)
     expect(tabButton(wrapper, 'Workspaces').exists()).toBe(true)
@@ -37,6 +38,8 @@ describe('LibraryPanel', () => {
     // Both spellings: the tab was called "Links" before the rename.
     expect(tabButton(wrapper, 'Wires').exists()).toBe(false)
     expect(tabButton(wrapper, 'Links').exists()).toBe(false)
+    // The Marketplace took the Apps tab's slot (2026-12-06).
+    expect(tabButton(wrapper, 'Apps').exists()).toBe(false)
     expect(wrapper.text()).toContain('Widgets on your canvas')
     expect(wrapper.text()).toContain('Add widget')
   })
@@ -92,5 +95,20 @@ describe('LibraryPanel', () => {
 
     await closeBtn.trigger('click')
     expect(useWidgetLibrary().libraryOpen.value).toBe(false)
+  })
+
+  // The catalogue's RPCs belong to an open: a boot that restores a closed panel on
+  // its last tab must not fetch the shop behind it.
+  it('mounts the Marketplace tab only while the panel is open on it', async () => {
+    const stubs = { LibraryMarketplaceTab: { template: '<div data-testid="marketplace-tab" />' } }
+    const { libraryOpen } = useWidgetLibrary()
+    libraryOpen.value = false
+    useWidgetLibrary().libraryTab.value = 'marketplace'
+    const wrapper = await mountSuspended(LibraryPanel, { global: { stubs } })
+    expect(wrapper.find('[data-testid="marketplace-tab"]').exists()).toBe(false)
+
+    libraryOpen.value = true
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="marketplace-tab"]').exists()).toBe(true)
   })
 })

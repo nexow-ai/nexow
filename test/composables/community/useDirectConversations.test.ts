@@ -220,18 +220,25 @@ describe('useDirectConversations', () => {
     expect(store.conversations.value.map((c) => c.id)).toEqual(['c-live'])
   })
 
-  it('re-subscribing drops the old channel and takes a fresh topic', () => {
+  // The dock popup and two Inbox hubs (Community + Account) can hold it at once:
+  // one closing must not tear the channel down under the others.
+  it('is refcounted: one channel for all holders, dropped by the last stop', () => {
     const store = useDirectConversations()
     store.startRealtime()
     store.startRealtime()
+    expect(client.channel).toHaveBeenCalledTimes(1)
 
+    store.stopRealtime()
+    expect(client.removeChannel).not.toHaveBeenCalled()
+    store.stopRealtime()
     expect(client.removeChannel).toHaveBeenCalledTimes(1)
-    expect(state.topics[0]).not.toBe(state.topics[1])
+    store.stopRealtime()
+    expect(client.removeChannel).toHaveBeenCalledTimes(1)
 
+    // A fresh hold after the last release takes a fresh topic.
+    store.startRealtime()
+    expect(state.topics[0]).not.toBe(state.topics[1])
     store.stopRealtime()
-    expect(client.removeChannel).toHaveBeenCalledTimes(2)
-    store.stopRealtime()
-    expect(client.removeChannel).toHaveBeenCalledTimes(2)
   })
 
   it('opens no channel while signed out', () => {

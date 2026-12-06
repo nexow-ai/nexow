@@ -149,11 +149,8 @@
       "deleteDesc": "Isso remove “{title}” da sua biblioteca permanentemente. Não pode ser desfeito.",
       "savedAs": "“{name}” salvo"
     },
-    "tabApps": "Apps",
     "apps": {
-      "empty": "Nenhum app instalado ainda",
-      "emptyBody": "Escolha “Instalar como app” em qualquer widget para colocá-lo na sua tela inicial ou no dock.",
-      "install": "Adicionar a outro dispositivo",
+      "title": "Apps instalados",
       "edit": "Editar nome e ícone",
       "addToCanvas": "Adicionar a esta tela",
       "remove": "Remover app",

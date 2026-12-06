@@ -2,6 +2,52 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.90.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.90.1-dev.4...v0.90.1-dev.5) (2026-12-06)
+
+## [0.90.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.90.1-dev.3...v0.90.1-dev.4) (2026-12-06)
+
+
+### Bug Fixes
+
+* **shell:** open the Store view from the Store shortcut on shell pages ([e83cb57](https://github.com/nexow-ai/nexow/commit/e83cb57163e9760a9db68d136c3936960aff200f))
+
+
+### Features
+
+* **library:** list installed apps at the top of the Library tab ([533b883](https://github.com/nexow-ai/nexow/commit/533b883a962c9afb8f460fd962a4bb9488baad43))
+* **panels:** open the widgets panel at 420px ([7d38209](https://github.com/nexow-ai/nexow/commit/7d3820985f40ce94aca1e2930a9c1e2b4d1b8da7))
+
+## [0.90.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.90.1-dev.2...v0.90.1-dev.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **messages:** refcount the DM conversations realtime channel ([46afa6e](https://github.com/nexow-ai/nexow/commit/46afa6efa76202d2da7478c5ff6798e4d2de7366))
+
+
+### Features
+
+* **account:** add the DM Inbox as an Account panel tab ([ebeef3a](https://github.com/nexow-ai/nexow/commit/ebeef3a8cbd146ec42b29924b4dda8e5ba9c4816))
+
+## [0.90.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.90.1-dev.1...v0.90.1-dev.2) (2026-12-06)
+
+
+### Features
+
+* **library:** move the Marketplace into the widgets panel, replacing Apps ([0b9daa3](https://github.com/nexow-ai/nexow/commit/0b9daa3c4208858b851d9a9db9814b011b7634bc))
+
+## [0.90.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.90.0...v0.90.1-dev.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **splash:** keep the boot loader unscaled by the UI zoom ([7a9a91b](https://github.com/nexow-ai/nexow/commit/7a9a91b7d88871e9c56145971ab93ff91c22bced))
+
+
+### Features
+
+* **splash:** open the status line on a random phrase ([80ebf30](https://github.com/nexow-ai/nexow/commit/80ebf30960ef703510190faa9455bd16c4f8a90c))
+
 # [0.90.0](https://github.com/nexow-ai/nexow/compare/v0.89.0...v0.90.0) (2026-12-06)
 
 

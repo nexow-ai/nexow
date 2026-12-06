@@ -30,7 +30,6 @@ mockNuxtImport('reloadNuxtApp', () => reloadNuxtApp)
 const COMPONENT_FOR: Record<string, string> = {
   account: 'account-panel-stub',
   community: 'community-panel-stub',
-  marketplace: 'marketplace-panel-stub',
   copilot: 'copilot-panel-stub',
   library: 'library-panel-stub',
   connectors: 'connections-panel-stub',
@@ -39,7 +38,6 @@ const COMPONENT_FOR: Record<string, string> = {
 
 mockComponent('AccountPanel', { template: '<account-panel-stub />' })
 mockComponent('CommunityPanel', { template: '<community-panel-stub />' })
-mockComponent('MarketplacePanel', { template: '<marketplace-panel-stub />' })
 mockComponent('CopilotPanel', { template: '<copilot-panel-stub />' })
 mockComponent('LibraryPanel', { template: '<library-panel-stub />' })
 mockComponent('ConnectionsPanel', { template: '<connections-panel-stub />' })
@@ -149,10 +147,10 @@ describe('PanelStack', () => {
       // user opens it (or when an already-open panel's chunk dies).
       window.dispatchEvent(new ErrorEvent('error', {
         error: new TypeError(
-          'Failed to fetch dynamically imported module: http://127.0.0.1:3000/_nuxt/components/marketplace/MarketplacePanel.vue'
+          'Failed to fetch dynamically imported module: http://127.0.0.1:3000/_nuxt/components/community/CommunityPanel.vue'
         )
       }))
-      usePanelBehavior().setPanelOpen('marketplace', true)
+      usePanelBehavior().setPanelOpen('community', true)
       await nextTick()
       await vi.advanceTimersByTimeAsync(2_000)
       expect(reloadNuxtApp).toHaveBeenCalledWith({ force: true, persistState: true })
@@ -326,18 +324,18 @@ describe('PanelStack cold open', () => {
     const wrapper = await mount(false)
     const root = () => stack(wrapper).element
 
-    usePanelBehavior().setPanelOpen('marketplace', true)
+    usePanelBehavior().setPanelOpen('community', true)
     await wrapper.vm.$nextTick()
     const frame = root().querySelector('aside')
     expect(frame).not.toBeNull()
     expect(frame!.classList.contains('chrome-panel-sliding-in')).toBe(true)
-    expect(frame!.textContent).toContain('Marketplace')
+    expect(frame!.textContent).toContain('Community')
     // Not mid-slide: the real panel waits for the frame to finish.
-    expect(root().querySelector('marketplace-panel-stub')).toBeNull()
+    expect(root().querySelector('community-panel-stub')).toBeNull()
 
-    await vi.waitFor(() => expect(root().querySelector('marketplace-panel-stub')).not.toBeNull(), { timeout: 2_000 })
+    await vi.waitFor(() => expect(root().querySelector('community-panel-stub')).not.toBeNull(), { timeout: 2_000 })
     expect(root().querySelector('aside')).toBeNull()
-    expect(root().querySelector('marketplace-panel-stub')!.classList.contains('chrome-panel-sliding-in')).toBe(false)
+    expect(root().querySelector('community-panel-stub')!.classList.contains('chrome-panel-sliding-in')).toBe(false)
   })
 
   it('drops the frame without mounting the panel when it is shut inside its slide', async () => {

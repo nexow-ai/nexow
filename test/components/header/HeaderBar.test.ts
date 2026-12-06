@@ -29,7 +29,6 @@ describe('HeaderBar', () => {
     const byId = Object.fromEntries(links.map(a => [a.dataset.shellNav, a.getAttribute('href')]))
     expect(byId).toMatchObject({
       copilot: '/copilot',
-      marketplace: '/marketplace',
       library: '/widgets',
       connectors: '/connectors',
       settings: '/settings',

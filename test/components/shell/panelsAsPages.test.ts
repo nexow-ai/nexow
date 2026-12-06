@@ -7,7 +7,6 @@ import AccountPanel from '~/components/account/AccountPanel.vue'
 import CopilotPanel from '~/components/copilot/CopilotPanel.vue'
 import ConnectionsPanel from '~/components/connections/ConnectionsPanel.vue'
 import LibraryPanel from '~/components/library/LibraryPanel.vue'
-import MarketplacePanel from '~/components/marketplace/MarketplacePanel.vue'
 
 // A page of the app shell is the panel's OWN component in page mode. Mounted that
 // way, each panel lays itself out for a page: full width, no resize handle, no
@@ -38,13 +37,10 @@ const stubs = {
   VenueDetail: true,
   LibraryOnCanvasTab: true,
   LibrarySavedTab: true,
-  LibraryAppsTab: true,
+  LibraryMarketplaceTab: true,
   LibraryGroupsTab: true,
   LibraryScreensTab: true,
-  LibraryWorkspacesTab: true,
-  MarketplaceCatalogue: true,
-  MarketplaceStoreView: true,
-  MarketplaceLiveFeed: true
+  LibraryWorkspacesTab: true
 }
 
 function asPage(panel: Component, sidenav: boolean) {
@@ -62,8 +58,7 @@ const CASES: Array<[string, Component, boolean]> = [
   ['account', AccountPanel, true],
   ['copilot', CopilotPanel, false],
   ['connectors', ConnectionsPanel, false],
-  ['library', LibraryPanel, false],
-  ['marketplace', MarketplacePanel, false]
+  ['library', LibraryPanel, false]
 ]
 
 describe('the panels, rendered as pages', () => {
@@ -75,7 +70,6 @@ describe('the panels, rendered as pages', () => {
       useCopilotPanel().copilotOpen.value = false
       useConnectionsPanel().connectionsOpen.value = false
       useWidgetLibrary().libraryOpen.value = false
-      useMarketplacePanel().marketplaceOpen.value = false
 
       const wrapper = await mountSuspended(asPage(panel, sidenav), { global: { stubs } })
       const aside = wrapper.find('aside')
@@ -90,8 +84,7 @@ describe('the panels, rendered as pages', () => {
       expect(wrapper.find('header .i-lucide-maximize-2, header [class*="maximize"]').exists(), id).toBe(false)
       // Tabs: a list beside the content, or a row that no longer stretches.
       expect(wrapper.find('.panel-page-sidenav').exists(), id).toBe(sidenav)
-      // Marketplace switches Browse / Store from its own header, with no tab row.
-      expect(wrapper.find('[data-panel-page-tabs]').exists(), id).toBe(id !== 'marketplace')
+      expect(wrapper.find('[data-panel-page-tabs]').exists(), id).toBe(true)
     })
   }
 
