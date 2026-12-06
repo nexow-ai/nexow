@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.90.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.90.0...v0.90.1-dev.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **splash:** keep the boot loader unscaled by the UI zoom ([7a9a91b](https://github.com/nexow-ai/nexow/commit/7a9a91b7d88871e9c56145971ab93ff91c22bced))
+
+
+### Features
+
+* **splash:** open the status line on a random phrase ([80ebf30](https://github.com/nexow-ai/nexow/commit/80ebf30960ef703510190faa9455bd16c4f8a90c))
+
 # [0.90.0](https://github.com/nexow-ai/nexow/compare/v0.89.0...v0.90.0) (2026-12-06)
 
 
