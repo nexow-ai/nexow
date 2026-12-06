@@ -149,6 +149,17 @@
       "deleteDesc": "Cela supprime définitivement « {title} » de votre bibliothèque. Cette action est irréversible.",
       "savedAs": "« {name} » enregistré"
     },
+    "apps": {
+      "title": "Apps installées",
+      "edit": "Modifier le nom et l'icône",
+      "addToCanvas": "Ajouter à cet écran",
+      "remove": "Supprimer l'app",
+      "onCanvas": "Sur un écran",
+      "offCanvas": "Pas sur un écran",
+      "removeTitle": "Supprimer cette app ?",
+      "removeBody": "« {title} » cesse de s'ouvrir sur vos appareils. Retirez vous-même son icône de chaque appareil, car Nexow ne peut pas le faire à votre place.",
+      "removeConfirm": "Supprimer l'app"
+    },
     "finder": {
       "title": "Trouver un widget",
       "description": "Tous les widgets de tous les écrans. Tapez quelques lettres de son nom — les accents et les majuscules n'ont pas d'importance.",

@@ -149,6 +149,17 @@
       "deleteDesc": "这会将“{title}”从你的库中永久移除。此操作无法撤销。",
       "savedAs": "已保存“{name}”"
     },
+    "apps": {
+      "title": "已安装的应用",
+      "edit": "编辑名称和图标",
+      "addToCanvas": "添加到此屏幕",
+      "remove": "移除应用",
+      "onCanvas": "在屏幕上",
+      "offCanvas": "不在屏幕上",
+      "removeTitle": "移除此应用？",
+      "removeBody": "“{title}”将不再在你的设备上打开。请自行在每台设备上移除其图标，因为 Nexow 无法代你完成。",
+      "removeConfirm": "移除应用"
+    },
     "finder": {
       "title": "查找小组件",
       "description": "所有屏幕上的所有小组件。输入名称中的几个字母即可——不区分重音和大小写。",

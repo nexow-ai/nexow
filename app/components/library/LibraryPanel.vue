@@ -132,7 +132,14 @@ if (pagePanel) onMounted(() => onLibraryShown(true))
         :class="tab === 'marketplace' ? 'overflow-hidden' : tab === 'library' ? 'overflow-hidden p-2' : 'overflow-y-auto p-2'"
       >
         <LibraryOnCanvasTab v-if="tab === 'on-canvas'" />
-        <LibrarySavedTab v-else-if="tab === 'library'" />
+        <!-- Installed apps head the Library tab: closing a widget keeps its app, and
+             this is where an app on no screen can be found again. -->
+        <div v-else-if="tab === 'library'" class="flex h-full min-h-0 flex-col">
+          <LibraryInstalledApps />
+          <div class="min-h-0 flex-1">
+            <LibrarySavedTab />
+          </div>
+        </div>
         <!-- Mounted only while the panel is on screen: the catalogue's RPCs belong to
              an open, not to a boot that restores a closed panel's last tab. -->
         <template v-else-if="tab === 'marketplace'">

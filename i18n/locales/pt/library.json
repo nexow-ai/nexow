@@ -149,6 +149,17 @@
       "deleteDesc": "Isso remove “{title}” da sua biblioteca permanentemente. Não pode ser desfeito.",
       "savedAs": "“{name}” salvo"
     },
+    "apps": {
+      "title": "Apps instalados",
+      "edit": "Editar nome e ícone",
+      "addToCanvas": "Adicionar a esta tela",
+      "remove": "Remover app",
+      "onCanvas": "Em uma tela",
+      "offCanvas": "Fora de qualquer tela",
+      "removeTitle": "Remover este app?",
+      "removeBody": "“{title}” deixa de abrir nos seus dispositivos. Remova o ícone dele de cada dispositivo você mesmo, porque o Nexow não consegue fazer isso por você.",
+      "removeConfirm": "Remover app"
+    },
     "finder": {
       "title": "Encontrar um widget",
       "description": "Todos os widgets de todas as telas. Digite algumas letras do nome — acentos e maiúsculas não importam.",
