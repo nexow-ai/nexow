@@ -2,17 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { EmbeddedMedia, WebEmbedBlock } from '~/widgets/embedMedia'
 import { isPlanRefusal, postEmbedJson } from '~/widgets/webEmbedRoutes'
-import {
-  groupOf,
-  groupOpening,
-  liveByGroup,
-  pendingJoin,
-  registerCloudBrowser,
-  setGroup,
-  spawnedAt
-} from '~/widgets/cloudBrowserRegistry'
-import type { CloudBrowserPage } from '~/composables/widgets/useCloudBrowser'
-import { finderEntries } from '~/widgets/widgetFinder'
+import { registerCloudBrowser } from '~/widgets/cloudBrowserRegistry'
 import { hostOf, isKnownBlocked, rememberHostVerdict, type HostVerdict } from '~/widgets/knownBlockedSites'
 import { notify } from '~/utils/notify'
 import { useHlsVideo } from '~/composables/widgets/useHlsVideo'
@@ -38,7 +28,6 @@ const { connectionsOpen, connectionsTab, selectedVenueId } = useConnectionsPanel
 const webAccess = useWebEmbedAccess()
 const { canRemoteBrowser } = webAccess
 // Where a link's new tab lands as a widget of its own (beside this one).
-const dashboards = useDashboards()
 // The Nexow browser extension: when present, OAuth sign-ins inside this frame hop
 // to a real browser tab, and the frame reloads once that tab closes.
 const nexowExt = useNexowExtension()
@@ -232,21 +221,8 @@ const {
  *  so a session that dies on arrival lands on Try again instead of a loop. */
 let lastDisconnectReopen = 0
 
-/** A tab that closes itself this soon after it became a widget was a popup (an OAuth
- *  sign-in, say): its widget goes with it. */
-const POPUP_TAB_MS = 2 * 60_000
-/** At most this many widgets from one browser's tabs: a page that spews popups must not
- *  bury the canvas. */
-const MAX_TAB_WIDGETS = 8
-
-/** Close a widget that was made from a tab — its tab is gone — and take it out of the
- *  history (its sign-ins stay: the widget it was opened from still uses them). */
-async function dropTabWidget(widgetId: string): Promise<void> {
-  spawnedAt.delete(widgetId)
-  const at = finderEntries(dashboards.workspaces.value).find((e) => e.widgetId === widgetId)
-  if (at) await dashboards.removeWidget(at.dashboardId, widgetId, { archive: false })
-  void postEmbedJson('/api/embeds/web/sessions', { op: 'forget', widgetId, ...cloud.keyBody() }).catch(() => {})
-}
+// A link's new tab in the live view becomes a widget of its own (see useCloudTabWidgets).
+const { startTabWatch, stopTabWatch, dropTabWidget, isFreshTabWidget } = useCloudTabWidgets(() => props.widgetId, remoteFrameEl, cloud)
 
 /**
  * The live view says it disconnected: the whole browser ended (timed out, released
@@ -259,8 +235,7 @@ async function onRemoteDisconnected(): Promise<void> {
   const tabs = await cloud.pages()
   const sessionAlive = Array.isArray(tabs)
   if (sessionAlive && mine && !tabs.some((p) => p.id === mine) && props.widgetId) {
-    const at = spawnedAt.get(props.widgetId)
-    if (at && Date.now() - at < POPUP_TAB_MS) {
+    if (isFreshTabWidget(props.widgetId)) {
       cloud.ended('tab')
       await dropTabWidget(props.widgetId)
       return
@@ -273,67 +248,6 @@ async function onRemoteDisconnected(): Promise<void> {
   } else if (onScreen.value && blockedWeb.value) {
     webPhase.value = 'failed'
   }
-}
-
-// ---- tabs → widgets: a link that opens a new tab in the live view becomes a widget
-// beside this one, showing that tab of the same browser. A cross-origin frame says
-// nothing about what happens inside it, so while it has focus (someone is using it) the
-// session's tabs are polled, and a tab no widget shows is given one. ----
-const TAB_POLL_MS = 3000
-let tabPoll: ReturnType<typeof setInterval> | null = null
-/** Tabs this widget has already placed, or passed over. */
-const seenTabs = new Set<string>()
-
-function stopTabWatch(): void {
-  if (tabPoll) clearInterval(tabPoll)
-  tabPoll = null
-}
-
-function startTabWatch(): void {
-  if (tabPoll || !props.widgetId) return
-  tabPoll = setInterval(() => void pollTabs(), TAB_POLL_MS)
-  void pollTabs()
-}
-
-async function pollTabs(): Promise<void> {
-  const frame = remoteFrameEl.value
-  const widgetId = props.widgetId
-  if (!frame || !widgetId || document.activeElement !== frame) return stopTabWatch()
-  const sessionId = cloud.currentSessionId()
-  const group = groupOf(widgetId)
-  const live = liveByGroup.get(group)
-  // An open in flight would show its own tab here before it is bound to its widget.
-  if (!sessionId || !live || live.sessionId !== sessionId || live.joining > 0 || groupOpening.has(group)) return
-  const tabs = await cloud.pages()
-  if (!Array.isArray(tabs) || liveByGroup.get(group) !== live || live.joining > 0) return
-
-  const open = new Set(tabs.map((p) => p.id))
-  for (const [w, pageId] of live.pages) {
-    const at = spawnedAt.get(w)
-    if (w !== widgetId && at && !open.has(pageId) && Date.now() - at < POPUP_TAB_MS) void dropTabWidget(w)
-  }
-  const shown = new Set(live.pages.values())
-  for (const tab of tabs) {
-    if (shown.has(tab.id) || seenTabs.has(tab.id)) continue
-    // about:blank (or a page the URL gate refuses) for now: asked again next round.
-    if (!tab.url) continue
-    seenTabs.add(tab.id)
-    // ponytail: a fixed cap per browser; a per-screen budget if pages ever need more.
-    if (live.pages.size > MAX_TAB_WIDGETS) continue
-    void openTabWidget(tab, widgetId, group)
-  }
-}
-
-/** Give a tab a widget of its own, beside the one it was opened from. */
-async function openTabWidget(tab: CloudBrowserPage, openerId: string, group: string): Promise<void> {
-  const live = liveByGroup.get(group)
-  if (!live || !tab.url) return
-  const childId = await dashboards.addSiteWidget({ url: tab.url, near: openerId })
-  if (!childId) return
-  setGroup(childId, group)
-  live.pages.set(childId, tab.id)
-  pendingJoin.set(childId, { sessionId: live.sessionId, pageId: tab.id, parentWidgetId: openerId })
-  spawnedAt.set(childId, Date.now())
 }
 
 function onFrameMessage(event: MessageEvent): void {
