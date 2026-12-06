@@ -67,13 +67,13 @@ describe('useDock travel range', () => {
 
   it('stops the travel at the open panel strip in push mode', async () => {
     const dock = await mountDock(1200)
-    useWidgetLibrary().libraryOpen.value = true // 320 default width
+    useWidgetLibrary().libraryOpen.value = true // 420 default width
     await nextTick()
 
-    // 1200 − 320 (panel) − 200 − 24 = 656 → docked right = 12 + 656 + 200 = 868,
-    // i.e. 12px clear of the panel's left edge at x=880.
-    expect(dock.travel.value).toBe(656)
-    expect(dock.dockRight.value).toBe(868)
+    // 1200 − 420 (panel) − 200 − 24 = 556 → docked right = 12 + 556 + 200 = 768,
+    // i.e. 12px clear of the panel's left edge at x=780.
+    expect(dock.travel.value).toBe(556)
+    expect(dock.dockRight.value).toBe(768)
   })
 
   it('keeps full-width travel in overlay mode (pill slides under the panels)', async () => {

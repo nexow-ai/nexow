@@ -82,7 +82,7 @@ describe('usePanelBehavior overlay auto-force', () => {
     localStorage.setItem('nexow-panels-switcher', 'false')
     localStorage.setItem('nexow-panels-overlay', 'false')
 
-    // connectors 384 + library 320 + community 380 = 1084 of a 1200 viewport, leaving the app
+    // connectors 384 + library 420 + community 380 = 1184 of a 1200 viewport, leaving the app
     // column far under MIN_APP_COLUMN_W (560) → overlay is forced on and locked.
     const p = await mountPanels(1200, (p) => {
       p.connectionsOpen.value = true
@@ -146,30 +146,30 @@ describe('usePanelBehavior panel overflow', () => {
     // 900 viewport − 24 docked rail = 876 budget in overlay mode.
     const p = await mountPanels(900, (p) => { p.panelOverlay.value = true })
 
-    p.libraryOpen.value = true // 320
-    p.communityOpen.value = true // 380 → 700, still fits
+    p.libraryOpen.value = true // 420
+    p.communityOpen.value = true // 380 → 800, still fits
     await nextTick()
-    expect(p.openPanelsWidth.value).toBe(700)
+    expect(p.openPanelsWidth.value).toBe(800)
 
-    p.copilotOpen.value = true // +380 → 1080 > 864, so the most recent other (community) is evicted
+    p.copilotOpen.value = true // +380 → 1180 > 864, so the most recent other (community) is evicted
     await nextTick()
 
     expect(p.libraryOpen.value).toBe(true)
     expect(p.communityOpen.value).toBe(false)
     expect(p.copilotOpen.value).toBe(true)
-    expect(p.openPanelsWidth.value).toBe(700)
+    expect(p.openPanelsWidth.value).toBe(800)
   })
 
   it('closes overflow panels after a resize drag ends', async () => {
     const p = await mountPanels(900, (p) => { p.panelOverlay.value = true })
 
-    p.libraryOpen.value = true // 320
+    p.libraryOpen.value = true // 420
     p.communityOpen.value = true // 380
     await nextTick()
     expect(p.communityOpen.value).toBe(true)
-    expect(p.openPanelsWidth.value).toBe(700)
+    expect(p.openPanelsWidth.value).toBe(800)
 
-    // Widening community to 640 puts the pair at 960 > 864. The fit is only enforced once the
+    // Widening community to 640 puts the pair at 1060 > 864. The fit is only enforced once the
     // drag ENDS, and the most recently opened panel (community) is the one that gives way.
     p.isResizing.value = true
     p.setWidth('community', 640)
@@ -177,7 +177,7 @@ describe('usePanelBehavior panel overflow', () => {
     await nextTick()
 
     expect(p.communityOpen.value).toBe(false)
-    expect(p.openPanelsWidth.value).toBe(320)
+    expect(p.openPanelsWidth.value).toBe(420)
   })
 
   it('counts the settings panel in openPanelsWidth', async () => {
