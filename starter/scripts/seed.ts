@@ -70,8 +70,8 @@ function log(msg: string) {
   console.log(dryRun ? `[dry-run] ${msg}` : msg)
 }
 
-/** `profile_posts_artifact_len`: the backing post's artifact, as text, is capped here. */
-const ARTIFACT_MAX_CHARS = 200_000
+/** `profile_posts_artifact_len`: the backing post's artifact, as text, is capped here (bytes). */
+const ARTIFACT_MAX_CHARS = 1_500_000
 
 /**
  * The publish payload: the artifact as the app would send it.
