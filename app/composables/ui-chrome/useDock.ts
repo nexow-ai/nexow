@@ -46,11 +46,11 @@ export function useDockVisibility() {
 
 /** Panel shortcuts the dock can host (same ids as PANEL_ACTIONS; they toggle
  *  their side panel and render on the dashboard route only, like the panels).
- *  Kwami / Reputation / Store / Themes left with their panels (2026-11-01), and
- *  Monitor (2026-11-02) — they are tabs of Copilot / Account / Marketplace /
- *  Settings now. */
+ *  Kwami / Reputation / Store / Themes left with their panels (2026-11-01),
+ *  Monitor (2026-11-02) and Marketplace (2026-12-06) — they are tabs of Copilot /
+ *  Account / Settings / Widgets now. */
 export const DOCK_PANEL_ITEMS = [
-  'account', 'community', 'marketplace', 'library',
+  'account', 'community', 'library',
   'connectors', 'settings'
 ] as const
 

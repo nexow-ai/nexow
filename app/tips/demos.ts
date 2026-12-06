@@ -83,7 +83,7 @@ export const TIP_DEMOS: Readonly<Record<string, readonly TipDemoStep[]>> = {
     { id: 'redo', anchor: toolbarAction('redo'), side: 'auto' }
   ],
   library: [panelStep('library', 'library', 'library')],
-  marketplace: [panelStep('browse', 'marketplace')],
+  marketplace: [panelStep('browse', 'library', 'marketplace')],
   copilot: [panelStep('ask', 'copilot')],
   connectors: [panelStep('connect', 'connectors')],
   themes: [panelStep('pick', 'settings', 'themes')],

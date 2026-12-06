@@ -38,6 +38,8 @@ export const RESERVED_USERNAMES: ReadonlySet<string> = new Set([
   'community',
   // The panels as pages of the app shell (PANEL_ACTIONS[].path).
   'copilot',
+  // No page since 2026-12-06 (a Widgets tab now), but nuxt.config redirects
+  // /marketplace to it, so a profile there could never be reached.
   'marketplace',
   'connectors',
   'settings',

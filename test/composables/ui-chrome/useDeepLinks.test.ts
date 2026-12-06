@@ -121,6 +121,9 @@ beforeAll(async () => {
 
 beforeEach(() => {
   closeAll()
+  // The Marketplace is a tab of the widgets panel, so a test that opened it leaves the
+  // panel's tab behind; each test starts on the default one.
+  library().libraryTab.value = 'on-canvas'
 })
 
 describe('URL → state: surfaces', () => {
@@ -661,6 +664,25 @@ describe('state → URL', () => {
     expect(next.marketplace).toBe('purchases')
     expect(next.settings).toBe('themes')
     for (const key of ['kwami', 'reputation', 'store', 'themes']) expect(key in next).toBe(false)
+  })
+
+  // The Marketplace is the widgets panel's Marketplace tab (2026-12-06). Its own key
+  // carries the shelf, so the host's `?library=marketplace` would only repeat it.
+  it('writes the widgets panel on its Marketplace tab as ?marketplace alone', () => {
+    links.applyQuery({ marketplace: 'theme' })
+    expect(library().libraryOpen.value).toBe(true)
+    expect(library().libraryTab.value).toBe('marketplace')
+    // The shelf written back is the one the catalogue reports showing.
+    marketplace().marketplaceKind.value = 'theme'
+    const next = links.nextQuery({})
+    expect(next.marketplace).toBe('theme')
+    expect('library' in next).toBe(false)
+
+    library().libraryTab.value = 'screens'
+    const back = links.nextQuery({})
+    expect(back.library).toBe('screens')
+    expect('marketplace' in back).toBe(false)
+    marketplace().marketplaceKind.value = 'widget'
   })
 
   it('writes the Store view on its first shelf as ?marketplace=store', () => {

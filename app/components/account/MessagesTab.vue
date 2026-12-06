@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Community → Inbox (hub mode) / the dock's Messages popup (flat mode): the DM home.
+// Community / Account → Inbox (hub mode) / the dock's Messages popup (flat mode): the DM home.
 //
 // HUB MODE (`hub`) is the Community Inbox: everything that reaches you, in four
 // sections instead of eight flat tabs — Chats (DMs + groups), People (friends ·
@@ -145,27 +145,29 @@ function openFromInbox(peer: Conversation['peer']) {
 // "Message" buttons elsewhere (e.g. a profile hero) request a chat with a
 // specific person. Relations are awaited first so the chat opens with the real
 // follow flags instead of the read-only fallback.
-const { chatRequest, groupRequest, messagesOpen } = useMessagesPopup()
+const { chatRequest, groupRequest } = useMessagesPopup()
 
 // The dock popup owns the heavy DM wiring while IT is open (relation lists, the
-// conversation inbox + its realtime, presence). Hosted in the Community Inbox
-// there is no popup, so the hub wires the same singletons itself — otherwise the
-// Chats list stays empty / stale next to the dock's. Presence is refcounted;
-// the conversations channel is shared, so it is only stopped when the popup
-// is not using it.
+// conversation inbox + its realtime, presence). Hosted in the Community or
+// Account Inbox there is no popup, so the hub wires the same singletons itself —
+// otherwise the Chats list stays empty / stale next to the dock's.
 if (props.hub) {
   const auth = useAuth()
   const presence = useDmPresence()
+  // Both are refcounted: only release what this hub actually took.
+  let started = false
   onMounted(() => {
     if (!auth.isAuthenticated.value) return
     void friends.loadAll()
     void conversationsStore.load()
     conversationsStore.startRealtime()
     presence.start()
+    started = true
   })
   onBeforeUnmount(() => {
+    if (!started) return
     presence.stop()
-    if (!messagesOpen?.value) conversationsStore.stopRealtime()
+    conversationsStore.stopRealtime()
   })
 }
 watch(chatRequest, async (req) => {

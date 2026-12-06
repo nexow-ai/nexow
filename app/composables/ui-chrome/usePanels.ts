@@ -1,5 +1,5 @@
 // Header sidebar panel buttons: the strip of toggles at the right of the header
-// (Copilot / Community / Marketplace / Widgets / Connectors / Settings / Account). Each button can be hidden/shown from the panel
+// (Copilot / Community / Widgets / Connectors / Settings / Account). Each button can be hidden/shown from the panel
 // strip's right-click menu; open/close state lives in the individual panel
 // composables, while this owns only the button catalogue, per-button visibility
 // and the user's own left-to-right order (dragged in the strip, reset from the
@@ -8,9 +8,10 @@
 // Some surfaces that were panels of their own now live INSIDE another panel and
 // are not in this catalogue at all (2026-11-01, to thin the strip): Kwami is a
 // Copilot tab, Reputation an Account tab, Themes a Settings tab and Store a
-// Marketplace view; Monitor followed on 2026-11-02 as Settings → Performance. Their
-// composables (useKwamiPanel / useReputationPanel / useThemesPanel / useStorePanel /
-// useMonitorPanel) open the host panel on the right tab.
+// Marketplace view; Monitor followed on 2026-11-02 as Settings → Performance, and the
+// Marketplace itself on 2026-12-06 as Widgets → Marketplace. Their composables
+// (useKwamiPanel / useReputationPanel / useThemesPanel / useStorePanel /
+// useMonitorPanel / useMarketplacePanel) open the host panel on the right tab.
 //
 // Persistence mirrors useToolbar: useState + a module-level guard + localStorage
 // load on the client + a deep watch that writes back.
@@ -46,13 +47,9 @@ export const PANEL_ACTIONS: PanelActionDef[] = [
   // Account: you — profile, reputation, inbox, contacts, usage, notices, plans.
   { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user', pinEnd: true, path: '/account' },
   { id: 'community', labelKey: 'community', icon: COMMUNITY_ICON, path: '/community' },
-  // Marketplace: the browsable catalogue of community-published widgets (used to
-  // be a tab of the widgets panel), plus Store — YOUR side of it: listings,
-  // purchases, royalties. Sits next to Community — one panel for the social feed,
-  // one for the things people share.
-  { id: 'marketplace', labelKey: 'marketplace', icon: 'i-lucide-store', path: '/marketplace' },
-  // Widgets: your own widgets, groups and wires — between the community's
-  // (Marketplace) and the data feeding them (Connectors).
+  // Widgets: your own widgets, groups and wires, plus the Marketplace tab (the
+  // community's catalogue, Templates and your Store) — next to the data feeding
+  // them (Connectors).
   { id: 'library', labelKey: 'library', icon: 'i-lucide-box', path: '/widgets' },
   { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug', path: '/connectors' },
   // Settings: general, themes (the library + appearance editor), security,

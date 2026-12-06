@@ -1591,7 +1591,7 @@ button.phone-badge:hover {
  * - Long forms (Settings, Account): sections wrap side by side, each kept whole
  *   (align-items: start, so a tall section never stretches its neighbour). A lone
  *   paragraph (an intro line) keeps the full row.
- * - A strip above the tabs (.panel-page-aside: Marketplace's live feed, Connectors'
+ * - A strip above the tabs (.panel-page-aside: Connectors'
  *   connected shelf, Account's switcher) moves to a left column; the tabs and the body
  *   (.panel-page-main) take the right. No strip on screen → it stays stacked.
  * - A tab of a few blocks over a list (.panel-page-split: Copilot History, Skills,
@@ -1647,11 +1647,6 @@ button.phone-badge:hover {
 
 .panel-wide:has(> .panel-page-aside) > .panel-page-main {
   grid-row: -2 / -1;
-}
-
-/* The live feed fills its column instead of its narrow-panel cap. */
-.panel-wide .panel-page-aside .marketplace-live-scroll {
-  max-height: none;
 }
 
 /* Up to eight blocks on the left; unused rows collapse, the last row takes the rest. */

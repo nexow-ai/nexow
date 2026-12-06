@@ -131,6 +131,15 @@ let api: ReturnType<typeof useCopilotAppDeps>
 let deps: CopilotAppDeps
 const mountedTargets: Array<{ unmount: () => void }> = []
 
+// Switching accounts makes useAuth load the new profile through the real Supabase
+// client. Nothing listens on the test URL, and the client's retries (100ms, 200ms)
+// outlived the file: a retry log after teardown failed the run. Answer at once.
+const realFetch = globalThis.fetch
+vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+  String(input instanceof Request ? input.url : input).includes('/rest/v1/')
+    ? Promise.resolve(new Response('null', { status: 200, headers: { 'content-type': 'application/json' } }))
+    : realFetch(input, init))
+
 afterEach(async () => {
   for (const target of mountedTargets.splice(0)) target.unmount()
   await flushPromises()

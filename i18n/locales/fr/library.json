@@ -149,11 +149,8 @@
       "deleteDesc": "Cela supprime définitivement « {title} » de votre bibliothèque. Cette action est irréversible.",
       "savedAs": "« {name} » enregistré"
     },
-    "tabApps": "Apps",
     "apps": {
-      "empty": "Aucune app installée pour l'instant",
-      "emptyBody": "Choisissez « Installer comme app » sur un widget pour le placer sur votre écran d'accueil ou votre dock.",
-      "install": "Ajouter à un autre appareil",
+      "title": "Apps installées",
       "edit": "Modifier le nom et l'icône",
       "addToCanvas": "Ajouter à cet écran",
       "remove": "Supprimer l'app",

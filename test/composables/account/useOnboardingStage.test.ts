@@ -19,7 +19,6 @@ function panelFlags() {
     // (see the connectors→connections rename: keys were deliberately preserved).
     connectors: useState<boolean>('nexow-connectors-open', () => false),
     copilot: useState<boolean>('nexow-copilot-open', () => false),
-    marketplace: useState<boolean>('nexow-marketplace-open', () => false),
     community: useState<boolean>('nexow-community-open', () => false),
     themes: useState<boolean>('themes-panel-open', () => false),
     settings: useState<boolean>('nexow-settings-open', () => false),
@@ -49,9 +48,28 @@ describe('useOnboardingStage', () => {
       const flags = panelFlags()
       expect(flags.library.value).toBe(true)
 
-      stage.showOnly('marketplace')
-      expect(flags.marketplace.value).toBe(true)
+      stage.showOnly('community')
+      expect(flags.community.value).toBe(true)
       expect(flags.library.value).toBe(false)
+    })
+  })
+
+  // Marketplace is a tab of Widgets: the stop opens Widgets on it, and the user's own
+  // tab comes back with the rest of the chrome.
+  it('opens a panel on the tab a stop names, and puts the user’s tab back', async () => {
+    const flags = panelFlags()
+    const tab = useState<string>('nexow-library-tab', () => 'on-canvas')
+    tab.value = 'screens'
+
+    await withStage((stage) => {
+      stage.snapshot()
+      stage.showOnly('library', 'marketplace')
+      expect(flags.library.value).toBe(true)
+      expect(tab.value).toBe('marketplace')
+
+      stage.restore()
+      expect(flags.library.value).toBe(false)
+      expect(tab.value).toBe('screens')
     })
   })
 
@@ -85,13 +103,13 @@ describe('useOnboardingStage', () => {
 
     await withStage((stage) => {
       stage.snapshot()
-      stage.showOnly('marketplace')
-      // A second snapshot mid-tour must not record "marketplace open" as the user's state.
+      stage.showOnly('community')
+      // A second snapshot mid-tour must not record "community open" as the user's state.
       stage.snapshot()
       stage.restore()
 
       expect(flags.settings.value).toBe(true)
-      expect(flags.marketplace.value).toBe(false)
+      expect(flags.community.value).toBe(false)
     })
   })
 
@@ -107,18 +125,18 @@ describe('useOnboardingStage', () => {
 
   it('forgets the snapshot after restoring (a second restore is a no-op)', async () => {
     const flags = panelFlags()
-    flags.marketplace.value = true
+    flags.community.value = true
 
     await withStage((stage) => {
       stage.snapshot()
       stage.closeAll()
       stage.restore()
-      expect(flags.marketplace.value).toBe(true)
+      expect(flags.community.value).toBe(true)
 
       // The user closes it themselves; a late restore must not resurrect it.
-      flags.marketplace.value = false
+      flags.community.value = false
       stage.restore()
-      expect(flags.marketplace.value).toBe(false)
+      expect(flags.community.value).toBe(false)
     })
   })
 })

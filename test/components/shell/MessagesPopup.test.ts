@@ -162,7 +162,8 @@ describe('MessagesPopup', () => {
 
       expect(state.loadAll).not.toHaveBeenCalled()
       expect(state.startPresence).not.toHaveBeenCalled()
-      expect(state.stopPresence).toHaveBeenCalled()
+      // Refcounted: releasing what it never took would drop an Inbox hub's hold.
+      expect(state.stopPresence).not.toHaveBeenCalled()
     })
 
     // Signing out with the card open must not leave presence broadcasting for an

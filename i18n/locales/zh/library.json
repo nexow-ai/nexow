@@ -149,11 +149,8 @@
       "deleteDesc": "这会将“{title}”从你的库中永久移除。此操作无法撤销。",
       "savedAs": "已保存“{name}”"
     },
-    "tabApps": "应用",
     "apps": {
-      "empty": "还没有已安装的应用",
-      "emptyBody": "在任意小组件上选择“安装为应用”，即可将其放到主屏幕或程序坞。",
-      "install": "添加到其他设备",
+      "title": "已安装的应用",
       "edit": "编辑名称和图标",
       "addToCanvas": "添加到此屏幕",
       "remove": "移除应用",

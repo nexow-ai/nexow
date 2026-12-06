@@ -5,7 +5,7 @@
 //
 // The shape is one bare key per surface, named after the surface itself:
 //
-//   /?marketplace                open the Marketplace panel
+//   /?marketplace                open Widgets on the Marketplace tab
 //   /?connectors=binance         open Connections, focused on Binance
 //   /?account=profile            open Account on the Profile tab
 //   /?account=reputation         open Account on the Reputation tab
@@ -43,7 +43,6 @@ export type DeepLinkQuery = Record<string, string | (string | null)[] | null | u
 export const PANEL_KEYS = [
   'account',
   'community',
-  'marketplace',
   'copilot',
   'library',
   'connectors',
@@ -52,6 +51,12 @@ export const PANEL_KEYS = [
 
 export type PanelKey = (typeof PANEL_KEYS)[number]
 
+/** Surfaces that live INSIDE a panel but keep a key of their own, because what they
+ *  address (a catalogue shelf, a search, a Store shelf) is more than the host's tab
+ *  name. The Marketplace is the widgets panel's Marketplace tab since 2026-12-06;
+ *  `?marketplace=theme&q=…` still names the shelf it opens on. */
+export const NESTED_KEYS = ['marketplace'] as const
+
 /** Dock bubbles. Not panels — they are popovers anchored to the dock — but they
  *  are surfaces someone can be sent to, so they are addressable the same way. */
 export const POPUP_KEYS = ['notifications', 'messages'] as const
@@ -59,7 +64,7 @@ export const POPUP_KEYS = ['notifications', 'messages'] as const
 export type PopupKey = (typeof POPUP_KEYS)[number]
 
 /** Every key that opens a surface (panels + dock popups). */
-export const SURFACE_KEYS = [...PANEL_KEYS, ...POPUP_KEYS] as const
+export const SURFACE_KEYS = [...PANEL_KEYS, ...NESTED_KEYS, ...POPUP_KEYS] as const
 
 export type SurfaceKey = (typeof SURFACE_KEYS)[number]
 
@@ -178,7 +183,7 @@ export const LEGACY_NESTED_PANELS = {
     host: 'settings',
     sub: (value: string) => (value === MONITOR_BACKENDS_SUB ? MONITOR_BACKENDS_SUB : SETTINGS_PERFORMANCE_SUB)
   }
-} as const satisfies Record<string, { host: PanelKey, sub: (value: string) => string }>
+} as const satisfies Record<string, { host: SurfaceKey, sub: (value: string) => string }>
 
 export type LegacyNestedKey = keyof typeof LEGACY_NESTED_PANELS
 

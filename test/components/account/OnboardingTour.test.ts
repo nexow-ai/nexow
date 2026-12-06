@@ -360,6 +360,16 @@ describe('OnboardingTour — act 2, the walkthrough', () => {
     expect(stage.showOnly).toHaveBeenLastCalledWith('settings', 'themes')
   })
 
+  it('opens Widgets on its Marketplace tab for the marketplace stop', async () => {
+    // Marketplace is a Widgets tab now (2026-12-06), so the stop names both.
+    const wrapper = await mount()
+    await setPhase(wrapper, 'tour')
+
+    stepIndex.value = TOUR_STOPS.findIndex((s) => s.id === 'marketplace')
+    await wrapper.vm.$nextTick()
+    expect(stage.showOnly).toHaveBeenLastCalledWith('library', 'marketplace')
+  })
+
   it('wires the spotlight\'s navigation back to the state machine', async () => {
     const wrapper = await mount()
     await setPhase(wrapper, 'tour')

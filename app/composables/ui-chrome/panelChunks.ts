@@ -21,7 +21,6 @@ const LOADERS: Record<string, ChunkLoader> = {
   copilot: () => import('~/components/copilot/CopilotPanel.vue'),
   account: () => import('~/components/account/AccountPanel.vue'),
   community: () => import('~/components/community/CommunityPanel.vue'),
-  marketplace: () => import('~/components/marketplace/MarketplacePanel.vue'),
   library: () => import('~/components/library/LibraryPanel.vue'),
   connectors: () => import('~/components/connections/ConnectionsPanel.vue'),
   settings: () => import('~/components/settings/SettingsPanel.vue'),

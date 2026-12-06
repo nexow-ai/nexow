@@ -1,6 +1,7 @@
 /** Tabs of the account side panel (AccountPanel). Profile is first — the same
  *  public self-surface the world sees, plus editing and board creation for the
- *  owner. Reputation is your points, level and badge wall (its Badges / History
+ *  owner. Inbox is the DM hub, the same one the Community panel carries
+ *  (AccountMessagesTab hub). Reputation is your points, level and badge wall (its Badges / History
  *  shelf lives in useReputationPanel, so any surface can point at one). Inbox
  *  groups the owner-only surfaces Profile used to carry (answerable
  *  notifications, connection requests, saved links) as subtabs. Contacts is the
@@ -12,7 +13,7 @@
  *  folded back in here to thin the header strip. Store, which left with it, now
  *  lives inside the Marketplace panel — its old deep links are rerouted in
  *  useDeepLinks. */
-export type AccountPanelTab = 'profile' | 'reputation' | 'usage' | 'plans'
+export type AccountPanelTab = 'profile' | 'inbox' | 'reputation' | 'usage' | 'plans'
 
 /** Inner sections of Account → Profile (boards add their own ids at runtime).
  *  'feed' is the legacy name of Posts — kept so older callers still land right. */
@@ -24,7 +25,7 @@ export type InboxSection = 'inbox' | 'requests' | 'saved' | 'notices'
 /** Subtabs of Account → Plans (subscription plans, credit packs, invoice history). */
 export type PlansSection = 'plans' | 'packs' | 'billing'
 
-const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'reputation', 'usage', 'plans']
+const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'inbox', 'reputation', 'usage', 'plans']
 
 /** Legacy `tokenPacks` (`/?account=tokenPacks`) resolves to Plans (Packs subtab via
  *  openPlansSection — callers that only need the tab use this).

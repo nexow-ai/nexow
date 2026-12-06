@@ -65,9 +65,10 @@ describe('AccountPanel', () => {
     expect(wrapper.find('button[aria-label="Saved"]').exists()).toBe(false)
   })
 
-  it('has no Inbox, Messages or Contacts tab — they live in Community', async () => {
+  it('has an Inbox tab (the DM hub, shared with Community) but no Messages or Contacts tab', async () => {
     const wrapper = await openPanel()
-    for (const label of ['Inbox', 'Messages', 'Contacts']) {
+    expect(wrapper.find('button[aria-label="Inbox"]').exists()).toBe(true)
+    for (const label of ['Messages', 'Contacts']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
     }
   })

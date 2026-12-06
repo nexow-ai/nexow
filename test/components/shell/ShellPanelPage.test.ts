@@ -10,7 +10,7 @@ import { SHORTCUT_DEFS } from '~/composables/shortcuts/useShortcutConfig'
 // routes), each has a route file, its tab lives in the URL, and a page and its side
 // panel are one state — the page is the panel's own component, not a copy.
 
-const PAGES = ['copilot', 'marketplace', 'library', 'connectors', 'settings', 'account'] as const
+const PAGES = ['copilot', 'library', 'connectors', 'settings', 'account'] as const
 
 describe('panel pages — the catalogue is the one source', () => {
   it('every panel page has a path in PANEL_ACTIONS and a route file under that path', () => {
@@ -57,7 +57,10 @@ describe('panel pages — the tab in the address bar', () => {
   it('each page accepts its own panel’s tabs and no other', () => {
     expect(PANEL_PAGES.copilot!.isTab('kwami')).toBe(true)
     expect(PANEL_PAGES.account!.isTab('usage')).toBe(true)
-    expect(PANEL_PAGES.marketplace!.isTab('store')).toBe(true)
+    // The Marketplace is a Widgets tab (2026-12-06), so it has no page of its own.
+    expect(PANEL_PAGES.marketplace).toBeUndefined()
+    expect(PANEL_PAGES.library!.isTab('marketplace')).toBe(true)
+    expect(PANEL_PAGES.library!.isTab('apps')).toBe(false)
     expect(PANEL_PAGES.library!.isTab('screens')).toBe(true)
     expect(PANEL_PAGES.connectors!.isTab('ai')).toBe(true)
     expect(PANEL_PAGES.settings!.isTab('kwami')).toBe(false)
@@ -92,7 +95,8 @@ describe('panel pages — the old panel links, landing in the shell', () => {
     expect(pagePathForDeepLink({ settings: 'themes' })?.path).toBe('/settings/themes')
     expect(pagePathForDeepLink({ account: 'plans' })?.path).toBe('/account/plans')
     expect(pagePathForDeepLink({ library: 'screens' })?.path).toBe('/widgets/screens')
-    expect(pagePathForDeepLink({ marketplace: '' })?.path).toBe('/marketplace')
+    expect(pagePathForDeepLink({ marketplace: '' })?.path).toBe('/widgets/marketplace')
+    expect(pagePathForDeepLink({ marketplace: 'theme', q: 'binance' })?.path).toBe('/widgets/marketplace')
     expect(pagePathForDeepLink({ connectors: 'ai' })?.path).toBe('/connectors/ai')
   })
 

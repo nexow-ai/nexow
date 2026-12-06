@@ -21,14 +21,15 @@ const { t } = useI18n({ useScope: 'global' })
 
 watch(
   () => [messagesOpen.value, auth.isAuthenticated.value] as const,
-  ([open, authed]) => {
+  ([open, authed], prev) => {
     if (!import.meta.client) return
     if (open && authed) {
       void friends.loadAll()
       void conversations.load()
       conversations.startRealtime()
       presence.start()
-    } else {
+    } else if (prev?.[0] && prev[1]) {
+      // Both are refcounted (an Inbox hub may hold them too): release only what we took.
       conversations.stopRealtime()
       presence.stop()
     }

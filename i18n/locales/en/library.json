@@ -149,11 +149,8 @@
       "deleteDesc": "This permanently removes “{title}” from your library. This can’t be undone.",
       "savedAs": "Saved “{name}”"
     },
-    "tabApps": "Apps",
     "apps": {
-      "empty": "No installed apps yet",
-      "emptyBody": "Choose “Install as app” on any widget to put it on your home screen or dock.",
-      "install": "Add to another device",
+      "title": "Installed apps",
       "edit": "Edit name and icon",
       "addToCanvas": "Add to this screen",
       "remove": "Remove app",

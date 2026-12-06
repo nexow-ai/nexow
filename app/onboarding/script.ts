@@ -12,6 +12,7 @@
 // stop drives live here so the script stays one readable thing.
 
 import type { SettingsTab } from '~/composables/settings/useSettings'
+import type { LibraryPanelTab } from '~/composables/library/useWidgetLibrary'
 
 /** What the setup collected. Persisted so a replayed tour can greet by name.
  *  The setup asks only what changes the experience — name, colour, language, and
@@ -129,9 +130,10 @@ export interface TourStop {
   /** Panel to open on arrival and close on departure. Omitted for chrome that is
    *  always on screen (canvas, workspace rail). */
   panel?: PanelKey
-  /** Tab to show inside `panel` — Settings only (Themes is a Settings tab). The
-   *  stage puts the user's own tab back when the tour ends. */
-  tab?: SettingsTab
+  /** Tab to show inside `panel` — Settings (Themes is a Settings tab) or Widgets
+   *  (Marketplace is a Widgets tab). The stage puts the user's own tab back when
+   *  the tour ends. */
+  tab?: SettingsTab | LibraryPanelTab
   icon: string
   /** A useShortcutConfig id: the bubble shows the user's own combo for it, so the
    *  tour doubles as a cheat sheet. */
@@ -145,11 +147,11 @@ export interface TourStop {
 /** Panels the tour can drive — mirrors the boolean composables in ui-chrome.
  *  Not every one gets a stop: Account is here so the stage can CLOSE it, which is
  *  what keeps a stray open panel out of the walkthrough. (Kwami, Reputation,
- *  Store, Themes and Monitor are tabs of Copilot / Account / Marketplace /
- *  Settings now, so closing their host covers them.) */
+ *  Store, Themes, Monitor and Marketplace are tabs of Copilot / Account /
+ *  Marketplace / Settings / Widgets now, so closing their host covers them.) */
 export type PanelKey =
   | 'library' | 'connectors' | 'copilot'
-  | 'marketplace' | 'community' | 'settings'
+  | 'community' | 'settings'
   | 'account'
 
 /** Selector for a header panel toggle (HeaderPanels.vue stamps these). */
@@ -206,6 +208,18 @@ export const TOUR_STOPS: readonly TourStop[] = [
     side: 'left'
   },
   {
+    // Marketplace is a tab of Widgets, so the spotlight lands on the Widgets toggle
+    // and the stage opens Widgets on that tab — right after the Widgets stop, so the
+    // walkthrough switches tabs rather than coming back to a panel it closed.
+    id: 'marketplace',
+    anchor: panelAnchors('library'),
+    panel: 'library',
+    tab: 'marketplace',
+    icon: 'i-lucide-store',
+    shortcut: 'toggle-marketplace',
+    side: 'left'
+  },
+  {
     id: 'connections',
     anchor: panelAnchors('connectors'),
     panel: 'connectors',
@@ -219,14 +233,6 @@ export const TOUR_STOPS: readonly TourStop[] = [
     panel: 'copilot',
     icon: 'i-lucide-sparkles',
     shortcut: 'toggle-copilot',
-    side: 'left'
-  },
-  {
-    id: 'marketplace',
-    anchor: panelAnchors('marketplace'),
-    panel: 'marketplace',
-    icon: 'i-lucide-store',
-    shortcut: 'toggle-marketplace',
     side: 'left'
   },
   {

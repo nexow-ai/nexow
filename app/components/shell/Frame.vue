@@ -49,9 +49,12 @@ const auth = useAuth()
 const { openAuth } = useAuthModal()
 // The panel shortcuts (Shift+I for Copilot, …) lead to the panel's page here; the
 // canvas-only ones (add a widget, switch screen) do not exist on these pages.
+const { marketplaceView } = useMarketplacePanel()
 useAppShortcuts({
   panelsOnly: true,
   onPanelToggle: (id) => {
+    // The Store is a view of the Widgets → Marketplace tab, which no page path names.
+    if (id === 'toggle-store') marketplaceView.value = 'store'
     const path = SHORTCUT_PAGES[id]
     if (path) void navigateTo(path)
   }
