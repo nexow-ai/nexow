@@ -3,7 +3,7 @@
 // roomLive.ts (whose body/uuid helpers it reuses).
 
 import { createError, getRouterParam, type H3Event } from 'h3'
-import { isUuid } from './roomLive'
+import { isUuid } from '#shared/utils/uuid'
 
 export function callIdParam(event: H3Event): string {
   const id = String(getRouterParam(event, 'id') ?? '').trim().toLowerCase()

@@ -11,7 +11,7 @@
 // client still sent.
 
 import type { Json } from '~/types/database.types'
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { validateWidgetReportBody } from '../../utils/requestGuards'
 
@@ -36,9 +36,7 @@ interface ReportBody {
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to report a build' })
-
+  const userId = await requireUserId(event, 'Sign in to report a build')
   const body = await readBody<ReportBody>(event)
   const widgetId = strOrNull(body?.widgetId)
   const message = (body?.message ?? '').trim()

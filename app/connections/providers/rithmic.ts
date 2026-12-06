@@ -19,15 +19,7 @@
 // root like `ES.CME` / `ES` (front month is resolved for you via the ticker plant).
 // Live candles poll the history endpoint, matching the IB/IQFeed model.
 
-import type {
-  AccountSummary,
-  Candle,
-  ClosePositionParams,
-  DataParams,
-  OrderParams,
-  OrderResult,
-  Position
-} from '~/connections/contract'
+import type { AccountSummary, Candle, DataParams, OrderParams, Position } from '~/connections/contract'
 import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'

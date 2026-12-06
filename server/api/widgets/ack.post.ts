@@ -12,9 +12,11 @@
 // safe now that persistBuildResult is idempotent on turnId.
 
 import { serverSupabaseClient } from '#supabase/server'
+import { requireUserId } from '../../utils/requestUser'
 import type { Database } from '~/types/database.types'
 
 export default defineEventHandler(async (event) => {
+  await requireUserId(event)
   const body = await readBody<{ turnId?: unknown, versionId?: unknown }>(event)
   const turnId = typeof body?.turnId === 'string' ? body.turnId.trim() : ''
   if (!turnId || turnId.length > 200) {

@@ -13,7 +13,7 @@
 // because none of them can increase what a session costs.
 
 import type { H3Event } from 'h3'
-import { requestUserId } from './requestUser'
+import { requireUserId } from './requestUser'
 import type { AppearanceTier } from '~/billing/entitlements'
 import {
   collabEntitled,
@@ -50,10 +50,7 @@ export async function requireCollabTier(
   event: H3Event,
   feature: CollabFeature = 'host'
 ): Promise<{ userId: string; tier: AppearanceTier }> {
-  const userId = await requestUserId(event)
-  if (!userId) {
-    throw createError({ statusCode: 401, statusMessage: `Sign in to use ${FEATURE_NAME[feature]}` })
-  }
+  const userId = await requireUserId(event, `Sign in to use ${FEATURE_NAME[feature]}`)
   const tier = await readAccountTier(serviceRoleClient(), userId)
   if (!collabEntitled(tier, feature)) {
     const required = collabTier(feature)

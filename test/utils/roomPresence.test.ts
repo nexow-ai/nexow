@@ -33,7 +33,6 @@ function fakeSupabase(rows: PresenceRow[]) {
 describe('fetchOnlineCounts', () => {
   it('returns an empty map without querying when given no room ids', async () => {
     const { client } = fakeSupabase([])
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const counts = await fetchOnlineCounts(client as any, [])
     expect(counts.size).toBe(0)
   })
@@ -45,7 +44,6 @@ describe('fetchOnlineCounts', () => {
       { room_id: 'r2', last_active_at: '9999-01-01T00:00:00.000Z' }
     ])
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const counts = await fetchOnlineCounts(client as any, ['r1', 'r2', 'r3'])
 
     expect(counts.get('r1')).toBe(2)
@@ -58,7 +56,6 @@ describe('fetchOnlineCounts', () => {
     const { client, getCapturedCutoff } = fakeSupabase([])
     const before = Date.now()
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await fetchOnlineCounts(client as any, ['r1'])
 
     const cutoffMs = Date.parse(getCapturedCutoff())

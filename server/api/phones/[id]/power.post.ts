@@ -13,8 +13,9 @@ import { clientPhone } from '~/utils/phones/phoneKind'
 import { requireOnlineSlot, requirePhoneTier } from '../../../utils/phones/access'
 import { requirePhonesConfig } from '../../../utils/phones/config'
 import { loadOwnedPhone, phoneDeps, runPhoneSteps } from '../../../utils/phones/runner'
-import { availableCredits, requirePhoneUser, uuidParam } from '../../../utils/phones/routes'
+import { availableCredits, uuidParam } from '../../../utils/phones/routes'
 import { serviceRoleClient } from '../../../utils/supabaseService'
+import { requireUserId } from '../../../utils/requestUser'
 
 /** Minutes of device time the balance must cover before a power-on. */
 const MIN_MINUTES_AT_POWER_ON = 10
@@ -23,7 +24,7 @@ const MIN_MINUTES_AT_POWER_ON = 10
 const ON_FROM = new Set(['ready', 'provisioning', 'stopping'])
 
 export default defineEventHandler(async (event) => {
-  const userId = await requirePhoneUser(event)
+  const userId = await requireUserId(event, 'Sign in to use phones')
   const config = requirePhonesConfig(event)
   const id = uuidParam(event, 'id')
   const body = (await readBody<{ power?: unknown }>(event).catch(() => null)) ?? {}

@@ -30,7 +30,7 @@
 // Asking the deployment is the honest way to learn it. /api/vault/list, which
 // decrypts, stays cookie-only.
 
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { cloudSecretsConfigured, decryptSecret, keyFingerprint } from '../../utils/secretBox'
 import { selectVaultRows, type VaultRow } from '../../utils/vaultRows'
@@ -38,9 +38,7 @@ import { selectVaultRows, type VaultRow } from '../../utils/vaultRows'
 const UNKNOWN_FINGERPRINT = 'unknown'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to check the vault' })
-
+  const userId = await requireUserId(event, 'Sign in to check the vault')
   const configured = cloudSecretsConfigured(event)
   if (!configured) {
     // The vault is off on this deployment: every secret read degrades and every

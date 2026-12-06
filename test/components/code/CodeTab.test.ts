@@ -300,7 +300,6 @@ describe('CodeTab', () => {
         files: [{ path: 'index.js', code: 'entry' }, { path: 'README.md', code: '# Old' }]
       }
       const editFiles = vi.fn(async () => ({ landed: { 'notes.md': 'docs/notes.md' } }))
-      vi.stubGlobal('prompt', vi.fn(() => 'notes.md'))
       const wrapper = await mountSuspended(CodeTab, {
         props: { modelValue: 'entry', activeVersion: multi, isModified: false, editFiles }
       })
@@ -309,8 +308,78 @@ describe('CodeTab', () => {
       wrapper.findComponent({ name: 'CodeEditor' }).vm.$emit('update:modelValue', '# New')
       await nextTick()
       await wrapper.find('button[aria-label="New file"]').trigger('click')
+      const dialog = wrapper.findComponent({ name: 'UiPromptModal' })
+      expect(dialog.props('open')).toBe(true)
+      expect(dialog.props('initialValue')).toBe('docs/notes.md')
+      dialog.vm.$emit('submit', 'notes.md')
       await vi.waitFor(() => expect(editFiles).toHaveBeenCalled())
       expect(editFiles).toHaveBeenCalledWith({ create: ['notes.md'], edits: { 'README.md': '# New' } })
+    })
+
+    async function mountWithFile(editFiles: (change: unknown) => Promise<{ landed?: Record<string, string> }>) {
+      const multi: WidgetVersion = {
+        ...activeVersion,
+        files: [{ path: 'index.js', code: 'entry' }, { path: 'lib/util.js', code: 'export {}' }]
+      }
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: multi, isModified: false, editFiles }
+      })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'lib/util.js')
+      await nextTick()
+      return wrapper
+    }
+
+    it('renames through the in-app dialog, starting from the current path', async () => {
+      const prompt = vi.fn()
+      vi.stubGlobal('prompt', prompt)
+      const editFiles = vi.fn(async () => ({ landed: {} }))
+      const wrapper = await mountWithFile(editFiles)
+      await wrapper.find('button[aria-label="Rename or move this file"]').trigger('click')
+      const rename = wrapper.findComponent({ name: 'UiPromptModal' })
+      expect(rename.props('initialValue')).toBe('lib/util.js')
+      rename.vm.$emit('submit', 'lib/format.js')
+      await vi.waitFor(() => expect(editFiles).toHaveBeenCalledWith(expect.objectContaining({ rename: [{ from: 'lib/util.js', to: 'lib/format.js' }] })))
+      expect(prompt).not.toHaveBeenCalled()
+      vi.unstubAllGlobals()
+    })
+
+    it('deletes only after the in-app confirmation', async () => {
+      const confirm = vi.fn()
+      vi.stubGlobal('confirm', confirm)
+      const editFiles = vi.fn(async () => ({ landed: {} }))
+      const wrapper = await mountWithFile(editFiles)
+      await wrapper.find('button[aria-label="Delete this file"]').trigger('click')
+      const dialog = wrapper.findComponent({ name: 'UiConfirmModal' })
+      expect(dialog.props('open')).toBe(true)
+      expect(editFiles).not.toHaveBeenCalled()
+      dialog.vm.$emit('confirm')
+      await vi.waitFor(() => expect(editFiles).toHaveBeenCalledWith(expect.objectContaining({ remove: ['lib/util.js'] })))
+      expect(confirm).not.toHaveBeenCalled()
+      vi.unstubAllGlobals()
+    })
+
+    it('removes an uploaded file only after the in-app confirmation', async () => {
+      const confirm = vi.fn()
+      vi.stubGlobal('confirm', confirm)
+      const pointer = { $asset: 1, name: 'Report.pdf', sha256: 'a'.repeat(64), size: 10, ext: 'pdf', owner: '' }
+      const withAsset: WidgetVersion = {
+        ...activeVersion,
+        files: [{ path: 'index.js', code: 'entry' }, { path: 'assets/report.pdf.json', code: JSON.stringify(pointer) }]
+      }
+      const commitAssets = vi.fn(async () => null)
+      const wrapper = await mountSuspended(CodeTab, {
+        props: { modelValue: 'entry', activeVersion: withAsset, isModified: false, commitAssets },
+        global: { stubs: { FilesFileViewer: true } }
+      })
+      wrapper.findComponent({ name: 'CodeFileTree' }).vm.$emit('update:modelValue', 'assets/report.pdf.json')
+      await nextTick()
+      await wrapper.find('button[aria-label="Remove this file from the widget"]').trigger('click')
+      const dialog = wrapper.findAllComponents({ name: 'UiConfirmModal' }).find((d) => d.props('open'))!
+      expect(dialog.props('description')).toContain('Report.pdf')
+      expect(commitAssets).not.toHaveBeenCalled()
+      dialog.vm.$emit('confirm')
+      await vi.waitFor(() => expect(commitAssets).toHaveBeenCalledWith({ remove: ['assets/report.pdf.json'] }))
+      expect(confirm).not.toHaveBeenCalled()
       vi.unstubAllGlobals()
     })
 

@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref, type Ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import ReportBugModal from '~/components/ui/ReportBugModal.vue'
+import ReportBugModal from '~/components/shell/ReportBugModal.vue'
 
 const { state, notify } = vi.hoisted(() => ({
   notify: vi.fn(),

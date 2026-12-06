@@ -154,11 +154,6 @@ function room(over: Partial<RoomRow> = {}): RoomRow {
   }
 }
 
-async function emitChange(): Promise<void> {
-  for (const cb of state.handlers) cb({ new: {} })
-  await new Promise((resolve) => setTimeout(resolve, 0))
-}
-
 describe('useChatRooms', () => {
   beforeEach(async () => {
     state.roomRows = []

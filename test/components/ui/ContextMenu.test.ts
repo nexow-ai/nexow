@@ -14,7 +14,7 @@ function makeItems(): ContextMenuItem[][] {
   ]
 }
 
-let mounted: { unmount: () => void }[] = []
+const mounted: { unmount: () => void }[] = []
 
 async function mountMenu(props: { open: boolean; x: number; y: number; items: ContextMenuItem[][] }) {
   const wrapper = await mountSuspended(WidgetContextMenu, {

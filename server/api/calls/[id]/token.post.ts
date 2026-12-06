@@ -3,7 +3,7 @@
 // while the call is open. Everyone publishes mic + camera + screen; the data channel is on
 // for Kwami's mode messages.
 
-import { requestClient, requestUserId } from '../../../utils/requestUser'
+import { requestClient, requireUserId } from '../../../utils/requestUser'
 import { liveKitCallName, liveKitConfig, liveKitToken } from '../../../utils/livekit'
 import { callIdParam, callRpcError } from '../../../utils/calls'
 
@@ -12,8 +12,7 @@ const TOKEN_TTL_S = 4 * 60 * 60
 export default defineEventHandler(async (event) => {
   const cfg = liveKitConfig(event)
   if (!cfg) throw createError({ statusCode: 503, statusMessage: 'calls_unavailable' })
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'not_signed_in' })
+  const userId = await requireUserId(event, 'not_signed_in')
   const callId = callIdParam(event)
 
   const client = await requestClient(event)

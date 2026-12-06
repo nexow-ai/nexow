@@ -140,10 +140,9 @@ export function parseMongoCommand(raw: string, maxDocs = MONGO_MAX_DOCS): MongoC
 }
 
 /** Validate a user-supplied connection URI: it must be a mongodb:// or
- *  mongodb+srv:// URL. The user owns the target (it's their database), so private
- *  hosts are allowed — this only blocks non-mongodb schemes and unparseable input,
- *  the same stance the Postgres proxy takes on hosts. Returns the trimmed URI
- *  verbatim (it carries credentials + options the driver needs intact). */
+ *  mongodb+srv:// URL. Private hosts are refused separately, in the route, with
+ *  mongoUriHosts + isRefusedDbHost. Returns the trimmed URI verbatim (it carries
+ *  credentials + options the driver needs intact). */
 export function mongoUri(raw: string | undefined): string {
   const input = (raw || '').trim()
   if (!input) throw new Error('MongoDB connection URI is required')
@@ -151,6 +150,19 @@ export function mongoUri(raw: string | undefined): string {
     throw new Error('MongoDB URI must start with mongodb:// or mongodb+srv://')
   }
   return input
+}
+
+/** Every host a mongodb:// or mongodb+srv:// URI names, without ports:
+ *  `mongodb://u:p@h1:27017,[::1]:27018/db?x` → ['h1', '[::1]']. Anything unparseable comes
+ *  back as-is, and isPrivateHost refuses it (fail closed). */
+export function mongoUriHosts(uri: string): string[] {
+  const authority = uri.replace(/^mongodb(\+srv)?:\/\//i, '').split(/[/?]/, 1)[0] ?? ''
+  return authority
+    .slice(authority.lastIndexOf('@') + 1)
+    .split(',')
+    .map((host) => host.trim())
+    .filter(Boolean)
+    .map((host) => (host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.replace(/:\d*$/, '')))
 }
 
 /** The normalized query result shape returned to the browser adapter (mirrors the

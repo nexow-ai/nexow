@@ -24,7 +24,7 @@ import { cloudBrowserFor, liveByGroup, pendingJoin } from '~/widgets/cloudBrowse
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
 import { resolveMediaEmbed } from '~/widgets/embedMedia'
-import { setPremiumTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 import { resetKnownBlockedSitesForTests } from '~/widgets/knownBlockedSites'
 
 const authMock = vi.hoisted(() => ({
@@ -147,7 +147,7 @@ describe('WidgetsMediaEmbed — direct video', () => {
   })
 
   it('a fatal hls.js error retries ONCE through the server relay', async () => {
-    const wrapper = await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
+    await mountSuspended(MediaEmbed, { props: { media: hlsMedia() } })
     await flush()
     const first = hlsInstances[0]!
     first.trigger('hlsError', { fatal: true, type: 'networkError', details: 'manifestLoadError' })

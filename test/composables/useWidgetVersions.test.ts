@@ -7,8 +7,6 @@ import {
   updateVersionCode,
   type WidgetRecord
 } from '~/widgets/db'
-import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
-import { useConnections } from '~/composables/connections/useConnections'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { WIDGET_STARTER_TEMPLATE } from '~/codegen/widgetPrompt'

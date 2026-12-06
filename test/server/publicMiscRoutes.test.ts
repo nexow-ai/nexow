@@ -94,7 +94,6 @@ function makeEvent(reqHeaders: Record<string, string> = {}): H3Event {
 
 /** A response header as the route actually set it. */
 const header = (name: string) => lastRes.getHeader(name)
-const status = () => lastRes.statusCode
 
 beforeAll(async () => {
   // Nitro auto-imports: the same functions, on globalThis, for the routes that do not
@@ -204,7 +203,7 @@ describe('POST /api/newsletter', () => {
   it('stays silent about CORS for a stranger — the POST itself is not gated on it', async () => {
     const reqHeaders = { origin: 'https://evil.test' }
     bodyToReturn = { email: 'ada@example.com' }
-    await expect(newsletterPost(event())).resolves.toMatchObject({ ok: true })
+    await expect(newsletterPost(event(reqHeaders))).resolves.toMatchObject({ ok: true })
     // No allow-origin header means the browser discards the response, which is the
     // enforcement point — the server does not need to 403 it.
     expect(header('access-control-allow-origin')).toBeUndefined()

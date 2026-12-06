@@ -7,7 +7,6 @@
 // tool-call turns are separated from the final code by a turn-reset marker the
 // client transport strips.
 
-import type Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, buildVerifierLint, type GenProvider } from '../../../app/codegen/widgetPrompt'
 import {
   runWidgetToolLoop,
@@ -32,11 +31,10 @@ import {
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
-import { buildTurnEffort, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
+import { buildTurnEffort, codegenMinOutputTokens, turnModel, CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { isGreenfieldTree } from '../../../app/codegen/turnPlanner'
 import { parseTeamMode, teamReserveOutputTokens } from '../../../app/codegen/teamMode'
 import { createTurnTimer } from '../../../app/codegen/turnTimings'
-import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { TOOL_RESULT_WIRE_CHARS, encodeActivity, toolInputLabel } from '../../../app/codegen/activity'
 import { boundToolInput, createTurnRecorder, type ToolCallContext, type ToolExecution } from '../../../app/codegen/turnEvents'
@@ -67,7 +65,7 @@ import { changeMeta, createRepoDraft, isRepoTool } from '../../../app/codegen/re
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../../app/widgets/files'
 import type { TokenUsage } from '~/codegen/usage'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import type { WidgetTurnRequest } from '../../utils/widgetTurn'
 import { applyWidgetTurn } from '../../utils/turnRequest'
 import { createProgressPump } from '../../utils/widgetBuildProgress'
@@ -165,7 +163,8 @@ const MAX_DOC_CHARS = 16000
 const TURN_RESET = '\f'
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig(event)
+  // Strangers are refused before their input is read; the credit gate below checks again (memoized).
+  await requireUserId(event, 'Sign in to use platform AI')
   const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({
@@ -248,10 +247,7 @@ export default defineEventHandler(async (event) => {
   // anonymous caller gets a real HTTP 401 (status is spent once the stream opens).
   const thinkingOn = !body.fast
   // Cookie on the web, `Authorization: Bearer` from the mobile app — see requestUser.ts.
-  const userId = await requestUserId(event)
-  if (!userId) {
-    throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
-  }
+  const userId = await requireUserId(event, 'Sign in to use platform AI')
 
   // Durable-build bookkeeping: a chat turn bound to a widget is recorded as a job
   // once the stream is open (see start()). Attached completion just marks it done
@@ -875,7 +871,7 @@ export default defineEventHandler(async (event) => {
             }
           }
         })
-        const text = await loopPromise
+        await loopPromise
         // cancel() already claimed this generation's outcome (a detach is in flight,
         // or a non-detach cancel already settled it) — nothing left to do here.
         if (!claimSettle()) return

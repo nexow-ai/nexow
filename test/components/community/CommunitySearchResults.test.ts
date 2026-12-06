@@ -53,7 +53,8 @@ function post(id: string, over: Partial<CommunityFeedItem> = {}): CommunityFeedI
     author_profile_theme: null,
     liked_by_viewer: false,
     following_author: false,
-    media: []
+    media: [],
+    ...over
   } as unknown as CommunityFeedItem
 }
 

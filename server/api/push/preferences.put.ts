@@ -1,9 +1,8 @@
-import { requestUserId, requestClient } from '../../utils/requestUser'
+import { requestClient, requireUserId } from '../../utils/requestUser'
 import { PUSH_CATEGORIES, notificationPreferences } from '~/native/notificationPreferences'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = await requireUserId(event)
   const body = await readBody<{ preferences?: unknown }>(event)
   const raw = body?.preferences
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)

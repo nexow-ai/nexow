@@ -10,8 +10,7 @@
 // RLS on screen_collab_docs is the delivery boundary, so the session filter here
 // is routing, not security: a non-member's socket receives nothing regardless.
 
-import type { RealtimeChannel } from '@supabase/supabase-js'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import {
   COLLAB_RESUB_DELAYS_MS,

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useConnections } from '~/composables/connections/useConnections'
-import { isDefaultWidgetTitle } from '~/composables/widgets/useDashboards'
 import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetEditorTab, visibleEditorTabs, WIDGET_EDITOR_TAB_META, type WidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'

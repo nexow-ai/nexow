@@ -3,8 +3,9 @@
 // Speakers must be people on the call (or Kwami itself); anything else is dropped.
 
 import { requireAgent, agentCallId, loadAgentCall } from '../../../utils/callAgent'
-import { isUuid, readJsonBody } from '../../../utils/roomLive'
+import { readJsonBody } from '../../../utils/roomLive'
 import { serviceRoleClient } from '../../../utils/supabaseService'
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event) => {
   requireAgent(event)

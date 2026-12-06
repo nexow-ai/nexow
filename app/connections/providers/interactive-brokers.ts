@@ -14,20 +14,13 @@
 // flow automatically. All response mapping normalizes onto the common widget
 // contract so widgets treat IB like any other venue.
 
-import type {
-  AccountSummary,
-  Candle,
-  ClosePositionParams,
-  DataParams,
-  OrderParams,
-  OrderResult,
-  Position
-} from '~/connections/contract'
+import type { AccountSummary, Candle, DataParams, OrderResult, Position } from '~/connections/contract'
 import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { num, numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'
 import type { MarketProvider, ProviderConnection } from './lib/types'
+import { sleep } from '#shared/utils/time'
 
 /** Default Client Portal Gateway base when a connection somehow stored none. */
 const DEFAULT_GATEWAY = 'https://localhost:5000/v1/api'
@@ -348,7 +341,6 @@ function mapOrderStatus(status?: string): OrderResult['status'] {
   return s ? 'pending' : 'unknown'
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** Submit one or more orders (a single order, or a parent + bracket children) and
  *  walk IB's confirmation flow: the first POST may return "reply" prompts (margin /

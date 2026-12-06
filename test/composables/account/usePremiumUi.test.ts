@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { usePremiumUi } from '~/composables/account/usePremiumUi'
-import { setPremiumTier, PREMIUM_UI_PLANS } from '~/billing/entitlements'
+import { PREMIUM_UI_PLANS } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 
 // The component-facing view of the appearance entitlement. Its whole job is to
 // keep the UI from doing equality checks on the tier: Sponsor is a SUPERSET of

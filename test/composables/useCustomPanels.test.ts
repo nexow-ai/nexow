@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, h } from 'vue'
-import { setPremiumTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 import { CUSTOM_PANEL_KEY_PREFIX, putStoredCustomPanel, type CustomPanelDef } from '~/panels/customPanelStore'
 
 const db = vi.hoisted(() => ({

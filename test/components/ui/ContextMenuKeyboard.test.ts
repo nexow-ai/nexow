@@ -8,7 +8,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { ContextMenuItem } from '@nuxt/ui'
 import ContextMenu from '~/components/ui/ContextMenu.vue'
 
-let mounted: { unmount: () => void }[] = []
+const mounted: { unmount: () => void }[] = []
 
 async function mountMenu(items: ContextMenuItem[][], open = true) {
   const wrapper = await mountSuspended(ContextMenu, {

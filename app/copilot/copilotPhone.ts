@@ -20,6 +20,7 @@ import type { ToolDef, ToolResult } from './copilotAgentLoop'
 import { strArg } from './appActions'
 import type { AppConfirmRequest, AppToolImage } from './copilotAppTools'
 import { buttonMessages, dragPath, pasteMessages, rotateMessage, toVideoPoint, touchDown, touchUp, type DeviceButton, type VmMessage } from '~/utils/phones/deviceInput'
+import { sleep as defaultWait } from '#shared/utils/time'
 
 export const PHONE_OPS = ['list', 'create', 'power', 'screenshot', 'tap', 'long_press', 'swipe', 'type', 'key', 'rotate', 'wait'] as const
 export type PhoneOp = (typeof PHONE_OPS)[number]
@@ -147,7 +148,6 @@ export function phoneToolDef(): ToolDef {
 
 // ───────────────────────────── helpers ──────────────────────────────
 
-const defaultWait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 function num(input: Record<string, unknown>, key: string): number {
   const v = input[key]

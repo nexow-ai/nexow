@@ -10,13 +10,14 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { NAME_RE, RESERVED_COLLECTION_PREFIX } from '~/widgets/apps/manifest'
-import { appStringField, readAppBody, requireAppUser, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
+import { appStringField, readAppBody, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
 import { deploymentLimits } from '../../../utils/widgetApps/deployments'
 import { ROW_ID_MAX_CHARS, ROW_MAX_BYTES, deleteAppRow, putAppRow } from '../../../utils/widgetApps/rows'
 import { WaRefusal } from '../../../utils/widgetApps/waAuth'
+import { requireUserId } from '../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'edit app data')
+  const userId = await requireUserId(event, 'Sign in to edit app data')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const op = body.op

@@ -339,12 +339,7 @@ afterEach(() => {
 // Non-HTTPS schemes, embedded credentials and off-443 ports are refused on the same
 // grounds — each one is a way to point the fetch somewhere it should not go.
 //
-// KNOWN GAP, deliberately not asserted here: bracketed IPv6 literals for unique-local
-// (`https://[fd00::1]/`) and link-local (`https://[fe80::1]/`) addresses are NOT
-// refused today — `isBlockedHostname` tests `startsWith('fc'/'fd'/'fe80:')` against a
-// hostname that still carries its brackets, so the check can never match. Only the
-// literal `[::1]` is caught, by a separate equality test. Adding those cases below is
-// the right move the moment the guard learns to strip the brackets.
+// The host rules themselves live in server/utils/net/privateHost (table-tested there).
 
 const HOSTILE_URLS: unknown[] = [
   'https://localhost/',
@@ -357,6 +352,9 @@ const HOSTILE_URLS: unknown[] = [
   'https://2130706433/',
   'https://0x7f000001/',
   'https://[::1]/',
+  'https://[fd00::1]/',
+  'https://[fe80::1]/',
+  'https://[::ffff:127.0.0.1]/',
   'https://0.0.0.0/',
   'https://10.1.2.3/',
   'https://172.16.0.1/',

@@ -129,7 +129,7 @@ export function useDeepLinks() {
   const notifications = useNotificationsPopup()
   const messages = useMessagesPopup()
   const dashboards = useDashboards()
-  const fullscreen = useFullscreen()
+  useFullscreen()
   const hashtag = useCommunityHashtag()
   const { openAuth } = useAuthModal()
   // Claims populate a beat after the session lands, so a `?signup` link must ask

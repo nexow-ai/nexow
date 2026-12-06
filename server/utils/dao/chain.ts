@@ -7,6 +7,7 @@
 import { PublicKey, type Transaction } from '@solana/web3.js'
 import { solanaRpc, type SolanaSettings } from '../solana'
 import { GovernanceAccountParser } from './sdk'
+import { sleep } from '#shared/utils/time'
 
 export interface RawAccount {
   pubkey: string
@@ -23,7 +24,6 @@ interface RpcAccountValue {
   executable: boolean
 }
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 /** One RPC call with backoff on rate limits (public endpoints 429 freely). RPC-level
  *  errors throw with the provider's message, so callers see why. */

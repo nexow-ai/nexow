@@ -20,13 +20,12 @@ import {
   type EmittedSignal,
   type WalletSnapshot
 } from '~/widgets/apps/processors'
-import type { OpenTrade } from '~/connections/contract'
+import type { OpenTrade, Candle } from '~/connections/contract'
 import { scheduleToMs } from '~/bots/contract'
 import { KEYLESS_PROVIDERS } from '~/connections/keylessProviders'
 import { withDeadline } from './withDeadline'
 import { fetchEvmWalletSnapshot } from '~/connections/providers/lib/evmWallet'
 import { fetchPhantomWalletSnapshot } from '~/connections/providers/phantom'
-import type { Candle } from '~/connections/contract'
 
 /** A captured log line, shaped like the widget log store for a shared UI. */
 export interface RunLog {

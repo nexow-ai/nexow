@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs'
 import { applyApiSpecTool, WRITE_API_SPEC_TOOL } from '~/codegen/apiSpecTool'
 import { WIDGET_CHAT_TOOLS } from '~/codegen/widgetToolLoop'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
+import { WIDGET_CONTRACT_PROMPT } from '~/codegen/widgetPrompt'
 
 const GOOD: WidgetApiSpec = {
   version: 1,
@@ -128,7 +129,7 @@ describe('the tool is armed in ONE place, not four', () => {
 })
 
 describe('the system prompt documents it', () => {
-  const prompt = readFileSync('app/codegen/widgetPrompt.ts', 'utf8')
+  const prompt = WIDGET_CONTRACT_PROMPT
 
   it('has its own section naming the tool', () => {
     expect(prompt).toContain("THIS WIDGET'S OWN HTTP API (write_api_spec)")
@@ -143,7 +144,7 @@ describe('the system prompt documents it', () => {
 
   it('states the three tiers', () => {
     for (const tier of ['public', 'user', 'owner']) {
-      expect(prompt).toMatch(new RegExp(`\\\\\`${tier}\\\\\``))
+      expect(prompt).toContain(`\`${tier}\``)
     }
   })
 })

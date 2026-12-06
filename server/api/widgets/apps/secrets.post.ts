@@ -13,15 +13,16 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { SECRET_RE } from '~/widgets/apps/manifest'
 import { cloudSecretsConfigured, encryptSecret, keyFingerprint } from '../../../utils/secretBox'
-import { appCloudflareEnv, appStringField, readAppBody, requireAppUser, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
+import { appCloudflareEnv, appStringField, readAppBody, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
 import { appTable, forgetDeployment } from '../../../utils/widgetApps/deployments'
 import { redeployBindings, type SecretRow } from '../../../utils/widgetApps/deployService'
+import { requireUserId } from '../../../utils/requestUser'
 
 /** The vault's per-field cap: a secret is a token, not a file. */
 const MAX_SECRET_CHARS = 32 * 1024
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'set app secrets')
+  const userId = await requireUserId(event, 'Sign in to set app secrets')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const name = appStringField(body, 'name', 64)

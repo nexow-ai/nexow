@@ -6,10 +6,9 @@
 // machine's vm_key for the caller to stamp into the widget's code (pcWidgetCode).
 
 import { computed, ref, watch } from 'vue'
-import { VM_OS_CATALOG, VM_SIZE_CATALOG, sizeInfo, osInfo, vmComputeCentsPerHour } from '~/widgets/vm/catalog'
-import { creditsPerHourForVm } from '~/codegen/credits'
+import { VM_OS_CATALOG, VM_SIZE_CATALOG, osInfo, vmComputeCentsPerHour } from '~/widgets/vm/catalog'
+import { creditsPerHourForVm, InsufficientCreditsError } from '~/codegen/credits'
 import { pcWidgetTitle } from '~/utils/dashboard/pcWidget'
-import { InsufficientCreditsError } from '~/codegen/credits'
 import { VM_USERNAME_RE, VM_PASSWORD_MIN } from '~/widgets/vm/types'
 import type { VmOs, VmSize, VmSuspendMode } from '~/widgets/vm/types'
 

@@ -16,7 +16,7 @@ import EmptyHero from '~/components/widgets/EmptyHero.vue'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import { useWidgetDraft } from '~/composables/widgets/useWidgetDraft'
 import { getWidgetRecord } from '~/widgets/db'
-import { setPremiumTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 import { openEmbedFormFor } from '~/utils/dashboard/embedWidget'
 
 const account = vi.hoisted(() => ({ openAccountTab: vi.fn() }))

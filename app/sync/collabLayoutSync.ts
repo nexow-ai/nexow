@@ -18,8 +18,7 @@
 // empty node would destroy the screen for everyone in the session at once. This is
 // the single most important invariant in the file.
 
-import type { RealtimeChannel } from '@supabase/supabase-js'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
 import { COLLAB_LAYOUT_DEBOUNCE_MS, COLLAB_RESUB_DELAYS_MS } from '~/sync/collabTypes'

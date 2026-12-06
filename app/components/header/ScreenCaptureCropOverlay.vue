@@ -3,7 +3,6 @@
 // keep the full capture or drag a rectangle over the frozen frame.
 import type { CaptureCropRegion } from '~/composables/ui-chrome/useScreenCapture'
 
-const { t } = useI18n({ useScope: 'global' })
 const { cropSession, confirmFullCapture, confirmCropCapture, cancelCapture } = useScreenCapture()
 
 const stageEl = ref<HTMLElement | null>(null)

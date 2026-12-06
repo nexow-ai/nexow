@@ -8,11 +8,12 @@
 import { clientPhone } from '~/utils/phones/phoneKind'
 import { requirePhonesConfig } from '../../../utils/phones/config'
 import { loadOwnedPhone, phoneDeps, runPhoneStep } from '../../../utils/phones/runner'
-import { requirePhoneUser, uuidParam } from '../../../utils/phones/routes'
+import { uuidParam } from '../../../utils/phones/routes'
 import { serviceRoleClient } from '../../../utils/supabaseService'
+import { requireUserId } from '../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requirePhoneUser(event)
+  const userId = await requireUserId(event, 'Sign in to use phones')
   const config = requirePhonesConfig(event)
   const id = uuidParam(event, 'id')
   const db = serviceRoleClient()

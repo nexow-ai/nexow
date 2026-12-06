@@ -11,12 +11,12 @@
 import { defineEventHandler } from 'h3'
 import { appTable } from '../../utils/widgetApps/deployments'
 import { WaRefusal, defineWaRoute } from '../../utils/widgetApps/waAuth'
+import { isUuid } from '#shared/utils/uuid'
 
 const LIST_MAX = 200
 const LIST_DEFAULT = 50
 const ROLES = new Set(['admin', 'member'])
 const STATUSES = new Set(['active', 'pending', 'banned', 'left'])
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 interface MemberRow {
   deployment_id: string
@@ -45,7 +45,7 @@ export interface AppMember {
 }
 
 function requireUserId(value: unknown): string {
-  if (typeof value !== 'string' || !UUID_RE.test(value)) throw new WaRefusal(200, 'userId must be a user uuid', 'badRequest')
+  if (typeof value !== 'string' || !isUuid(value)) throw new WaRefusal(200, 'userId must be a user uuid', 'badRequest')
   return value
 }
 

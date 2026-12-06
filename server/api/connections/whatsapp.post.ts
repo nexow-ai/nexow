@@ -9,7 +9,7 @@
 // UNOFFICIAL protocol: Meta may limit or block linked numbers. `start` therefore demands an
 // explicit { acceptRisk: true }, which the connect form only sends after the user ticks it.
 
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import {
   listWhatsappChats, listWhatsappMessages, viaWhatsappWorker, whatsappChatId, whatsappLink,
   type WhatsappLinkStatus
@@ -36,8 +36,7 @@ function limitOf(value: unknown, max: number): number | undefined {
 
 export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'private, no-store')
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to link WhatsApp' })
+  const userId = await requireUserId(event, 'Sign in to link WhatsApp')
   const b = ((await readBody<Body>(event)) ?? {}) as Body
 
   switch (b.op) {

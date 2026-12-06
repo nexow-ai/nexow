@@ -12,6 +12,8 @@
 // Because the URL comes from model-written code, this is an SSRF boundary. The rules below
 // are enforced here, server-side, and are not overridable by the caller.
 
+import { isPrivateHost } from './net/privateHost'
+
 /**
  * Absolute cap on a response body we will buffer and hand back.
  *
@@ -128,75 +130,6 @@ export class OpenHttpError extends Error {
   }
 }
 
-/**
- * Hostnames and IP forms that must never be reachable. A URL from generated code pointing
- * at the loopback interface, the private RFC1918 ranges, link-local space, or a cloud
- * metadata service would turn this proxy into a window onto our own infrastructure —
- * the classic SSRF pivot. DNS names that RESOLVE into those ranges are a deeper problem
- * (rebinding); the platform's egress rules are the backstop for that, and this is the
- * layer that removes the trivially-reachable cases.
- */
-const BLOCKED_HOSTNAMES = new Set([
-  'localhost',
-  'localhost.localdomain',
-  'metadata',
-  'metadata.google.internal',
-  'metadata.goog',
-  'instance-data'
-])
-
-function isBlockedIpv4Dotted(host: string): boolean {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  if (!m) return false
-  const [a, b] = [Number(m[1]), Number(m[2])]
-  if (a === 0 || a === 10 || a === 127) return true // this-network, private, loopback
-  if (a === 169 && b === 254) return true // link-local + AWS/GCP metadata (169.254.169.254)
-  if (a === 172 && b >= 16 && b <= 31) return true // private
-  if (a === 192 && b === 168) return true // private
-  if (a === 100 && b >= 64 && b <= 127) return true // carrier-grade NAT
-  if (a >= 224) return true // multicast / reserved
-  return false
-}
-
-/**
- * Decode an IPv4-mapped IPv6 literal (`::ffff:a.b.c.d`, written as a URL host
- * or already hex-normalized to `::ffff:7f00:1`) back to its embedded
- * dotted-quad IPv4 address, or null if `host` isn't that form.
- *
- * WHY THIS EXISTS: `new URL('https://[::ffff:127.0.0.1]/').hostname` normalizes
- * to `[::ffff:7f00:1]` — the compressed HEX form, never the dotted form — and a
- * real `fetch()` for that host connects to plain IPv4 127.0.0.1 on the wire. The
- * IPv4 dotted-quad blocklist above never saw a dotted quad to match against, so
- * `https://[::ffff:169.254.169.254]/...` (or any other blocked IPv4 wrapped this
- * way) sailed straight past isBlockedIpLiteral — confirmed live: a raw listener
- * on 127.0.0.1 answered a `fetch()` for `https://[::ffff:127.0.0.1]/`.
- *
- * Deliberately does NOT also treat a bare `::xxxx:yyyy` (no `ffff:` prefix —
- * the older, ambiguous "IPv4-compatible" form) as IPv4: `::ffff:` is the
- * unambiguous, RFC-current IPv4-mapped marker every real HTTP stack honors,
- * while a bare `::` prefix is indistinguishable from an ordinary compressed
- * IPv6 address (e.g. `::abcd:1234`) — treating it as IPv4 would false-positive
- * on legitimate public IPv6 hosts.
- */
-function decodeIpv4MappedIpv6(v6: string): string | null {
-  const hex = /^(?:0*:){2}0*ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v6)
-  if (!hex) return null
-  const hi = parseInt(hex[1]!, 16)
-  const lo = parseInt(hex[2]!, 16)
-  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`
-}
-
-function isBlockedIpLiteral(host: string): boolean {
-  // IPv6 loopback / unique-local / link-local (bracketed in URLs).
-  const v6 = host.replace(/^\[|\]$/g, '').toLowerCase()
-  if (v6 === '::1' || v6 === '::') return true
-  if (/^f[cd][0-9a-f]{2}:/.test(v6)) return true // fc00::/7 unique-local
-  if (/^fe80:/.test(v6)) return true // link-local
-  const mapped = decodeIpv4MappedIpv6(v6)
-  if (mapped && isBlockedIpv4Dotted(mapped)) return true
-  return isBlockedIpv4Dotted(host)
-}
-
 /** Validate and normalize a widget-supplied URL, or throw a user-legible reason. */
 export function parseOpenHttpUrl(raw: string): URL {
   let url: URL
@@ -210,11 +143,9 @@ export function parseOpenHttpUrl(raw: string): URL {
   if (url.protocol !== 'https:') {
     throw new OpenHttpError('Only https URLs can be fetched')
   }
-  const host = url.hostname.toLowerCase()
-  if (BLOCKED_HOSTNAMES.has(host) || host.endsWith('.localhost') || host.endsWith('.internal')) {
-    throw new OpenHttpError('That host is not reachable from widgets')
-  }
-  if (isBlockedIpLiteral(host)) {
+  // Loopback, private, link-local and metadata hosts would turn this proxy into a window
+  // onto our own infrastructure: the classic SSRF pivot (see net/privateHost).
+  if (isPrivateHost(url.hostname)) {
     throw new OpenHttpError('That host is not reachable from widgets')
   }
   // Credentials in the URL would be forwarded upstream — refuse rather than strip, so the

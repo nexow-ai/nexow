@@ -27,7 +27,6 @@ import {
   tileMembers,
   toPxRects,
   newWidgetPx,
-  heroGeometry,
   DEFAULT_PX,
   MIN_PX,
   TILE_PX,

@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createError } from 'h3'
 
 const state = vi.hoisted(() => ({ userId: null as string | null, authError: null as Error | null }))
-vi.mock('~~/server/utils/requestUser', () => ({
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({
   requestUserId: vi.fn(async () => {
     if (state.authError) throw state.authError
     return state.userId

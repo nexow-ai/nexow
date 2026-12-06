@@ -15,11 +15,10 @@
 
 import type { WidgetRecord } from '~/widgets/db'
 import { cacheGet } from '~/sync/cache'
-import { enqueueDoc } from '~/sync/outbox'
+import { enqueueDoc, flushOutbox } from '~/sync/outbox'
 import { collabEntries } from '~/sync/collabCache'
 import { COLLAB_COLLECTIONS, type CollabCollection } from '~/sync/collabTypes'
 import { collabMembership, onCollabDocsApplied } from '~/sync/collabReplicator'
-import { flushOutbox } from '~/sync/outbox'
 
 /** Deliberately slower than anything interactive. The mirror is durability, not
  *  display: nobody is waiting for it, and batching it keeps a drag's worth of

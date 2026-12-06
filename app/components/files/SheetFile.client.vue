@@ -366,10 +366,18 @@ function renameSheet(index: number, name: string) {
   mutate((bk) => bk.renameSheet(index, name))
 }
 
+// The sheet a delete waits on; the dialog at the bottom confirms it.
+const pendingSheetRemove = ref<number | null>(null)
 function removeSheet(index: number) {
   const b = book.value
   if (!b || b.sheets.length < 2) return
-  if (!window.confirm(t('files.sheet.deleteSheetConfirm', { name: b.sheets[index]!.name }))) return
+  pendingSheetRemove.value = index
+}
+function onSheetRemoveConfirmed() {
+  const index = pendingSheetRemove.value
+  pendingSheetRemove.value = null
+  const b = book.value
+  if (index === null || !b || b.sheets.length < 2 || !b.sheets[index]) return
   draft.value = null
   mutate((bk) => bk.deleteSheet(index))
   sheet.value = Math.min(index, b.sheets.length - 1)
@@ -478,5 +486,13 @@ defineExpose({ exportFile })
         @remove="removeSheet"
       />
     </template>
+    <UiConfirmModal
+      :open="pendingSheetRemove !== null"
+      :description="t('files.sheet.deleteSheetConfirm', { name: book?.sheets[pendingSheetRemove ?? -1]?.name ?? '' })"
+      :confirm-label="t('files.sheet.deleteSheet')"
+      :cancel-label="t('common.cancel')"
+      @update:open="(v: boolean) => { if (!v) pendingSheetRemove = null }"
+      @confirm="onSheetRemoveConfirmed"
+    />
   </div>
 </template>

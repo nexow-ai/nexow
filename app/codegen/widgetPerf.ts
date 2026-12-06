@@ -80,7 +80,6 @@ function callArgs(code: string, from: number, headLen: number): string {
   return close > open ? code.slice(open + 1, close) : ''
 }
 
-const STORE_PUT = /\bctx\.store\.put\s*\(/g
 const STORE_DELETE = /\bctx\.store\.delete\s*\(/
 /** A first argument that is not a plain string literal — a key computed per call. */
 const COMPUTED_KEY = /\bctx\.store\.put\s*\(\s*(?!(?:'[^'\\]*'|"[^"\\]*")\s*[,)])/

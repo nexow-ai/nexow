@@ -1204,7 +1204,7 @@ describe('useDashboards — groups', () => {
   it('removeWidget on a member updates the group (auto-ungroup at one)', async () => {
     const { api, d } = screenWithWidgets(3)
     const ids = d.widgets.map((w) => w.id)
-    const gid = api.createGroup(ids, d.id)!
+    api.createGroup(ids, d.id)
     await api.removeWidget(d.id, ids[0]!)
     expect(d.groups![0]!.memberIds).toEqual([ids[1], ids[2]])
     // Down to two members → remove another → auto-ungroup.

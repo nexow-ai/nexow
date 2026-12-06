@@ -31,6 +31,7 @@ import { isCloudMode } from '~/sync/mode'
 import { useVersionPictures } from '~/composables/widgets/useVersionPictures'
 import { iconChoiceOf, parseIconPending } from '~/widgets/iconChoice'
 import { resetCaptureQueue, serializeCapture } from '~/widgets/captureQueue'
+import { sleep as delay } from '#shared/utils/time'
 
 // The longer edge of a stored preview, in CSS px (before devicePixelRatio). Big
 // enough to stay crisp in the ~40px-tall panel rows on HiDPI, small enough that
@@ -40,7 +41,6 @@ const THUMB_MAX_EDGE = 480
 // there's no transparency to preserve.
 const THUMB_QUALITY = 0.82
 
-const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // Never let a thumbnail capture rasterize above half of CSS resolution — a
 // full-DPR capture of a large widget builds a canvas big enough to freeze the

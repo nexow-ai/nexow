@@ -51,7 +51,7 @@ vi.mock('h3', async (original) => ({
   ...(await original<typeof import('h3')>()),
   readRawBody: vi.fn(async (event: { __raw?: string }) => event.__raw ?? '')
 }))
-vi.mock('~~/server/utils/requestUser', () => ({ requestUserId: vi.fn(async () => '11111111-1111-4111-8111-111111111111') }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('../requestUserMock')).withRequireUserId({ requestUserId: vi.fn(async () => '11111111-1111-4111-8111-111111111111') }))
 // The engine selector, not the engine: nodeEngine below is the real one.
 vi.mock('~~/server/utils/widgetApps/engine', async (original) => ({
   ...(await original<typeof import('~~/server/utils/widgetApps/engine')>()),

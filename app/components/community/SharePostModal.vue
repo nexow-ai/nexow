@@ -5,14 +5,13 @@
 // preview card. Selling is the other door, the marketplace icon (ShareAssetModal).
 // What the post will look like, then Post.
 import type { SharePostRequest } from '~/composables/marketplace/useShareHost'
-import type { LibraryEntry } from '~/widgets/db'
+import type { LibraryEntry, WidgetMeta } from '~/widgets/db'
 import { formatUsdc } from '~/marketplace/usdc'
 import type { PostLinkArtifact } from '~/utils/community/postLink'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS } from '~/utils/community/postVisibility'
 import type { PostArtifact } from '~/types/profileFeed'
 import { originFromOwnPost } from '~/marketplace/assetTypes'
 import { setLibraryEntryCategory, stampLibraryEntryOrigin, stampWidgetRecordOrigin } from '~/widgets/db'
-import type { WidgetMeta } from '~/widgets/db'
 import { scannableCode } from '~/widgets/files'
 import { normalizeWidgetCategory } from '~/codegen/metaContract'
 import { generateMeta, needsDiscoveryMeta } from '~/composables/widgets/useWidgetMeta'

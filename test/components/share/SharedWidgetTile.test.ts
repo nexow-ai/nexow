@@ -10,7 +10,7 @@
 // And every data-bearing tile carries the honesty badge either way — including
 // headerless ones, which get it floated over their content rather than dropped.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import SharedWidgetTile from '~/components/share/SharedWidgetTile.vue'
 import type { AssetWidget } from '~/marketplace/assetTypes'

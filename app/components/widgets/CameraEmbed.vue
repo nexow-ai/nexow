@@ -10,7 +10,7 @@
 // copy lands in the same roll when it fits, so the gallery is one place for
 // everything this widget captured.
 
-import { computed, effectScope, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   CAMERA_FILTERS,
   cameraFilterCss,

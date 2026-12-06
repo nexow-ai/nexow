@@ -2,12 +2,11 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 import { scrubPublicProfile } from '../../utils/publicProfile'
 import type { Database } from '~/types/database.types'
 import type { PublicPostSnapshot } from '~/types/profileFeed'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event): Promise<PublicPostSnapshot> => {
   const id = String(getRouterParam(event, 'id') ?? '').trim().toLowerCase()
-  if (!UUID_RE.test(id)) {
+  if (!isUuid(id)) {
     throw createError({ statusCode: 404, statusMessage: 'Post not found' })
   }
 

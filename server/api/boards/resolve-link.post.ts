@@ -8,7 +8,7 @@
 // too. An invalid token is a 401 and never falls back to the cookie; the
 // per-IP guard middleware limits both the same way.
 import { createError, defineEventHandler, readBody, setResponseHeader } from 'h3'
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import { resolveLinkPreview } from '../../utils/linkPreview'
 
 interface Body {
@@ -16,9 +16,7 @@ interface Body {
 }
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to save links' })
-
+  await requireUserId(event, 'Sign in to save links')
   const body = await readBody<Body>(event)
   setResponseHeader(event, 'cache-control', 'no-store')
   try {

@@ -1,11 +1,12 @@
 // "Send it to the device again": clear the delivery mark so the next streaming
 // view injects the message once more.
 
-import { requirePhoneUser, uuidParam } from '../../../../../utils/phones/routes'
+import { uuidParam } from '../../../../../utils/phones/routes'
 import { serviceRoleClient } from '../../../../../utils/supabaseService'
+import { requireUserId } from '../../../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requirePhoneUser(event)
+  const userId = await requireUserId(event, 'Sign in to use phones')
   const id = uuidParam(event, 'id')
   const mid = uuidParam(event, 'mid')
   const db = serviceRoleClient()

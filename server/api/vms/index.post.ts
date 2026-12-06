@@ -1,10 +1,11 @@
 // POST /api/vms { os, size, suspendMode } — launch a new PC.
 // Preconditions: engine on, terms accepted, within tier caps. The server mints the
 // vm_key (stamped into the widget code by the client) so two PCs never collide.
-import { requireVmUser, vmDeps, requireVmEngine, requireVmTerms, requireVmLaunchAllowed } from '../../utils/vm/routeContext'
+import { vmDeps, requireVmEngine, requireVmTerms, requireVmLaunchAllowed } from '../../utils/vm/routeContext'
 import { launchVm } from '../../utils/vm/service'
 import { VM_USERNAME_RE, VM_PASSWORD_MIN, VM_PASSWORD_MAX } from '~/widgets/vm/types'
 import type { VmOs, VmSize, VmSuspendMode } from '~/widgets/vm/types'
+import { requireUserId } from '../../utils/requestUser'
 
 const OSES: VmOs[] = ['windows', 'ubuntu', 'kali']
 const SIZES: VmSize[] = ['small', 'medium', 'large']
@@ -12,7 +13,7 @@ const MODES: VmSuspendMode[] = ['hibernate', 'keep_alive']
 
 export default defineEventHandler(async (event) => {
   requireVmEngine(event)
-  const userId = await requireVmUser(event, 'launch a PC')
+  const userId = await requireUserId(event, 'Sign in to launch a PC')
   const body = (await readBody(event)) as { os?: string; size?: string; suspendMode?: string; username?: string; password?: string }
   const os = body?.os as VmOs
   const size = (body?.size as VmSize) || 'small'

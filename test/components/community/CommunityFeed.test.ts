@@ -8,7 +8,7 @@
 //     modified click (⌘/ctrl/shift/alt) is a deliberate "open elsewhere" and is
 //     likewise left alone.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CommunityFeed from '~/components/community/CommunityFeed.vue'
 import type { CommunityFeedItem } from '~/types/profileFeed'

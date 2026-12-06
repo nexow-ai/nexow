@@ -2,17 +2,16 @@
 // decides everything (can_dm / group membership / one open call per pair); this maps its
 // errors. The caller then asks for a join token at /api/calls/:id/token.
 
-import { requestClient, requestUserId } from '../../utils/requestUser'
+import { requestClient, requireUserId } from '../../utils/requestUser'
 import { liveKitConfig } from '../../utils/livekit'
 import { callRpcError } from '../../utils/calls'
 import { ringCalleesByPush } from '../../utils/callPush'
-import { isUuid, readJsonBody } from '../../utils/roomLive'
+import { readJsonBody } from '../../utils/roomLive'
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event) => {
   if (!liveKitConfig(event)) throw createError({ statusCode: 503, statusMessage: 'calls_unavailable' })
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'not_signed_in' })
-
+  const userId = await requireUserId(event, 'not_signed_in')
   const body = await readJsonBody(event)
   const peerId = isUuid(body.peerId) ? body.peerId : null
   const groupId = isUuid(body.groupId) ? body.groupId : null

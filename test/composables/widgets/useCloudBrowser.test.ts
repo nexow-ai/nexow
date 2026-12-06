@@ -74,7 +74,7 @@ async function settle() {
 const opens = () => calls.filter((c) => c.url === '/api/embeds/web/remote-browser')
 const releases = () => calls.filter((c) => c.url === '/api/embeds/web/release')
 
-let wrappers: VueWrapper[] = []
+const wrappers: VueWrapper[] = []
 
 beforeEach(() => {
   sessions = 0

@@ -12,13 +12,14 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { AGENT_MEMORY_COLLECTION, NAME_RE, agentJobName } from '~/widgets/apps/manifest'
-import { appCloudflareEnv, appStringField, readAppBody, requireAppUser, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
+import { appCloudflareEnv, appStringField, readAppBody, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
 import { appTable, invokeDeployment, type JobRow } from '../../../utils/widgetApps/deployments'
 import { claimAppJob, releaseAppJob, runJobNow } from '../../../utils/widgetApps/jobRunner'
 import { deleteAppRow } from '../../../utils/widgetApps/rows'
+import { requireUserId } from '../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'run app agents')
+  const userId = await requireUserId(event, 'Sign in to run app agents')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const agent = appStringField(body, 'agent', 48)

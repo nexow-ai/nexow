@@ -9,7 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, type Ref } from 'vue'
-import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CatalogCrossTab from '~/components/connections/CatalogCrossTab.vue'
 import type { CatalogVenue, CrossTabMatches } from '~/connections/connectionCatalog'
 

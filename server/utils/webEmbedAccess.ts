@@ -20,10 +20,9 @@
 //      those from their own records (server/utils/webBrowserMemory.ts).
 
 import type { H3Event } from 'h3'
-import { serverSupabaseUser } from '#supabase/server'
 import type { AppearanceTier } from '~/billing/entitlements'
 import { webEmbedEntitled, webEmbedTier, type WebEmbedFeature } from '~/billing/webEmbedTiers'
-import { authUserId } from './authUserId'
+import { requireUserId } from './requestUser'
 import { readAccountTier } from './accountTier'
 import { serviceRoleClient } from './supabaseService'
 import { readEventEnv } from './runtimeEnv'
@@ -55,9 +54,8 @@ function sentenceCase(value: string): string {
  * nothing, and gating them on the plan would leak a session a lapsed plan opened.
  */
 export async function requireEmbedUser(event: H3Event, feature: WebEmbedFeature = 'remoteBrowser'): Promise<string> {
-  const user = await serverSupabaseUser(event)
-  if (!user) throw createError({ statusCode: 401, statusMessage: `Sign in to use ${FEATURE_NAME[feature]}` })
-  return authUserId(user)
+  // Through requestUserId, so the mobile app's Bearer token works here as it does elsewhere.
+  return requireUserId(event, `Sign in to use ${FEATURE_NAME[feature]}`)
 }
 
 /**

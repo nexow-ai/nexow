@@ -6,7 +6,7 @@ import { Socket } from 'node:net'
 
 const mock = vi.hoisted(() => ({ body: {} as Record<string, unknown>, client: { scope: 'bearer-rls' }, verify: vi.fn(), requestClient: vi.fn(), commit: vi.fn(), store: vi.fn(), embed: vi.fn() }))
 vi.mock('h3', async original => ({ ...await original<typeof import('h3')>(), readBody: async () => mock.body }))
-vi.mock('~~/server/utils/requestUser', () => ({ requestClient: mock.requestClient, requestUserId: async () => 'verified-owner' }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({ requestClient: mock.requestClient, requestUserId: async () => 'verified-owner' }))
 vi.mock('~~/server/utils/widgetEmbed', async original => ({ ...await original<typeof import('~~/server/utils/widgetEmbed')>(), userIdFromBearerToken: mock.verify, readWidgetEmbed: mock.embed }))
 vi.mock('~~/server/utils/mobileWidgetPersistence', async original => ({ ...await original<typeof import('~~/server/utils/mobileWidgetPersistence')>(), commitMobileWidgetState: mock.commit, runMobileWidgetStoreMethod: mock.store }))
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => { throw new Error('Personal mobile endpoints must retain RLS') } }))

@@ -54,7 +54,6 @@ export function useOsNotifications() {
         }
         // No worker (dev without devOptions): the page-scoped constructor is the
         // only path left, and it does work on desktop browsers.
-        // eslint-disable-next-line no-new
         new Notification(title, { body })
       } catch {
         // Platform refused it. Nothing depends on an OS banner having appeared.

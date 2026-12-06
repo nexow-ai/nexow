@@ -12,7 +12,6 @@
 // (`${widgetId}:${minuteTs}`), flushed on an interval — re-flushing a minute as
 // it fills simply overwrites its row, so nothing needs to detect "minute done".
 // Like logs, a failed flush warns and moves on: telemetry never toasts.
-import type { Ref } from 'vue'
 import type { WidgetPerfProbe, WidgetStatsSample, WidgetStatsRollup } from '~/widgets/stats/types'
 import { appendStatsRollups, getStatsRollups, sweepStatsRetention, clearStatsFor, STATS_RETENTION_MS } from '~/widgets/db/statsDb'
 

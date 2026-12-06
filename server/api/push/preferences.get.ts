@@ -1,9 +1,8 @@
-import { requestUserId, requestClient } from '../../utils/requestUser'
+import { requestClient, requireUserId } from '../../utils/requestUser'
 import { notificationPreferences } from '~/native/notificationPreferences'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = await requireUserId(event)
   const db = await requestClient(event)
   const { data, error } = await db.from('user_notification_preferences')
     .select('preferences').eq('user_id', userId).maybeSingle()

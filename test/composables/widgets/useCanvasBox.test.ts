@@ -8,9 +8,8 @@
 //   - minimize, which writes fractions on the free canvas but ONLY the phone height
 //     while reflowing (a phone edit may never rewrite the desktop layout), and
 //   - the gesture engine being blocked while locked, maximized, or fullscreen.
-import { nextTick } from 'vue'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { h, reactive } from 'vue'
+import { h, nextTick, reactive } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
 import { resetCanvasBoxLayer, useCanvasBoxLayer } from '~/composables/widgets/useCanvasBoxLayer'

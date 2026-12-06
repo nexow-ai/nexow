@@ -17,7 +17,14 @@
 // anything that needs the private key lives server-side in server/utils/kalshi.ts —
 // never import that here.
 
-import type { AccountSummary, Candle, ClosePositionParams, DataParams, OrderParams, OrderResult, Position } from '~/connections/contract'
+import type {
+  AccountSummary,
+  Candle,
+  DataParams,
+  OrderParams,
+  OrderResult,
+  Position
+} from '~/connections/contract'
 import { num, numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'
 import { pollingSubscribe } from '~/connections/providers/lib/poll'

@@ -34,7 +34,7 @@ const db = makeFakeDb([
 ])
 
 const auth = vi.hoisted(() => ({ user: 'alice' as string | null }))
-vi.mock('~~/server/utils/requestUser', () => ({
+vi.mock('~~/server/utils/requestUser', async () => (await import('../requestUserMock')).withRequireUserId({
   requestUserId: vi.fn(async () => auth.user),
   requestClient: vi.fn(async () => null)
 }))

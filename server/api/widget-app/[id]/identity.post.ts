@@ -8,15 +8,13 @@
 import { createError, defineEventHandler, getRouterParam, readBody, setResponseHeader } from 'h3'
 import type { Json } from '~/types/database.types'
 import { parseWidgetPwa } from '~/widgets/pwa/identity'
-import { requestClient, requestUserId } from '~~/server/utils/requestUser'
+import { requestClient, requireUserId } from '~~/server/utils/requestUser'
 import { assertSafeWidgetId } from '~~/server/utils/widgetEmbed'
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'cache-control', 'no-store')
   const widgetId = assertSafeWidgetId(getRouterParam(event, 'id') ?? '')
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to install this widget' })
-
+  const userId = await requireUserId(event, 'Sign in to install this widget')
   const body = await readBody<{ pwa?: unknown }>(event)
   const pwa = parseWidgetPwa(body?.pwa)
   if (!pwa) throw createError({ statusCode: 400, statusMessage: 'Invalid app identity' })

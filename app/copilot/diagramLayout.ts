@@ -154,7 +154,7 @@ export function untangle(rows: string[][], edges: Array<{ from: string, to: stri
     ;(nbrs.get(e.to) ?? nbrs.set(e.to, []).get(e.to)!).push(e.from)
   }
   const sortRow = (row: string[]) => {
-    const bary = new Map(row.map((ref, i) => {
+    const bary = new Map(row.map((ref) => {
       const ns = nbrs.get(ref) ?? []
       return [ref, ns.length ? ns.reduce((s, n) => s + pos.get(n)!, 0) / ns.length : pos.get(ref)!] as const
     }))

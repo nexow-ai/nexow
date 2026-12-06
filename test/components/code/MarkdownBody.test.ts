@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import MarkdownBody from '~/components/code/MarkdownBody.vue'
 
-const mount = (props: { source: string, active?: boolean }) =>
+const mount = (props: { source: string, active?: boolean, trusted?: boolean }) =>
   mountSuspended(MarkdownBody, { props, global: { stubs: { CodeBlock: true } } })
 
 const codeBlock = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'CodeBlock' })
@@ -45,23 +45,46 @@ describe('MarkdownBody', () => {
 
   // The source is model output or a fetched doc — untrusted in every caller.
   describe('sanitizing', () => {
-    it('strips a script tag', async () => {
+    // Raw HTML in untrusted markdown is shown as text, never parsed into elements.
+    it('shows a script tag as inert text', async () => {
       const wrapper = await mount({ source: 'Hello\n\n<script>alert(1)</script>' })
 
-      expect(prose(wrapper).html()).not.toContain('<script')
-      expect(prose(wrapper).html()).not.toContain('alert(1)')
+      expect(prose(wrapper).find('script').exists()).toBe(false)
+      expect(prose(wrapper).text()).toContain('<script>alert(1)</script>')
     })
 
-    it('strips an inline event handler', async () => {
-      const wrapper = await mount({ source: '<img src="x" onerror="alert(1)">' })
+    it('never creates an element from inline HTML', async () => {
+      const wrapper = await mount({ source: 'hi <img src="x" onerror="alert(1)"> <svg onload="alert(1)"></svg>' })
 
-      expect(prose(wrapper).html()).not.toContain('onerror')
+      expect(prose(wrapper).find('img').exists()).toBe(false)
+      expect(prose(wrapper).find('svg').exists()).toBe(false)
     })
 
-    it('strips a javascript: link', async () => {
-      const wrapper = await mount({ source: '[click](javascript:alert(1))' })
+    it.each([
+      '[click](javascript:alert(1))',
+      '[click](JaVaScRiPt:alert(1))',
+      '[click](javascript&#58;alert(1))',
+      '[click](&#106;avascript:alert(1))',
+      '[click](<java\tscript:alert(1)>)',
+      '[click](data:text/html,<script>alert(1)</script>)',
+      '[click](vbscript:msgbox(1))'
+    ])('neutralises the link in %s', async (source) => {
+      const wrapper = await mount({ source })
 
-      expect(prose(wrapper).html()).not.toContain('javascript:')
+      expect(prose(wrapper).find('a').attributes('href')).toBe('#')
+    })
+
+    it('keeps http(s), mailto and relative links', async () => {
+      const wrapper = await mount({ source: '[a](https://x.dev/p?q=1) [b](mailto:a@b.co) [c](docs/api.md) [d](#top)' })
+
+      expect(prose(wrapper).findAll('a').map((a) => a.attributes('href'))).toEqual(['https://x.dev/p?q=1', 'mailto:a@b.co', 'docs/api.md', '#top'])
+    })
+
+    it('renders raw HTML only for trusted (bundled) docs', async () => {
+      const source = '<table><tr><td>cell</td></tr></table>'
+
+      expect((await mount({ source })).find('table').exists()).toBe(false)
+      expect((await mount({ source, trusted: true })).find('table').exists()).toBe(true)
     })
   })
 

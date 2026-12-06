@@ -51,7 +51,7 @@ function fakeDb() {
   }
 }
 
-vi.mock('~~/server/utils/requestUser', () => ({ requestUserId: vi.fn(async () => state.userId) }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({ requestUserId: vi.fn(async () => state.userId) }))
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: vi.fn(() => fakeDb()) }))
 
 beforeAll(() => {

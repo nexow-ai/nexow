@@ -14,7 +14,7 @@ mockNuxtImport('useColorMode', () => () => colorModeState)
 
 import ActiveLoader from '~/components/themes/ActiveLoader.vue'
 import { useAppearance, __resetAppearanceApplyLayer } from '~/composables/settings/useAppearance'
-import { setPremiumTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 
 let api: ReturnType<typeof useAppearance>
 const Harness = defineComponent({

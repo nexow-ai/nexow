@@ -13,13 +13,12 @@ import { fetchAndMirror, mirrorContext } from '../../../utils/dao/mirror'
 import { syncProposal } from '../../../utils/dao/sync'
 import { profiles, voteView } from '../../../utils/dao/views'
 import type { DaoVoteView } from '../../../../app/dao/types'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event): Promise<DaoVoteView> => {
   const { db, settings, userId } = await daoRoute(event)
   const body = (await readBody<{ voteId?: unknown; signature?: unknown }>(event)) ?? {}
-  const voteId = typeof body.voteId === 'string' && UUID_RE.test(body.voteId) ? body.voteId : ''
+  const voteId = typeof body.voteId === 'string' && isUuid(body.voteId) ? body.voteId : ''
   const signature = typeof body.signature === 'string' && /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(body.signature) ? body.signature : ''
   if (!voteId || !signature) daoError(400, 'invalid')
 
