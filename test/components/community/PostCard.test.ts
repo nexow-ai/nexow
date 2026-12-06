@@ -1,7 +1,7 @@
 // Smoke tests for the shared post card — the one component every surface
 // (community feed, profile pages, permalink) renders posts through.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import PostCard from '~/components/community/PostCard.vue'
 import { PROFILE_POST_INTERACTIONS_KEY } from '~/composables/account/useProfilePostInteractions'
@@ -133,6 +133,32 @@ describe('CommunityPostCard — paid listings', () => {
       global: { stubs, provide }
     })
 
+  it('shrinks the focus stage on demand, pausing the preview, and grows it back', async () => {
+    const wrapper = await mountSuspended(PostCard, {
+      props: { post: widgetPost(freeArtifact), authorName: 'Ada', variant: 'focus', interactive: true },
+      global: { stubs }
+    })
+    const frame = () => wrapper.find('community-widget-preview-stub').element.parentElement!.parentElement!
+    expect(frame().className).toContain('max-w-[min(100%,45vh)]')
+    expect(wrapper.find('community-widget-preview-stub').attributes('paused')).toBe('false')
+    await wrapper.find('button[aria-label="Minimize preview"]').trigger('click')
+    expect(frame().className).toContain('max-w-[min(100%,25vh)]')
+    expect(wrapper.find('community-widget-preview-stub').attributes('paused')).toBe('true')
+    await wrapper.find('button[aria-label="Expand preview"]').trigger('click')
+    expect(frame().className).toContain('max-w-[min(100%,45vh)]')
+  })
+
+  it('shows a locked focus listing as its price and the lock, not a preview', async () => {
+    const wrapper = await mountSuspended(PostCard, {
+      props: { post: widgetPost(lockedArtifact), authorName: 'Ada', variant: 'focus', interactive: true },
+      global: { stubs }
+    })
+    expect(wrapper.find('community-widget-preview-stub').exists()).toBe(false)
+    expect(wrapper.text()).toContain('The creator sells this widget.')
+    expect(wrapper.html()).toContain('i-lucide-lock')
+    expect(wrapper.text()).toContain('Preview')
+  })
+
   it('offers Save / Fork on a locked listing — they open the purchase gate', async () => {
     const wrapper = await mount(lockedArtifact)
 
@@ -250,6 +276,7 @@ describe('CommunityPostCard — focus (asset modal)', () => {
     expect(preview.attributes()).toHaveProperty('compact')
     expect(wrapper.find('button[aria-label]').exists()).toBe(true)
   })
+
 })
 
 // The permalink (/p/<id>) renders the asset itself, full screen; the card beside it is
@@ -354,5 +381,82 @@ describe('CommunityPostCard — thread shown by the host', () => {
 
     expect(wrapper.emitted('comments')).toBeUndefined()
     expect(wrapper.find('community-comments-stub').exists()).toBe(true)
+  })
+})
+
+// What the widget talks to, before anyone installs it: a venue the viewer hasn't
+// connected is flagged, a keyless one is not, and an arbitrary fetch shows as a custom source.
+describe('CommunityPostCard — connectors', () => {
+  const stubs = { CommunityWidgetPreview: true, CommunityReactionBar: true, CommunityCommentThread: true }
+  const artifact = {
+    kind: 'widget',
+    title: 'FX desk',
+    versions: [{ id: 'v1', prompt: '', code: "export function render(){ fetch('https://api.example.com/x') }", createdAt: 1 }],
+    activeVersionId: 'v1',
+    connectors: ['binance', 'oanda']
+  }
+  const mount = (variant: 'card' | 'focus') => mountSuspended(PostCard, {
+    props: { post: post({ kind: 'widget', body: '', artifact }), authorName: 'Ada', variant, interactive: true },
+    global: { stubs }
+  })
+
+  it('lists each source as a chip beside Save / Fork in focus, flagging the unconnected one', async () => {
+    const wrapper = await mount('focus')
+    const group = wrapper.find('[aria-label="Connections"]')
+    const chips = group.findAll('button')
+    expect(chips).toHaveLength(2)
+    const [binance, oanda] = chips
+    expect(binance!.classes()).not.toContain('text-warning')
+    expect(oanda!.classes()).toContain('text-warning')
+    expect(oanda!.html()).toContain('i-lucide-triangle-alert')
+    expect(group.text()).toContain('Custom source')
+  })
+
+  it('stacks the sources as logos under the feed stage, with a dot on the unconnected one', async () => {
+    const wrapper = await mount('card')
+    const group = wrapper.find('[aria-label="Connections"]')
+    const logos = group.findAll('button')
+    expect(logos).toHaveLength(2)
+    expect(logos.every((b) => !!b.attributes('aria-label'))).toBe(true)
+    expect(logos[0]!.find('.bg-warning').exists()).toBe(false)
+    expect(logos[1]!.find('.bg-warning').exists()).toBe(true)
+    expect(group.html()).toContain('i-lucide-globe')
+  })
+})
+
+// The focus modal shows a post's pictures and clips as a snap carousel: a picture opens
+// the lightbox, and a sideways wheel steps one whole figure (pixel scrolling springs
+// back off the snap points).
+describe('CommunityPostCard — focus media', () => {
+  const media = (i: number, media_type: 'image' | 'video') => ({
+    id: `m${i}`, post_id: 'post-1', profile_id: 'author-1', url: `https://cdn/x${i}`, storage_path: `p/x${i}`,
+    media_type, poster_url: media_type === 'video' ? 'https://cdn/poster.jpg' : null, position: i, created_at: '2026-07-01T00:00:00Z'
+  })
+  const mount = () => mountSuspended(PostCard, {
+    props: { post: post({ kind: 'media', media: [media(0, 'image'), media(1, 'video')] }), authorName: 'Ada', variant: 'focus' },
+    global: { stubs: { CommunityReactionBar: true, CommunityMediaLightbox: true } }
+  })
+
+  it('shows each item, opening a picture full size', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('img').attributes('alt')).toBe('Ada media 1: image')
+    expect(wrapper.find('video').attributes('poster')).toBe('https://cdn/poster.jpg')
+    expect(wrapper.find('community-media-lightbox-stub').exists()).toBe(false)
+    await wrapper.find('button[aria-label="View full size"]').trigger('click')
+    expect(wrapper.find('community-media-lightbox-stub').exists()).toBe(true)
+  })
+
+  it('steps one figure per sideways wheel, and leaves vertical scrolling alone', async () => {
+    const wrapper = await mount()
+    const rail = wrapper.find('figure').element.parentElement!
+    Object.defineProperties(rail, { scrollWidth: { value: 1000 }, clientWidth: { value: 500 }, scrollLeft: { value: 0, writable: true } })
+    const figures = [...rail.children] as HTMLElement[]
+    figures.forEach((f, i) => Object.defineProperty(f, 'offsetLeft', { value: i * 500 }))
+    const scrollTo = vi.fn()
+    rail.scrollTo = scrollTo as typeof rail.scrollTo
+    rail.dispatchEvent(new WheelEvent('wheel', { deltaY: 80, cancelable: true }))
+    expect(scrollTo).not.toHaveBeenCalled()
+    rail.dispatchEvent(new WheelEvent('wheel', { deltaX: 80, cancelable: true }))
+    expect(scrollTo).toHaveBeenCalledWith({ left: 500, behavior: 'smooth' })
   })
 })
