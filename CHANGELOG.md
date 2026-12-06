@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.89.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.89.1-dev.1...v0.89.1-dev.2) (2026-12-06)
+
+
+### Features
+
+* **files:** confirm removals and discards with in-app dialogs ([2152bd1](https://github.com/nexow-ai/nexow/commit/2152bd133870a0ff8061bbecd5e5c558ce1ce0ca))
+
 ## [0.89.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.89.0...v0.89.1-dev.1) (2026-12-06)
 
 
