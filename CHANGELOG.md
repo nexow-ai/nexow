@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.90.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.90.1-dev.3...v0.90.1-dev.4) (2026-12-06)
+
+
+### Bug Fixes
+
+* **shell:** open the Store view from the Store shortcut on shell pages ([e83cb57](https://github.com/nexow-ai/nexow/commit/e83cb57163e9760a9db68d136c3936960aff200f))
+
+
+### Features
+
+* **library:** list installed apps at the top of the Library tab ([533b883](https://github.com/nexow-ai/nexow/commit/533b883a962c9afb8f460fd962a4bb9488baad43))
+* **panels:** open the widgets panel at 420px ([7d38209](https://github.com/nexow-ai/nexow/commit/7d3820985f40ce94aca1e2930a9c1e2b4d1b8da7))
+
 ## [0.90.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.90.1-dev.2...v0.90.1-dev.3) (2026-12-06)
 
 
