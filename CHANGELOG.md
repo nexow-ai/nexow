@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.90.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.90.1-dev.2...v0.90.1-dev.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **messages:** refcount the DM conversations realtime channel ([46afa6e](https://github.com/nexow-ai/nexow/commit/46afa6efa76202d2da7478c5ff6798e4d2de7366))
+
+
+### Features
+
+* **account:** add the DM Inbox as an Account panel tab ([ebeef3a](https://github.com/nexow-ai/nexow/commit/ebeef3a8cbd146ec42b29924b4dda8e5ba9c4816))
+
 ## [0.90.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.90.1-dev.1...v0.90.1-dev.2) (2026-12-06)
 
 
