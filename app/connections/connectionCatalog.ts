@@ -308,62 +308,22 @@ export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: st
   ai_video: { labelKey: 'connections.catalog.capabilities.ai_video', class: 'bg-primary/15 text-primary' }
 }
 
-/** i18n keys for facet tooltip descriptions in the connections catalog UI. */
-export function capabilityDescriptionKey(cap: Capability): string {
-  return `connections.catalog.descriptions.capabilities.${cap}`
-}
-
-export function capabilityLabelKey(cap: Capability): string {
-  return `connections.catalog.capabilities.${cap}`
-}
-
-export function assetClassDescriptionKey(id: string): string {
-  return `connections.catalog.descriptions.assetClasses.${id}`
-}
-
-export function instrumentTypeDescriptionKey(id: string): string {
-  return `connections.catalog.descriptions.instrumentTypes.${id}`
-}
-
-export function venueTypeDescriptionKey(id: string): string {
-  return `connections.catalog.descriptions.venueTypes.${id}`
-}
-
-export function venueTypeLabelKey(id: string): string {
-  return `connections.catalog.venueTypes.${id}`
-}
-
-export function connectivityLabelKey(id: string): string {
-  return `connections.catalog.connectivityTypes.${id}`
-}
-
-export function connectivityDescriptionKey(id: string): string {
-  return `connections.catalog.descriptions.connectivity.${id}`
-}
-
-export function regionLabelKey(id: string): string {
-  return `connections.catalog.regions.${id}`
-}
-
-export function regionDescriptionKey(id: string): string {
-  return `connections.catalog.descriptions.regions.${id}`
-}
-
-export function chainLabelKey(id: string): string {
-  return `connections.catalog.chains.${id}`
-}
-
-export function chainDescriptionKey(id: string): string {
-  return `connections.catalog.descriptions.chains.${id}`
-}
-
-export function walletTypeLabelKey(id: string): string {
-  return `connections.catalog.walletTypes.${id}`
-}
-
-export function walletTypeDescriptionKey(id: string): string {
-  return `connections.catalog.descriptions.walletTypes.${id}`
-}
+export {
+  capabilityDescriptionKey,
+  capabilityLabelKey,
+  assetClassDescriptionKey,
+  instrumentTypeDescriptionKey,
+  venueTypeDescriptionKey,
+  venueTypeLabelKey,
+  connectivityLabelKey,
+  connectivityDescriptionKey,
+  regionLabelKey,
+  regionDescriptionKey,
+  chainLabelKey,
+  chainDescriptionKey,
+  walletTypeLabelKey,
+  walletTypeDescriptionKey
+} from './catalogI18nKeys'
 
 /** Infer db bucket from explicit dbType or connectivity hints. */
 function resolveDbType(v: RawVenue): DbType {
