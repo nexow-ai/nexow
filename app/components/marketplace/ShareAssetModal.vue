@@ -52,6 +52,7 @@ import {
   shortAddress
 } from '~/marketplace/usdc'
 import type { ShareMeta } from '~/composables/marketplace/useShareDialog'
+import { shareConfirmFacts } from '~/marketplace/shareConfirmFacts'
 import type { WidgetPublishScope, WidgetPublishVisibility } from '~/types/profileFeed'
 import { MAX_PUBLISHED_VERSIONS } from '~/utils/community/widgetArtifact'
 import { POST_VISIBILITIES, POST_VISIBILITY_ICONS, asPostVisibility, type PostVisibility } from '~/utils/community/postVisibility'
@@ -624,87 +625,17 @@ const draft = computed<ShareMeta>(() => ({
 }))
 
 /** The confirm screen's bullet list: the handful of facts that are irreversible. */
-const confirmFacts = computed(() => {
-  const facts: { icon: string; text: string; warn?: boolean }[] = []
-  if (draft.value.listInMarketplace) {
-    facts.push({ icon: 'i-lucide-store', text: t('marketplace.publish.confirm.listed') })
-  }
-  // What of the author's own work is in the box. Said on the confirm screen because
-  // both of these are irreversible disclosures: a published version can be unlisted
-  // but never unsaid, and a conversation is the author's own words.
-  if (canChooseScope.value) {
-    facts.push(draft.value.scope.compiled
-      ? { icon: 'i-lucide-package', text: t('marketplace.publish.confirm.compiled') }
-      : {
-          icon: draft.value.scope.versions === 'all' ? 'i-lucide-git-commit-horizontal' : 'i-lucide-file-code',
-          text: draft.value.scope.versions === 'all'
-            ? t('marketplace.publish.confirm.versionsAll', { n: publishedVersions.value })
-            : t('marketplace.publish.confirm.versionsLatest')
-        })
-    if (draft.value.scope.chat) {
-      facts.push({
-        icon: 'i-lucide-messages-square',
-        text: t('marketplace.publish.confirm.chat', { n: chatTotal.value }),
-        warn: true
-      })
-    }
-  }
-  // Price is a marketplace fact. A feed-only share (website widget, or the shelf
-  // switched off) has nothing to cost, so this bullet stays off with the section.
-  if (draft.value.listInMarketplace) {
-    facts.push({
-      icon: draft.value.priceUsdc > 0 ? 'i-lucide-coins' : 'i-lucide-gift',
-      text: draft.value.priceUsdc > 0
-        ? t('marketplace.publish.confirm.price', {
-            price: formatUsdc(draft.value.priceUsdc),
-            address: shortAddress(draft.value.sellerWallet)
-          })
-        : t('marketplace.publish.confirm.free')
-    })
-  }
-  facts.push({ icon: 'i-lucide-git-branch', text: t('marketplace.publish.confirm.permanent') })
-  // Publishing data from the author's own credential is the most consequential
-  // thing this dialog can do, so it is stated in full: who can read it, from which
-  // venue, and how often it costs them an upstream call.
-  if (draft.value.dataFeed) {
-    facts.push({
-      icon: 'i-lucide-radio',
-      text: t('marketplace.publish.confirm.dataFeed', {
-        venues: dataFeedVenues.value.join(', '),
-        audience: t(`marketplace.publish.dataFeed.audience.${draft.value.dataFeed.audience}`),
-        every: ttlItems.value.find((i) => Number(i.value) === draft.value.dataFeed!.ttlSeconds)?.label ?? ''
-      }),
-      warn: true
-    })
-  }
-  if (draft.value.shareToFeed) {
-    facts.push({
-      icon: 'i-lucide-megaphone',
-      text: t('marketplace.publish.confirm.feed', {
-        audience: t(`community.visibility.${draft.value.feedVisibility}`)
-      })
-    })
-  }
-  if (props.origin && !props.originIsMine) {
-    facts.push({
-      icon: 'i-lucide-users',
-      text: t('marketplace.publish.confirm.credit', {
-        name: props.origin.originAuthorUsername || props.origin.authorUsername
-      })
-    })
-  }
-  if (draft.value.royaltyBps > 0) {
-    facts.push({
-      icon: 'i-lucide-percent',
-      // Frozen once published, so it belongs on the list of things that cannot be undone.
-      text: t('marketplace.publish.confirm.royalty', { percent: bpsToPercent(draft.value.royaltyBps) })
-    })
-  }
-  if (draft.value.priceUsdc > 0) {
-    facts.push({ icon: 'i-lucide-shield-alert', text: t('marketplace.publish.confirm.noEscrow'), warn: true })
-  }
-  return facts
-})
+const confirmFacts = computed(() => shareConfirmFacts({
+  draft: draft.value,
+  canChooseScope: canChooseScope.value,
+  publishedVersions: publishedVersions.value,
+  chatTotal: chatTotal.value,
+  dataFeedVenues: dataFeedVenues.value,
+  dataFeedEvery: ttlItems.value.find((i) => Number(i.value) === draft.value.dataFeed?.ttlSeconds)?.label ?? '',
+  origin: props.origin,
+  originIsMine: props.originIsMine,
+  t
+}))
 
 function review() {
   if (!canPublish.value) return

@@ -14,8 +14,9 @@ import type { CopilotRunFrame, CopilotRunPayload } from '../../../../app/copilot
 import type { CopilotMessage } from '../../../../app/copilot/copilotTypes'
 import { createCopilotRun, executeCopilotRun } from '../../../utils/copilotRunner'
 import { requireAgent, agentCallId, isJoined, loadAgentCall } from '../../../utils/callAgent'
-import { isUuid, readJsonBody } from '../../../utils/roomLive'
+import { readJsonBody } from '../../../utils/roomLive'
 import { serviceRoleClient } from '../../../utils/supabaseService'
+import { isUuid } from '#shared/utils/uuid'
 
 const ORDER_MAX_CHARS = 1000
 const CONTEXT_SEGMENTS = 20

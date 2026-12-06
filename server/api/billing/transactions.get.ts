@@ -3,14 +3,12 @@
 // client — cookie or Bearer — so a user only ever sees their own rows. Newest
 // first, bounded.
 
-import { requestClient, requestUserId } from '../../utils/requestUser'
+import { requestClient, requireUserId } from '../../utils/requestUser'
 
 const LIMIT = 50
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Not signed in' })
-
+  const userId = await requireUserId(event, 'Not signed in')
   const client = await requestClient(event)
   const { data, error } = await client
     .from('billing_transactions')

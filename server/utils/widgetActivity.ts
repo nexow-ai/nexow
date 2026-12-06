@@ -22,6 +22,7 @@ import { serviceRoleClient } from './supabaseService'
 import type { Json } from '~/types/database.types'
 import type { TokenUsage } from '~/codegen/usage'
 import { activityScope, type ActivityCategory, type ActivityStatus } from '~/widgets/stats/activityKinds'
+import { isUuid } from '#shared/utils/uuid'
 
 export interface WidgetActivityInput {
   /** The account the event belongs to: payer (AI), deployer (backend), endpoint owner (API). */
@@ -90,11 +91,10 @@ export interface ActivityRowWire {
   error_count?: number
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const KIND_RE = /^[a-z][a-z0-9-]{0,39}$/
 
 const uuidOrUndefined = (v: string | null | undefined): string | undefined =>
-  typeof v === 'string' && UUID_RE.test(v) ? v : undefined
+  typeof v === 'string' && isUuid(v) ? v : undefined
 const clip = (v: string | null | undefined, max: number): string | undefined =>
   typeof v === 'string' && v.length > 0 ? (v.length > max ? `${v.slice(0, max - 1)}…` : v) : undefined
 const intOrUndefined = (v: number | null | undefined): number | undefined =>

@@ -101,7 +101,7 @@ vi.mock('~~/server/utils/supabaseService', () => {
 // ---- auth, tier, config -------------------------------------------------------------
 
 const authState = vi.hoisted(() => ({ userId: 'u1' as string | null }))
-vi.mock('~~/server/utils/requestUser', () => ({
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({
   requestUserId: vi.fn(async () => authState.userId),
   requestClient: vi.fn(async () => ({}))
 }))
@@ -498,5 +498,84 @@ describe('twilio sms webhook', () => {
     const res = await sms(event({ headers: { 'x-twilio-signature': sig, host: 'nexow.workers.dev' } }))
     expect(res).toContain('<Response></Response>')
     expect(db.tables.phone_messages).toHaveLength(1)
+  })
+})
+
+// ---- per-phone routes: ownership and input --------------------------------------------
+
+describe('per-phone routes', () => {
+  const MSG_ID = '22222222-2222-4222-8222-222222222222'
+  const r = {} as Record<'get' | 'remove' | 'heartbeat' | 'messages' | 'ack' | 'requeue' | 'retry' | 'sync', Handler>
+
+  beforeAll(async () => {
+    r.get = (await import('~~/server/api/phones/[id].get')).default as unknown as Handler
+    r.remove = (await import('~~/server/api/phones/[id].delete')).default as unknown as Handler
+    r.heartbeat = (await import('~~/server/api/phones/[id]/heartbeat.post')).default as unknown as Handler
+    r.messages = (await import('~~/server/api/phones/[id]/messages.get')).default as unknown as Handler
+    r.ack = (await import('~~/server/api/phones/[id]/messages/[mid]/ack.post')).default as unknown as Handler
+    r.requeue = (await import('~~/server/api/phones/[id]/messages/[mid]/requeue.post')).default as unknown as Handler
+    r.retry = (await import('~~/server/api/phones/[id]/retry.post')).default as unknown as Handler
+    r.sync = (await import('~~/server/api/phones/[id]/sync.post')).default as unknown as Handler
+  })
+
+  it('refuses a malformed id with 400 before reading anything', async () => {
+    for (const [name, run] of Object.entries(r)) {
+      const err = await caught(() => run(event({ params: { id: 'not-a-uuid', mid: MSG_ID } })))
+      expect(err.statusCode, name).toBe(400)
+    }
+    const err = await caught(() => r.ack(event({ params: { id: PHONE_ID, mid: '1 OR 1=1' } })))
+    expect(err.statusCode).toBe(400)
+  })
+
+  it('answers 404 for another user\'s phone and leaves it untouched', async () => {
+    const theirs = seedPhone({ user_id: 'u2', status: 'error', error: 'image_failed' })
+    const before = { ...theirs }
+    for (const name of ['remove', 'heartbeat', 'retry', 'sync'] as const) {
+      const err = await caught(() => r[name](event({ params: { id: PHONE_ID } })))
+      expect(err.statusCode, name).toBe(404)
+    }
+    expect(db.tables.phones).toEqual([before])
+    expect(steps.calls).toBe(0)
+  })
+
+  it('acks and requeues only the caller\'s own message', async () => {
+    const theirs = { id: MSG_ID, phone_id: PHONE_ID, user_id: 'u2', delivered_to_device_at: null }
+    db.tables.phone_messages = [{ ...theirs }]
+    for (const name of ['ack', 'requeue'] as const) {
+      const err = await caught(() => r[name](event({ params: { id: PHONE_ID, mid: MSG_ID } })))
+      expect(err.statusCode, name).toBe(404)
+    }
+    expect(db.tables.phone_messages).toEqual([theirs])
+
+    db.tables.phone_messages = [{ ...theirs, user_id: 'u1' }]
+    const acked = await r.ack(event({ params: { id: PHONE_ID, mid: MSG_ID } }))
+    expect(acked.message.delivered_to_device_at).toEqual(expect.any(String))
+    const requeued = await r.requeue(event({ params: { id: PHONE_ID, mid: MSG_ID } }))
+    expect(requeued.message.delivered_to_device_at).toBeNull()
+
+    // The message must also belong to the phone in the path.
+    const other = '33333333-3333-4333-8333-333333333333'
+    expect((await caught(() => r.ack(event({ params: { id: other, mid: MSG_ID } })))).statusCode).toBe(404)
+  })
+})
+
+describe('twilio voice webhook', () => {
+  const URL = 'https://x.test/api/phones/twilio/voice'
+  const params = { CallSid: 'CA1', From: '+15550009999', To: '+15550001111' }
+  let voice: Handler
+  beforeAll(async () => {
+    voice = (await import('~~/server/api/phones/twilio/voice.post')).default as unknown as Handler
+  })
+
+  it('refuses a bad or missing signature', async () => {
+    h3State.raw = new URLSearchParams(params).toString()
+    expect((await caught(() => voice(event({ headers: { 'x-twilio-signature': 'nope' } })))).statusCode).toBe(403)
+    expect((await caught(() => voice(event()))).statusCode).toBe(403)
+  })
+
+  it('rejects a verified call as busy (numbers take SMS only)', async () => {
+    h3State.raw = new URLSearchParams(params).toString()
+    const sig = await twilioSignature(AUTH_TOKEN, URL, params)
+    expect(await voice(event({ headers: { 'x-twilio-signature': sig } }))).toContain('<Reject reason="busy"/>')
   })
 })

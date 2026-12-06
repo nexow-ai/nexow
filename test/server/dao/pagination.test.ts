@@ -4,7 +4,7 @@ import { createError, defineEventHandler } from 'h3'
 import { decodeDaoProposalCursor, encodeDaoProposalCursor } from '../../../server/utils/dao/pagination'
 
 const store = vi.hoisted(() => ({ rows: [] as Record<string, any>[], reads: [] as { table: string; limit: number }[], user: null as string | null }))
-vi.mock('~~/server/utils/requestUser', () => ({ requestUserId: async () => store.user }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('../requestUserMock')).withRequireUserId({ requestUserId: async () => store.user }))
 vi.mock('~~/server/utils/dao/settings', () => ({ requireDao: () => ({ enabled: true }) }))
 vi.mock('~~/server/utils/dao/views', () => ({
   profiles: async () => new Map(), namesOf: () => new Map(),

@@ -2,7 +2,7 @@
 // through RLS-aware auth — the DB, not this route, decides) and gets a token that may
 // PUBLISH into the session's LiveKit room. See supabase/migrations/0205_chat_room_live.sql.
 
-import { requestClient, requestUserId } from '../../../../utils/requestUser'
+import { requestClient, requireUserId } from '../../../../utils/requestUser'
 import { liveKitConfig, liveKitRoomName, liveKitToken } from '../../../../utils/livekit'
 import { liveRpcError, readJsonBody, roomIdParam } from '../../../../utils/roomLive'
 
@@ -12,8 +12,7 @@ const HOST_TOKEN_TTL_S = 5 * 60 * 60
 export default defineEventHandler(async (event) => {
   const cfg = liveKitConfig(event)
   if (!cfg) throw createError({ statusCode: 503, statusMessage: 'live_unavailable' })
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'not_signed_in' })
+  const userId = await requireUserId(event, 'not_signed_in')
   const roomId = roomIdParam(event)
 
   const body = await readJsonBody(event)

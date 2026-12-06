@@ -14,16 +14,7 @@
 // venue (see docs/browser-direct-connectors.md): there is no public host to call.
 
 import { createConnection } from 'node:net'
-
-/** True for hosts that resolve to the local machine — the only place a user's
- *  IQConnect client can run. Anything else is rejected. (Local, not exported, to
- *  avoid colliding with the same-named IB helper under Nitro auto-imports.) */
-function isLoopbackHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '') // strip IPv6 brackets
-  if (h === 'localhost' || h.endsWith('.localhost')) return true
-  if (h === '::1' || h === '0.0.0.0') return true
-  return /^127(\.\d{1,3}){3}$/.test(h)
-}
+import { isLoopbackHost } from './net/privateHost'
 
 /** Only Historical (`H…`) lookup commands are relayed — never the admin or
  *  level-1/level-2 streaming protocols. Matches the documented HxX/HxT verbs. */

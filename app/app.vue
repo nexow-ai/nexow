@@ -47,7 +47,7 @@ const mainToaster = computed(() => ({
     <AccountAuthModal />
     <WidgetsOrderConfirmHost />
     <AccountAppLockOverlay />
-    <UiCookieConsent />
+    <ShellCookieConsent />
   </UApp>
   <UApp v-else-if="isEmbedRoute" :toaster="toaster">
     <NuxtPage />
@@ -64,7 +64,7 @@ const mainToaster = computed(() => ({
          raised where nothing can display it would leave the widget awaiting an
          answer forever. Renders in host chrome, never inside an iframe. -->
     <WidgetsOrderConfirmHost />
-    <UiDock />
+    <ShellDock />
     <!-- DM calls: incoming rings + the floating call panel. At the root so a call
          survives navigation and the Messages surface unmounting. -->
     <AccountCallHost />
@@ -78,12 +78,12 @@ const mainToaster = computed(() => ({
          mid-recording would otherwise have no way to stop. -->
     <HeaderScreenRecorderHud />
     <HeaderScreenRecorderReview />
-    <UiReportBugModal />
+    <ShellReportBugModal />
     <TipsDeactivateModal />
     <AccountBadgeModal />
     <AccountAppLockOverlay />
     <!-- First-run cookie consent. The auth wall waits on it before opening the
          sign-in modal, so it must render wherever the wall can. -->
-    <UiCookieConsent />
+    <ShellCookieConsent />
   </UApp>
 </template>

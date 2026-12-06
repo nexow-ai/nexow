@@ -14,11 +14,12 @@
 
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { appCloudflareEnv, readAppBody, requireAppUser } from '../../../utils/widgetApps/appRoutes'
+import { appCloudflareEnv, readAppBody } from '../../../utils/widgetApps/appRoutes'
 import { legacyMigrateAutomation, parseLegacyMigrateItems, type LegacyMigrateResult } from '../../../utils/widgetApps/legacyMigration'
+import { requireUserId } from '../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'migrate your automations')
+  const userId = await requireUserId(event, 'Sign in to migrate your automations')
   const body = await readAppBody(event)
   const items = parseLegacyMigrateItems(body.items)
 

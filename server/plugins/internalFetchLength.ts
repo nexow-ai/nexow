@@ -30,14 +30,20 @@
 // requests differ only in spoofable ways (an attacker can send `Host: localhost`).
 //
 // Scope is deliberately narrow:
-//   • only relative urls (a leading '/'), which by definition target this app;
-//     absolute urls go over a real transport that sets the header itself
-//   • only when a body is present
-//   • never overwrites a Content-Length the caller already set
+//   • only in-process relative paths (one leading '/', see isInProcessPath), which by
+//     definition target this app; absolute urls go over a real transport that sets the
+//     header itself
+//   • Content-Length only when a body is present, never overwriting one already set
+//
+// The same in-process calls also carry the isolate's internal-call token, so the
+// connection gate (middleware/4.connectionAuth.ts) lets the server's own adapter calls
+// through without a session. See ../utils/internalCall for why that is safe.
 //
 // It installs ONCE at Nitro startup and holds no mutable per-request state, so it
 // is safe on Workers where one isolate serves concurrent requests. Swapping
 // globalThis.$fetch per-call would not be.
+
+import { INTERNAL_CALL_HEADER, internalCallToken, isInProcessPath } from '../utils/internalCall'
 
 export default defineNitroPlugin(() => {
   const base = globalThis.$fetch
@@ -45,18 +51,20 @@ export default defineNitroPlugin(() => {
 
   const patched = base.create({
     onRequest({ request, options }) {
-      if (typeof request !== 'string' || !request.startsWith('/')) return
-      if (options.body === undefined || options.body === null) return
-
-      // Serialize here so the length we declare is the length that is sent.
-      // ofetch would otherwise stringify later, after this hook has run.
-      const raw = typeof options.body === 'string' ? options.body : JSON.stringify(options.body)
-      options.body = raw
-
+      if (typeof request !== 'string' || !isInProcessPath(request)) return
       const headers = new Headers(options.headers as HeadersInit | undefined)
-      if (headers.has('content-length')) return
-      if (!headers.has('content-type')) headers.set('content-type', 'application/json')
-      headers.set('content-length', String(new TextEncoder().encode(raw).length))
+      headers.set(INTERNAL_CALL_HEADER, internalCallToken())
+
+      if (options.body !== undefined && options.body !== null) {
+        // Serialize here so the length we declare is the length that is sent.
+        // ofetch would otherwise stringify later, after this hook has run.
+        const raw = typeof options.body === 'string' ? options.body : JSON.stringify(options.body)
+        options.body = raw
+        if (!headers.has('content-length')) {
+          if (!headers.has('content-type')) headers.set('content-type', 'application/json')
+          headers.set('content-length', String(new TextEncoder().encode(raw).length))
+        }
+      }
       options.headers = headers
     }
   })

@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
 const state = vi.hoisted(() => ({ user: 'alice' as string | null, body: {} as Record<string, unknown>, callerRpc: vi.fn(), serverRpc: vi.fn(), readEmbed: vi.fn(), slot: vi.fn(), client: vi.fn() }))
-vi.mock('~~/server/utils/requestUser', () => ({ requestUserId: async () => state.user, requestClient: async (event: unknown) => { state.client(event); return { rpc: state.callerRpc } } }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({ requestUserId: async () => state.user, requestClient: async (event: unknown) => { state.client(event); return { rpc: state.callerRpc } } }))
 vi.mock('~~/server/utils/collabAccess', () => ({ requireCollabTier: async () => ({ userId: state.user, tier: 'supporter' }), requireCollabSessionSlot: (...args: unknown[]) => state.slot(...args) }))
 vi.mock('~~/server/utils/supabaseService', () => ({ serviceRoleClient: () => ({ rpc: state.serverRpc }) }))
 vi.mock('~~/server/utils/widgetEmbed', () => ({ readWidgetEmbed: (...args: unknown[]) => state.readEmbed(...args) }))

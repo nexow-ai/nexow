@@ -5,7 +5,7 @@
 // share one endpoint. Whoever subscribes last owns it; see the 0089 migration
 // comment for why the alternative leaks one account's alerts to another.
 
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { DEFAULT_PUSH_TOPICS, isPushTopic, type PushTopic } from '~/native/pushContract'
 
@@ -58,9 +58,7 @@ function isKeyMaterial(value: unknown, max: number): value is string {
 }
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
-
+  const userId = await requireUserId(event)
   const body = await readBody<SubscribeRequest>(event)
 
   // Two shapes, one row. A browser sends a push-service URL plus the keys its

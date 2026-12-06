@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import PhoneCreateForm from '~/components/phones/PhoneCreateForm.vue'
-import { setPremiumTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
 
 const account = vi.hoisted(() => ({ openAccountTab: vi.fn(), openPlansSection: vi.fn() }))

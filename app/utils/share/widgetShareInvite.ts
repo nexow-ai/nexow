@@ -20,6 +20,7 @@
 // Pure — no I/O, no Nuxt — so node tests import it.
 
 import { widgetIconUrl } from '~/widgets/widgetIcon'
+import { sleep } from '#shared/utils/time'
 
 export interface WidgetInvitePerson {
   id: string
@@ -167,7 +168,7 @@ export async function placeWithRetry(
   const timeoutMs = options.timeoutMs ?? 15_000
   const intervalMs = options.intervalMs ?? 600
   const now = options.now ?? Date.now
-  const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  const wait = options.wait ?? sleep
   const deadline = now() + timeoutMs
   let outcome: PlaceOutcome = 'blocked'
   for (;;) {

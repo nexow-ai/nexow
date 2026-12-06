@@ -67,7 +67,7 @@ import { changeMeta, createRepoDraft, isRepoTool } from '../../../app/codegen/re
 import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } from '../../../app/widgets/files'
 import type { TokenUsage } from '~/codegen/usage'
 import { serviceRoleClient } from '../../utils/supabaseService'
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import type { WidgetTurnRequest } from '../../utils/widgetTurn'
 import { applyWidgetTurn } from '../../utils/turnRequest'
 import { createProgressPump } from '../../utils/widgetBuildProgress'
@@ -165,6 +165,8 @@ const MAX_DOC_CHARS = 16000
 const TURN_RESET = '\f'
 
 export default defineEventHandler(async (event) => {
+  // Strangers are refused before their input is read; the credit gate below checks again (memoized).
+  await requireUserId(event, 'Sign in to use platform AI')
   const config = useRuntimeConfig(event)
   const apiKey = platformAiKey(event)
   if (!apiKey) {
@@ -248,10 +250,7 @@ export default defineEventHandler(async (event) => {
   // anonymous caller gets a real HTTP 401 (status is spent once the stream opens).
   const thinkingOn = !body.fast
   // Cookie on the web, `Authorization: Bearer` from the mobile app — see requestUser.ts.
-  const userId = await requestUserId(event)
-  if (!userId) {
-    throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
-  }
+  const userId = await requireUserId(event, 'Sign in to use platform AI')
 
   // Durable-build bookkeeping: a chat turn bound to a widget is recorded as a job
   // once the stream is open (see start()). Attached completion just marks it done

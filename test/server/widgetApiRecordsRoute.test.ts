@@ -77,7 +77,7 @@ vi.mock('#supabase/server', () => ({
   })),
   serverSupabaseUser: vi.fn(async () => null)
 }))
-vi.mock('~~/server/utils/requestUser', () => ({
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({
   requestUserId: vi.fn(async () => db.user)
 }))
 

@@ -44,6 +44,11 @@ vi.mock('#supabase/server', () => ({
   })
 }))
 
+const auth = vi.hoisted(() => ({ userId: 'user-1' as string | null }))
+
+vi.mock('~~/server/utils/requestUser', async () =>
+  (await import('./requestUserMock')).withRequireUserId({ requestUserId: async () => auth.userId }))
+
 const gateState = vi.hoisted(() => ({
   opened: [] as Record<string, unknown>[],
   finished: [] as Record<string, unknown>[]
@@ -113,6 +118,7 @@ beforeAll(async () => {
 const event = () => ({}) as unknown
 
 beforeEach(() => {
+  auth.userId = 'user-1'
   rpc.calls = []
   rpc.result = { data: true, error: null }
   gateState.opened = []
@@ -124,6 +130,13 @@ beforeEach(() => {
 })
 
 describe('POST /api/widgets/cancel', () => {
+  it('refuses an anonymous caller before touching the RPC', async () => {
+    auth.userId = null
+    bodyToReturn = { turnId: 'turn-1' }
+    await expect(cancel(event())).rejects.toMatchObject({ statusCode: 401 })
+    expect(rpc.calls).toHaveLength(0)
+  })
+
   it('cancels the turn by its idempotency key', async () => {
     bodyToReturn = { turnId: 'turn-1' }
     expect(await cancel(event())).toEqual({ cancelled: true })
@@ -154,6 +167,13 @@ describe('POST /api/widgets/cancel', () => {
 })
 
 describe('POST /api/widgets/ack', () => {
+  it('refuses an anonymous caller before touching the RPC', async () => {
+    auth.userId = null
+    bodyToReturn = { turnId: 'turn-1' }
+    await expect(ack(event())).rejects.toMatchObject({ statusCode: 401 })
+    expect(rpc.calls).toHaveLength(0)
+  })
+
   it('acks a stored turn, passing the version it committed', async () => {
     bodyToReturn = { turnId: 'turn-1', versionId: 'v-9' }
     expect(await ack(event())).toEqual({ acked: true })

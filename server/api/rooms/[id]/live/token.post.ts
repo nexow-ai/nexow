@@ -4,7 +4,7 @@
 // publishing one back, and a co-host — a viewer the host brought on stage (0211) — one that
 // may publish its camera and mic only, visible to everyone.
 
-import { requestClient, requestUserId } from '../../../../utils/requestUser'
+import { requestClient, requireUserId } from '../../../../utils/requestUser'
 import { liveKitConfig, liveKitRoomName, liveKitToken } from '../../../../utils/livekit'
 import { liveRpcError, roomIdParam } from '../../../../utils/roomLive'
 
@@ -14,8 +14,7 @@ const HOST_TOKEN_TTL_S = 5 * 60 * 60
 export default defineEventHandler(async (event) => {
   const cfg = liveKitConfig(event)
   if (!cfg) throw createError({ statusCode: 503, statusMessage: 'live_unavailable' })
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'not_signed_in' })
+  const userId = await requireUserId(event, 'not_signed_in')
   const roomId = roomIdParam(event)
 
   const client = await requestClient(event)

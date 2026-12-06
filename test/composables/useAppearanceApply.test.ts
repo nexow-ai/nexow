@@ -14,7 +14,7 @@ const colorModeState = reactive({ value: 'light', preference: 'system' })
 mockNuxtImport('useColorMode', () => () => colorModeState)
 
 import { useAppearance, __resetAppearanceApplyLayer } from '~/composables/settings/useAppearance'
-import { setPremiumUi, PREMIUM_UI_CACHE_KEY } from '~/billing/entitlements'
+import { setPremiumUi, PREMIUM_UI_CACHE_KEY } from '~/billing/premiumTier'
 
 let api: ReturnType<typeof useAppearance>
 const Harness = defineComponent({

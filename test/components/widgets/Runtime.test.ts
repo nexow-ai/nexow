@@ -5,7 +5,7 @@ import WidgetRuntime from '~/components/widgets/Runtime.vue'
 import { useWidgetStats } from '~/composables/widgets/useWidgetStats'
 import type { EmbeddedMedia } from '~/widgets/embedMedia'
 import type { WidgetPerfProbe } from '~/widgets/stats/types'
-import { setPremiumTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 import { __resetWidgetMountQueue, pendingWidgetMounts, settleWidgetMount } from '~/widgets/mountQueue'
 import { bootGateState, __resetBootGate } from '~/widgets/bootGate'
 

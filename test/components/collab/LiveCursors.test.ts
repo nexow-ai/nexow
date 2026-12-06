@@ -10,7 +10,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import LiveCursors from '~/components/ui/LiveCursors.vue'
+import LiveCursors from '~/components/collab/LiveCursors.vue'
 import type { LiveCursor } from '~/utils/liveCursor'
 
 function cursor(over: Partial<LiveCursor> = {}): LiveCursor {
@@ -28,7 +28,7 @@ function cursor(over: Partial<LiveCursor> = {}): LiveCursor {
 const mount = (cursors: LiveCursor[], props: Record<string, unknown> = {}) =>
   mountSuspended(LiveCursors, { props: { cursors, ...props } })
 
-describe('UiLiveCursors', () => {
+describe('CollabLiveCursors', () => {
   it('renders nothing but the overlay when no one else is looking', async () => {
     const wrapper = await mount([])
     expect(wrapper.findAll('.remote-cursor')).toHaveLength(0)

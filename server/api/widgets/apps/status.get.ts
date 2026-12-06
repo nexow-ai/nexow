@@ -10,7 +10,7 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
 import { AGENT_MEMORY_COLLECTION } from '~/widgets/apps/manifest'
-import { appCloudflareEnv, requireAppUser } from '../../../utils/widgetApps/appRoutes'
+import { appCloudflareEnv } from '../../../utils/widgetApps/appRoutes'
 import { chooseEngine } from '../../../utils/widgetApps/engine'
 import {
   appTable,
@@ -21,13 +21,14 @@ import {
   type RunInsert
 } from '../../../utils/widgetApps/deployments'
 import type { MemberRow, SecretRow } from '../../../utils/widgetApps/deployService'
+import { requireUserId } from '../../../utils/requestUser'
 
 const RUNS_SHOWN = 20
 const AGENT_RUNS_SHOWN = 40
 const MEMBERS_COUNTED = 1000
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'see app status')
+  const userId = await requireUserId(event, 'Sign in to see app status')
   const query = getQuery(event)
   const lineageId = typeof query.lineageId === 'string' ? query.lineageId.trim() : ''
   if (!lineageId || lineageId.length > 200) throw createError({ statusCode: 400, statusMessage: 'lineageId is required' })

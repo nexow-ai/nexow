@@ -17,13 +17,12 @@ import { fetchAndMirror, mirrorContext } from '../../../utils/dao/mirror'
 import { MAX_SPONSORED_VOTE_LAMPORTS } from '../../../utils/dao/votes'
 import { profiles, voteView } from '../../../utils/dao/views'
 import type { DaoVoteView } from '../../../../app/dao/types'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event): Promise<DaoVoteView> => {
   const { db, settings, userId } = await daoRoute(event)
   const body = (await readBody<{ voteId?: unknown; transaction?: unknown }>(event)) ?? {}
-  const voteId = typeof body.voteId === 'string' && UUID_RE.test(body.voteId) ? body.voteId : ''
+  const voteId = typeof body.voteId === 'string' && isUuid(body.voteId) ? body.voteId : ''
   if (!voteId) daoError(400, 'invalid')
   const bytes = txBytes(body.transaction)
 

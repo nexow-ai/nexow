@@ -731,7 +731,7 @@ function onSwapBoxes(sourceId: string, targetId: string) {
            Sized to the VIEWPORT (size.w × size.h), not to the scroll content:
            canvas fractions are relative to the viewport, so an inset-0 layer
            would put every cursor in the wrong place on a scrollable screen. -->
-      <UiLiveCursors
+      <CollabLiveCursors
         v-if="collabCursors.length"
         :cursors="collabCursors"
         layer-class="pointer-events-none absolute left-0 top-0 z-30 overflow-visible"

@@ -11,12 +11,13 @@
 
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { appCloudflareEnv, appStringField, readAppBody, requireAppUser } from '../../../utils/widgetApps/appRoutes'
+import { appCloudflareEnv, appStringField, readAppBody } from '../../../utils/widgetApps/appRoutes'
 import { chooseEngine } from '../../../utils/widgetApps/engine'
 import { deployWidgetApp } from '../../../utils/widgetApps/deployService'
+import { requireUserId } from '../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'deploy an app')
+  const userId = await requireUserId(event, 'Sign in to deploy an app')
   const body = await readAppBody(event)
   const widgetId = appStringField(body, 'widgetId')
   const versionId = typeof body.versionId === 'string' && body.versionId.trim() ? body.versionId.trim().slice(0, 200) : null

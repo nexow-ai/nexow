@@ -1,11 +1,12 @@
 // POST /api/vms/power { id, action: 'stop' | 'start' } — suspend or resume the caller's PC
 // per its suspend_mode.
-import { requireVmUser, vmDeps, requireVmEngine } from '../../utils/vm/routeContext'
+import { vmDeps, requireVmEngine } from '../../utils/vm/routeContext'
 import { suspendVm, resumeVm } from '../../utils/vm/service'
+import { requireUserId } from '../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
   requireVmEngine(event)
-  const userId = await requireVmUser(event, 'change your PC')
+  const userId = await requireUserId(event, 'Sign in to change your PC')
   const body = (await readBody(event)) as { id?: string; action?: string }
   const id = typeof body?.id === 'string' ? body.id : ''
   if (!id) throw createError({ statusCode: 400, statusMessage: 'missing id' })

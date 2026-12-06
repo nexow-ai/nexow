@@ -10,8 +10,9 @@
 import { createHash } from 'node:crypto'
 import { jwtVerify } from 'jose'
 import { liveKitConfig } from '../../utils/livekit'
-import { isUuid } from '../../utils/roomLive'
+
 import { serviceRoleClient } from '../../utils/supabaseService'
+import { isUuid } from '#shared/utils/uuid'
 
 const ROOM_PREFIX = 'nexow-call-'
 

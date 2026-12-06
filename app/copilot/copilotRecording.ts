@@ -14,6 +14,7 @@ import type { ToolDef, ToolResult } from './copilotAgentLoop'
 import type { AppConfirmRequest } from './copilotAppTools'
 import type { RecorderControl, RecorderScopeChoice } from '~/capture/recorderControl'
 import { formatBytes, formatElapsed } from '~/capture/recorderLimits'
+import { sleep } from '#shared/utils/time'
 
 export const RECORDING_OPS = ['start', 'stop', 'pause', 'resume', 'status'] as const
 export type RecordingOp = (typeof RECORDING_OPS)[number]
@@ -66,7 +67,7 @@ function describe(c: RecorderControl): string {
 }
 
 export function makeRecordingExecutor(host: RecordingHost) {
-  const wait = host.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const wait = host.wait ?? sleep
 
   async function untilState(c: RecorderControl, done: (s: ReturnType<RecorderControl['state']>) => boolean, ms: number): Promise<boolean> {
     for (let left = Math.ceil(ms / POLL_MS); ; left--) {

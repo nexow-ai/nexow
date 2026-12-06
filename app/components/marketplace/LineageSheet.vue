@@ -63,7 +63,7 @@ function when(value: string): string {
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="t('marketplace.lineage.title')">
+  <UiModal v-model:open="open" :title="t('marketplace.lineage.title')">
     <template #body>
       <div class="flex flex-col gap-3">
         <p class="text-[11.5px] leading-relaxed text-muted">{{ t('marketplace.lineage.blurb') }}</p>
@@ -122,7 +122,7 @@ function when(value: string): string {
         </template>
       </div>
     </template>
-  </UModal>
+  </UiModal>
 </template>
 
 <style scoped>

@@ -14,6 +14,7 @@
 // attempt to change `readonly` itself.
 
 import { clickhouseBaseUrl, clickhouseError, isReadOnlySql } from '../../utils/clickhouse'
+import { isRefusedDbHost, PRIVATE_DB_HOST_MESSAGE } from '../../utils/net/privateHost'
 
 interface ClickhouseProxyBody {
   baseUrl?: string
@@ -51,6 +52,9 @@ export default defineEventHandler(async (event) => {
     origin = clickhouseBaseUrl(body?.baseUrl)
   } catch (err) {
     throw createError({ statusCode: 400, statusMessage: (err as Error).message })
+  }
+  if (isRefusedDbHost(new URL(origin).hostname)) {
+    throw createError({ statusCode: 400, statusMessage: PRIVATE_DB_HOST_MESSAGE })
   }
 
   const rows = Math.min(Math.max(Math.floor(body?.limit ?? MAX_ROWS) || MAX_ROWS, 1), MAX_ROWS)

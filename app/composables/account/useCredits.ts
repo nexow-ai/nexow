@@ -9,7 +9,8 @@
 // real zero balance, so the UI can hide the credit chip rather than show a scary 0.
 
 import { ref, computed } from 'vue'
-import { appearanceTier, setPremiumTier } from '~/billing/entitlements'
+import { appearanceTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 
 interface BalanceResponse {
   balance: number

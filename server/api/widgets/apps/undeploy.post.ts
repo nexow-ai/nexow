@@ -6,11 +6,12 @@
 
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { appCloudflareEnv, appStringField, readAppBody, requireAppUser } from '../../../utils/widgetApps/appRoutes'
+import { appCloudflareEnv, appStringField, readAppBody } from '../../../utils/widgetApps/appRoutes'
 import { undeployWidgetApp } from '../../../utils/widgetApps/deployService'
+import { requireUserId } from '../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'undeploy an app')
+  const userId = await requireUserId(event, 'Sign in to undeploy an app')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const supabase = serverSupabaseServiceRole<Database>(event)

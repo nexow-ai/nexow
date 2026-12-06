@@ -4,6 +4,7 @@
 // post ships). One file gets a large preview; several make a grid with a counter.
 // Every preview has its own remove button.
 import { useObjectUrls } from '~/composables/community/useObjectUrls'
+import { formatDuration } from '~/utils/community/dmMedia'
 
 const props = defineProps<{
   files: File[]
@@ -33,11 +34,6 @@ function onVideoMeta(file: File, event: Event) {
   const video = event.target as HTMLVideoElement
   if (!Number.isFinite(video.duration) || video.duration <= 0) return
   durations.value = new Map(durations.value).set(file, video.duration)
-}
-
-function formatDuration(seconds: number): string {
-  const s = Math.round(seconds)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
 const single = computed(() => props.files.length === 1)

@@ -120,7 +120,7 @@ to Discover would filter the feed by a row the viewer can no longer see.
   `startRealtime`/`stopRealtime` count subscribers and the channel closes when
   the last one leaves. A single privileged owner would mean a teardown race.
 - **Tags follow the account, not the session.** `rebind()` is wired in
-  `app/components/ui/Dock.vue` (the one always-mounted component) so switching
+  `app/components/shell/Dock.vue` (the one always-mounted component) so switching
   accounts without a reload can't leave one person's chips on another's
   contacts.
 

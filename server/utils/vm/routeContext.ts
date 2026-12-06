@@ -1,25 +1,17 @@
-// Shared guards for the /api/vms/* routes: authenticate, build the service deps, and
-// enforce the three preconditions on a launch — the engine is on, the acceptable-use
-// terms are accepted, and the account is within its tier's concurrent-VM and size caps.
-// Mirrors server/utils/webEmbedAccess.ts (402 { error: 'plan_required', ... }) and
-// requireAppUser.
+// Shared guards for the /api/vms/* routes: build the service deps and enforce the three
+// preconditions on a launch — the engine is on, the acceptable-use terms are accepted, and
+// the account is within its tier's concurrent-VM and size caps. Routes authenticate with
+// requireUserId. Mirrors server/utils/webEmbedAccess.ts (402 { error: 'plan_required', ... }).
 
 import type { H3Event } from 'h3'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { requestUserId } from '../requestUser'
 import { readAccountTier } from '../accountTier'
 import { readVmConfig } from './config'
 import type { VmServiceDeps } from './service'
 import { maxConcurrentVms, vmSizeAllowed } from '~/billing/vmTiers'
 import { VM_TERMS_VERSION } from '~/widgets/vm/terms'
 import type { VmSize } from '~/widgets/vm/types'
-
-export async function requireVmUser(event: H3Event, action: string): Promise<string> {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: `Sign in to ${action}` })
-  return userId
-}
 
 /** The Cloudflare env bag on a request (undefined off Workers). */
 export function vmEnvBag(event: H3Event): Record<string, unknown> | undefined {

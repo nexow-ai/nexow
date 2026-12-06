@@ -45,6 +45,7 @@ const STARTER_CHUNK_FILE_RE = /(?:^|\/)starter\/starter-[a-z0-9-]+\.[^/]+\.js$/
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   modules: [
+    '@nuxt/eslint',
     '@nuxt/ui',
     '@nuxt/fonts',
     '@nuxtjs/i18n',

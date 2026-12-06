@@ -30,7 +30,7 @@
 
 import { createError, getRouterParam, setResponseHeader } from 'h3'
 import { serviceRoleClient } from '~~/server/utils/supabaseService'
-import { requestClient, requestUserClaims, requestUserId } from '~~/server/utils/requestUser'
+import { requestClient, requestUserClaims, requireUserId } from '~~/server/utils/requestUser'
 import { secondFactorHidesRows } from '~~/server/utils/sessionAal'
 import { assertSafeWidgetId, readWidgetEmbed, requireBearerToken } from '~~/server/utils/widgetEmbed'
 import { cloudSecretsConfigured } from '~~/server/utils/secretBox'
@@ -40,9 +40,7 @@ import { joinMobileConnections, secretOpener, widgetVenueScope } from '~~/server
 export default defineEventHandler(async (event) => {
   const widgetId = assertSafeWidgetId(getRouterParam(event, 'id') ?? '')
   requireBearerToken(event)
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to read connections' })
-
+  const userId = await requireUserId(event, 'Sign in to read connections')
   if (!cloudSecretsConfigured(event)) {
     throw createError({ statusCode: 503, statusMessage: 'The secrets vault is not available on this deployment' })
   }

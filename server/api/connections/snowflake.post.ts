@@ -25,6 +25,7 @@ import {
   snowflakeHost,
   type SnowflakeRowType
 } from '../../utils/snowflake'
+import { sleep } from '#shared/utils/time'
 
 interface SnowflakeProxyBody {
   /** Account identifier, e.g. 'myorg-myaccount'. */
@@ -55,7 +56,6 @@ const STATEMENT_TIMEOUT_S = 30
 const POLL_DELAY_MS = 1_000
 const POLL_MAX = 20
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export default defineEventHandler(async (event) => {
   const body = await readBody<SnowflakeProxyBody>(event)

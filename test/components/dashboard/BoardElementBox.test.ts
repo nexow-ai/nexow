@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { computed, nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import BoardElementBox from '~/components/dashboard/BoardElementBox.vue'
@@ -112,6 +112,14 @@ describe('BoardElementBox', () => {
     expect(element.fx).toBe(0.1)
     expect(element.fy).toBe(0.2)
     expect(root.classes()).not.toContain('cursor-move')
+  })
+
+  it('offers four labelled edge strips and four corner dots to resize', async () => {
+    const { wrapper } = await mount()
+    const edges = wrapper.findAll('[data-board-grip][role="separator"]')
+    expect(edges.map((g) => g.attributes('aria-orientation'))).toEqual(['horizontal', 'vertical', 'horizontal', 'vertical'])
+    expect(edges.every((g) => !!g.attributes('aria-label'))).toBe(true)
+    expect(wrapper.findAll('[data-board-grip].grip-corner')).toHaveLength(4)
   })
 
   it('hides the resize grips while stacked — the flow owns the size', async () => {
@@ -234,5 +242,169 @@ describe('BoardElementBox', () => {
     expect(element.from).toEqual({ x: 0.05, y: 0.5 })
     expect(element.to).toMatchObject({ x: expect.any(Number), y: expect.any(Number) })
     expect((element.to as { x: number }).x).toBeGreaterThan(0.25)
+  })
+})
+
+// The floating style toolbar of a selected element: every button writes through the
+// dashboard store, so it persists, syncs and undoes with the rest of the layout.
+describe('BoardElementBox toolbar', () => {
+  beforeEach(() => {
+    useDashboards().dashboards.value.splice(0)
+  })
+
+  const btn = (wrapper: Awaited<ReturnType<typeof mount>>['wrapper'], label: string) => wrapper.find(`button[aria-label="${label}"]`)
+  const elementsOf = (id: string) => useDashboards().dashboards.value.find((d) => d.id === id)?.boardElements ?? []
+  /** Mount with the store's reactive element as the prop, as DashboardCanvas passes it,
+   *  so a write through the store re-renders the toolbar. */
+  async function mountLive(opts: Parameters<typeof mount>[0] = {}) {
+    const m = await mount(opts)
+    const element = elementsOf(m.dashboard.id).find((e) => e.id === m.element.id)!
+    await m.wrapper.setProps({ element })
+    return { ...m, element }
+  }
+
+  it('steps the text size and colours a text element, but offers no stroke controls', async () => {
+    const { wrapper, element } = await mountLive({ element: { id: 'tx', kind: 'text', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.1, content: 'hi', fontSize: 16 } })
+    await btn(wrapper, 'Bigger text').trigger('click')
+    expect(element.fontSize).toBe(18)
+    await btn(wrapper, 'Smaller text').trigger('click')
+    await btn(wrapper, 'Smaller text').trigger('click')
+    expect(element.fontSize).toBe(14)
+    const swatches = wrapper.findAll('button[aria-label="Color"]')
+    expect(swatches).toHaveLength(7)
+    await swatches[1]!.trigger('click')
+    expect(element.color).toBe('#ef4444')
+    expect(btn(wrapper, 'Thicker stroke').exists()).toBe(false)
+    expect(btn(wrapper, 'Toggle fill').exists()).toBe(false)
+  })
+
+  it('offers paper colours on a sticky note', async () => {
+    const { wrapper } = await mountLive({ element: { id: 'n', kind: 'note', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.2 } })
+    expect(wrapper.findAll('button[aria-label="Color"]')).toHaveLength(6)
+  })
+
+  it('fills a shape and steps its stroke within bounds', async () => {
+    const { wrapper, element } = await mountLive({ element: { id: 'sh', kind: 'rect', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.2, thickness: 11 } as BoardElement })
+    await btn(wrapper, 'Toggle fill').trigger('click')
+    expect(element.filled).toBe(true)
+    await btn(wrapper, 'Thicker stroke').trigger('click')
+    await btn(wrapper, 'Thicker stroke').trigger('click')
+    expect(element.thickness).toBe(12)
+    await btn(wrapper, 'Thinner stroke').trigger('click')
+    expect(element.thickness).toBe(11)
+  })
+
+  it('turns a free line and cycles its arrowheads', async () => {
+    const { wrapper, element } = await mountLive({ element: { id: 'ln', kind: 'arrow', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.1 } as BoardElement })
+    expect(btn(wrapper, 'Route: straight, elbow, curve').exists()).toBe(false)
+    await btn(wrapper, 'Rotate').trigger('click')
+    expect(element.dir).toBe('dd')
+    await btn(wrapper, 'Arrowheads').trigger('click')
+    expect(element.head).toBe('start')
+  })
+
+  it('sets a link card URL from its field', async () => {
+    const { wrapper, element } = await mountLive({ element: { id: 'lk', kind: 'link', fx: 0.1, fy: 0.1, fw: 0.2, fh: 0.1, content: 'mine' } as BoardElement })
+    const input = wrapper.find('input[type="url"]')
+    await input.setValue(' https://example.com ')
+    expect(element.src).toBe('https://example.com')
+  })
+
+  it('gives media a replace button instead of text controls', async () => {
+    const { wrapper } = await mountLive()
+    expect(btn(wrapper, 'Replace').exists()).toBe(true)
+    expect(btn(wrapper, 'Bigger text').exists()).toBe(false)
+    expect(wrapper.findAll('button[aria-label="Color"]')).toHaveLength(0)
+  })
+
+  it('reorders, lifts above widgets, locks and unlocks', async () => {
+    const other: BoardElement = { id: 'other', kind: 'text', fx: 0.5, fy: 0.5, fw: 0.1, fh: 0.1 }
+    const { wrapper, element, dashboard } = await mountLive({ others: [other] })
+    await btn(wrapper, 'Bring to front').trigger('click')
+    expect(elementsOf(dashboard.id).map((e) => e.id)).toEqual(['other', 'photo'])
+    await btn(wrapper, 'Send to back').trigger('click')
+    expect(elementsOf(dashboard.id).map((e) => e.id)).toEqual(['photo', 'other'])
+    await btn(wrapper, 'Bring above widgets').trigger('click')
+    expect(element.above).toBe(true)
+    expect(btn(wrapper, 'Send under widgets').exists()).toBe(true)
+    await btn(wrapper, 'Lock element').trigger('click')
+    expect(element.locked).toBe(true)
+    // A locked element's toolbar holds only the way back.
+    expect(wrapper.findAll('[data-board-tool] button')).toHaveLength(1)
+    await btn(wrapper, 'Unlock element').trigger('click')
+    expect(element.locked).toBe(false)
+  })
+
+  it('deletes the element', async () => {
+    const { wrapper, dashboard } = await mountLive()
+    await btn(wrapper, 'Delete element').trigger('click')
+    expect(elementsOf(dashboard.id)).toHaveLength(0)
+  })
+
+  it('hides while several elements are selected or the screen is locked', async () => {
+    const { wrapper } = await mountLive()
+    expect(wrapper.find('[data-board-tool]').exists()).toBe(true)
+    await wrapper.setProps({ solo: false })
+    expect(wrapper.find('[data-board-tool]').exists()).toBe(false)
+    await wrapper.setProps({ solo: true, locked: true })
+    expect(wrapper.find('[data-board-tool]').exists()).toBe(false)
+  })
+})
+
+// An uploaded clip: quick play over the frame, a chrome row for loop / mute / the native
+// bar, and a pause as soon as the element is deselected.
+describe('BoardElementBox video', () => {
+  const clip: BoardElement = { id: 'clip', kind: 'video', fx: 0.1, fy: 0.1, fw: 0.3, fh: 0.3, src: 'https://x/clip.mp4' }
+  let play: ReturnType<typeof vi.spyOn>
+  let pause: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    useDashboards().dashboards.value.splice(0)
+    play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+    pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('plays from the quick button and follows the clip into its pause label', async () => {
+    const { wrapper } = await mount({ element: clip })
+    expect(wrapper.find('video').attributes('src')).toBe('https://x/clip.mp4')
+    await wrapper.find('button[data-board-tool][aria-label="Play"]').trigger('click')
+    expect(play).toHaveBeenCalledTimes(1)
+    await wrapper.find('video').trigger('play')
+    expect(wrapper.find('button[data-board-tool][aria-label="Pause"]').exists()).toBe(true)
+    // The toolbar's play button reads the same state.
+    expect(wrapper.find('[data-board-tool] button[aria-label="Pause"]').exists()).toBe(true)
+  })
+
+  it('plays on double-click', async () => {
+    const { wrapper } = await mount({ element: clip })
+    await wrapper.find('div.group\\/board').trigger('dblclick')
+    expect(play).toHaveBeenCalledTimes(1)
+  })
+
+  it('loops and mutes from its chrome', async () => {
+    const { wrapper } = await mount({ element: clip })
+    await wrapper.find('button[aria-label="Loop"]').trigger('click')
+    expect(wrapper.find('button[aria-label="Stop looping"]').attributes('aria-pressed')).toBe('true')
+    expect((wrapper.find('video').element as HTMLVideoElement).loop).toBe(true)
+    await wrapper.find('button[aria-label="Mute"]').trigger('click')
+    expect(wrapper.find('button[aria-label="Unmute"]').attributes('aria-pressed')).toBe('true')
+    expect((wrapper.find('video').element as HTMLVideoElement).muted).toBe(true)
+  })
+
+  it('opens the native bar in place of its own chrome', async () => {
+    const { wrapper } = await mount({ element: clip })
+    expect(wrapper.find('video').attributes('controls')).toBeUndefined()
+    await wrapper.find('button[aria-label="Controls"]').trigger('click')
+    expect(wrapper.find('video').attributes('controls')).toBeDefined()
+    expect(wrapper.find('button[data-board-tool][aria-label="Play"]').exists()).toBe(false)
+  })
+
+  it('pauses and folds the native bar when deselected', async () => {
+    const { wrapper } = await mount({ element: clip })
+    await wrapper.find('button[aria-label="Controls"]').trigger('click')
+    await wrapper.setProps({ selected: false })
+    expect(pause).toHaveBeenCalled()
+    expect(wrapper.find('video').attributes('controls')).toBeUndefined()
   })
 })

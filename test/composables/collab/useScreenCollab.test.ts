@@ -13,7 +13,7 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest'
 import { ref } from 'vue'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { setPremiumTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 import { setStorageMode } from '~/sync/mode'
 import { collabErrorKey, useScreenCollab } from '~/composables/collab/useScreenCollab'
 

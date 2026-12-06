@@ -23,9 +23,11 @@ import {
   mapMongoRows,
   mongoError,
   mongoUri,
+  mongoUriHosts,
   parseMongoCommand,
   type MongoCommand
 } from '../../utils/mongodb'
+import { isRefusedDbHost, PRIVATE_DB_HOST_MESSAGE } from '../../utils/net/privateHost'
 
 interface MongoProxyBody {
   uri?: string
@@ -52,6 +54,9 @@ export default defineEventHandler(async (event) => {
     cmd = parseMongoCommand(body?.command ?? '', maxDocs)
   } catch (err) {
     throw createError({ statusCode: 400, statusMessage: (err as Error).message })
+  }
+  if (mongoUriHosts(uri).some(isRefusedDbHost)) {
+    throw createError({ statusCode: 400, statusMessage: PRIVATE_DB_HOST_MESSAGE })
   }
 
   // Lazy driver import: every other request to this Worker never loads mongodb.

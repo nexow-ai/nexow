@@ -62,7 +62,7 @@ describe('POST /api/connections/clickhouse', () => {
   })
 
   it('defaults the username to `default` and omits database when absent', async () => {
-    bodyToReturn = { baseUrl: 'http://localhost:8123', password: '', sql: 'SHOW TABLES' }
+    bodyToReturn = { baseUrl: 'http://db.example.com:8123', password: '', sql: 'SHOW TABLES' }
     fetchMock.mockResolvedValueOnce({ data: [] })
     await handler(fakeEvent())
     const [url, opts] = fetchMock.mock.calls[0] as [string, { headers: Record<string, string> }]
@@ -76,6 +76,14 @@ describe('POST /api/connections/clickhouse', () => {
     await handler(fakeEvent())
     const [url] = fetchMock.mock.calls[0] as [string]
     expect(new URLSearchParams(url.split('?')[1]).get('max_result_rows')).toBe('50000')
+  })
+
+  it('refuses a private or local endpoint before any request (our own network in production)', async () => {
+    for (const baseUrl of ['http://localhost:8123', 'http://127.0.0.1:8123', 'https://10.1.2.3:8443', 'http://[::1]:8123']) {
+      bodyToReturn = { baseUrl, password: 'p', sql: 'SELECT 1' }
+      await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400, statusMessage: expect.stringContaining('not reachable') })
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('rejects a non-read-only statement before any network call', async () => {

@@ -4,13 +4,11 @@
 // has, and an unauthenticated delete-by-endpoint would let anyone who learns one
 // silence someone else's alerts.
 
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
-
+  const userId = await requireUserId(event)
   const body = await readBody<{ endpoint?: unknown }>(event)
   if (typeof body?.endpoint !== 'string' || !body.endpoint) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid push endpoint' })

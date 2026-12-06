@@ -65,6 +65,7 @@ import {
   SCREEN_PICTURE_MAX_EDGE,
   SCREEN_PICTURE_WIDGET_PIXEL_RATIO
 } from '~/widgets/dashboards/screenPictures'
+import { sleep as delay } from '#shared/utils/time'
 
 /** Quiet time after the last change before the shot is taken. */
 export const SCREEN_SHOT_DEBOUNCE_MS = 3000
@@ -89,7 +90,6 @@ const MAX_FAILURES = 2
 
 const SHOOTING_KEY = 'nexow-screen-shooting'
 
-const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** A shot that waited and found the user busy: retried, never counted as a failure. */
 const HELD = Symbol('held')

@@ -5,13 +5,12 @@
 // nothing.
 
 import type { Json } from '~/types/database.types'
-import { requestUserId } from '../../../../../../utils/requestUser'
+import { requireUserId } from '../../../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../../../utils/supabaseService'
 import { browserCallsTableMissing, parseBrowserCallResult } from '../../../../../../utils/copilotBrowserCalls'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = await requireUserId(event)
   const id = getRouterParam(event, 'id') ?? ''
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw createError({ statusCode: 400, statusMessage: 'Bad run id' })
   const callId = decodeURIComponent(getRouterParam(event, 'callId') ?? '')

@@ -8,12 +8,13 @@
 
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { appCloudflareEnv, appStringField, readAppBody, requireAppUser, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
+import { appCloudflareEnv, appStringField, readAppBody, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
 import { appTable, type JobRow } from '../../../utils/widgetApps/deployments'
 import { claimAppJob, releaseAppJob, runJobNow } from '../../../utils/widgetApps/jobRunner'
+import { requireUserId } from '../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'run app jobs')
+  const userId = await requireUserId(event, 'Sign in to run app jobs')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const name = appStringField(body, 'name', 64)
