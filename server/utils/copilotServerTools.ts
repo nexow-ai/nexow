@@ -64,16 +64,6 @@ type Db = SupabaseClient<Database>
 const DB_VENUES = new Set(['postgres', 'clickhouse'])
 const BROKER_VENUES = new Set(['oanda'])
 
-function capJson(value: unknown, maxChars = 6000): string {
-  let s: string
-  try {
-    s = JSON.stringify(value)
-  } catch {
-    s = String(value)
-  }
-  return s.length > maxChars ? `${s.slice(0, maxChars)}… (truncated)` : s
-}
-
 const BROWSER_ONLY =
   'This tool is not available in a background run — it needs the live connection in the app. Continue with the other tools, and mention that the user can ask again with the app open if this data matters.'
 

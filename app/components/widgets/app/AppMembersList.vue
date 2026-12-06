@@ -4,7 +4,7 @@
 // members route's `op` calls.
 import type { AppMember } from '~/widgets/apps/api'
 
-const props = defineProps<{
+defineProps<{
   members: AppMember[]
   count: number
   loading: boolean

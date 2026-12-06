@@ -49,10 +49,6 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { createError, createEvent, defineEventHandler, setHeader, type H3Event } from 'h3'
 import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
-import { CODEGEN_TIMEOUT_MS } from '~~/server/utils/requestGuards'
-import { AGENT_RUN_MAX_TOKENS, DEFAULT_AGENT_RUN_MODEL } from '~/agents/runContract'
-import { AGENT_QUOTAS, DEFAULT_AGENT_QUOTA } from '~/agents/deployContract'
-import { splitUsageTrailer, USAGE_MARKER } from '~/codegen/usage'
 
 // ---- Nuxt runtime-config mock ---------------------------------------------------
 // A bare `useRuntimeConfig()` auto-import resolves to #app/nuxt under vitest
@@ -297,9 +293,6 @@ function makeEvent(): H3Event {
   return createEvent(req, lastRes)
 }
 
-const header = (name: string) => lastRes.getHeader(name)
-const tick = () => new Promise((r) => setTimeout(r, 0))
-
 beforeAll(() => {
   const g = globalThis as Record<string, unknown>
   g.defineEventHandler = defineEventHandler
@@ -341,41 +334,6 @@ beforeEach(() => {
   delete process.env.NUXT_OPENROUTER_API_KEY
   delete process.env.NUXT_OPENROUTER_API_KEY
 })
-
-/** Read a route's ReadableStream to the end (rejects if the route errors it). */
-async function drain(stream: ReadableStream<Uint8Array>): Promise<string> {
-  const reader = stream.getReader()
-  const decoder = new TextDecoder()
-  let out = ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (value) out += decoder.decode(value, { stream: true })
-  }
-  return out + decoder.decode()
-}
-
-/** Like `drain`, but keeps the chunk BOUNDARIES (and any partial output that
- *  arrived before an error). What the client sees arrive, in the order it arrives —
- *  a route that buffered everything and enqueued once is indistinguishable from a
- *  streaming one under `drain` alone. */
-async function readChunks(
-  stream: ReadableStream<Uint8Array>
-): Promise<{ chunks: string[], error: unknown }> {
-  const reader = stream.getReader()
-  const decoder = new TextDecoder()
-  const chunks: string[] = []
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      if (value) chunks.push(decoder.decode(value))
-    }
-  } catch (error) {
-    return { chunks, error }
-  }
-  return { chunks, error: null }
-}
 
 
 // =================================================================================

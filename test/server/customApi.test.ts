@@ -8,7 +8,7 @@
 // attachment per authType, and that a redirect hop drops the credential.
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
-import { createError, defineEventHandler, getRequestURL } from 'h3'
+import { createError, defineEventHandler } from 'h3'
 
 const cfgState = vi.hoisted(() => ({ runtimeConfig: {} as Record<string, unknown> }))
 vi.mock('#app/nuxt', () => ({

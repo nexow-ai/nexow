@@ -31,7 +31,6 @@ interface GenerateBody {
 export default defineEventHandler(async (event) => {
   // Strangers are refused before their input is read; the credit gate below checks again (memoized).
   await requireUserId(event, 'Sign in to use platform AI')
-  const config = useRuntimeConfig(event)
   const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({

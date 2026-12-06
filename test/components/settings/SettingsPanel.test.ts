@@ -5,7 +5,6 @@ import SettingsPanel from '~/components/settings/SettingsPanel.vue'
 import { useSettings } from '~/composables/settings/useSettings'
 import { useThemesPanel } from '~/composables/ui-chrome/useThemesPanel'
 import { useMonitorPanel } from '~/composables/ui-chrome/useMonitorPanel'
-import { useMarketplacePanel } from '~/composables/ui-chrome/useMarketplacePanel'
 import { FIXED_SHORTCUTS, SHORTCUT_DEFS, SHORTCUT_GROUPS } from '~/composables/shortcuts/useShortcutConfig'
 
 // The tab bodies have their own suites; stub them so this suite covers the

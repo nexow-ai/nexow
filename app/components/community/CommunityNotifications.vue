@@ -12,7 +12,6 @@
 // rows — the inbox reads the pending shares themselves — so clear-all leaves them:
 // an invitation goes away by being answered.
 import type { CommunityNotification } from '~/types/profileFeed'
-import { publicPostPath } from '~/utils/community/postUrl'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 
 /** `closable` adds an ✕ to the header (popup shell mode) emitting `close`. */

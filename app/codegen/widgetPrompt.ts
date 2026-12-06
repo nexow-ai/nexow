@@ -3,7 +3,6 @@
 // composables and the Nitro generate route. DOM-free. (Split out of the old
 // app/utils/widgetContract.ts; ProviderSpec it references is connector-owned.)
 
-import { attachmentSummary } from './widgetChatHelpers'
 import type { ProviderSpec } from '../connections/contract'
 // Pure, DOM-free helper (this module must stay importable by the Nitro route).
 import {

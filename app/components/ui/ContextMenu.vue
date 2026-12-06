@@ -2,7 +2,6 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import {
   CONTEXT_MENU_FLYOUT_MIN,
-  CONTEXT_MENU_MARGIN,
   CONTEXT_MENU_SHEET_BELOW,
   menuFrame,
   placeMenuPanel,

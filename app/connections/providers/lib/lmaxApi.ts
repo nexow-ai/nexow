@@ -23,9 +23,7 @@
 import type {
   AccountSummary,
   Candle,
-  ClosePositionParams,
   DataParams,
-  OrderParams,
   OrderResult,
   Position,
   ProviderSpec

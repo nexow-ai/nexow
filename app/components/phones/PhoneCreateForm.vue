@@ -12,7 +12,7 @@ import { PHONE_TERMS_VERSION } from '~/billing/phoneTiers'
 import { usePhoneAccess } from '~/composables/phones/usePhoneAccess'
 import { PhoneApiError, usePhones, type PhoneCountry } from '~/composables/phones/usePhones'
 
-const props = defineProps<{ widgetId: string; disabled?: boolean }>()
+defineProps<{ widgetId: string; disabled?: boolean }>()
 
 interface PhoneCreated {
   id: string

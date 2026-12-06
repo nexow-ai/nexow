@@ -41,10 +41,7 @@
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
-import { DEFAULT_CODEGEN_MODEL, cachedSystem } from '~/codegen/config'
-import { zeroUsage, type TokenUsage } from '~/codegen/usage'
-import { drainActivity } from '~/codegen/activity'
-import { CODEGEN_TIMEOUT_MS, FIELD_CAPS } from '~~/server/utils/requestGuards'
+import { type TokenUsage } from '~/codegen/usage'
 import type { OpenTrade } from '~/bots/contract'
 
 type Row = Record<string, unknown>
@@ -288,12 +285,10 @@ interface RunResult {
 type RunHandler = (event: unknown) => Promise<RunResult>
 
 let run: RunHandler
-let decryptSecret: (ciphertext: string, iv: string) => Promise<string>
 
 beforeAll(async () => {
   process.env.NUXT_SECRETS_KEY = SECRETS_KEY
   run = (await import('~~/server/api/bots/run.post')).default as unknown as RunHandler
-  decryptSecret = (await import('~~/server/utils/secretBox')).decryptSecret
 })
 
 afterAll(() => {
@@ -340,26 +335,6 @@ beforeEach(() => {
 })
 
 const event = () => ({}) as unknown
-
-async function drainWire(stream: ReadableStream): Promise<string> {
-  const reader = stream.getReader()
-  const decoder = new TextDecoder()
-  let out = ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (value) out += decoder.decode(value as Uint8Array)
-  }
-  return out
-}
-
-/** The SPEC channel: the wire minus its \x1e activity records, which is what the
- *  client transport parses. The terminal `done` / `error` records ride on the record
- *  channel (`recordsOf`) — they say how the stream ended, which is the only thing
- *  that separates a finished generation from a connection that died silently. The
- *  \x1f usage trailer is not a record and passes through untouched. */
-const drain = async (stream: ReadableStream) => drainActivity(await drainWire(stream)).text
-const recordsOf = (wire: string) => drainActivity(wire).events
 
 // ═══════════════════════════════════════════════════════════════════════════════
 describe('POST /api/bots/run', () => {

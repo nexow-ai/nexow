@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, type Ref } from 'vue'
-import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
 import AssetLiveRow from '~/components/marketplace/AssetLiveRow.vue'
 
 interface Viewer { userId: string, username: string | null, avatar: string | null }

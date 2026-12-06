@@ -3,7 +3,7 @@
 // our own bundled markdown (connectionDocs' import.meta.glob), so it is the one caller
 // that passes `trusted`: its raw HTML tables must render. Never pass anything else here.
 // The output still goes through sanitizeDocHtml() as defense-in-depth.
-const props = defineProps<{ source: string }>()
+defineProps<{ source: string }>()
 </script>
 
 <template>

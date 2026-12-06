@@ -7,7 +7,6 @@
 // tool-call turns are separated from the final code by a turn-reset marker the
 // client transport strips.
 
-import type Anthropic from '@anthropic-ai/sdk'
 import { WIDGET_CONTRACT_PROMPT, WIDGET_CHAT_SYSTEM, buildGenerationPrompt, buildVerifierLint, type GenProvider } from '../../../app/codegen/widgetPrompt'
 import {
   runWidgetToolLoop,
@@ -32,11 +31,10 @@ import {
   writeWidgetToolResult
 } from '../../../app/codegen/probe'
 import { openHttpFetch } from '../../utils/openHttp'
-import { buildTurnEffort, codegenMinOutputTokens, turnModel } from '../../../app/codegen/config'
+import { buildTurnEffort, codegenMinOutputTokens, turnModel, CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { isGreenfieldTree } from '../../../app/codegen/turnPlanner'
 import { parseTeamMode, teamReserveOutputTokens } from '../../../app/codegen/teamMode'
 import { createTurnTimer } from '../../../app/codegen/turnTimings'
-import { CODEGEN_MAX_TOKENS } from '../../../app/codegen/config'
 import { addUsage, encodeUsageTrailer, totalTokens, zeroUsage } from '../../../app/codegen/usage'
 import { TOOL_RESULT_WIRE_CHARS, encodeActivity, toolInputLabel } from '../../../app/codegen/activity'
 import { boundToolInput, createTurnRecorder, type ToolCallContext, type ToolExecution } from '../../../app/codegen/turnEvents'
@@ -167,7 +165,6 @@ const TURN_RESET = '\f'
 export default defineEventHandler(async (event) => {
   // Strangers are refused before their input is read; the credit gate below checks again (memoized).
   await requireUserId(event, 'Sign in to use platform AI')
-  const config = useRuntimeConfig(event)
   const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({
@@ -874,7 +871,7 @@ export default defineEventHandler(async (event) => {
             }
           }
         })
-        const text = await loopPromise
+        await loopPromise
         // cancel() already claimed this generation's outcome (a detach is in flight,
         // or a non-detach cancel already settled it) — nothing left to do here.
         if (!claimSettle()) return

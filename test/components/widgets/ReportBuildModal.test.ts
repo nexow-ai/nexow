@@ -32,7 +32,6 @@ vi.mock('~/utils/notify', async (importOriginal) => ({
 const post = vi.fn(async (_url: string, _init: { body: Record<string, unknown> }) => ({ ok: true, id: 'r1' }))
 const mockGetVersionLogs = vi.mocked(getVersionLogs)
 
-const bodyText = () => document.body.textContent ?? ''
 const buttons = () => [...document.body.querySelectorAll('button')]
 
 function button(label: string): HTMLButtonElement {

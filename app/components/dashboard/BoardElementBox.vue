@@ -5,8 +5,9 @@
 // paints under or above the widget boxes via `element.above`. Geometry is
 // fraction-based like widgets; all mutations go through useDashboards so they
 // persist / sync / undo with the rest of the layout.
-import type { BoardElement } from '~/utils/dashboard/boardElement'
 import {
+  type BoardElement,
+  type BoardSide,
   boardElementDefaults,
   boardHeads,
   isBoardLinearKind,
@@ -19,7 +20,6 @@ import {
 import { connectorPad, DEFAULT_ROUTE, routeBounds, routeConnector, shiftRoute } from '~/utils/dashboard/connectorPath'
 import { shapePath, strokePath } from '~/utils/dashboard/boardShapes'
 import { snapBox } from '~/utils/dashboard/boardSnap'
-import type { BoardSide } from '~/utils/dashboard/boardElement'
 import {
   DASHBOARD_IMAGE_ACCEPT,
   DASHBOARD_VIDEO_ACCEPT,

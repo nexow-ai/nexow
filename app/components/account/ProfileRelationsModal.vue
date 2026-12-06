@@ -27,7 +27,7 @@ const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
 const { openAuth } = useAuthModal()
 
-const { people, loading, loadingMore, hasMore, failed, load, loadMore, toggleFollow } =
+const { people, loading, loadingMore, failed, load, loadMore, toggleFollow } =
   useProfileRelations(computed(() => props.profileId), computed(() => props.kind))
 
 watch(open, (isOpen) => {

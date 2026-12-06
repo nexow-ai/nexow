@@ -201,14 +201,6 @@ function withTeams(items: TranscriptItem[]): TranscriptItem[] {
   return out
 }
 
-function host(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return url
-  }
-}
-
 function clip(s: string, n = 64): string {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s
 }

@@ -19,7 +19,7 @@ export type CopilotPromptFit = {
  * panel measures 0×0 and must not collapse the composer.
  */
 export function copilotPromptCeiling(input: Omit<CopilotPromptFit, 'wanted'>): number {
-  const { room, tabs, chrome, min, max } = input
+  const { room, tabs, chrome, max } = input
   const threadMin = input.threadMin ?? COPILOT_THREAD_MIN
   if (room <= 0) return max
   const leftover = Math.max(0, room - Math.max(0, tabs) - Math.max(0, chrome))

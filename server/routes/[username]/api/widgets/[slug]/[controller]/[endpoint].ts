@@ -513,7 +513,7 @@ async function serveCached(
     : Number.POSITIVE_INFINITY
   const fresh = cached?.fetched_at != null && age < effectiveTtl
 
-  let payload = cached?.payload ?? null
+  const payload = cached?.payload ?? null
   let fetchedAt = cached?.fetched_at ?? null
   let stale = !!cached?.error
 

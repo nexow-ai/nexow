@@ -14,15 +14,7 @@
 // flow automatically. All response mapping normalizes onto the common widget
 // contract so widgets treat IB like any other venue.
 
-import type {
-  AccountSummary,
-  Candle,
-  ClosePositionParams,
-  DataParams,
-  OrderParams,
-  OrderResult,
-  Position
-} from '~/connections/contract'
+import type { AccountSummary, Candle, DataParams, OrderResult, Position } from '~/connections/contract'
 import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { num, numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'

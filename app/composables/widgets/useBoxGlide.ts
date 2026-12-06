@@ -124,7 +124,7 @@ export function useBodyFreeze(opts: {
       unfreezeTimer = setTimeout(unfreezeBody, BODY_FREEZE_MS)
     }
   )
-  watch(interacting, (on) => {
+  watch(interacting, () => {
     // A gesture starting drops any glide pin; one ending drops the resize clock and lets
     // the body take its exact final size in the same flush.
     if (resizeStep) { clearTimeout(resizeStep); resizeStep = null }

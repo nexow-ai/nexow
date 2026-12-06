@@ -37,7 +37,7 @@ const showPanelLabels = computed({
   get: () => !props.vertical && labelsPref.value,
   set: (v: boolean) => { labelsPref.value = v }
 })
-const { inSidebar, canUseSidebar, moveToSidebar, moveToHeader } = usePanelButtonsPlacement()
+const { canUseSidebar, moveToSidebar, moveToHeader } = usePanelButtonsPlacement()
 // Theme layout: a mirrored header runs the strip right-to-left, a bottom header
 // opens its popovers upward, and a right-hand rail opens the column's leftward.
 const { headerRtl, headerMenuSide, railMenuSide, railRight } = useChromeLayout()
