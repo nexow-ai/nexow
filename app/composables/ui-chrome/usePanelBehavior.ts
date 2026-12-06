@@ -47,7 +47,9 @@ const MIN_APP_COLUMN_W = 560
 // Default panel widths (px), keyed by PANEL_ACTIONS id. Connectors is wider.
 const DEFAULT_WIDTHS: Record<string, number> = {
   connectors: 384,
-  library: 320,
+  // Widgets hosts the Marketplace tab, a card MOSAIC: at 420 it opens on two
+  // columns, the narrowest width where the grid reads as a grid.
+  library: 420,
   // Copilot is a chat surface — a touch wider so messages + attachments breathe
   // (and its Kwami tab's 3D stage reads as a scene rather than a thumbnail).
   copilot: 380,
