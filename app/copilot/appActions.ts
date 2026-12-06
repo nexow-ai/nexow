@@ -44,7 +44,7 @@ export const SURFACE_TABS: Readonly<Record<AppSurface, readonly string[]>> = {
   account: ['profile', 'reputation', 'usage', 'plans'],
   community: ['discover', 'chat', 'dao', 'following', 'people', 'search', 'messages', 'contacts', 'inbox'],
   marketplace: ['widget', 'screen', 'workspace', 'bot', 'agent', 'theme', 'store', 'purchases', 'royalties'],
-  library: ['on-canvas', 'library', 'apps', 'groups', 'screens', 'workspaces'],
+  library: ['on-canvas', 'library', 'marketplace', 'groups', 'screens', 'workspaces'],
   connectors: ['finance', 'ai', 'wallets', 'services', 'socials', 'data', 'apis'],
   settings: ['general', 'themes', 'shortcuts', 'performance', 'backends', 'security', 'device', 'devices'],
   notifications: [],

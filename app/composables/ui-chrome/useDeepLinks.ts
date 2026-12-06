@@ -202,7 +202,8 @@ export function useDeepLinks() {
       readSub: () => community.communityUrlTab.value
     },
 
-    // Three views. Browse is addressed by its shelf (`?marketplace=theme`);
+    // The widgets panel's Marketplace tab (useMarketplacePanel is the facade over
+    // it). Three views. Browse is addressed by its shelf (`?marketplace=theme`);
     // Templates by `?marketplace=templates` (the phone app's `?tab=templates`); the
     // Store view by `?marketplace=store`, or by the shelf it is on when that is not
     // the first one (`?marketplace=purchases`) — Store shelves and asset kinds are
@@ -242,8 +243,11 @@ export function useDeepLinks() {
       readSub: () => copilot.copilotTab.value
     },
 
+    // On its Marketplace tab the widgets panel is addressed by `?marketplace=…`,
+    // which carries the shelf too; writing `?library=marketplace` beside it would
+    // say the same thing twice.
     library: {
-      isOpen: () => library.libraryOpen.value,
+      isOpen: () => library.libraryOpen.value && library.libraryTab.value !== 'marketplace',
       setOpen: (open, sub) => {
         if (!open) return void (library.libraryOpen.value = false)
         if (isLibraryTab(sub)) library.openLibraryTab(sub)

@@ -236,6 +236,9 @@ export default defineNuxtConfig({
     // it from the edge. A static file never reaches the worker, but Nitro turns the '/**'
     // headers above into the build's _headers file, so the framing headers still apply.
     '/': { ssr: false, prerender: true },
+    // The Marketplace page folded into the widgets page's Marketplace tab (2026-12-06).
+    '/marketplace': { redirect: '/widgets/marketplace' },
+    '/marketplace/**': { redirect: '/widgets/marketplace' },
     // The share target is a signed-in, client-only flow (session + boards live
     // in the browser) and it must render identically whether the shell came
     // from the worker or the service worker's cached '/'.

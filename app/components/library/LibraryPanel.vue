@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// The widgets side panel shell: header, the On canvas / Library / Groups tab bar,
-// and the active tab body. Each tab owns its own data + actions; this
+// The widgets side panel shell: header, the On canvas / Library / Marketplace / Groups
+// tab bar, and the active tab body. Each tab owns its own data + actions; this
 // file only loads the persisted stores when the panel opens and switches between them.
-// (Browsing community-published widgets used to be a Marketplace tab here — it is
-// its own top-level panel now, see components/marketplace/MarketplacePanel.vue. A
+// (The Marketplace was a top-level panel from 2026-08 to 2026-12-06; it is a tab here
+// again, LibraryMarketplaceTab.vue, in the slot the Apps tab had. A
 // "Links" tab used to live here too: an account-wide roll-call of every inter-widget
 // Link, detached from the widgets it wires. Links are per-widget data, so they are
 // managed where they act — the widget editor's own Links tab, LinksTab.vue.)
@@ -40,7 +40,7 @@ watch(libraryTabRequest, (req) => {
 const tabItems = computed(() => [
   { value: 'on-canvas', label: t('library.tabOnCanvas'), icon: 'i-lucide-crosshair' },
   { value: 'library', label: t('library.tabLibrary'), icon: 'i-lucide-library' },
-  { value: 'apps', label: t('library.tabApps'), icon: 'i-lucide-monitor-smartphone' },
+  { value: 'marketplace', label: t('marketplace.title'), icon: 'i-lucide-store' },
   { value: 'groups', label: t('library.tabGroups'), icon: 'i-lucide-group' },
   { value: 'screens', label: t('library.tabScreens'), icon: 'i-lucide-layout-dashboard' },
   { value: 'workspaces', label: t('library.tabWorkspaces'), icon: 'i-lucide-layers' }
@@ -129,11 +129,15 @@ if (pagePanel) onMounted(() => onLibraryShown(true))
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->
       <div
         class="panel-page-body min-h-0 flex-1"
-        :class="tab === 'library' ? 'overflow-hidden p-2' : 'overflow-y-auto p-2'"
+        :class="tab === 'marketplace' ? 'overflow-hidden' : tab === 'library' ? 'overflow-hidden p-2' : 'overflow-y-auto p-2'"
       >
         <LibraryOnCanvasTab v-if="tab === 'on-canvas'" />
         <LibrarySavedTab v-else-if="tab === 'library'" />
-        <LibraryAppsTab v-else-if="tab === 'apps'" />
+        <!-- Mounted only while the panel is on screen: the catalogue's RPCs belong to
+             an open, not to a boot that restores a closed panel's last tab. -->
+        <template v-else-if="tab === 'marketplace'">
+          <LibraryMarketplaceTab v-if="libraryOpenShown" />
+        </template>
         <LibraryGroupsTab v-else-if="tab === 'groups'" />
         <LibraryScreensTab v-else-if="tab === 'screens'" />
         <LibraryWorkspacesTab v-else />

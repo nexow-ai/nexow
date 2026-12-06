@@ -149,20 +149,6 @@
       "deleteDesc": "Dadurch wird „{title}“ dauerhaft aus deiner Bibliothek entfernt. Das kann nicht rückgängig gemacht werden.",
       "savedAs": "„{name}“ gespeichert"
     },
-    "tabApps": "Apps",
-    "apps": {
-      "empty": "Noch keine installierten Apps",
-      "emptyBody": "Wähle bei einem beliebigen Widget „Als App installieren“, um es auf deinen Startbildschirm oder in dein Dock zu legen.",
-      "install": "Auf einem anderen Gerät hinzufügen",
-      "edit": "Name und Icon bearbeiten",
-      "addToCanvas": "Zu diesem Bildschirm hinzufügen",
-      "remove": "App entfernen",
-      "onCanvas": "Auf einem Bildschirm",
-      "offCanvas": "Nicht auf einem Bildschirm",
-      "removeTitle": "Diese App entfernen?",
-      "removeBody": "„{title}“ öffnet sich nicht mehr auf deinen Geräten. Entferne sein Icon selbst von jedem Gerät, denn Nexow kann das nicht für dich tun.",
-      "removeConfirm": "App entfernen"
-    },
     "finder": {
       "title": "Ein Widget finden",
       "description": "Jedes Widget auf jedem Bildschirm. Tippe ein paar Buchstaben seines Namens – Akzente und Großschreibung spielen keine Rolle.",

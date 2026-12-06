@@ -149,20 +149,6 @@
       "deleteDesc": "This permanently removes “{title}” from your library. This can’t be undone.",
       "savedAs": "Saved “{name}”"
     },
-    "tabApps": "Apps",
-    "apps": {
-      "empty": "No installed apps yet",
-      "emptyBody": "Choose “Install as app” on any widget to put it on your home screen or dock.",
-      "install": "Add to another device",
-      "edit": "Edit name and icon",
-      "addToCanvas": "Add to this screen",
-      "remove": "Remove app",
-      "onCanvas": "On a screen",
-      "offCanvas": "Not on a screen",
-      "removeTitle": "Remove this app?",
-      "removeBody": "“{title}” stops opening on your devices. Remove its icon from each device yourself, because Nexow can't do that for you.",
-      "removeConfirm": "Remove app"
-    },
     "finder": {
       "title": "Find a widget",
       "description": "Every widget on every screen. Type a few letters of its name — accents and capitals don't matter.",

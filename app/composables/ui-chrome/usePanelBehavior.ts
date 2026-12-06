@@ -11,7 +11,7 @@
 //
 // Open/close state itself still lives in the individual panel composables
 // (useConnectionsPanel / useWidgetLibrary / useAccount / useCommunity /
-// useMarketplacePanel / useSettings / …); this only coordinates them.
+// useSettings / …); this only coordinates them.
 // Persistence reuses the idioms in usePersistedState.ts and the map-persist
 // pattern in usePanels.ts.
 //
@@ -55,9 +55,6 @@ const DEFAULT_WIDTHS: Record<string, number> = {
   // Community reads as a phone-width timeline of cards and a three-column mosaic;
   // 320 squeezed both (104px tiles, wrapping card headers).
   community: 380,
-  // Marketplace is a card MOSAIC, not a list: at 420 it opens on two columns, which
-  // is the narrowest width where the grid reads as a grid.
-  marketplace: 420,
   settings: 320
 }
 
@@ -75,7 +72,6 @@ export function usePanelBehavior() {
   const { copilotOpen } = useCopilotPanel()
   const { accountOpen } = useAccount()
   const { communityOpen } = useCommunity()
-  const { marketplaceOpen } = useMarketplacePanel()
   const { settingsOpen } = useSettings()
 
   // User-created custom panels: no per-id composables — their open state is one
@@ -90,7 +86,6 @@ export function usePanelBehavior() {
     copilot: copilotOpen,
     account: accountOpen,
     community: communityOpen,
-    marketplace: marketplaceOpen,
     settings: settingsOpen
   }
 

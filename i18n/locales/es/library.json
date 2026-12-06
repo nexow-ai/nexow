@@ -149,20 +149,6 @@
       "deleteDesc": "Esto elimina permanentemente “{title}” de tu biblioteca. No se puede deshacer.",
       "savedAs": "Guardado “{name}”"
     },
-    "tabApps": "Apps",
-    "apps": {
-      "empty": "Todavía no hay apps instaladas",
-      "emptyBody": "Elige «Instalar como app» en cualquier widget para llevarlo a tu pantalla de inicio o al Dock.",
-      "install": "Añadir a otro dispositivo",
-      "edit": "Editar nombre e icono",
-      "addToCanvas": "Añadir a esta pantalla",
-      "remove": "Quitar la app",
-      "onCanvas": "En una pantalla",
-      "offCanvas": "En ninguna pantalla",
-      "removeTitle": "¿Quitar esta app?",
-      "removeBody": "«{title}» dejará de abrirse en tus dispositivos. Borra tú mismo su icono de cada dispositivo, porque Nexow no puede hacerlo por ti.",
-      "removeConfirm": "Quitar la app"
-    },
     "finder": {
       "title": "Buscar un widget",
       "description": "Todos los widgets de todas tus pantallas. Escribe unas letras de su nombre: tildes y mayúsculas no importan.",
