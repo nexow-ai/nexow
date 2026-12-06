@@ -3,7 +3,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, h } from 'vue'
 import TierGate from '~/components/themes/TierGate.vue'
 import TierMark from '~/components/themes/TierMark.vue'
-import { setPremiumTier } from '~/billing/entitlements'
+import { setPremiumTier } from '~/billing/premiumTier'
 
 // The gate is the one component that has to be right about MONEY-adjacent state,
 // so what's pinned here is the behaviour a wrong render would misrepresent:

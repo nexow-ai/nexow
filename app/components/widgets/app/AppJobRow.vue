@@ -3,8 +3,7 @@
 // deployment row (when deployed), and "Run now". The enabled switch is READ-ONLY on
 // purpose — the server pauses and resumes the whole deployment, never one job, so a
 // per-job toggle would promise something that cannot happen.
-import type { AppJobRow } from '~/widgets/apps/api'
-import type { RunJobResponse } from '~/widgets/apps/api'
+import type { AppJobRow, RunJobResponse } from '~/widgets/apps/api'
 
 const props = defineProps<{
   name: string

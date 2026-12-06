@@ -22,6 +22,7 @@ import type { Database, Json } from '~/types/database.types'
 import type { ToolResult, ToolResultImage } from '~/copilot/copilotAgentLoop'
 import type { CopilotToolProgress } from '~/copilot/copilotTypes'
 import { browserCallTimeoutMs, callInputHash, isNonIdempotent } from '~/copilot/appActions'
+import { sleep as defaultSleep } from '#shared/utils/time'
 
 type Db = SupabaseClient<Database>
 
@@ -117,7 +118,7 @@ interface OpenCall {
 
 export function createBrowserCallBroker(db: Db, opts: BrowserCallBrokerOptions): BrowserCallBroker {
   const now = opts.now ?? (() => Date.now())
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const sleep = opts.sleep ?? defaultSleep
   const open = new Map<string, OpenCall>()
   let seq = 0
   let available = true

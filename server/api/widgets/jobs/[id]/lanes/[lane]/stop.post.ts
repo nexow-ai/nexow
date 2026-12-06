@@ -4,13 +4,12 @@
 // widgets:build sweep) polls crew_lane_stops and aborts just this lane, which reports
 // what it wrote and is not re-delegated unless the owner asks.
 
-import { requestUserId } from '../../../../../../utils/requestUser'
+import { requireUserId } from '../../../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../../../utils/supabaseService'
 import { requestLaneStop } from '../../../../../../utils/crewLaneStops'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
+  const userId = await requireUserId(event)
   const id = getRouterParam(event, 'id') ?? ''
   const lane = decodeURIComponent(getRouterParam(event, 'lane') ?? '')
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw createError({ statusCode: 400, statusMessage: 'Bad job id' })

@@ -17,6 +17,8 @@
 //     if the reload did not help, the 404 is the answer, not a loop. Without
 //     sessionStorage there is no memory, so there is no reload either.
 
+import { sleep as wait } from '#shared/utils/time'
+
 /** sessionStorage key holding the last `<path>|<build>` a reload was tried for. */
 export const STALE_BUILD_RELOAD_KEY = 'nexow-stale-build-reload'
 
@@ -66,10 +68,6 @@ export async function fetchLatestBuildId(
   } catch {
     return null
   }
-}
-
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 /** Resolves once `worker` reaches a settled state, or after `ms`. */

@@ -61,7 +61,6 @@ config.global.stubs = {
 // Give each test a clean IndexedDB so persisted widgets/library/connectors from
 // one test never leak into the next.
 beforeEach(() => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(globalThis as any).indexedDB = new IDBFactory()
   clearNotifyThrottle()
 })

@@ -179,10 +179,6 @@ function cap(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n)}…` : s
 }
 
-function str(v: unknown): string | undefined {
-  return typeof v === 'string' ? v : undefined
-}
-
 /**
  * The part of a tool's input worth carrying on the row: paths, URLs, queries and the
  * snippets an edit swapped — never a whole file (write_file's `content` is the module

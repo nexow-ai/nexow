@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.89.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.89.1-dev.1...v0.89.1-dev.2) (2026-12-06)
+
+
+### Features
+
+* **files:** confirm removals and discards with in-app dialogs ([2152bd1](https://github.com/nexow-ai/nexow/commit/2152bd133870a0ff8061bbecd5e5c558ce1ce0ca))
+
+## [0.89.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.89.0...v0.89.1-dev.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **code:** ask for file names and delete confirmation in app dialogs ([1a00def](https://github.com/nexow-ai/nexow/commit/1a00def88eae20c651da2aa116fa599ff77159cc))
+* **components:** point references at components moved to shell/ and collab/ ([182f092](https://github.com/nexow-ai/nexow/commit/182f092a1f0f1a3bc6594d4de999e6e7f45dfe9f))
+* **db:** let a widget post carry a multi-file widget ([0c7d5f8](https://github.com/nexow-ai/nexow/commit/0c7d5f84519bfe2a4a5af8e09f5d899b51e3f902))
+* **security:** one private-host check for every server-side fetch ([683ceab](https://github.com/nexow-ai/nexow/commit/683ceab24b6816bd298075e051f0219b4b564c9c))
+* **security:** refuse signed-out callers before AI and turn routes act ([8eaa930](https://github.com/nexow-ai/nexow/commit/8eaa93013e544c70231d2433f8c3de8aa3f1f46d))
+* **security:** render untrusted markdown without raw HTML ([3cf8efa](https://github.com/nexow-ai/nexow/commit/3cf8efae2f813756e1d550acceb1c19c7bc7d9f6))
+* **security:** require a session on connection proxy and web embed routes ([924440d](https://github.com/nexow-ai/nexow/commit/924440d3c60e4ac2edd9b1fa6f628be1f83bd7e5))
+* **server:** accept the mobile app's Bearer token on web embed routes ([363286d](https://github.com/nexow-ai/nexow/commit/363286d1c577c34f5be71f3b3322f62d634d1d75))
+
 # [0.89.0](https://github.com/nexow-ai/nexow/compare/v0.88.0...v0.89.0) (2026-12-05)
 
 

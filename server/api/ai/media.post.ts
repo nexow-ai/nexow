@@ -6,13 +6,12 @@
 //
 // An image answers `completed` at once; a video answers `pending` with a token to poll.
 
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import { requirePlatformAiKey } from '../../utils/platformAi'
 import { mediaRequest, pollMedia, startMedia } from '../../utils/openrouterMedia'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to use platform AI' })
+  const userId = await requireUserId(event, 'Sign in to use platform AI')
   const key = requirePlatformAiKey(event)
   const body = ((await readBody(event)) ?? {}) as Record<string, unknown>
   if (body.op === 'poll') {

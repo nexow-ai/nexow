@@ -15,6 +15,7 @@ import {
   isPendingBrowserTool,
   type PendingBrowserTool
 } from '~/codegen/replTool'
+import { sleep as defaultSleep } from '#shared/utils/time'
 
 /** The slice of a Supabase client this needs — structural, so tests pass a fake. */
 export interface BrowserToolDb {
@@ -54,7 +55,7 @@ export interface WaitForBrowserToolOptions {
 /** Park `ask` on the job row and wait for the tab's answer. Resolves to the tool-result text. */
 export async function waitForBrowserTool(db: BrowserToolDb, jobId: string, ask: PendingBrowserTool, opts: WaitForBrowserToolOptions = {}): Promise<string> {
   const now = opts.now ?? (() => Date.now())
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const sleep = opts.sleep ?? defaultSleep
   const pollMs = opts.pollMs ?? BROWSER_TOOL_POLL_MS
   const deadline = now() + (opts.timeoutMs ?? BROWSER_TOOL_TIMEOUT_MS)
   try {

@@ -16,6 +16,10 @@ vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => cfgState.runtimeConfig
 }))
 
+const auth = vi.hoisted(() => ({ userId: 'user-1' as string | null }))
+vi.mock('~~/server/utils/requestUser', async () =>
+  (await import('./requestUserMock')).withRequireUserId({ requestUserId: async () => auth.userId }))
+
 // Billing gate pulls in #supabase/server; stub it so node tests stay offline.
 vi.mock('~~/server/utils/billing/credits', () => ({
   estimateTokens: (chars: number) => Math.ceil(Math.max(0, chars) / 3.5),

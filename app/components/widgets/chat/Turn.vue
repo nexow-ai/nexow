@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { inject } from 'vue'
 import { WIDGET_FILE_OPENER, attachmentIconFor } from '~/files/opener'
 // One turn of the transcript. A user turn is a "> prompt" line; an assistant turn is
 // its timeline (thinking, todo, tool rows, task cards, prose) followed by the version
 // chip, the meta row (duration · tokens · went well · report) and quick replies. The
 // pending turn renders the LIVE timeline the generation store is filling in.
-import { computed, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import type { WidgetChatMessage, WidgetVersion } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import type { WidgetTurnEvent } from '~/codegen/turnEvents'

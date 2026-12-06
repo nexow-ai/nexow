@@ -6,7 +6,7 @@
 // to the same owner. See server/utils/widgetGlance.ts for the rules.
 
 import { createError, readBody } from 'h3'
-import { requestUserId } from '~~/server/utils/requestUser'
+import { requireUserId } from '~~/server/utils/requestUser'
 import { serviceRoleClient } from '~~/server/utils/supabaseService'
 import { assertSafeWidgetId } from '~~/server/utils/widgetEmbed'
 import { writeWidgetGlance } from '~~/server/utils/widgetGlance'
@@ -18,9 +18,7 @@ const RATE_WINDOW_MS = 60_000
 const rateStore = new Map<string, RateLimitState>()
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to publish a glance' })
-
+  const userId = await requireUserId(event, 'Sign in to publish a glance')
   const now = Date.now()
   if (rateStore.size > 5000) pruneRateLimit(rateStore, now)
   const rl = hitRateLimit(rateStore, userId, RATE_LIMIT, RATE_WINDOW_MS, now)

@@ -22,13 +22,12 @@ import { sponsorshipAvailable } from '../../../utils/dao/votes'
 import { readEventEnv } from '../../../utils/runtimeEnv'
 import { vetoWindowOpen } from '../../../../app/dao/states'
 import type { DaoBuiltVote } from '../../../../app/dao/types'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event): Promise<DaoBuiltVote> => {
   const { db, settings, userId } = await daoRoute(event)
   const body = (await readBody<{ proposalId?: unknown; choice?: unknown }>(event)) ?? {}
-  const proposalId = typeof body.proposalId === 'string' && UUID_RE.test(body.proposalId) ? body.proposalId : ''
+  const proposalId = typeof body.proposalId === 'string' && isUuid(body.proposalId) ? body.proposalId : ''
   const choice = body.choice
   if (!proposalId || (choice !== 'approve' && choice !== 'deny' && choice !== 'veto')) daoError(400, 'invalid')
 

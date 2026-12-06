@@ -169,7 +169,7 @@ vi.mock('~~/server/utils/supabaseService', () => {
   }
 })
 
-vi.mock('~~/server/utils/requestUser', () => ({ requestUserId: vi.fn() }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({ requestUserId: vi.fn() }))
 
 const cfg = vi.hoisted(() => ({ configured: true }))
 

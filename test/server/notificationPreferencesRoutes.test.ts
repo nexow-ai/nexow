@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
   writes: [] as Record<string, unknown>[],
   reads: [] as string[]
 }))
-vi.mock('~~/server/utils/requestUser', () => ({
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({
   requestUserId: async () => state.user,
   requestClient: async () => ({ from: (table: string) => {
     expect(table).toBe('user_notification_preferences')

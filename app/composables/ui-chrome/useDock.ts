@@ -1,6 +1,6 @@
 // The bottom dock — the glassy, draggable quick-action pill (Copilot /
 // Notifications / Messages) that replaced the fixed bottom-right button
-// cluster. This composable owns geometry + configuration; ui/Dock.vue renders
+// cluster. This composable owns geometry + configuration; shell/Dock.vue renders
 // the pill, forwards the pointer events and hosts the right-click customize
 // menu.
 //

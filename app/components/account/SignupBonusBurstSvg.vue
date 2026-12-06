@@ -2,7 +2,7 @@
 // Decorative celebration SVG for the post-onboarding 100k-credits modal.
 // Coins + gift burst with orbiting sparks; quiet when celebrating is false
 // (detail reuse) or the user prefers reduced motion.
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   celebrating?: boolean
 }>(), {
   celebrating: true

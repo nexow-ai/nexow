@@ -1,5 +1,5 @@
 import { createError, getRouterParam, type H3Event } from 'h3'
-import { requestClient, requestUserId } from './requestUser'
+import { requestClient, requireUserId } from './requestUser'
 import { dataRpc, type DataSessionInfo } from '~/widgets/dataCollab/contracts'
 
 export function mobileDataSessionId(event: H3Event): string {
@@ -9,8 +9,7 @@ export function mobileDataSessionId(event: H3Event): string {
 }
 
 export async function mobileDataClient(event: H3Event) {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to open shared widgets' })
+  const userId = await requireUserId(event, 'Sign in to open shared widgets')
   return { userId, client: await requestClient(event) }
 }
 

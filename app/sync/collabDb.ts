@@ -26,17 +26,15 @@ import type {
   WidgetStateRecord,
   WidgetThumbnail,
   WidgetVersion,
-  AddVersionInput,
-  AddVersionProvenance
+  AddVersionInput
 } from '~/widgets/db'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
 import { cloneVersionsForCopy } from '~/widgets/commit'
 import { titledMeta, withKeptTitle } from '~/widgets/db/meta'
-import type { TokenUsage } from '~/codegen/usage'
 import { MAX_DRAFT_CHARS, newId, pruneVersions } from '~/widgets/db/prune'
 import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
-import { hashWidgetCode, hashWidgetFiles } from '~/widgets/db/codeHash'
+import { hashWidgetFiles } from '~/widgets/db/codeHash'
 import { commitFields, versionFiles } from '~/widgets/files'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import { widgetChildId } from '~/sync/docTypes'

@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref, type Ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import MessagesPopup from '~/components/ui/MessagesPopup.vue'
+import MessagesPopup from '~/components/shell/MessagesPopup.vue'
 
 interface PopupState {
   open: Ref<boolean>

@@ -11,6 +11,7 @@ import { closeAiTextStream, failAiTextStream } from '../../utils/aiStreamFrames'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
 import { platformAiKey, platformClient } from '../../utils/platformAi'
 import { resolveNexowModel } from '~/ai/models'
+import { requireUserId } from '../../utils/requestUser'
 
 interface Endpoint {
   code?: string
@@ -28,7 +29,8 @@ interface GenerateBody {
 }
 
 export default defineEventHandler(async (event) => {
-  const config = useRuntimeConfig(event)
+  // Strangers are refused before their input is read; the credit gate below checks again (memoized).
+  await requireUserId(event, 'Sign in to use platform AI')
   const apiKey = platformAiKey(event)
   if (!apiKey) {
     throw createError({

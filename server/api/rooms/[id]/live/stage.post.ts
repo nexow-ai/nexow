@@ -3,13 +3,13 @@
 // participant's publishing connection so it stops at once (their client rejoins as a viewer).
 // See 0211's chat_room_live_stage.
 
-import { requestClient, requestUserId } from '../../../../utils/requestUser'
+import { requestClient, requireUserId } from '../../../../utils/requestUser'
 import { liveKitConfig, liveKitRoomName, removeLiveKitParticipant } from '../../../../utils/livekit'
-import { isUuid, liveRpcError, readJsonBody, roomIdParam } from '../../../../utils/roomLive'
+import { liveRpcError, readJsonBody, roomIdParam } from '../../../../utils/roomLive'
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'not_signed_in' })
+  const userId = await requireUserId(event, 'not_signed_in')
   const roomId = roomIdParam(event)
   const body = await readJsonBody(event)
   if (!isUuid(body.sessionId)) throw createError({ statusCode: 400, statusMessage: 'invalid_session' })

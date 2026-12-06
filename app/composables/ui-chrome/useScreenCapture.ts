@@ -75,8 +75,8 @@ export function normalizeCropRegion(
   region: CaptureCropRegion,
   minSize = 8
 ): CaptureCropRegion | null {
-  let x = Math.round(Math.max(0, region.x))
-  let y = Math.round(Math.max(0, region.y))
+  const x = Math.round(Math.max(0, region.x))
+  const y = Math.round(Math.max(0, region.y))
   let width = Math.round(Math.max(0, region.width))
   let height = Math.round(Math.max(0, region.height))
   if (x + width > imgW) width = imgW - x

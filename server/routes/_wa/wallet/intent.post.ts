@@ -18,8 +18,7 @@ import { orderMemo } from '~/marketplace/usdc'
 import { appTable } from '../../../utils/widgetApps/deployments'
 import { INTENT_MAX_USDC, USDC_BASE, type PaymentInsert } from '../../../utils/widgetApps/payments'
 import { WaRefusal, defineWaRoute } from '../../../utils/widgetApps/waAuth'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(defineWaRoute('wallet/intent', async ({ body, deployment, manifest, payload, supabase }) => {
   const intent = body.intent && typeof body.intent === 'object' && !Array.isArray(body.intent) ? (body.intent as Record<string, unknown>) : {}
@@ -36,7 +35,7 @@ export default defineEventHandler(defineWaRoute('wallet/intent', async ({ body, 
 
   let payerId: string | null = payload.c
   if (intent.payerId !== undefined && intent.payerId !== null) {
-    if (typeof intent.payerId !== 'string' || !UUID_RE.test(intent.payerId)) throw new WaRefusal(200, 'payerId must be a user uuid', 'badRequest')
+    if (typeof intent.payerId !== 'string' || !isUuid(intent.payerId)) throw new WaRefusal(200, 'payerId must be a user uuid', 'badRequest')
     payerId = intent.payerId
   }
 

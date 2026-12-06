@@ -220,7 +220,7 @@ describe('the vault, which is deliberately only half open', () => {
     // server/api/mobile/widgets/[id]/connections.get.ts.)
     const source = await readFile(new URL('../../server/api/vault/list.get.ts', import.meta.url), 'utf8')
     expect(source).toContain('serverSupabaseUser')
-    expect(source).not.toContain('requestUserId')
+    expect(source).not.toMatch(/\brequ(?:est|ire)UserId\b/)
   })
 
   it('opens the writing routes to the phone', async () => {
@@ -229,7 +229,7 @@ describe('the vault, which is deliberately only half open', () => {
     // the platform-AI routes do — cookie or Bearer, a forged token refused.
     for (const route of ['set.post', 'delete.post']) {
       const source = await readFile(new URL(`../../server/api/vault/${route}.ts`, import.meta.url), 'utf8')
-      expect(source).toContain('requestUserId')
+      expect(source).toMatch(/\brequ(?:est|ire)UserId\(/)
       expect(source).not.toContain('serverSupabaseUser')
     }
   })
@@ -239,7 +239,7 @@ describe('the vault, which is deliberately only half open', () => {
     // secrets, never what they are — which is how a client learns that a
     // connection with `hasCredentials: true` still will not work here.
     const source = await readFile(new URL('../../server/api/vault/health.get.ts', import.meta.url), 'utf8')
-    expect(source).toContain('requestUserId')
+    expect(source).toMatch(/\brequ(?:est|ire)UserId\(/)
     expect(source).not.toContain('serverSupabaseUser')
   })
 })

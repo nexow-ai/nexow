@@ -3,17 +3,12 @@
 // turned into HTTP statuses the client maps to i18n.
 
 import { createError, getRouterParam, readRawBody, type H3Event } from 'h3'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { isUuid } from '#shared/utils/uuid'
 
 export function roomIdParam(event: H3Event): string {
   const id = String(getRouterParam(event, 'id') ?? '').trim().toLowerCase()
-  if (!UUID_RE.test(id)) throw createError({ statusCode: 404, statusMessage: 'room_not_found' })
+  if (!isUuid(id)) throw createError({ statusCode: 404, statusMessage: 'room_not_found' })
   return id
-}
-
-export function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID_RE.test(value)
 }
 
 /** A JSON body, whether it came as application/json or as a beacon's plain text. */

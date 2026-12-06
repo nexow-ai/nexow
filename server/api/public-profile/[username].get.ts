@@ -37,8 +37,6 @@ function sharedScreenBoxes(payload: unknown): { boxes: AssetBox[]; widgetCount: 
   }
 }
 
-type PublicProfile = Database['public']['Tables']['profiles']['Row']
-type FeedPost = Database['public']['Tables']['profile_posts']['Row']
 type FeedMedia = Database['public']['Tables']['profile_post_media']['Row']
 type BoardItemRow = Database['public']['Tables']['profile_board_items']['Row']
 

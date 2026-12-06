@@ -1,12 +1,12 @@
 // The phone's inbox, newest first. A read through RLS.
 
-import { requestClient } from '../../../utils/requestUser'
-import { requirePhoneUser, uuidParam } from '../../../utils/phones/routes'
+import { requestClient, requireUserId } from '../../../utils/requestUser'
+import { uuidParam } from '../../../utils/phones/routes'
 
 const MAX_LIMIT = 100
 
 export default defineEventHandler(async (event) => {
-  await requirePhoneUser(event)
+  await requireUserId(event, 'Sign in to use phones')
   const id = uuidParam(event, 'id')
   const query = getQuery(event)
   const limit = Math.max(1, Math.min(MAX_LIMIT, Number(query.limit) || 50))

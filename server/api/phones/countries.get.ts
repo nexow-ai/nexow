@@ -6,11 +6,12 @@
 // `numbersAvailable: false` — the form then offers the Android device only.
 
 import { requirePhonesConfig } from '../../utils/phones/config'
-import { phoneCountryOffers, requirePhoneUser } from '../../utils/phones/routes'
+import { phoneCountryOffers } from '../../utils/phones/routes'
 import { twilioClient } from '../../utils/phones/twilio'
+import { requireUserId } from '../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  await requirePhoneUser(event)
+  await requireUserId(event, 'Sign in to use phones')
   const config = requirePhonesConfig(event)
   setResponseHeader(event, 'cache-control', 'no-store')
   return phoneCountryOffers(config, config.twilio ? twilioClient(config.twilio) : null)

@@ -10,7 +10,7 @@
 // vault feature as a whole is unavailable, and a delete that "works" while set /
 // list 503 would be confusing). Deleting a name that has no row is a no-op.
 
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { cloudSecretsConfigured } from '../../utils/secretBox'
 import { FIELD_CAPS, isVaultSecretName } from '../../utils/requestGuards'
@@ -22,9 +22,7 @@ interface DeleteBody {
 export default defineEventHandler(async (event) => {
   // Cookie (web) or Bearer (the mobile app saving a key from the phone) —
   // both resolve to the same owner, and a bad Bearer is refused outright.
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to delete secrets' })
-
+  const userId = await requireUserId(event, 'Sign in to delete secrets')
   if (!cloudSecretsConfigured(event)) {
     throw createError({ statusCode: 503, statusMessage: 'The secrets vault is not available on this deployment' })
   }

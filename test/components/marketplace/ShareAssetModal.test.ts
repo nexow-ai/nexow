@@ -649,3 +649,41 @@ describe('MarketplaceShareAssetModal · how people find it', () => {
     expect(detailsSlot()?.hasAttribute('inert')).toBe(false)
   })
 })
+
+// The review step lists the irreversible facts of what is about to be published.
+describe('MarketplaceShareAssetModal · the review step', () => {
+  const wallet = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+
+  it('says a free screen is listed, free, permanent and announced to the feed', async () => {
+    const wrapper = await mount()
+    click('Review')
+    await settle(wrapper)
+    const text = bodyText()
+    expect(text).toContain('It goes live in the Marketplace')
+    expect(text).toContain('It is free')
+    expect(text).toContain('Published versions are permanent')
+    expect(text).toContain('A post announcing it goes to the community feed')
+    expect(text).not.toContain('no escrow')
+    expect(text).not.toContain('credited as a remake')
+  })
+
+  it('states a sale: what travels, the price and wallet, and that there is no escrow', async () => {
+    const wrapper = await mount({ kind: 'widget', title: 'BTC chart', widgetCount: 1, versionCount: 3, chatCount: 2, savedWallet: wallet })
+    click('20')
+    await settle(wrapper)
+    click('Review')
+    await settle(wrapper)
+    const text = bodyText()
+    expect(text).toContain('Only the active version’s code travels.')
+    expect(text).toMatch(/Buyers pay 20(\.00)? USDC straight to your wallet \(EPjF/)
+    expect(text).toContain('no escrow')
+    expect(text).not.toContain('community feed')
+  })
+
+  it('credits the creator of the work it remakes', async () => {
+    const wrapper = await mount({ origin: origin({ authorId: 'u2', authorUsername: 'bob', originAuthorUsername: 'carol' }), originIsMine: false })
+    click('Review')
+    await settle(wrapper)
+    expect(bodyText()).toContain('credited as a remake of @carol’s work')
+  })
+})

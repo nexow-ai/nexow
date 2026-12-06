@@ -8,6 +8,8 @@
 // of exactly 6 MB (the last one shorter), a Bearer access token, the project's key as
 // `apikey`, and the direct storage hostname for large files.
 
+import { sleep as defaultSleep } from '#shared/utils/time'
+
 export const TUS_CHUNK_BYTES = 6 * 1024 * 1024
 const DEFAULT_RETRY_DELAYS = [0, 3000, 5000, 10_000, 20_000]
 
@@ -64,7 +66,7 @@ function retryable(status: number): boolean {
 /** Upload `input.file`; resolves once Storage holds all of it. */
 export async function uploadResumable(input: ResumableUploadInput): Promise<void> {
   const doFetch = input.fetchImpl ?? fetch
-  const sleep = input.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const sleep = input.sleep ?? defaultSleep
   const delays = input.retryDelays ?? DEFAULT_RETRY_DELAYS
   const endpoint = tusEndpoint(input.supabaseUrl)
   const auth: Record<string, string> = {

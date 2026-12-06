@@ -10,6 +10,7 @@ import { creditPack, packCredits } from '~/billing/plans'
 import { useCreditMargin } from '~/composables/account/useCreditMargin'
 import { formatTokens } from '~/codegen/usage'
 import { notify } from '~/utils/notify'
+import { sleep } from '#shared/utils/time'
 
 const { t, locale } = useI18n({ useScope: 'global' })
 const route = useRoute()
@@ -29,10 +30,6 @@ const planMeta = computed(() => plans.value.find((p) => p.key === credits.plan.v
 const creditsAddedLabel = computed(() =>
   creditsAdded.value.toLocaleString(locale.value)
 )
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 async function fulfillCreditPurchase(sessionId: string): Promise<number> {
   const deadline = Date.now() + 20_000

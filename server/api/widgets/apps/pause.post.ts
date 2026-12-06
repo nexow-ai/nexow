@@ -7,13 +7,14 @@
 
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { appStringField, readAppBody, requireAppUser, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
+import { appStringField, readAppBody, requireOwnDeployment } from '../../../utils/widgetApps/appRoutes'
 import { appTable, forgetDeployment, type DeploymentRow, type JobRow } from '../../../utils/widgetApps/deployments'
 import { JOB_APPROVAL_PAUSE } from '../../../utils/widgetApps/holds'
 import { logDeploymentLifecycle } from '../../../utils/widgetActivity'
+import { requireUserId } from '../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'pause an app')
+  const userId = await requireUserId(event, 'Sign in to pause an app')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   if (typeof body.paused !== 'boolean') throw createError({ statusCode: 400, statusMessage: 'paused must be a boolean' })

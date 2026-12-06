@@ -8,7 +8,7 @@ import { createError, defineEventHandler } from 'h3'
 
 const state = vi.hoisted(() => ({ userId: null as string | null, body: null as unknown, rows: [] as unknown[] }))
 
-vi.mock('~~/server/utils/requestUser', () => ({ requestUserId: vi.fn(async () => state.userId) }))
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({ requestUserId: vi.fn(async () => state.userId) }))
 vi.mock('~~/server/utils/widgetActivity', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('~~/server/utils/widgetActivity')
   return { ...actual, logWidgetActivity: vi.fn((rows: unknown[]) => { state.rows.push(...rows) }) }

@@ -12,7 +12,7 @@
 //   - Amounts are expressed in LOTS of 1K base units. We map the contract's signed
 //     `units` to/from thousands (amountK), so units=10000 means 10K (amount=10).
 
-import type { AccountSummary, Candle, DataParams, OrderResult, Position } from '~/connections/contract'
+import type { AccountSummary, Candle, DataParams, Position } from '~/connections/contract'
 import type { ConnectionAccount } from '~/connections/connectionTypes'
 import { num, numOr } from '~/utils/num'
 import { toCandle } from '~/connections/candles'

@@ -6,7 +6,7 @@
 // otherwise — so this route deliberately goes all the way out to the push
 // service rather than faking a local notification.
 
-import { requestUserId } from '../../utils/requestUser'
+import { requireUserId } from '../../utils/requestUser'
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { readVapidKeys } from '../../utils/webPush'
 import { readFcmCredentials } from '../../utils/fcmPush'
@@ -14,9 +14,7 @@ import { pushToSubscriptions } from '../../utils/pushSender'
 import { buildPushPayload } from '~/native/pushContract'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in first' })
-
+  const userId = await requireUserId(event)
   // Either transport is enough to have something to test: a deployment may
   // push to phones and not browsers, or the reverse.
   const transports = { vapid: readVapidKeys(event), fcm: readFcmCredentials(event) }

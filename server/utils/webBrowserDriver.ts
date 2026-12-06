@@ -41,6 +41,7 @@ import {
   type RemoteBrowserConfig,
   type WebDriverHandle
 } from './webEmbeds'
+import { sleep } from '#shared/utils/time'
 
 export const DRIVE_OPS = ['status', 'navigate', 'back', 'forward', 'reload', 'read', 'click', 'type', 'scroll', 'screenshot'] as const
 export type DriveOp = (typeof DRIVE_OPS)[number]
@@ -301,7 +302,6 @@ async function execute<T>(wd: WebDriverHandle, script: string, args: unknown[]):
   return (data as { value?: T } | null)?.value as T
 }
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 function capText(s: unknown, max: number): string {
   return typeof s === 'string' ? s.slice(0, max) : ''

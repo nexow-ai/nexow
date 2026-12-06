@@ -57,7 +57,6 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
   const connected = ref(false)
 
   let channel: ReturnType<typeof supabase.channel> | null = null
-  let currentProfileId: string | null = null
   let cursorTimer: ReturnType<typeof setTimeout> | null = null
   let pendingCursor: { x: number; y: number } | null = null
   let cursorCleanupTimer: ReturnType<typeof setInterval> | null = null
@@ -123,7 +122,6 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
     connected.value = false
     presenceUsers.value = []
     remoteCursors.value = new Map()
-    currentProfileId = null
   }
 
   function trackPresence() {
@@ -141,7 +139,6 @@ export function useProfileLiveRoom(profileId: MaybeRefOrGetter<string | null>) {
   function start(id: string) {
     if (!import.meta.client) return
     stop()
-    currentProfileId = id
 
     // self: false — sendReaction/sendSticker already pushFloating locally for
     // instant feedback; echoing the broadcast to the sender doubles every emoji.

@@ -63,6 +63,7 @@ export default defineVitestConfig({
       '@': app,
       '~~': root,
       '@@': root,
+      '#shared': join(root, 'shared'),
       '@vue/test-utils': vueTestUtils,
       '#supabase/server': supabaseServer,
       '#nexow-widget-apps-prelude': widgetAppsPrelude,
@@ -146,12 +147,15 @@ export default defineVitestConfig({
        * Raise it after a clean `bun run test:coverage`: take the reported totals,
        * round DOWN a couple of points, and commit that. Never lower it to make a red
        * build pass — that is the one move that turns a ratchet back into a suggestion.
+       *
+       * Last raised 2026-12-06 from CI's merged report on #382 (the full suite):
+       * 68.91 / 61.65 / 66.41 / 72.00.
        */
       thresholds: {
-        statements: 65,
-        branches: 56,
-        functions: 60,
-        lines: 67,
+        statements: 66,
+        branches: 59,
+        functions: 64,
+        lines: 70,
         /**
          * Per-area ratchets for the surfaces where a regression costs the most —
          * money, the widget sandbox, and the host side of the widget bridge.

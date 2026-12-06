@@ -8,12 +8,12 @@
 
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import { requestClient } from '../../../utils/requestUser'
-import { appStringField, appTargetField, readAppBody, requireAppUser, resolveAppDeployment } from '../../../utils/widgetApps/appRoutes'
+import { requestClient, requireUserId } from '../../../utils/requestUser'
+import { appStringField, appTargetField, readAppBody, resolveAppDeployment } from '../../../utils/widgetApps/appRoutes'
 import { appRpc } from '../../../utils/widgetApps/deployments'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'join this app')
+  const userId = await requireUserId(event, 'Sign in to join this app')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const target = appTargetField(body)

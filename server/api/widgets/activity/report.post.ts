@@ -10,7 +10,7 @@
 // Everything is validated and clipped; at most 200 events per call; the guard scope
 // 'widgetActivity' bounds the rate. Privacy mode never reports (the client checks).
 
-import { requestUserId } from '../../../utils/requestUser'
+import { requireUserId } from '../../../utils/requestUser'
 import { activityWidgetIdOf, logWidgetActivity, type WidgetActivityInput } from '../../../utils/widgetActivity'
 
 const MAX_EVENTS = 200
@@ -74,8 +74,7 @@ export function networkActivityFor(userId: string, e: ReportedEvent, now = Date.
 }
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to report widget activity' })
+  const userId = await requireUserId(event, 'Sign in to report widget activity')
   const body = await readBody<{ events?: unknown }>(event).catch(() => null)
   const events = Array.isArray(body?.events) ? (body!.events as ReportedEvent[]).slice(0, MAX_EVENTS) : []
   const now = Date.now()

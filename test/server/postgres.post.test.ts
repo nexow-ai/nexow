@@ -55,7 +55,7 @@ beforeEach(() => {
 
 const fakeEvent = () => ({}) as unknown
 const validBody = (over: Record<string, unknown> = {}) => ({
-  host: 'localhost',
+  host: 'db.example.com',
   port: '5432',
   database: 'mydb',
   user: 'reader',
@@ -115,6 +115,14 @@ describe('POST /api/connections/postgres', () => {
       await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400 })
     }
     expect(ClientMock).not.toHaveBeenCalled()
+    expect(connectMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses a private or local host before connecting (our own network in production)', async () => {
+    for (const host of [{ host: 'localhost' }, { host: '127.0.0.1' }, { host: '10.0.0.5' }, { host: '169.254.169.254' }, { host: '/var/run/postgresql' }]) {
+      bodyToReturn = validBody(host)
+      await expect(handler(fakeEvent())).rejects.toMatchObject({ statusCode: 400, statusMessage: expect.stringContaining('not reachable') })
+    }
     expect(connectMock).not.toHaveBeenCalled()
   })
 

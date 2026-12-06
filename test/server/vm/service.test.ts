@@ -21,7 +21,7 @@ vi.mock('../../../server/utils/widgetActivity', () => ({
 ;(globalThis as unknown as { useRuntimeConfig: unknown }).useRuntimeConfig = () => ({ public: {} })
 
 const {
-  launchVm, meterRunningVm, suspendVm, resumeVm, removeVm, getOwnedVm, listVms
+  launchVm, meterRunningVm, suspendVm, resumeVm, removeVm, removeVmByKey, getOwnedVm, listVms, vmConsole, setSuspendMode
 } = await import('../../../server/utils/vm/service')
 const { stubProvider } = await import('../../../server/utils/vm/providers/stub')
 
@@ -198,5 +198,20 @@ describe('VM service state machine', () => {
   it('enforces ownership', async () => {
     const vm = await launchVm(deps as never, { userId: 'u1', vmKey: 'k1', os: 'ubuntu', size: 'small', suspendMode: 'hibernate' })
     await expect(getOwnedVm(deps as never, 'someone-else', vm.id)).rejects.toThrow()
+    const before = JSON.stringify(db._vms)
+    for (const [name, run] of Object.entries({
+      vmConsole: () => vmConsole(deps as never, 'someone-else', vm.id),
+      setSuspendMode: () => setSuspendMode(deps as never, 'someone-else', vm.id, 'keep_alive'),
+      suspendVm: () => suspendVm(deps as never, 'someone-else', vm.id),
+      resumeVm: () => resumeVm(deps as never, 'someone-else', vm.id),
+      removeVm: () => removeVm(deps as never, 'someone-else', vm.id)
+    })) {
+      await expect(run(), name).rejects.toThrow()
+    }
+    expect(await removeVmByKey(deps as never, 'someone-else', 'k1')).toBeNull()
+    expect(await listVms(deps as never, 'someone-else')).toEqual([])
+    // Nothing about the owner's PC moved, and its machine still exists.
+    expect(JSON.stringify(db._vms)).toBe(before)
+    expect(stub.machines.size).toBe(1)
   })
 })

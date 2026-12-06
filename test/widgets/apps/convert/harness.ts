@@ -61,7 +61,6 @@ export function loadBackend(code: string): LoadedBackend {
     .replace(/^import\s*\{[^}]*\}\s*from\s*'@nexow\/processors'\s*;?\s*$/m, '')
     .replace(/^export\s+default\s+/m, 'return ')
   expect(stripped).not.toMatch(/^\s*(import|export)\b/m)
-  // eslint-disable-next-line no-new-func
   const factory = new Function('PROCESSORS', 'runProcessor', stripped)
   const mod = factory(PROCESSORS, runProcessor) as LoadedBackend
   expect(mod && typeof mod).toBe('object')

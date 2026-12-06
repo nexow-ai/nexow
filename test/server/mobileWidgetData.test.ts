@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createError, defineEventHandler } from 'h3'
 const state=vi.hoisted(()=>({user:'alice' as string|null,body:{} as Record<string,unknown>,rpc:vi.fn()}))
-vi.mock('~~/server/utils/requestUser',()=>({requestUserId:async()=>state.user,requestClient:async()=>({rpc:state.rpc})}))
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({requestUserId:async()=>state.user,requestClient:async()=>({rpc:state.rpc})}))
 import { mobileDataClient, mobileDataRpc, readMobileDataEmbed } from '~~/server/utils/mobileWidgetData'
 const id='10000000-0000-4000-8000-000000000001'
 const event=()=>({context:{params:{id}}}) as never

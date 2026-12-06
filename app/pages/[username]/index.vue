@@ -334,7 +334,7 @@ useHead(() => ({
     </ShellFrame>
 
     <AccountProfileLiveReactions :events="floatingEvents" />
-    <UiLiveCursors :cursors="liveCursors" />
+    <CollabLiveCursors :cursors="liveCursors" />
     <AccountProfileLiveBar
       :viewer-count="viewerCount"
       @reaction="onLiveReaction"

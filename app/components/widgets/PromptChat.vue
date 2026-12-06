@@ -7,7 +7,7 @@
 // when a build shows the running widget.
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import type { ContextMenuItem } from '@nuxt/ui'
-import type { WidgetChatMessage } from '~/widgets/db'
+import type { WidgetChatMessage, WidgetLogEntry } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import { formatTokens } from '~/codegen/usage'
 import { CONTEXT_COMPACT_OFFER } from '~/codegen/aiContext'
@@ -39,7 +39,6 @@ import '~/assets/css/widget-chat.css'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { answerBrowserTool, noteWidgetConsoleLog, registerWidgetConsole, unregisterWidgetConsole } from '~/composables/widgets/useWidgetConsole'
 import type { WidgetEvalResult } from '~/composables/widgets/useWidgetBridge'
-import type { WidgetLogEntry } from '~/widgets/db'
 
 const props = withDefaults(
   defineProps<{

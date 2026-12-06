@@ -30,8 +30,6 @@ import {
   skipIfTransientServerError
 } from './liveHelpers'
 
-const nowSec = () => Math.floor(Date.now() / 1000)
-
 describe.runIf(LIVE)('live: open-data services (keyless — data + CORS capability)', () => {
   it('open-meteo: current forecast returns a finite temperature (CORS *)', NET, async () => {
     const url = 'https://api.open-meteo.com/v1/forecast?latitude=52.52&longitude=13.41&current=temperature_2m'

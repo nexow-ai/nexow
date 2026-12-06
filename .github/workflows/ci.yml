@@ -148,6 +148,11 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      # Correctness rules only (eslint.config.mjs). Errors fail; existing warnings are
+      # capped by the --max-warnings ratchet in the `lint` script.
+      - name: Lint
+        run: bun run lint
+
   # The production build + first-visit payload budget on PRs into `stg` (and
   # `main`). It runs on the paid 4-core runner, so it no longer runs on every
   # feature PR into `dev`: a build or budget break there shows up at the dev

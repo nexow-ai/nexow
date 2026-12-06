@@ -15,6 +15,7 @@
 import type { ToolDef, ToolResult } from './copilotAgentLoop'
 import { resolveWidget, strArg, untrusted, type AppTree } from './appActions'
 import type { AppConfirmRequest } from './copilotAppTools'
+import { sleep as defaultWait } from '#shared/utils/time'
 
 export const WEB_OPS = ['open', 'navigate', 'back', 'forward', 'reload', 'read', 'click', 'type', 'scroll', 'screenshot', 'status'] as const
 export type WebOp = (typeof WEB_OPS)[number]
@@ -97,7 +98,6 @@ export function webToolDef(): ToolDef {
 
 // ───────────────────────────── helpers ──────────────────────────────
 
-const defaultWait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 function httpsUrl(raw: string | undefined, what: string): string {
   if (!raw) throw new Error(`${what} needs a url.`)

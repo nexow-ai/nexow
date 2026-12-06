@@ -40,19 +40,6 @@ function item(over: Partial<CommunityFeedItem> = {}): CommunityFeedItem {
   } as CommunityFeedItem
 }
 
-const imageMedia = [{
-  id: 'm1',
-  post_id: 'p1',
-  profile_id: 'a',
-  url: 'https://example.test/a.jpg',
-  storage_path: 'x',
-  media_type: 'image' as const,
-  position: 0,
-  created_at: '2026-07-01T00:00:00Z'
-}]
-
-const videoMedia = [{ ...imageMedia[0]!, id: 'm2', media_type: 'video' as const, url: 'https://example.test/a.mp4' }]
-
 function widget(id: string, category?: string): CommunityFeedItem {
   return item({
     id,

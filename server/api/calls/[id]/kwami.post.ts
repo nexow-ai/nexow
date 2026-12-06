@@ -5,7 +5,7 @@
 // agent over the data channel. Both are best-effort; the call row is the source of truth and
 // the agent also reads it.
 
-import { requestClient, requestUserId } from '../../../utils/requestUser'
+import { requestClient, requireUserId } from '../../../utils/requestUser'
 import { dispatchLiveKitAgent, liveKitCallName, liveKitConfig, sendLiveKitData } from '../../../utils/livekit'
 import { readEventEnv } from '../../../utils/runtimeEnv'
 import { callIdParam, callRpcError, KWAMI_AGENT_DEFAULT, KWAMI_DATA_TOPIC } from '../../../utils/calls'
@@ -14,8 +14,7 @@ import { readJsonBody } from '../../../utils/roomLive'
 export default defineEventHandler(async (event) => {
   const cfg = liveKitConfig(event)
   if (!cfg) throw createError({ statusCode: 503, statusMessage: 'calls_unavailable' })
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'not_signed_in' })
+  const userId = await requireUserId(event, 'not_signed_in')
   const callId = callIdParam(event)
   const body = await readJsonBody(event)
   const mode = typeof body.mode === 'string' ? body.mode : ''

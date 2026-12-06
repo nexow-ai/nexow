@@ -1,3 +1,8 @@
+import { isPrivateHost } from './net/privateHost'
+import { detectFrameBlockFromResponse, hasFramePolicySignal } from './framePolicy'
+
+export { detectFrameBlock } from './framePolicy'
+
 export type WebEmbedBlockReason = 'frame-ancestors' | 'x-frame-options' | 'fetch-error'
 
 export interface WebEmbedBlock {
@@ -130,104 +135,12 @@ function safeError(message: string): Error {
   return err
 }
 
-function ipv4Parts(hostname: string): number[] | null {
-  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) return null
-  const parts = hostname.split('.').map((part) => Number(part))
-  return parts.every((part) => Number.isInteger(part) && part >= 0 && part <= 255) ? parts : null
-}
-
-function isPrivateIpv4(hostname: string): boolean {
-  const parts = ipv4Parts(hostname)
-  if (!parts) return false
-  const a = parts[0]!
-  const b = parts[1]!
-  return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 100 && b >= 64 && b <= 127)
-  )
-}
-
-/**
- * Expand an IPv6 literal (brackets already stripped) to its eight hextets, or
- * null if it isn't one. A trailing dotted-quad (`::ffff:127.0.0.1`) is folded
- * into the last two hextets first, which is also the form the URL parser hands
- * back after normalising (`::ffff:7f00:1`).
- */
-function ipv6Hextets(hostname: string): number[] | null {
-  if (!hostname.includes(':')) return null
-  let text = hostname
-  const dotted = text.match(/(\d{1,3}(?:\.\d{1,3}){3})$/)
-  if (dotted) {
-    const quad = ipv4Parts(dotted[1]!)
-    if (!quad) return null
-    const high = ((quad[0]! << 8) | quad[1]!).toString(16)
-    const low = ((quad[2]! << 8) | quad[3]!).toString(16)
-    text = `${text.slice(0, dotted.index)}${high}:${low}`
-  }
-  const halves = text.split('::')
-  if (halves.length > 2) return null
-  const head = halves[0] ? halves[0].split(':').filter(Boolean) : []
-  const tail = halves.length === 2 && halves[1] ? halves[1].split(':').filter(Boolean) : []
-  const groups = halves.length === 2
-    ? [...head, ...Array(8 - head.length - tail.length).fill('0'), ...tail]
-    : head
-  if (groups.length !== 8) return null
-  const hextets = groups.map((group) => (/^[0-9a-f]{1,4}$/.test(group) ? Number.parseInt(group, 16) : NaN))
-  return hextets.every((n) => Number.isInteger(n)) ? hextets : null
-}
-
-/**
- * The IPv6 half of the private-host gate.
- *
- * Prefix STRING tests can't do this job: `URL.hostname` keeps the brackets, so
- * `startsWith('fd')` never matches `[fd00::1]`, and an IPv4-mapped loopback
- * arrives normalised as `::ffff:7f00:1` — which looks nothing like `127.0.0.1`
- * but routes there. Both were reachable before this parsed the address.
- */
-function isPrivateIpv6(hostname: string): boolean {
-  const hextets = ipv6Hextets(hostname)
-  if (!hextets) return false
-  const first = hextets[0]!
-  if ((first & 0xfe00) === 0xfc00) return true // fc00::/7  unique local
-  if ((first & 0xffc0) === 0xfe80) return true // fe80::/10 link local
-  if ((first & 0xffc0) === 0xfec0) return true // fec0::/10 site local (deprecated, still private)
-
-  // Everything else here is an `::`-prefixed form: the unspecified address,
-  // loopback, and the two IPv4 embeddings.
-  const zeroPrefix = hextets.slice(0, 5).every((h) => h === 0)
-  if (!zeroPrefix) return false
-  if (hextets[5] !== 0 && hextets[5] !== 0xffff) return false
-  const [high, low] = [hextets[6]!, hextets[7]!]
-  if (high === 0 && (low === 0 || low === 1)) return true // :: and ::1
-  return isPrivateIpv4(`${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`)
-}
-
-function isBlockedHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase()
-  // URL.hostname keeps the brackets on an IPv6 literal; strip them once here so
-  // every test below sees the address rather than "[fd00::1]".
-  const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
-  return (
-    bare === 'localhost' ||
-    bare.endsWith('.localhost') ||
-    bare.endsWith('.local') ||
-    bare.endsWith('.internal') ||
-    isPrivateIpv4(bare) ||
-    isPrivateIpv6(bare)
-  )
-}
-
 /** Every rule a URL must pass before we will fetch it — first hop or redirect. */
 function assertEmbeddableUrl(url: URL): void {
   if (url.protocol !== 'https:') throw safeError('Only HTTPS web page URLs are supported')
   if (url.username || url.password) throw safeError('Credentials are not allowed in web page URLs')
   if (url.port && url.port !== '443') throw safeError('Custom ports are not allowed in web page URLs')
-  if (isBlockedHostname(url.hostname)) throw safeError('Local or private hosts cannot be embedded')
+  if (isPrivateHost(url.hostname)) throw safeError('Local or private hosts cannot be embedded')
 }
 
 export function normalizeWebEmbedUrl(rawUrl: unknown): URL {
@@ -290,147 +203,10 @@ export async function fetchGuarded(
   throw safeError('This site redirected too many times')
 }
 
-function frameAncestorDirectives(csp: string | null | undefined): string[][] {
-  if (!csp) return []
-  const directives: string[][] = []
-  for (const policy of csp.split(',')) {
-    for (const rawDirective of policy.split(';')) {
-      const parts = rawDirective.trim().split(/\s+/).filter(Boolean)
-      if ((parts[0] || '').toLowerCase() === 'frame-ancestors') directives.push(parts.slice(1))
-    }
-  }
-  return directives
-}
-
-function originFromUrl(value: string): URL | null {
-  try {
-    return new URL(value)
-  } catch {
-    return null
-  }
-}
-
-function sourceAllowsAncestor(source: string, ancestorOrigin: string, targetOrigin: string): boolean {
-  const token = source.trim()
-  if (!token || token === "'none'") return false
-  if (token === '*') return true
-  if (token === "'self'") return ancestorOrigin === targetOrigin
-
-  const ancestor = originFromUrl(ancestorOrigin)
-  if (!ancestor) return false
-  const lower = token.toLowerCase()
-  if (/^[a-z][a-z0-9+.-]*:$/.test(lower)) return ancestor.protocol === lower
-
-  let scheme: string | null = null
-  let hostPart = token
-  const schemeMatch = token.match(/^([a-z][a-z0-9+.-]*):\/\/(.+)$/i)
-  if (schemeMatch) {
-    scheme = `${schemeMatch[1]!.toLowerCase()}:`
-    hostPart = schemeMatch[2]!
-  }
-  if (scheme && ancestor.protocol !== scheme) return false
-
-  const host = hostPart.split('/')[0]!.split(':')[0]!.toLowerCase()
-  if (!host || host === '*') return true
-  const ancestorHost = ancestor.hostname.toLowerCase()
-  if (host.startsWith('*.')) return ancestorHost.endsWith(`.${host.slice(2)}`)
-  return ancestorHost === host
-}
-
-export function detectFrameBlock(opts: {
-  targetUrl: string
-  finalUrl?: string
-  ancestorOrigin: string
-  contentSecurityPolicy?: string | null
-  xFrameOptions?: string | null
-}): WebEmbedBlock | null {
-  const targetOrigin = new URL(opts.finalUrl || opts.targetUrl).origin
-  const cspDirectives = frameAncestorDirectives(opts.contentSecurityPolicy)
-  for (const sources of cspDirectives) {
-    const allowed = sources.some((source) => sourceAllowsAncestor(source, opts.ancestorOrigin, targetOrigin))
-    if (!allowed) {
-      return {
-        reason: 'frame-ancestors',
-        message: 'This site blocks browser embeds with its Content Security Policy.',
-        header: 'content-security-policy',
-        headerValue: `frame-ancestors ${sources.join(' ')}`
-      }
-    }
-  }
-
-  const xfo = opts.xFrameOptions?.split(',')[0]?.trim() ?? ''
-  if (!xfo) return null
-  const upper = xfo.toUpperCase()
-  if (upper === 'DENY') {
-    return {
-      reason: 'x-frame-options',
-      message: 'This site blocks browser embeds with X-Frame-Options.',
-      header: 'x-frame-options',
-      headerValue: xfo
-    }
-  }
-  if (upper === 'SAMEORIGIN' && opts.ancestorOrigin !== targetOrigin) {
-    return {
-      reason: 'x-frame-options',
-      message: 'This site only allows embeds from its own origin.',
-      header: 'x-frame-options',
-      headerValue: xfo
-    }
-  }
-  if (upper.startsWith('ALLOW-FROM ')) {
-    const allowedOrigin = xfo.slice('ALLOW-FROM '.length).trim()
-    let matches = false
-    try {
-      matches = new URL(allowedOrigin).origin === opts.ancestorOrigin
-    } catch {
-      matches = false
-    }
-    if (!matches) {
-      return {
-        reason: 'x-frame-options',
-        message: 'This site only allows embeds from selected origins.',
-        header: 'x-frame-options',
-        headerValue: xfo
-      }
-    }
-  }
-  return null
-}
-
 function timeoutSignal(ms: number): AbortSignal | undefined {
   return typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
     ? AbortSignal.timeout(ms)
     : undefined
-}
-
-function framePolicyHeaders(res: Response): { contentSecurityPolicy: string | null; xFrameOptions: string | null } {
-  return {
-    contentSecurityPolicy: res.headers.get('content-security-policy'),
-    xFrameOptions: res.headers.get('x-frame-options')
-  }
-}
-
-function hasFramePolicySignal(res: Response): boolean {
-  const { contentSecurityPolicy, xFrameOptions } = framePolicyHeaders(res)
-  return !!xFrameOptions || frameAncestorDirectives(contentSecurityPolicy).length > 0
-}
-
-function detectFrameBlockFromResponse(
-  res: Response,
-  targetUrl: string,
-  // Passed in rather than read off `res.url`: redirects are followed by hand, so
-  // the response only knows the LAST hop we asked for.
-  finalUrl: string,
-  ancestorOrigin: string
-): WebEmbedBlock | null {
-  const { contentSecurityPolicy, xFrameOptions } = framePolicyHeaders(res)
-  return detectFrameBlock({
-    targetUrl,
-    finalUrl,
-    ancestorOrigin,
-    contentSecurityPolicy,
-    xFrameOptions
-  })
 }
 
 async function fetchWebEmbedCheck(
@@ -631,7 +407,7 @@ function assertPublicViewerUrl(rawUrl: string): string {
     throw safeError('Remote browser returned an invalid viewer URL')
   }
   if (url.protocol !== 'https:') throw safeError('Remote browser viewer URL must be HTTPS')
-  if (isBlockedHostname(url.hostname)) throw safeError('Remote browser viewer URL cannot target a local/private host')
+  if (isPrivateHost(url.hostname)) throw safeError('Remote browser viewer URL cannot target a local/private host')
   return url.toString()
 }
 

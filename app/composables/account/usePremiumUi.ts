@@ -9,7 +9,8 @@
 // lives client-side next to the pixels it controls. Anything that spends money
 // stays metered server-side by the credit ledger.
 
-import { premiumTier, premiumUi, meetsTier, PREMIUM_UI_PLANS, type AppearanceTier } from '~/billing/entitlements'
+import { meetsTier, PREMIUM_UI_PLANS, type AppearanceTier } from '~/billing/entitlements'
+import { premiumTier, premiumUi } from '~/billing/premiumTier'
 
 export function usePremiumUi() {
   const { openAccountTab } = useAccount()

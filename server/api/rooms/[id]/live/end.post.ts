@@ -3,13 +3,13 @@
 // Called again with `recordingUrl` once the recording's upload lands: that only stamps the
 // session's `live` message.
 
-import { requestClient, requestUserId } from '../../../../utils/requestUser'
+import { requestClient, requireUserId } from '../../../../utils/requestUser'
 import { deleteLiveKitRoom, liveKitConfig, liveKitRoomName } from '../../../../utils/livekit'
-import { isUuid, liveRpcError, readJsonBody, roomIdParam } from '../../../../utils/roomLive'
+import { liveRpcError, readJsonBody, roomIdParam } from '../../../../utils/roomLive'
+import { isUuid } from '#shared/utils/uuid'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'not_signed_in' })
+  await requireUserId(event, 'not_signed_in')
   const roomId = roomIdParam(event)
   const body = await readJsonBody(event)
   if (!isUuid(body.sessionId)) throw createError({ statusCode: 400, statusMessage: 'invalid_session' })

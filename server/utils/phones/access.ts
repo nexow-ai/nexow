@@ -7,7 +7,7 @@
 import type { H3Event } from 'h3'
 import type { AppearanceTier } from '~/billing/entitlements'
 import { phoneCaps, phoneEntitled, phoneTier, type PhoneFeature } from '~/billing/phoneTiers'
-import { requestUserId } from '../requestUser'
+import { requireUserId } from '../requestUser'
 import { readAccountTier } from '../accountTier'
 import { serviceRoleClient } from '../supabaseService'
 import type { PhoneDb } from './claim'
@@ -31,8 +31,7 @@ export async function requirePhoneTier(
   event: H3Event,
   feature: PhoneFeature = 'create'
 ): Promise<{ userId: string; tier: AppearanceTier }> {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in to use phones' })
+  const userId = await requireUserId(event, 'Sign in to use phones')
   const tier = await readAccountTier(serviceRoleClient(), userId)
   if (!phoneEntitled(tier, feature)) {
     const required = phoneTier(feature)

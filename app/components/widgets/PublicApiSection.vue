@@ -511,7 +511,7 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
     </div>
 
     <!-- Publish confirmation. States consequences, not settings. -->
-    <UModal v-model:open="confirming" :title="t('widget.api.confirmTitle')">
+    <UiModal v-model:open="confirming" :title="t('widget.api.confirmTitle')">
       <template #body>
         <div class="space-y-3 text-sm">
           <ul v-if="consequences.length" class="list-disc space-y-1 pl-4">
@@ -541,6 +541,6 @@ function tierColor(tier: string): 'success' | 'warning' | 'neutral' {
           />
         </div>
       </template>
-    </UModal>
+    </UiModal>
   </WidgetsAppSection>
 </template>

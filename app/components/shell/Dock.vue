@@ -725,8 +725,8 @@ const menuItems = computed<ContextMenuItem[][]>(() => [
     @close="menu.close()"
   />
 
-  <UiMessagesPopup />
-  <UiNotificationsPopup />
+  <ShellMessagesPopup />
+  <ShellNotificationsPopup />
   <CommunityForwardPostModal />
 </template>
 

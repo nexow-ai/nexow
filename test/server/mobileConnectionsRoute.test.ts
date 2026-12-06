@@ -37,7 +37,7 @@ vi.mock('~~/server/utils/supabaseService', () => ({
   })
 }))
 
-vi.mock('~~/server/utils/requestUser', () => ({
+vi.mock('~~/server/utils/requestUser', async () => (await import('./requestUserMock')).withRequireUserId({
   requestUserId: async () => 'user-1',
   requestUserClaims: async () => state.claims,
   requestClient: async () => ({

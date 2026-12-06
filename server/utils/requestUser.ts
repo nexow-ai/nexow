@@ -46,13 +46,31 @@ function anonClient(token?: string): SupabaseClient<Database> {
   })
 }
 
-/** The caller's auth user id, or null when the request carries no session at all. */
-export async function requestUserId(event: H3Event): Promise<string | null> {
+const resolvedUserIds = new WeakMap<H3Event, Promise<string | null>>()
+
+/** The caller's auth user id, or null when the request carries no session at all. Resolved
+ *  once per request: the Bearer path is an auth-server round trip, and a route may check
+ *  up front and again inside a helper (the credit gate). */
+export function requestUserId(event: H3Event): Promise<string | null> {
+  let pending = resolvedUserIds.get(event)
+  if (!pending) resolvedUserIds.set(event, (pending = resolveUserId(event)))
+  return pending
+}
+
+async function resolveUserId(event: H3Event): Promise<string | null> {
   const token = bearerOf(event)
   if (token) return userIdFromBearerToken(token)
 
   const user = await serverSupabaseUser(event)
   return user ? authUserId(user) : null
+}
+
+/** The caller's auth user id, or a 401 with `message`. Callers keep their exact wording:
+ *  some clients map it to copy (e.g. `not_signed_in` in app/community/calls/callApi.ts). */
+export async function requireUserId(event: H3Event, message = 'Sign in first'): Promise<string> {
+  const userId = await requestUserId(event)
+  if (!userId) throw createError({ statusCode: 401, statusMessage: message })
+  return userId
 }
 
 /**

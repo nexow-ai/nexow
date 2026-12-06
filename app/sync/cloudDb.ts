@@ -36,7 +36,9 @@ import type {
   WidgetStateRecord,
   WidgetThumbnail,
   WidgetVersion,
-  WorkspaceLibraryEntry
+  WorkspaceLibraryEntry,
+  AddVersionInput,
+  WidgetDataItem
 } from '~/widgets/db'
 import type { AssetOrigin, ScreenPayload } from '~/marketplace/assetTypes'
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
@@ -47,12 +49,10 @@ import type { Link, LinkVersion } from '~/widgets/db/linkDb'
 import type { WidgetAttachment } from '~/widgets/db/attachmentDb'
 import type { UsageEvent } from '~/account/usageDb'
 import { buildNoticeEvent, MAX_NOTICE_EVENTS, type NoticeEvent, type NoticeInput } from '~/account/noticeEvent'
-import type { TokenUsage } from '~/codegen/usage'
-import { MAX_CHAT_MESSAGES, MAX_DRAFT_CHARS, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
+import { MAX_DRAFT_CHARS, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
 import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
-import { plainWidgetChat } from '~/widgets/db/plainChat'
 import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from '~/widgets/db/libraryMerge'
-import { hashWidgetCode, hashWidgetFiles } from '~/widgets/db/codeHash'
+import { hashWidgetFiles } from '~/widgets/db/codeHash'
 import { commitFields, versionFiles } from '~/widgets/files'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
 import { ancestryAfterPrune, type PublicCommit } from '~/widgets/history'
@@ -61,13 +61,12 @@ import { commitIdOf, publicCommitIdOf } from '~/widgets/commitId'
 import type { WidgetIconPending } from '~/widgets/iconChoice'
 import type { WidgetRepoLink } from '~/widgets/repo/types'
 import { titledMeta, withAuthorCategory, withKeptTitle } from '~/widgets/db/meta'
-import type { AddVersionInput, AddVersionProvenance, WidgetDataItem } from '~/widgets/db'
-import { widgetChildId, widgetIdOfChild } from '~/sync/docTypes'
+import { widgetChildId } from '~/sync/docTypes'
 import { cacheChildEntries, cacheChildOwners, cacheEntries, cacheGet, cacheGetAll } from '~/sync/cache'
 import { enqueueDoc, enqueueHeadPatch } from '~/sync/outbox'
 import { whenDeferredHydrated } from '~/sync/hydrationGate'
 import { ensureAllResident, ensureResident, markResident } from '~/sync/residency'
-import { clone, widgetCodec, type DocStore, type WidgetChatDoc, type WidgetVersionDoc } from '~/sync/docStore'
+import { clone, widgetCodec, type DocStore, type WidgetVersionDoc } from '~/sync/docStore'
 import { beginWidgetDataOperation } from '~/widgets/db/operationScope'
 import { readWidgetRuntimeSnapshot } from '~/widgets/mobilePersistence/snapshot'
 import type { WidgetDataArchiveBinding } from '~/widgets/dataCollab/archiveBinding'
@@ -92,8 +91,6 @@ const accountStore: DocStore = {
 const codec = widgetCodec(accountStore)
 const {
   childEntries,
-  versionsOf,
-  chatOf,
   assembleRecord,
   headOnly,
   putVersionDoc,

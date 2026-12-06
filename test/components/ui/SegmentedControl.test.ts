@@ -171,7 +171,7 @@ describe('SegmentedControl — more tabs than the row can hold', () => {
   }
 
   it('scrolls, keeping every tab at a tap target, in a 260px row', async () => {
-    const { wrapper, root, slot } = await mountAt(260)
+    const { wrapper, slot } = await mountAt(260)
 
     // Tight rail: each icon keeps a tap target and the row scrolls instead of
     // crushing tabs. min-w-8 / snap mark the tight layout (rail-x is always on

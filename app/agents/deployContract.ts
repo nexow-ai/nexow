@@ -21,6 +21,7 @@ import {
   type HarnessConfig
 } from './contract'
 import { DEFAULT_AGENT_RUN_MODEL, resolveRunModel } from './runContract'
+import { isUuid } from '#shared/utils/uuid'
 
 // ───────────────────────────── caps & quotas ─────────────────────────────
 
@@ -180,7 +181,6 @@ const MAX_SKILL_CHARS = 80
 const MAX_KNOWLEDGE_CHARS = 2000
 
 /** Loose UUID shape (any version) — agent ids come from crypto.randomUUID(). */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function cap(s: string, max: number): string {
   return s.length > max ? s.slice(0, max) : s
@@ -201,7 +201,7 @@ export function validateAgentDeploySpec(
   const raw = input as Record<string, unknown>
 
   const agentId = typeof raw.agentId === 'string' ? raw.agentId.trim() : ''
-  if (!UUID_RE.test(agentId)) return { ok: false, error: 'agentId must be a UUID' }
+  if (!isUuid(agentId)) return { ok: false, error: 'agentId must be a UUID' }
 
   const name = typeof raw.name === 'string' ? cap(raw.name.trim(), MAX_NAME_CHARS) : ''
   if (!name) return { ok: false, error: 'name is required' }

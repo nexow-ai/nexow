@@ -10,12 +10,10 @@
 // available = balance − held is what actually gates a new generation (held covers
 // in-flight reservations), so we surface it pre-computed.
 
-import { requestClient, requestUserId } from '../../utils/requestUser'
+import { requestClient, requireUserId } from '../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requestUserId(event)
-  if (!userId) throw createError({ statusCode: 401, statusMessage: 'Not signed in' })
-
+  const userId = await requireUserId(event, 'Not signed in')
   const client = await requestClient(event)
   const { data, error } = await client
     .from('credit_accounts')

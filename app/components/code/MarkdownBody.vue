@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { marked } from 'marked'
 import { sanitizeDocHtml } from '~/utils/security/sanitizeDocHtml'
+import { safeMarked } from '~/utils/security/safeMarkdown'
 import { renderMarkdownHtml } from '~/components/code/renderMarkdown.client'
 import { guessCodeLanguage, isLikelyCode } from '~/components/code/codeLang'
 import { guardMarkdownLinks } from '~/utils/dashboard/markdownLinks'
@@ -18,6 +19,10 @@ const props = defineProps<{
    *  links resolve against it, and ```mermaid blocks are drawn. Without it the markdown is
    *  rendered as plain text-and-code (chat replies, copilot answers, bundled docs). */
   files?: readonly WidgetFile[]
+  /** App-authored markdown (the bundled connection docs) whose raw HTML must render.
+   *  Everything else (LLM replies, user docs, board cards) leaves it off: raw HTML then
+   *  shows as text and only http(s)/mailto/relative links survive (safeMarkdown). */
+  trusted?: boolean
 }>()
 
 const nuxtApp = useNuxtApp()
@@ -51,10 +56,11 @@ watch(
       return
     }
     if (import.meta.server) {
-      html.value = sanitizeDocHtml(marked.parse(src, { gfm: true, breaks: false }) as string)
+      const md = props.trusted ? marked : safeMarked
+      html.value = sanitizeDocHtml(md.parse(src, { gfm: true, breaks: false }) as string)
       return
     }
-    html.value = sanitizeDocHtml(await renderMarkdownHtml(src))
+    html.value = sanitizeDocHtml(await renderMarkdownHtml(src, props.trusted))
   },
   { immediate: true }
 )

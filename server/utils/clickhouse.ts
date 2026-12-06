@@ -52,8 +52,8 @@ export function isReadOnlySql(sql: string): boolean {
 /** Normalize a user-supplied ClickHouse endpoint into a base origin we POST to.
  *  Requires http/https; strips any path/query so we always hit `<origin>/`. Throws
  *  on a malformed or non-http(s) URL (e.g. `file:`), which would otherwise be an
- *  SSRF foot-gun. The user owns the target (it's their database), so private hosts
- *  are allowed — this only blocks non-http schemes and unparseable input. */
+ *  SSRF foot-gun. Private hosts are refused separately, in the route
+ *  (isRefusedDbHost). */
 export function clickhouseBaseUrl(raw: string | undefined): string {
   const input = (raw || '').trim()
   if (!input) throw new Error('ClickHouse endpoint URL is required')

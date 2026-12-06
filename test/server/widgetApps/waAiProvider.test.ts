@@ -9,7 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeFakeDb, rowsIn } from './fakeAppDb'
-import { DEPLOYER, deploymentRow, installSigningKey, makeWaEvent, manifest, mintToken } from './waHarness'
+import { deploymentRow, installSigningKey, makeWaEvent, manifest, mintToken } from './waHarness'
 
 const fake = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof import('./fakeAppDb').makeFakeDb> }))
 vi.mock('#supabase/server', () => ({ serverSupabaseServiceRole: () => fake.db.client }))

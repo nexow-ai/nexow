@@ -7,13 +7,12 @@
 
 import { describe, it, expect } from 'vitest'
 import { fromBot, botSlug, LEGACY_BOT_DOC_PATH, README_PATH } from '~/widgets/apps/convert/fromBot'
-import { parseManifest, validateManifest } from '~/widgets/apps/manifest'
+import { parseManifest, validateManifest, validateBackendFiles } from '~/widgets/apps/manifest'
 import { PROCESSORS } from '~/widgets/apps/processors'
 import { SINK_COLUMNS } from '~/bots/contract'
 import { serializeBotDoc } from '~/bots/source'
 import { hashWidgetFiles } from '~/widgets/db/codeHash'
 import { BACKEND_ENTRY, ENTRY_PATH, MANIFEST_PATH, validateFiles } from '~/widgets/files'
-import { validateBackendFiles } from '~/widgets/apps/manifest'
 import { BOT_ID, KINDS, assertRenderParses, candles, docFor, loadBackend, stubCtx } from './harness'
 
 const EXPECTED_PATHS = [ENTRY_PATH, MANIFEST_PATH, BACKEND_ENTRY, LEGACY_BOT_DOC_PATH, README_PATH].sort()

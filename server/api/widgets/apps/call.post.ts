@@ -16,23 +16,14 @@
 
 import { serverSupabaseServiceRole } from '#supabase/server'
 import type { Database } from '~/types/database.types'
-import {
-  appAuthSatisfied,
-  appCloudflareEnv,
-  appRoleOf,
-  appStringField,
-  appTargetField,
-  appUsernameOf,
-  readAppBody,
-  requireAppUser,
-  resolveAppDeployment
-} from '../../../utils/widgetApps/appRoutes'
+import { appAuthSatisfied, appCloudflareEnv, appRoleOf, appStringField, appTargetField, appUsernameOf, readAppBody, resolveAppDeployment } from '../../../utils/widgetApps/appRoutes'
 import { invokeDeployment, recordRun, runStatusOf } from '../../../utils/widgetApps/deployments'
 import { activityInvocationDetails, logWidgetActivity, type WidgetActivityInput } from '../../../utils/widgetActivity'
 import { bumpAppUsage } from '../../../utils/widgetApps/usage'
+import { requireUserId } from '../../../utils/requestUser'
 
 export default defineEventHandler(async (event) => {
-  const userId = await requireAppUser(event, 'call this app')
+  const userId = await requireUserId(event, 'Sign in to call this app')
   const body = await readAppBody(event)
   const lineageId = appStringField(body, 'lineageId')
   const target = appTargetField(body)
