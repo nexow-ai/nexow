@@ -458,59 +458,19 @@ const instrumentTypeCounts = computed(() => {
   return counts
 })
 
-const venueTypeCounts = computed(() => {
+/** Venues the selection would show with one facet narrowed to each option in turn. */
+function facetCounts(ids: readonly string[], facet: 'venueTypes' | 'capabilities' | 'connectivity' | 'regions' | 'chains' | 'walletTypes') {
   const counts: Record<string, number> = {}
-  const base = baseFilterOpts.value
-  for (const vt of tabVenueTypes.value) {
-    counts[vt.id] = countMatchingVenues({ ...base, venueTypes: [vt.id] })
-  }
+  for (const id of ids) counts[id] = countMatchingVenues({ ...baseFilterOpts.value, [facet]: [id] })
   return counts
-})
+}
 
-const capabilityCounts = computed(() => {
-  const counts: Record<string, number> = {}
-  const base = baseFilterOpts.value
-  for (const cap of tabCapabilities.value) {
-    counts[cap] = countMatchingVenues({ ...base, capabilities: [cap] })
-  }
-  return counts
-})
-
-const connectivityCounts = computed(() => {
-  const counts: Record<string, number> = {}
-  const base = baseFilterOpts.value
-  for (const c of tabConnectivity.value) {
-    counts[c.id] = countMatchingVenues({ ...base, connectivity: [c.id] })
-  }
-  return counts
-})
-
-const regionCounts = computed(() => {
-  const counts: Record<string, number> = {}
-  const base = baseFilterOpts.value
-  for (const r of tabRegions.value) {
-    counts[r.id] = countMatchingVenues({ ...base, regions: [r.id] })
-  }
-  return counts
-})
-
-const chainCounts = computed(() => {
-  const counts: Record<string, number> = {}
-  const base = baseFilterOpts.value
-  for (const c of tabChains.value) {
-    counts[c.id] = countMatchingVenues({ ...base, chains: [c.id] })
-  }
-  return counts
-})
-
-const walletTypeCounts = computed(() => {
-  const counts: Record<string, number> = {}
-  const base = baseFilterOpts.value
-  for (const w of tabWalletTypes.value) {
-    counts[w.id] = countMatchingVenues({ ...base, walletTypes: [w.id] })
-  }
-  return counts
-})
+const venueTypeCounts = computed(() => facetCounts(tabVenueTypes.value.map((vt) => vt.id), 'venueTypes'))
+const capabilityCounts = computed(() => facetCounts(tabCapabilities.value, 'capabilities'))
+const connectivityCounts = computed(() => facetCounts(tabConnectivity.value.map((c) => c.id), 'connectivity'))
+const regionCounts = computed(() => facetCounts(tabRegions.value.map((r) => r.id), 'regions'))
+const chainCounts = computed(() => facetCounts(tabChains.value.map((c) => c.id), 'chains'))
+const walletTypeCounts = computed(() => facetCounts(tabWalletTypes.value.map((w) => w.id), 'walletTypes'))
 
 const selectedFacetCount = computed(
   () =>
