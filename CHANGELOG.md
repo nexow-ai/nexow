@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.94.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.94.1-dev.1...v0.94.1-dev.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **connections:** validate Google Contacts without the profile scope ([2835342](https://github.com/nexow-ai/nexow/commit/2835342a7ce8d972d75350e4bf8dc4210baf29e5))
+* **desktop:** find bun when only npm's shim or bun.sh's folder has it ([c01b30b](https://github.com/nexow-ai/nexow/commit/c01b30b81d6ce712e0bccfcd6ee564784ed7231b))
+* **desktop:** package the Windows zip reliably and ship the VC++ runtime ([c3bda72](https://github.com/nexow-ai/nexow/commit/c3bda72b9c2f5631a99de83d204dbfb71eb010b5))
+
+
+### Features
+
+* **connections:** read monitoring and analytics services with the user's key ([cf9a27a](https://github.com/nexow-ai/nexow/commit/cf9a27a4b6f2a2a9857331be5133c2f877632d3f))
+* **connections:** read Notion, Linear and Slack with the user's token ([9bdc2fd](https://github.com/nexow-ai/nexow/commit/9bdc2fdb832874c7abda415ba1ea16c009ab27e5))
+* **connections:** read Tradier and eToro accounts without placing orders ([5cddda3](https://github.com/nexow-ai/nexow/commit/5cddda34d1c6a029700e3da6b6c77eeb73471305))
+
 ## [0.94.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.94.0...v0.94.1-dev.1) (2026-12-07)
 
 
