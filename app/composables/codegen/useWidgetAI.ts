@@ -569,6 +569,7 @@ export function useWidgetAI(widgetId: string) {
 
     // Fast mode swaps the model as well as the speed (it runs on one model only).
     const run = turnModel(model.value, input.speed)
+    const greenfield = isGreenfieldTree(input.previousFiles ?? [])
     // The real syntax check for the builds that run in this tab, and for the lint of what any
     // build produced. On demand: it must not weigh on the first load of the app.
     await import('~/codegen/moduleParser').then((m) => m.installAcornParser()).catch(() => {})
@@ -577,6 +578,7 @@ export function useWidgetAI(widgetId: string) {
         model: run.model,
         speed: run.speed,
         team: input.team,
+        requireDesign: greenfield && !input.resume,
         maxTokens: CODEGEN_MAX_TOKENS,
         // Fast toggle skips extended thinking; deep toggle raises output effort.
         thinking: !input.fast,
@@ -585,7 +587,7 @@ export function useWidgetAI(widgetId: string) {
         system: WIDGET_CHAT_SYSTEM,
         userContent: '',
         planner: input.userText && !input.plan
-          ? { userText: input.userText, files: input.previousFiles ?? [], greenfield: isGreenfieldTree(input.previousFiles ?? []), billingModel: run.billingModel }
+          ? { userText: input.userText, files: input.previousFiles ?? [], greenfield, billingModel: run.billingModel }
           : undefined,
         onAck: (delta) => { recorder.ack(delta) },
         onPlan: (plan) => { recorder.plan(plan) },

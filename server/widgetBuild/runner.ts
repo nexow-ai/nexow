@@ -126,7 +126,9 @@ async function runBuildJob(
   // Seeded from the checkpoint's tree when the turn already changed files, else from the
   // widget's CURRENT stored tree, so a rescued turn edits the same repo the client was
   // editing rather than starting from an empty one.
-  const seedFiles = resume?.files ?? versionFiles(await activeVersionForJob(db, job))
+  // The stored tree is also what the TURN started from, whatever its earlier slices wrote.
+  const turnStartFiles = versionFiles(await activeVersionForJob(db, job))
+  const seedFiles = resume?.files ?? turnStartFiles
   const greenfield = !resume && isGreenfieldTree(seedFiles)
   const plannerOn = !resume && !payload.plan && !payload.solo && buildPlannerEnabled()
   const team = parseTeamMode(payload.team)
@@ -358,7 +360,7 @@ async function runBuildJob(
   const stopPolling = pollLaneStops(db, { runKind: 'build', runId: job.id }, (laneId) => laneStops.stop(laneId))
   try {
     const text = await runWidgetToolLoop({
-      requireDesign: true,
+      requireDesign: greenfield,
       client: platformClient(apiKey) as never,
       model,
       speed,
@@ -400,7 +402,8 @@ async function runBuildJob(
         lint: buildVerifierLint(),
         snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null),
         maxRepairRounds: BUILD_MAX_REPAIR_ROUNDS,
-        preflight: (files) => preflightBackend({ files, env: jobEnv, runId: job.id })
+        preflight: (files) => preflightBackend({ files, env: jobEnv, runId: job.id }),
+        baseline: turnStartFiles
       },
       signal: ac.signal,
       onActivity: alive,

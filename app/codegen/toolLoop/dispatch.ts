@@ -35,6 +35,9 @@ export async function executeOne(loop: LoopRun, tu: ContentBlock, raw: string | 
   if (bad) return refuse(bad)
   const refusal = policy?.(name, input) ?? null
   if (refusal) return refuse(refusal)
+  // Only a widget with no code yet is held to this (the executors pass requireDesign for a new
+  // one): on an existing widget it turned every one-line fix into a refused batch of edits, a
+  // fourteen-field form and the same edits sent again.
   if (opts.requireDesign && !loop.designRecorded && tools.some(t => t.name === 'set_design') && ['write_widget', 'write_file', 'edit_file', 'delete_file', 'move_file'].includes(name)) {
     return refuse('Call set_design with a concise product contract before changing files. Include information hierarchy, freshness, layout, states, preservation and accessibility.')
   }

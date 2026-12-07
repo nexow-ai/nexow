@@ -187,6 +187,9 @@ export function runSubagent(
     let childRounds = 0
     let childBoundaries = 0
     let report = ''
+    // The round being written now. A child cut off mid-report (its time box, a dropped stream)
+    // throws, and everything it had found used to be thrown away with it.
+    let partial = ''
     let failed = false
     let userStopped = false
     // What a build agent actually wrote — the parent needs it to integrate, whatever the
@@ -264,9 +267,9 @@ export function runSubagent(
           onAgentLog: undefined,
           // The child's live log: its prose, reasoning and round boundaries go to ITS card,
           // and a file it opens shows as a running write row there.
-          onDelta: (d) => log({ kind: 'text', d }),
+          onDelta: (d) => { partial += d; log({ kind: 'text', d }) },
           onThinking: (d) => log({ kind: 'thinking', d }),
-          onTurnBoundary: () => { childBoundaries++; log({ kind: 'boundary' }) },
+          onTurnBoundary: () => { childBoundaries++; partial = ''; log({ kind: 'boundary' }) },
           onWidgetCodeDelta: isBuild ? tickCode : undefined,
           onPhase: (phase) => log({ kind: 'phase', phase }),
           onToolStart: (e) => opts.onToolStart?.({ ...e, agent: laneId }),
@@ -310,6 +313,7 @@ export function runSubagent(
       opts.timer?.agent(laneId, 'end')
     }
     let text = report.trim()
+    if (!text && failed && !isBuild && partial.trim()) text = `(Incomplete: the agent ran out of time.)\n${partial.trim()}`
     if (role === 'review' && text) text = stripFencedCode(text)
     if (text.length > SUBAGENT_RESULT_MAX_CHARS) {
       text = `${text.slice(0, SUBAGENT_RESULT_MAX_CHARS)}\n…(trimmed to ${SUBAGENT_RESULT_MAX_CHARS} chars — ask for a narrower task if you need more)`

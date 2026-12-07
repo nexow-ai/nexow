@@ -133,6 +133,8 @@ export interface StreamOptions {
   /** The front door (see turnPlanner). Private mode runs it in-browser, for Claude only;
    *  platform mode arms it server-side (this field never leaves the client). */
   planner?: NonNullable<WidgetToolLoopOptions['planner']>
+  /** See WidgetToolLoopOptions.requireDesign (private mode; the server decides its own). */
+  requireDesign?: boolean
   /** A delta of the front door's acknowledgement / a planned team was accepted. */
   onAck?: (delta: string) => void
   onPlan?: (plan: PlanActivity) => void
@@ -215,7 +217,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       let codeBuf = ''
       let codePath: string | undefined
       return runWidgetToolLoop({
-        requireDesign: true,
+        requireDesign: opts.requireDesign,
         client: client as never,
         model: opts.model,
         maxTokens: opts.maxTokens,
