@@ -17,6 +17,9 @@ export interface ServiceRestProviderOpts {
   ping: { path: string; params?: Record<string, string | number> }
   /** Throw a readable Error when the ping answered 200 but is not usable. */
   checkPingResponse?: (data: unknown) => void
+  /** Applied to EVERY read (ping included): for APIs that report errors in a
+   *  200 body, such as Slack's { ok: false, error }. */
+  checkResponse?: (data: unknown) => void
 }
 
 function notRestData(name: string, id: string): string {
@@ -67,6 +70,7 @@ export function serviceRestProvider(opts: ServiceRestProviderOpts): MarketProvid
     multiAccount: false,
     async validate({ apiKey, meta }): Promise<ValidateResult> {
       const res = await callProxy(opts.id, serviceRestBody(apiKey, meta, opts.ping.path, opts.ping.params))
+      opts.checkResponse?.(res)
       opts.checkPingResponse?.(res)
       return {}
     },
@@ -88,7 +92,9 @@ export function serviceRestProvider(opts: ServiceRestProviderOpts): MarketProvid
         if (typeof v === 'string' || typeof v === 'number') query[k] = v
         else if (typeof v === 'boolean') query[k] = String(v)
       }
-      return callProxy(opts.id, serviceRestBody(conn.apiKey, conn.meta, path, query))
+      const res = await callProxy(opts.id, serviceRestBody(conn.apiKey, conn.meta, path, query))
+      opts.checkResponse?.(res)
+      return res
     }
   }
 }
