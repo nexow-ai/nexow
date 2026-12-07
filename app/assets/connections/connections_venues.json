@@ -5933,12 +5933,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Open observability platform for metrics, logs, and traces — pull Grafana dashboards and alert state into Nexow ops boards.",
-      "status": "coming_soon",
+      "notes": "Read dashboards, alert rules, firing alerts and datasource queries from your Grafana Cloud or self-hosted instance (public https URL) with a Viewer service-account token. Read-only: Nexow never changes dashboards or alerts.",
+      "status": "available",
       "logo": "grafana/grafana-icon.svg",
       "bannerLogo": "grafana/grafana-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "monitoring/MONITORING.md"
+      ],
       "links": {
         "website": {
           "url": "https://grafana.com/",
@@ -5949,15 +5951,15 @@
         "fields": [
           {
             "key": "baseUrl",
-            "label": "Base URL",
+            "label": "Instance URL",
             "type": "text",
             "placeholder": "https://myorg.grafana.net"
           },
           {
             "key": "apiKey",
-            "label": "API token",
+            "label": "Service account token",
             "type": "password",
-            "placeholder": "Paste your Grafana API token",
+            "placeholder": "glsa_… (Viewer role is enough)",
             "optional": true
           }
         ]
@@ -5976,12 +5978,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Open-source metrics and alerting toolkit — query PromQL time series for infrastructure and app health widgets.",
-      "status": "coming_soon",
+      "notes": "Run PromQL instant and range queries, and read alerts and targets, from your Prometheus HTTP API (public https URL, optional Bearer token). Read-only.",
+      "status": "available",
       "logo": "prometheus/prometheus-icon.svg",
       "bannerLogo": "prometheus/prometheus-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "monitoring/MONITORING.md"
+      ],
       "links": {
         "website": {
           "url": "https://prometheus.io/",
@@ -5992,15 +5996,15 @@
         "fields": [
           {
             "key": "baseUrl",
-            "label": "Base URL",
+            "label": "Instance URL",
             "type": "text",
-            "placeholder": "https://prometheus.internal:9090"
+            "placeholder": "https://prometheus.example.com"
           },
           {
             "key": "apiKey",
-            "label": "API token",
+            "label": "Bearer token",
             "type": "password",
-            "placeholder": "Paste your Prometheus API token",
+            "placeholder": "Only if your Prometheus requires one",
             "optional": true
           }
         ]
@@ -6019,12 +6023,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Cloud monitoring and security platform — stream infrastructure metrics, APM spans, and monitors into live operations widgets.",
-      "status": "coming_soon",
+      "notes": "Query metrics, monitors, events and logs from your Datadog site with an API key plus an application key. Read-only: monitors and dashboards are never changed.",
+      "status": "available",
       "logo": "datadog/datadog-icon.svg",
       "bannerLogo": "datadog/datadog-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "monitoring/MONITORING.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.datadoghq.com/",
@@ -6034,6 +6040,42 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Region",
+            "type": "select",
+            "value": "us1",
+            "options": [
+              {
+                "label": "US1 (datadoghq.com)",
+                "value": "us1"
+              },
+              {
+                "label": "US3",
+                "value": "us3"
+              },
+              {
+                "label": "US5",
+                "value": "us5"
+              },
+              {
+                "label": "EU1 (datadoghq.eu)",
+                "value": "eu1"
+              },
+              {
+                "label": "AP1",
+                "value": "ap1"
+              },
+              {
+                "label": "AP2",
+                "value": "ap2"
+              },
+              {
+                "label": "US1-FED (ddog-gov.com)",
+                "value": "gov"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
             "label": "API key",
             "type": "password",
@@ -6041,9 +6083,9 @@
           },
           {
             "key": "secret",
-            "label": "API secret",
+            "label": "Application key",
             "type": "password",
-            "placeholder": "Paste your Datadog API secret"
+            "placeholder": "Application key (scope it to read permissions)"
           }
         ]
       }
@@ -6061,12 +6103,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Application error monitoring — surface crash rates, issue trends, and release health on your ops dashboards.",
-      "status": "coming_soon",
+      "notes": "Read issues, events, projects and release health from Sentry (sentry.io, US or EU data region) with a read-scoped auth token. Read-only.",
+      "status": "available",
       "logo": "sentry/sentry-icon.svg",
       "bannerLogo": "sentry/sentry-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "monitoring/MONITORING.md"
+      ],
       "links": {
         "website": {
           "url": "https://sentry.io/",
@@ -6076,10 +6120,26 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Region",
+            "type": "select",
+            "value": "us",
+            "options": [
+              {
+                "label": "US (sentry.io)",
+                "value": "us"
+              },
+              {
+                "label": "EU (de.sentry.io)",
+                "value": "de"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Auth token",
             "type": "password",
-            "placeholder": "Paste your Sentry API key"
+            "placeholder": "sntrys_… / user token with read scopes"
           }
         ]
       }
@@ -6097,12 +6157,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Incident response and on-call orchestration — show open incidents, services, and escalation status on a live ops board.",
-      "status": "coming_soon",
+      "notes": "Show open incidents, on-call schedules and services from PagerDuty (US or EU account) with a read-only REST API key.",
+      "status": "available",
       "logo": "pagerduty/pagerduty-icon.svg",
       "bannerLogo": "pagerduty/pagerduty-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "monitoring/MONITORING.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.pagerduty.com/",
@@ -6112,10 +6174,26 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Region",
+            "type": "select",
+            "value": "us",
+            "options": [
+              {
+                "label": "US",
+                "value": "us"
+              },
+              {
+                "label": "EU",
+                "value": "eu"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
-            "label": "API key",
+            "label": "REST API key",
             "type": "password",
-            "placeholder": "Paste your PagerDuty API key"
+            "placeholder": "A read-only REST API key"
           }
         ]
       }
@@ -6272,8 +6350,8 @@
     {
       "id": "metabase",
       "name": "Metabase",
-      "kind": "db",
-      "venue_type": "analytics",
+      "kind": "service",
+      "venue_type": "data_service",
       "region": [
         "global"
       ],
@@ -6282,13 +6360,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "dbType": "sql",
-      "notes": "Open-source business intelligence — pull saved questions and dashboards into Nexow for ops and product reporting.",
-      "status": "coming_soon",
+      "notes": "List and run your saved Metabase questions and read dashboards (public https URL + API key). Ad-hoc SQL is not run: save a question first. Read-only.",
+      "status": "available",
       "logo": "metabase/metabase-icon.svg",
       "bannerLogo": "metabase/metabase-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "monitoring/MONITORING.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.metabase.com/",
@@ -6299,25 +6378,27 @@
         "fields": [
           {
             "key": "baseUrl",
-            "label": "Base URL",
+            "label": "Instance URL",
             "type": "text",
-            "placeholder": "https://metabase.internal"
+            "placeholder": "https://metabase.example.com"
           },
           {
             "key": "apiKey",
-            "label": "API token",
+            "label": "API key",
             "type": "password",
-            "placeholder": "Paste your Metabase API token",
-            "optional": true
+            "placeholder": "mb_… from Admin › Settings › Authentication › API keys"
           }
         ]
-      }
+      },
+      "extraVenueTypes": [
+        "analytics"
+      ]
     },
     {
       "id": "posthog",
       "name": "PostHog",
-      "kind": "db",
-      "venue_type": "analytics",
+      "kind": "service",
+      "venue_type": "data_service",
       "region": [
         "global"
       ],
@@ -6326,13 +6407,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "dbType": "sql",
-      "notes": "Product analytics and feature flags — chart funnels, retention, and event trends alongside your market and ops boards.",
-      "status": "coming_soon",
+      "notes": "Run HogQL queries and read projects and saved insights from PostHog Cloud (US or EU) with a personal API key scoped to project:read and query:read. Read-only.",
+      "status": "available",
       "logo": "posthog/posthog-icon.svg",
       "bannerLogo": "posthog/posthog-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "monitoring/MONITORING.md"
+      ],
       "links": {
         "website": {
           "url": "https://posthog.com/",
@@ -6342,19 +6424,38 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Region",
+            "type": "select",
+            "value": "us",
+            "options": [
+              {
+                "label": "US",
+                "value": "us"
+              },
+              {
+                "label": "EU",
+                "value": "eu"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Personal API key",
             "type": "password",
-            "placeholder": "Paste your PostHog API key"
+            "placeholder": "phx_… with project:read and query:read"
           }
         ]
-      }
+      },
+      "extraVenueTypes": [
+        "analytics"
+      ]
     },
     {
       "id": "amplitude",
       "name": "Amplitude",
-      "kind": "db",
-      "venue_type": "analytics",
+      "kind": "service",
+      "venue_type": "data_service",
       "region": [
         "global"
       ],
@@ -6363,13 +6464,14 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "dbType": "sql",
-      "notes": "Product analytics for growth teams — bring cohorts, conversion, and behavioral metrics into live dashboard widgets.",
-      "status": "coming_soon",
+      "notes": "Read event types, segmentation and active-user metrics from the Amplitude Dashboard REST API (US or EU residency) with the project API key and secret key. Read-only.",
+      "status": "available",
       "logo": "amplitude/amplitude-icon.svg",
       "bannerLogo": "amplitude/amplitude-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "monitoring/MONITORING.md"
+      ],
       "links": {
         "website": {
           "url": "https://amplitude.com/",
@@ -6379,19 +6481,38 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Region",
+            "type": "select",
+            "value": "us",
+            "options": [
+              {
+                "label": "US",
+                "value": "us"
+              },
+              {
+                "label": "EU",
+                "value": "eu"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
             "label": "API key",
             "type": "password",
-            "placeholder": "Paste your Amplitude API key"
+            "placeholder": "Project API key"
           },
           {
             "key": "secret",
-            "label": "API secret",
+            "label": "Secret key",
             "type": "password",
-            "placeholder": "Paste your Amplitude API secret"
+            "placeholder": "Project secret key"
           }
         ]
-      }
+      },
+      "extraVenueTypes": [
+        "analytics"
+      ]
     },
     {
       "id": "notion",
