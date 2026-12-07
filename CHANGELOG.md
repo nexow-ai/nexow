@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.92.0](https://github.com/nexow-ai/nexow/compare/v0.91.0...v0.92.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **widgets:** keep the offered choices in the next turn's context ([ff8d6fa](https://github.com/nexow-ai/nexow/commit/ff8d6facc2e00b76c32375c44e05dc55d3eb101b))
+* **widgets:** stop retrying unpayable builds and never commit a cut-off one ([fbca56f](https://github.com/nexow-ai/nexow/commit/fbca56f3498a9cab5131ccbb98c2c7da388e7adc))
+
+
+### Features
+
+* **widgets:** flag text under 11px in the render audit ([9cdccd4](https://github.com/nexow-ai/nexow/commit/9cdccd4deb68bd8edbf169db1bc076979b3c5975))
+* **widgets:** parse and run a build's code for real before it finishes ([b47c9ff](https://github.com/nexow-ai/nexow/commit/b47c9ff71e2d6538decf48ec3ecd62bfa3252b8b))
+
+
+### Performance Improvements
+
+* **widgets:** fewer rounds and refusals per build ([7d13a67](https://github.com/nexow-ai/nexow/commit/7d13a671ed48314d8f85271c99ed17ead6d0d9e5))
+
 ## [0.91.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.91.0...v0.91.1-dev.1) (2026-12-07)
 
 
