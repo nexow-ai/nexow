@@ -330,6 +330,11 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
         const snap = opts.verify.snapshot?.()
         if (snap?.files.some((f) => f.path === MANIFEST_PATH)) issues = await runPreflight(loop, snap.files)
       }
+      // Only while a finding can still be repaired: otherwise it would be paid for and dropped.
+      if (!issues.length && opts.verify.dryRun && repair < maxRepairs && !opts.signal?.aborted) {
+        const snap = opts.verify.snapshot?.()
+        if (snap) issues = await runPreflight(loop, snap.files, 'check_draft')
+      }
       if (!issues.length || repair >= maxRepairs || opts.signal?.aborted) break
       if (!budget.take()) break
       opts.onPhase?.('repairing')

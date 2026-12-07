@@ -37,6 +37,7 @@ import { findCommand, type ChatCommandContext, type ChatMode } from '~/widgets/c
 import type { ComposerSubmit } from '~/components/widgets/chat/Composer.vue'
 import '~/assets/css/widget-chat.css'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { registerDraftChecker, type DraftChecker } from '~/widgets/draftCheck'
 import { answerBrowserTool, noteWidgetConsoleLog, registerWidgetConsole, unregisterWidgetConsole } from '~/composables/widgets/useWidgetConsole'
 import type { WidgetEvalResult } from '~/composables/widgets/useWidgetBridge'
 
@@ -117,13 +118,21 @@ watch(terminal, (next, prev) => {
   if (next) registerWidgetConsole(props.widgetId, { run: (source) => next.run(source) })
 })
 onBeforeUnmount(() => unregisterWidgetConsole(props.widgetId))
+// The builder's dry run of what it just wrote (see ~/widgets/draftCheck).
+const draftStage = ref<{ checkDraft: DraftChecker } | null>(null)
+let dropDraftChecker = () => {}
+watch(draftStage, (stage) => {
+  dropDraftChecker()
+  dropDraftChecker = stage ? registerDraftChecker(props.widgetId, (files) => stage.checkDraft(files)) : () => {}
+})
+onBeforeUnmount(() => dropDraftChecker())
 function onConsoleLog(entry: WidgetLogEntry) {
   noteWidgetConsoleLog(props.widgetId, entry)
 }
 watch(pendingConsoleAsk, (ask) => {
   const build = buildState.value[props.widgetId]
   if (!ask || !build) return
-  void answerBrowserTool(props.widgetId, { jobId: build.jobId, toolUseId: ask.toolUseId, name: 'run_js', input: ask.input })
+  void answerBrowserTool(props.widgetId, { jobId: build.jobId, toolUseId: ask.toolUseId, name: ask.name, input: ask.input })
 }, { immediate: true })
 const view = useWidgetView()
 const editorTab = useWidgetEditorTab()
@@ -674,6 +683,7 @@ const widgetChatPlaceholders = computed(() => ideaOrder.map((k) => t(`widget.cha
         <p v-if="error && !messages.some((m) => m.error)" class="shrink-0 text-xs text-error">{{ error }}</p>
 
         <WidgetsChatStatusLine v-if="busy && !statusInThinking" :widget-id="widgetId" :compacting="compacting" :queued="queue.length" @stop="onStop" />
+        <WidgetsThumbnailStage v-if="consoleNeeded" ref="draftStage" />
         <WidgetsTerminal v-if="consoleNeeded" ref="terminal" :widget-id="widgetId" :title="widgetTitle" @log="onConsoleLog" />
 
         <WidgetsChatComposer

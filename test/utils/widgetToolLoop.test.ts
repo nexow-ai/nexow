@@ -79,6 +79,21 @@ describe('runWidgetToolLoop', () => {
     expect(executeTool).toHaveBeenCalledWith('write_file', expect.objectContaining({ path: 'index.js' }), expect.anything())
   })
 
+  it('runs the finished draft for real and repairs what broke, before the turn ends', async () => {
+    const write = (id: string, content: string) => ({ text: [], content: [{ type: 'tool_use', id, name: 'write_file', input: { path: 'index.js', content } }] })
+    const { client, streamArgs } = fakeClient([write('a', 'v1'), { text: ['Built.'] }, write('b', 'v2'), { text: ['Fixed.'] }])
+    let code = ''
+    const dryRun = vi.fn(async () => (code === 'v1' ? ['Running this version failed: total is not defined'] : []))
+    await runWidgetToolLoop({
+      ...base, tools: WIDGET_CHAT_TOOLS, client, maxRounds: 5, onDelta: () => {},
+      executeTool: async (_n, input) => { code = String(input.content); return 'Saved' },
+      verify: { lint: () => [], snapshot: () => (code ? { code, files: [{ path: 'index.js', code }] } : null), dryRun, maxRepairRounds: 2 }
+    })
+    expect(code).toBe('v2')
+    expect(dryRun).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(streamArgs[2]!.messages)).toContain('total is not defined')
+  })
+
   it('streams a single turn live and returns its text when no tools are called', async () => {
     const { client, streamArgs } = fakeClient([{ text: ['export ', 'function render(){}'] }])
     const deltas: string[] = []

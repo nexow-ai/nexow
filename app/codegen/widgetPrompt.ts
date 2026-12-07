@@ -22,7 +22,8 @@ import { DOCS_DIR, README_PATH, lintWidgetDocs } from '~/widgets/docs'
 import { lintWidgetPerformance } from '~/codegen/widgetPerf'
 import { repoMap } from '~/codegen/repoDraft'
 import { lintWidgetBackend, lintWidgetBackendWarnings } from '~/codegen/backendLint'
-import { importsOf, linkWidgetFiles } from '~/widgets/moduleGraph'
+import { lintModuleBindings, moduleSyntaxError } from '~/codegen/moduleSyntax'
+import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import { MODULE_MAX_LINES, MODULE_TARGET_LINES } from './granularity'
 
 import { WIDGET_CONTRACT_PROMPT } from './widgetContractPrompt'
@@ -665,77 +666,6 @@ export function hasNamedExport(code: string, name: string): boolean {
   )
 }
 
-/**
- * Blank every STATIC import / export-from declaration, leaving the offsets of
- * everything else intact.
- *
- * Uses the module-graph scanner rather than a regex: the old line-anchored regex only
- * matched a single-line `import … from '…'`, so a multi-line `import {\n a,\n b\n} from
- * './lib/x.js'`, an `export { a } from './x.js'` or an `export * from './x.js'` — all
- * ordinary in a multi-file widget — reached `new Function()` untouched and were reported
- * as "not valid JavaScript". That marked a working tree red and fed a bogus finding into
- * the next turn. Dynamic `import('…')` stays: it is an expression and parses as script.
- */
-const STATIC_IMPORT_HEAD = new RegExp(
-  // `import 'x'` — side effect.
-  '^import\\s*$'
-  // `import x, { a as b } from 'x'` / `import * as ns from 'x'`. The clause is restricted to
-  // what an import clause may actually contain, which is what keeps a run-on scan out: a
-  // `const from = 'y'` two statements below an `export` reaches the same scanner, and its
-  // head carries an `=` that no real clause has.
-  + "|^import\\s+[A-Za-z_$0-9{},*\\s]*\\bfrom\\s*$"
-  // `export * from 'x'` / `export * as ns from 'x'` / `export { a } from 'x'`.
-  + "|^export\\s*(?:\\*(?:\\s+as\\s+[A-Za-z_$][\\w$]*)?|\\{[^}]*\\})\\s*from\\s*$"
-)
-
-function stripStaticImports(code: string): string {
-  const refs = importsOf(code).filter((r) => !r.dynamic)
-  let out = code
-  for (let i = refs.length - 1; i >= 0; i--) {
-    const r = refs[i]!
-    // ONLY a real declaration is removed. importsOf reports the first string literal that
-    // follows an `import`/`export` keyword at brace depth 0, which for `export function
-    // render(ctx) { … }` is a literal in a LATER statement — deleting from the keyword to
-    // there would swallow the whole function and make valid code fail to parse. So the text
-    // between the keyword and the quote has to look like the declaration it claims to be.
-    const head = out.slice(r.statementStart, Math.max(r.statementStart, r.start - 1))
-    if (!STATIC_IMPORT_HEAD.test(head)) continue
-    // Past the closing quote, then an optional trailing `;` on the same line.
-    let end = r.end + 1
-    const tail = /^[ \t]*;?/.exec(out.slice(end))
-    if (tail) end += tail[0].length
-    out = out.slice(0, r.statementStart) + out.slice(end)
-  }
-  return out
-}
-
-export function moduleSyntaxError(code: string): string | null {
-  try {
-    // Parse only, never execute. The generated code is an ES module, so normalize
-    // the small export surface we support into script syntax first. Static CDN
-    // imports are outside the preferred contract but still valid modules, and
-    // cross-file imports are how a multi-file widget is wired; drop the
-    // declarations so this parser does not reject them outright.
-    const script = stripStaticImports(code)
-      .replace(/\bexport\s+(async\s+function\s+)/g, '$1')
-      .replace(/\bexport\s+(function\s+)/g, '$1')
-      .replace(/\bexport\s+(class\s+)/g, '$1')
-      .replace(/\bexport\s+(const|let|var)\s+/g, '$1 ')
-      .replace(/\bexport\s*\{[^}]*\}\s*;?/g, '')
-      // Every backend entry is `export default { … }`. Left in, it fails this parser
-      // wherever `new Function` is allowed, and a correct backend buys a repair round.
-      .replace(/\bexport\s+default\s+/g, 'const __default__ = ')
-    // eslint-disable-next-line no-new-func
-    new Function(script)
-    return null
-  } catch (err) {
-    if (err instanceof SyntaxError) return err.message
-    // If a future page CSP blocks Function construction, skip this lint rather
-    // than forcing every generated widget through a doomed repair pass.
-    return null
-  }
-}
-
 /** A widget that paints its own white/black page or brings a private hex palette while
  *  never touching the theme (no var(--nexow-*), no ctx.theme) — the "ugly, off-theme
  *  widget" shape. ponytail: regex heuristic; move to a computed-style check in
@@ -765,6 +695,8 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   if (tree) {
     const linked = linkWidgetFiles(tree)
     if (!linked.ok) issues.push(linked.error)
+    // Files that resolve but whose NAMES do not line up fail just as hard, at load or on use.
+    issues.push(...lintModuleBindings(tree))
   }
   // The most common hard-fail the provider-only lint missed: code with no render
   // entry point. The sandbox throws "no render() export" at runtime; catch it here

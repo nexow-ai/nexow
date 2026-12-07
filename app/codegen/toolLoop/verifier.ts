@@ -63,23 +63,23 @@ export function startVerification(loop: LoopRun, code: string, files?: WidgetFil
   })()
 }
 
-/** Check a tree with a backend for real. A row in the verifier's lane, so the user sees it
- *  run; never rejects. */
-export async function runPreflight(loop: LoopRun, files: WidgetFile[]): Promise<string[]> {
+/** Check a tree for real: its backend, or a dry run in the user's browser. A row in the
+ *  verifier's lane, so the user sees it run; never rejects. */
+export async function runPreflight(loop: LoopRun, files: WidgetFile[], check: 'check_backend' | 'check_draft' = 'check_backend'): Promise<string[]> {
   const { opts } = loop
   const id = `verifier-${++loop.verifierProbeNo}`
   const input = {}
   const began = Date.now()
   opts.onAgent?.({ id: 'verifier', state: 'working', count: 0 })
-  opts.onToolStart?.({ id, name: 'check_backend', input, agent: 'verifier' })
+  opts.onToolStart?.({ id, name: check, input, agent: 'verifier' })
   let issues: string[] = []
   try {
-    issues = (await opts.verify?.preflight?.(files)) ?? []
+    issues = (await (check === 'check_backend' ? opts.verify?.preflight?.(files) : opts.verify?.dryRun?.(files))) ?? []
   } catch {
     issues = []
   }
-  const result = issues.length ? issues.join('\n') : 'The backend loads and every declared handler exists.'
-  opts.onToolEnd?.({ id, name: 'check_backend', input, ok: !issues.length, result, ms: Date.now() - began, agent: 'verifier' })
+  const result = issues.length ? issues.join('\n') : check === 'check_backend' ? 'The backend loads and every declared handler exists.' : 'No problems found.'
+  opts.onToolEnd?.({ id, name: check, input, ok: !issues.length, result, ms: Date.now() - began, agent: 'verifier' })
   opts.onAgent?.({ id: 'verifier', state: 'done', issues: issues.length })
   return issues
 }
