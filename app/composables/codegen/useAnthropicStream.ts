@@ -142,11 +142,7 @@ export interface StreamOptions {
    *  platform mode wires its own server-side (this field never leaves the client). */
   /** See runWidgetToolLoop's `verify`: lint (tree-aware), repair budget, and the
    *  executor's draft snapshot that arms the verifier on any file-tool write. */
-  verify?: {
-    lint?: (code: string, files?: WidgetFile[]) => string[]
-    maxRepairRounds?: number
-    snapshot?: () => { code: string; files: WidgetFile[] } | null
-  }
+  verify?: WidgetToolLoopOptions['verify']
   /** A web_search server-tool call started (query known) / returned (results).
    *  Wired identically in both modes: SDK message content (private) or decoded from
    *  the platform stream's `search` activity records. */

@@ -242,6 +242,15 @@ export interface WidgetToolLoopOptions {
      * rounds. A check that could not run is clean: it never blocks a build.
      */
     preflight?: (files: WidgetFile[]) => Promise<string[]>
+    /**
+     * Run the finished tree for real in the user's browser and return what broke (see
+     * ~/widgets/draftCheck), once everything static is clean. Same rules as preflight: a run
+     * that could not happen is clean.
+     */
+    dryRun?: (files: WidgetFile[]) => Promise<string[]>
+    /** The tree as the TURN found it: what tells a module this turn made too big from one it
+     *  only fixed a line of. */
+    baseline?: readonly WidgetFile[]
   }
   /** A concurrent build agent (the verifier) changed state — for the agent lanes
    *  the builder tab renders alongside the main activity feed. */
