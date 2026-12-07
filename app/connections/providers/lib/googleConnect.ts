@@ -6,14 +6,22 @@
 
 export const GOOGLE_OAUTH_CHANNEL = 'nexow:google'
 
-export type GoogleFastService = 'calendar' | 'gmail'
+/** Mirrors GoogleService in server/utils/googleOAuth.ts (one consent scope set each). */
+export type GoogleFastService =
+  | 'calendar'
+  | 'gmail'
+  | 'docs'
+  | 'slides'
+  | 'tasks'
+  | 'contacts'
+  | 'youtube'
+  | 'analytics'
+  | 'search_console'
 
-export interface GoogleStatus {
+export type GoogleStatus = {
   connected: boolean
   email: string | null
-  calendar: boolean
-  gmail: boolean
-}
+} & Record<GoogleFastService, boolean>
 
 interface GooglePopupWindow {
   closed: boolean

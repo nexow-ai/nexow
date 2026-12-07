@@ -66,6 +66,15 @@ import { milvus } from '../milvus'
 import { telegram } from '../telegram'
 import { googleCalendar } from '../google-calendar'
 import { gmail } from '../gmail'
+import {
+  googleAnalytics,
+  googleContacts,
+  googleDocs,
+  googleSearchConsole,
+  googleSlides,
+  googleTasks,
+  youtubeStudio
+} from '../google-pack'
 import { whatsapp } from '../whatsapp'
 import { x } from '../x'
 import { youtube } from '../youtube'
@@ -107,6 +116,7 @@ import { tavily } from '../tavily'
 import { nominatim } from '../nominatim'
 import { wikidata } from '../wikidata'
 import { gdelt } from '../gdelt'
+import { NEWS_PROVIDERS } from '../news'
 import { overpass } from '../overpass'
 import { acled } from '../acled'
 import { opensky } from '../opensky'
@@ -178,6 +188,13 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   google_sheets: googleSheets,
   google_calendar: googleCalendar,
   gmail,
+  google_docs: googleDocs,
+  google_slides: googleSlides,
+  google_tasks: googleTasks,
+  google_contacts: googleContacts,
+  youtube_studio: youtubeStudio,
+  google_analytics: googleAnalytics,
+  google_search_console: googleSearchConsole,
   whatsapp,
   qdrant,
   weaviate,
@@ -225,6 +242,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   nominatim,
   wikidata,
   gdelt,
+  ...NEWS_PROVIDERS,
   overpass,
   acled,
   opensky,
@@ -293,6 +311,13 @@ export const PROVIDER_LIST: MarketProvider[] = [
   googleSheets,
   googleCalendar,
   gmail,
+  googleDocs,
+  googleSlides,
+  googleTasks,
+  googleContacts,
+  youtubeStudio,
+  googleAnalytics,
+  googleSearchConsole,
   whatsapp,
   qdrant,
   weaviate,
@@ -340,6 +365,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   nominatim,
   wikidata,
   gdelt,
+  ...Object.values(NEWS_PROVIDERS),
   overpass,
   acled,
   opensky,
