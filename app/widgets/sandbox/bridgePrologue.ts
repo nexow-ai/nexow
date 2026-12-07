@@ -440,12 +440,17 @@ function perfReply(reqId, audit){
     }
     return themeBg;
   };
-  s.lowContrast = healthCandidates.filter(function(el){
+  var textElements = healthCandidates.filter(function(el){
     var hasText = false;
     for (var k = 0; k < el.childNodes.length; k++){ var t = el.childNodes[k]; if (t.nodeType === 3 && t.textContent.trim()) { hasText = true; break; } }
     if (!hasText) return false;
     var r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false;
-    var c = getComputedStyle(el); if (c.visibility === 'hidden' || +c.opacity < 0.3) return false;
+    var c = getComputedStyle(el); return c.visibility !== 'hidden' && +c.opacity >= 0.3;
+  });
+  // Chart labels (svg) are small by nature; words and numbers in the page are not.
+  s.tinyText = textElements.filter(function(el){ return !el.closest('svg,sup,sub') && parseFloat(getComputedStyle(el).fontSize) < 11; }).length;
+  s.lowContrast = textElements.filter(function(el){
+    var c = getComputedStyle(el);
     var fg = parseColor(c.color); if (!fg || fg[3] < 0.3) return false;
     return contrast(fg, behind(el)) < 3;
   }).length;
