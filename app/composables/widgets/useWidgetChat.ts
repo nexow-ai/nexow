@@ -25,9 +25,9 @@ import { useApiKey } from '~/composables/codegen/useApiKey'
 import { getVersionLogs, setWidgetChat } from '~/widgets/db'
 import { loadLocalBuildResume } from '~/widgets/buildResume'
 import { autoRepairPrompt, themeRepairPrompt } from '~/widgets/autoRepair'
-import { flushOutbox } from '~/sync/outbox'
+import { flushWidgetOutbox } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
-import { uid } from '~/widgets/chatHelpers'
+import { flushForAck, uid } from '~/widgets/chatHelpers'
 import { createChatCompaction } from '~/widgets/chatCompaction'
 import { createChatTurnContext } from '~/widgets/chatTurnContext'
 import { createChatTurnRunner, type SendOptions } from '~/widgets/chatTurn'
@@ -184,7 +184,7 @@ export function useWidgetChat(widgetId: () => string) {
     markWidgetTurnSettled(turnId)
     clearBuildMirror()
     try {
-      if (isCloudMode() && !(await flushOutbox())) return
+      if (isCloudMode() && !(await flushForAck(() => flushWidgetOutbox(widgetId())))) return
     } catch {
       return
     }
