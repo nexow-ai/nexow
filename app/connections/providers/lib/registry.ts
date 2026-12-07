@@ -94,6 +94,7 @@ import { phantom } from '../phantom'
 import { coinbaseWallet } from '../coinbase-wallet'
 import { trustWallet } from '../trust-wallet'
 import { ledger } from '../ledger'
+import { WATCH_WALLET_PROVIDERS } from '../watchWallets'
 import { openMeteo } from '../open-meteo'
 import { frankfurter } from '../frankfurter'
 import { worldBank } from '../world-bank'
@@ -219,6 +220,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   coinbase_wallet: coinbaseWallet,
   trust_wallet: trustWallet,
   ledger,
+  ...WATCH_WALLET_PROVIDERS,
   open_meteo: openMeteo,
   frankfurter,
   world_bank: worldBank,
@@ -342,6 +344,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   coinbaseWallet,
   trustWallet,
   ledger,
+  ...Object.values(WATCH_WALLET_PROVIDERS),
   openMeteo,
   frankfurter,
   worldBank,

@@ -8,7 +8,9 @@
 // Trust Wallet, Coinbase Wallet, and Ledger are the SAME Blockscout machinery
 // (app/connections/providers/lib/evmWallet.ts makeEvmWalletProvider) with only
 // pairing/branding differences, so the Blockscout tests cover all four EVM
-// venues — there is no separate HTTP surface to test per wallet.
+// venues — there is no separate HTTP surface to test per wallet. The same holds
+// for the paste-only venues (Rainbow, Rabby, Safe, Solflare) and the multi-chain
+// ones, whose only new surface is Bitcoin via mempool.space (tested last).
 //
 // The probed addresses are famous, permanently-busy PUBLIC addresses (reading
 // them is what any block explorer does); they guarantee non-empty holdings.
@@ -30,6 +32,13 @@ import {
   type BlockscoutAddress,
   type BlockscoutTokenBalance
 } from '~/connections/providers/lib/evmWallet'
+import {
+  bitcoinHoldings,
+  mapEsploraTx,
+  satsBalance,
+  type EsploraAddress,
+  type EsploraTx
+} from '~/connections/providers/lib/btcWallet'
 import { LIVE, NET, corsAllowed, liveGet, skipIfTransientServerError } from './liveHelpers'
 
 /** Binance's Solana hot wallet — one of the busiest addresses on the chain. */
@@ -108,5 +117,50 @@ describe.runIf(LIVE)('live: metamask + evm wallets (Blockscout, browser-direct k
       expect(h.price).toBeGreaterThan(0)
       expect(Number.isFinite(h.usd)).toBe(true)
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Bitcoin -> mempool.space Esplora (lib/btcWallet.ts), the third engine behind
+// the multi-chain venues (Trezor, Exodus, Bitget Wallet). Their EVM and
+// Solana addresses go through the Blockscout / Jupiter paths tested above.
+// ---------------------------------------------------------------------------
+
+/** The genesis-block coinbase address — permanently funded, never spendable. */
+const BITCOIN_ADDRESS = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'
+
+describe.runIf(LIVE)('live: bitcoin wallets (mempool.space, browser-direct keyless)', () => {
+  it('/api/address returns stats the adapter turns into a BTC balance (CORS)', NET, async () => {
+    const { status, acao, json } = await liveGet(`https://mempool.space/api/address/${BITCOIN_ADDRESS}`)
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `mempool.space address ACAO was ${acao}`).toBe(true)
+    expect(satsBalance(json as EsploraAddress)).toBeGreaterThan(50 * 100_000_000)
+  })
+
+  it('/api/v1/prices serves a BTC/USD spot (CORS)', NET, async () => {
+    const { status, acao, json } = await liveGet('https://mempool.space/api/v1/prices')
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `mempool.space prices ACAO was ${acao}`).toBe(true)
+    const usd = (json as { USD?: number }).USD ?? 0
+    expect(usd).toBeGreaterThan(1000)
+    const [h] = bitcoinHoldings(100_000_000, usd)
+    expect(h).toMatchObject({ symbol: 'BTC', units: 1, native: true })
+  })
+
+  it('/api/address/{addr}/txs maps to feed items (CORS)', NET, async () => {
+    const { status, acao, json } = await liveGet(`https://mempool.space/api/address/${BITCOIN_ADDRESS}/txs`)
+    expect(status).toBe(200)
+    expect(corsAllowed(acao), `mempool.space txs ACAO was ${acao}`).toBe(true)
+    const posts = (json as EsploraTx[]).map((t) => mapEsploraTx(t, BITCOIN_ADDRESS, 'trezor'))
+    expect(posts.length).toBeGreaterThan(0)
+    for (const p of posts) {
+      expect(p?.text).toMatch(/^(\[unconfirmed\] )?(Received|Sent) [\d.]+ BTC$|Self-transfer/)
+      expect(p?.url).toMatch(/^https:\/\/mempool\.space\/tx\/[0-9a-f]{64}$/)
+    }
+  })
+
+  it('answers 400 for a malformed address, which validate() relies on', NET, async () => {
+    const { status } = await liveGet('https://mempool.space/api/address/1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb')
+    expect(status).toBe(400)
   })
 })
