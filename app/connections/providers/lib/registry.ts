@@ -105,6 +105,7 @@ import { fred } from '../fred'
 import { nasa } from '../nasa'
 import { openaq } from '../openaq'
 import { guardian } from '../guardian'
+import { MONITORING_PROVIDERS } from '../monitoring'
 import { dataGov } from '../data-gov'
 import { browserUse } from '../browser-use'
 import { steel } from '../steel'
@@ -231,6 +232,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   nasa,
   openaq,
   guardian,
+  ...MONITORING_PROVIDERS,
   data_gov: dataGov,
   public_apis: publicApis,
   browser_use: browserUse,
@@ -355,6 +357,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   nasa,
   openaq,
   guardian,
+  ...Object.values(MONITORING_PROVIDERS),
   dataGov,
   publicApis,
   browserUse,
