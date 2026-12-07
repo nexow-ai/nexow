@@ -23,6 +23,8 @@ export interface WidgetPerfProbe {
   smallTargets?: number
   /** Visible text elements under 3:1 contrast against what is behind them. */
   lowContrast?: number
+  /** Visible text elements (chart labels aside) set under 11px. */
+  tinyText?: number
   /** A full-bleed opaque background of the opposite brightness to the theme. */
   offThemeBg?: boolean
   rendered?: boolean
