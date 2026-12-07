@@ -561,6 +561,17 @@ describe('useWidgetChat.send — a turn that comes back empty', () => {
     expect(assistant()).toMatchObject({ error: true, retryable: true, emptyReply: true })
   })
 
+  // A build cut off half-way: commits nothing, and says it was cut off — not "the AI said
+  // nothing", which is what the empty-reply card claims.
+  it('a build cut off half-way commits nothing and says so', async () => {
+    h.throws = new AiStreamInterruptedError(true)
+    await chat().send('Build it')
+    expect(h.commits).toHaveLength(0)
+    expect(assistant()).toMatchObject({ error: true, retryable: true })
+    expect(assistant()!.emptyReply).toBeUndefined()
+    expect(assistant()!.errorDetail).toMatch(/cut off/i)
+  })
+
   it('still distinguishes a provider outage, which has its own wording', async () => {
     h.throws = new AiUnavailableError()
     await chat().send('Build it')

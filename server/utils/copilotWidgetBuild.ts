@@ -17,6 +17,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
 import type { WidgetChatMessage } from '~/widgets/db'
 import { buildChatTurnParts, type GenProvider } from '~/codegen/widgetPrompt'
+import { replyWithOptions } from '~/codegen/widgetChatHelpers'
 import type { ChatTurn } from '~/codegen/widgetToolLoop'
 
 import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle } from '~/codegen/titleContract'
@@ -219,7 +220,7 @@ export async function removeWidgetFromScreen(db: Db, userId: string, screenId: s
 function asPriorTurn(m: WidgetChatMessage): ChatTurn {
   return (m as { summary?: unknown }).summary
     ? { role: 'user', content: `<conversation_summary>\n${m.content}\n</conversation_summary>` }
-    : { role: m.role, content: m.content }
+    : { role: m.role, content: replyWithOptions(m) }
 }
 
 export interface ServerWidgetTurnInput {

@@ -8,6 +8,7 @@
 
 import type { WidgetEvalResult } from '~/composables/widgets/useWidgetBridge'
 import type { WidgetLogEntry } from '~/widgets/db'
+import { checkDraft, encodeFindings } from '~/widgets/draftCheck'
 import {
   RUN_JS_CODE_MAX_CHARS,
   formatEvalResult,
@@ -184,8 +185,13 @@ export async function answerBrowserTool(
   if (answered.has(key)) return false
   answered.add(key)
   if (answered.size > 200) answered.delete(answered.values().next().value as string)
-  const { text, outcome } = await runWidgetConsole(widgetId, ask.input)
-  if (outcome.plot) opts.onPlot?.(outcome.plot)
+  let text: string
+  if (ask.name === 'check_draft') text = encodeFindings(await checkDraft(widgetId))
+  else {
+    const run = await runWidgetConsole(widgetId, ask.input)
+    text = run.text
+    if (run.outcome.plot) opts.onPlot?.(run.outcome.plot)
+  }
   const post =
     opts.post ??
     ((jobId: string, body: { toolUseId: string; result: string }) =>

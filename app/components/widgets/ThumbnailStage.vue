@@ -16,6 +16,10 @@ import { useWidgetThumbnails } from '~/composables/widgets/useWidgetThumbnails'
 import { smokeVerdict, type SmokeVerdict } from '~/widgets/smokeTest'
 import type { WidgetLogEntry } from '~/widgets/db'
 import { entryCode, versionFiles, type WidgetFile } from '~/widgets/files'
+import { DRAFT_CHECK_SIZE, draftFindings } from '~/widgets/draftCheck'
+
+/** Let a first paint and a first data answer land before judging what is on screen. */
+const DRAFT_SETTLE_MS = 2_500
 
 /** What to mount: a version's file tree, or a bare module for the callers that only
  *  ever had one (a single-file widget is exactly a one-entry tree). */
@@ -25,10 +29,10 @@ const thumbnails = useWidgetThumbnails()
 // The whole tree is staged, never the entry alone: a multi-file widget mounted from
 // its index.js fails on its first relative import, so its thumbnail came back null and
 // the pre-publish smoke test reported a boot error for a widget that works.
-const pending = ref<{ id: string; code: string; files: WidgetFile[] } | null>(null)
+const pending = ref<{ id: string; code: string; files: WidgetFile[]; draft?: boolean } | null>(null)
 let logs: WidgetLogEntry[] = []
 const runtime = ref<{ probe: () => Promise<import('~/widgets/stats/types').WidgetPerfProbe>; auditTheme: (dark: boolean) => void; auditPause: () => void; auditResume: () => void } | null>(null)
-const scenario = ref<(typeof RENDER_SCENARIOS)[number]>(RENDER_SCENARIOS[0])
+const scenario = ref<{ width: number; height: number; zoom: number }>(RENDER_SCENARIOS[0])
 
 function filesOf(source: StageSource): WidgetFile[] {
   return typeof source === 'string' ? versionFiles({ code: source }) : [...source]
@@ -104,12 +108,34 @@ async function stageNow(source: StageSource): Promise<{ thumbnail: string | null
   }
 }
 
+/** Run a build's draft once, unable to act on anything (see ~/widgets/draftCheck), in the
+ *  user's own theme, and report what is provably wrong with it. */
+function checkDraft(files: readonly WidgetFile[]): Promise<string[]> {
+  const run = queue.then(() => checkDraftNow(files), () => checkDraftNow(files))
+  queue = run.catch(() => {})
+  return run
+}
+
+async function checkDraftNow(files: readonly WidgetFile[]): Promise<string[]> {
+  scenario.value = { ...DRAFT_CHECK_SIZE, zoom: 1 }
+  logs = []
+  pending.value = { id: `thumb-stage:${crypto.randomUUID()}`, code: entryCode({ files: [...files] }), files: [...files], draft: true }
+  try {
+    await nextTick()
+    await new Promise(resolve => setTimeout(resolve, DRAFT_SETTLE_MS))
+    const probe = runtime.value ? await runtime.value.probe().catch(() => null) : null
+    return draftFindings(logs, probe)
+  } finally {
+    pending.value = null
+  }
+}
+
 /** Verdict only, for callers that already have a thumbnail. */
 async function smokeTest(source: StageSource): Promise<SmokeVerdict> {
   return (await stage(source)).verdict
 }
 
-defineExpose({ captureCode, stage, smokeTest })
+defineExpose({ captureCode, stage, smokeTest, checkDraft })
 </script>
 
 <template>
@@ -124,6 +150,6 @@ defineExpose({ captureCode, stage, smokeTest })
     class="pointer-events-none fixed left-0 top-0 -z-10 opacity-0"
     :style="{ width: `${scenario.width}px`, height: `${scenario.height}px` }"
   >
-    <WidgetsRuntime ref="runtime" :zoom="scenario.zoom" :code="pending.code" :files="pending.files" :widget-id="pending.id" stats="off" @log="onLog" />
+    <WidgetsRuntime ref="runtime" :zoom="scenario.zoom" :code="pending.code" :files="pending.files" :widget-id="pending.id" :spectator="pending.draft" :embeds-inert="pending.draft" stats="off" @log="onLog" />
   </div>
 </template>

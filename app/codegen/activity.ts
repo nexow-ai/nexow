@@ -196,7 +196,7 @@ export type ActivityEvent =
   // The server-side loop needs the TAB to run something (run_js): the console the
   // call needs is the widget's REPL frame in the browser. The tab executes and answers
   // through /api/widgets/jobs/:id/tool-result; the loop polls the job row meanwhile.
-  | { t: 'browser-tool'; jobId: string; toolUseId: string; name: 'run_js'; input: Record<string, unknown> }
+  | { t: 'browser-tool'; jobId: string; toolUseId: string; name: 'run_js' | 'check_draft'; input: Record<string, unknown> }
   | { t: 'done' }
   // A keepalive from a long build stream with nothing else to say (BUILD_STREAM_KEEPALIVE_MS):
   // it carries no meaning — its bytes reset the client's stall window, nothing more.

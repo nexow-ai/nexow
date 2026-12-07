@@ -40,6 +40,12 @@ function fakeBody(chunks: string[]) {
   return { getReader: () => ({ read: async () => (i < chunks.length ? { value: enc(chunks[i++]!), done: false } : { value: undefined, done: true }) }) }
 }
 
+/** The same body, ended the way a real proxy ends a turn that finished: the clean-finish
+ *  marker. A body without it is a connection that died (see the interruption tests). */
+function finished(chunks: string[]) {
+  return fakeBody([...chunks, ACTIVITY + JSON.stringify({ t: 'done' }) + '\n'])
+}
+
 /** A fake messages.stream() result: replays text deltas, then resolves. */
 function fakeStream(deltas: string[]) {
   return fakeTurn(deltas, [{ type: 'text', text: deltas.join('') }])
@@ -79,7 +85,7 @@ const baseOpts = {
 
 describe('streamCompletion — platform mode', () => {
   it('POSTs to the proxy, streams chunks to onText, and returns the full text', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: true, body: fakeBody(['AB', 'CD']), text: async () => '' }))
+    const fetchMock = vi.fn(async () => ({ ok: true, body: finished(['AB', 'CD']), text: async () => '' }))
     vi.stubGlobal('fetch', fetchMock)
     const seen: string[] = []
 
@@ -112,7 +118,7 @@ describe('streamCompletion — platform mode', () => {
     // with \f; the transport must discard everything up to the last one.
     const fetchMock = vi.fn(async () => ({
       ok: true,
-      body: fakeBody(['(fetching the order doc)', '\f', 'export ', 'async function render(){}']),
+      body: finished(['(fetching the order doc)', '\f', 'export ', 'async function render(){}']),
       text: async () => ''
     }))
     vi.stubGlobal('fetch', fetchMock)
@@ -130,7 +136,7 @@ describe('streamCompletion — platform mode', () => {
     // The trailer may arrive split across chunks; no fragment of it may ever show.
     const fetchMock = vi.fn(async () => ({
       ok: true,
-      body: fakeBody(['export code()', trailer.slice(0, 6), trailer.slice(6)]),
+      body: finished(['export code()', trailer.slice(0, 6), trailer.slice(6)]),
       text: async () => ''
     }))
     vi.stubGlobal('fetch', fetchMock)
@@ -146,7 +152,7 @@ describe('streamCompletion — platform mode', () => {
   })
 
   it('treats a stream without a trailer as plain text (no onUsage call)', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(['just code']), text: async () => '' })))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: finished(['just code']), text: async () => '' })))
     const onUsage = vi.fn()
     const result = await streamCompletion({ ...baseOpts, onText: () => {}, onUsage })
     expect(result).toBe('just code')
@@ -191,12 +197,30 @@ describe('streamCompletion — platform mode', () => {
     await expect(streamCompletion({ ...baseOpts, onText: () => {} })).resolves.toBe('')
   })
 
+  // A build cut off half-way — files streamed, then the body simply stopped (the Worker or
+  // the connection died) — must not be handed back as the turn's result: the caller would
+  // commit the half-written tree and deploy its backend. Seen in production: an app.json
+  // naming routes whose handlers the cut-off build had not written yet went live.
+  it('throws a PARTIAL interruption when work arrived but the stream never finished', async () => {
+    const widget = ACTIVITY + JSON.stringify({ t: 'widget', code: 'export async function render(){}' }) + '\n'
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(['Writing the backend…', widget]), text: async () => '' })))
+    const err = await streamCompletion({ ...baseOpts, onText: () => {} }).catch((e) => e)
+    expect(err).toBeInstanceOf(AiStreamInterruptedError)
+    expect((err as AiStreamInterruptedError).partial).toBe(true)
+  })
+
+  it('an empty dead stream is an interruption too, but not a partial one', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody([]), text: async () => '' })))
+    const err = await streamCompletion({ ...baseOpts, onText: () => {} }).catch((e) => e)
+    expect((err as AiStreamInterruptedError).partial).toBe(false)
+  })
+
   it('does not cry interruption over a turn that only produced widget code', async () => {
     // A build turn can emit its module through the `widget` record and say nothing in
     // prose — real output, empty text channel. Treating that as a dead stream would
     // throw away a widget the model actually wrote.
     const widget = ACTIVITY + JSON.stringify({ t: 'widget', code: 'export async function render(){}' }) + '\n'
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody([widget]), text: async () => '' })))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: finished([widget]), text: async () => '' })))
     const codes: string[] = []
     await expect(
       streamCompletion({ ...baseOpts, onText: () => {}, onWidgetCode: (c) => codes.push(c) })
@@ -366,7 +390,7 @@ describe('streamCompletion — platform transcript records', () => {
       rec({ t: 'tool', name: 'probe_url', input: 'https://h/x', done: true, agent: 'verifier' }),
       'ok'
     ]
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(body), text: async () => '' })))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: finished(body), text: async () => '' })))
     const starts: unknown[] = []
     const ends: unknown[] = []
     await streamCompletion({ ...baseOpts, onText: () => {}, onToolStart: (e) => starts.push(e), onToolEnd: (e) => ends.push(e) })
@@ -386,7 +410,7 @@ describe('streamCompletion — platform transcript records', () => {
       rec({ t: 'agent', id: 'tu9', role: 'research', state: 'done', tokens: 9, ms: 5, summary: 'ENDPOINT: x' }),
       'done'
     ]
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(body), text: async () => '' })))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: finished(body), text: async () => '' })))
     const agents: unknown[] = []
     const todos: unknown[] = []
     const usages: unknown[] = []
@@ -413,7 +437,7 @@ describe('streamCompletion — platform transcript records', () => {
   })
 
   it('reports every round boundary while onText keeps its last-turn semantics', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(['I will probe.', '\f', '\f', 'Built', '.']), text: async () => '' })))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: finished(['I will probe.', '\f', '\f', 'Built', '.']), text: async () => '' })))
     let boundaries = 0
     const out = await streamCompletion({ ...baseOpts, onText: () => {}, onTurnBoundary: () => { boundaries++ } })
     expect(boundaries).toBe(2)
@@ -427,7 +451,7 @@ describe('streamCompletion — platform transcript records', () => {
       rec({ t: 'ping' }),
       'Wired.'
     ]
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody(body), text: async () => '' })))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: finished(body), text: async () => '' })))
     const logs: unknown[] = []
     const thinking: string[] = []
     const out = await streamCompletion({ ...baseOpts, onText: () => {}, onThinking: (d) => thinking.push(d), onAgentLog: (e) => logs.push(e) })
@@ -452,7 +476,7 @@ describe('streamCompletion — platform transcript records', () => {
   })
 
   it('ignores a record kind it does not know (a newer server), keeping the text intact', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: fakeBody([ACTIVITY + '{"t":"from-the-future","x":1}\n', 'fine']), text: async () => '' })))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, body: finished([ACTIVITY + '{"t":"from-the-future","x":1}\n', 'fine']), text: async () => '' })))
     const out = await streamCompletion({ ...baseOpts, onText: () => {} })
     expect(out).toBe('fine')
   })

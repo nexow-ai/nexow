@@ -93,6 +93,7 @@ import {
   type BuildCheckpoint,
   type WidgetBuildPayload
 } from '../../utils/widgetBuildJobs'
+import { DRAFT_CHECK_TIMEOUT_MS, decodeFindings } from '../../../app/widgets/draftCheck'
 import { BROWSER_TOOL_TIMEOUT_RESULT, type PendingBrowserTool } from '../../../app/codegen/replTool'
 import { createSerialQueue, waitForBrowserTool, type BrowserToolDb } from '../../utils/widgetBrowserTool'
 import { pollLaneStops } from '../../utils/crewLaneStops'
@@ -345,7 +346,22 @@ export default defineEventHandler(async (event) => {
   const draft = createRepoDraft(versionFiles({ code: body.previousCode ?? '', files: body.previousFiles }))
   // The front door: a sentence at once and, on a widget with no code yet, maybe a team.
   const plannerOn = isChat && buildPlannerEnabled()
-  const greenfield = isGreenfieldTree(draft.snapshot())
+  const turnStartFiles = draft.snapshot()
+  const greenfield = isGreenfieldTree(turnStartFiles)
+  /** The verifier's dry run, in the tab streaming this build. No tab, no check: a detached
+   *  build finishes exactly as it would without it. */
+  let tabAttached = () => false
+  const checkDraftInTab = async (): Promise<string[]> => {
+    if (!jobDb || !jobId || !tabAttached()) return []
+    const db = jobDb as unknown as BrowserToolDb
+    const id = jobId
+    return parkInTurn(async () => {
+      const ask: PendingBrowserTool = { toolUseId: `check-${crypto.randomUUID()}`, name: 'check_draft', input: {}, askedAt: Date.now() }
+      emitBrowserTool(ask)
+      return decodeFindings(await waitForBrowserTool(db, id, ask, { signal: ac.signal, timeoutMs: DRAFT_CHECK_TIMEOUT_MS + 2_000 }))
+    })
+  }
+
   const executeTool = async (name: string, input: Record<string, unknown>, ctx?: ToolCallContext): Promise<string | ToolExecution> => {
     if (isRepoTool(name)) {
       const before = draft.revision
@@ -561,6 +577,7 @@ export default defineEventHandler(async (event) => {
       // client turns it into a new version. Available only now that the stream is open.
       // Guarded: once cancelled the controller may be torn down, but the tool loop —
       // now possibly running detached — must keep calling this harmlessly.
+      tabAttached = () => !cancelled
       emitBrowserTool = (ask) => {
         if (cancelled) return
         controller.enqueue(encoder.encode(encodeActivity({ t: 'browser-tool', jobId: jobId ?? '', toolUseId: ask.toolUseId, name: ask.name, input: ask.input })))
@@ -675,7 +692,7 @@ export default defineEventHandler(async (event) => {
         // — and every enqueue below is guarded so the loop surviving past cancel() (the
         // whole point of detaching) never throws trying to write to a torn-down stream.
         loopPromise = runWidgetToolLoop({
-          requireDesign: true,
+          requireDesign: greenfield,
           client: client as never,
           model,
           speed,
@@ -727,7 +744,9 @@ export default defineEventHandler(async (event) => {
                 lint: buildVerifierLint(),
                 snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null),
                 maxRepairRounds: BUILD_MAX_REPAIR_ROUNDS,
-                preflight: (files) => preflightBackend({ files, env: appCloudflareEnv(event), runId: jobId ?? turnId ?? requestStartedAt.toString(36) })
+                preflight: (files) => preflightBackend({ files, env: appCloudflareEnv(event), runId: jobId ?? turnId ?? requestStartedAt.toString(36) }),
+                baseline: turnStartFiles,
+                dryRun: checkDraftInTab
               }
             : undefined,
           // Plan mode: the loop refuses the write tools; the turn's prompt said what to do

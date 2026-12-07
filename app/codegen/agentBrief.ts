@@ -22,7 +22,7 @@ export const SUBAGENT_TOOLS: Record<SubagentRole, readonly string[]> = {
   // see ownedPath). No delete/move: restructuring the tree is the builder's call.
   build: ['list_files', 'read_file', 'write_file', 'edit_file', 'probe_url', 'get_venue_doc', 'search_public_apis']
 }
-export const SUBAGENT_MAX_ROUNDS: Record<SubagentRole, number> = { research: 4, review: 3, build: 8 }
+export const SUBAGENT_MAX_ROUNDS: Record<SubagentRole, number> = { research: 4, review: 5, build: 8 }
 
 /**
  * Normalize a build agent's ownership list: trimmed relative paths (a trailing '/' owns a
@@ -96,7 +96,7 @@ export function buildAgentBrief(o: AgentBriefOptions): string {
       '',
       `TASK: ${task}`,
       '',
-      `Start with list_files, then read every file the task names (all files if it names none). Check: CSP rules (no fetch()/WebSocket/raw external <img>/<video> src — only ctx.*), every ctx.data rejection caught and rendered, loading/empty/error states, one requestAnimationFrame re-arm, timers/charts/subscriptions cleaned up in ctx.onCleanup, relative .js imports that resolve to real exports, parsing that matches the verified response shape, and for trading/account code a confirmation step before ctx.data.order plus handling of every OrderResult status. Probe an endpoint only when the parsing looks wrong for it. You have at most ${maxRounds} tool rounds.`,
+      `Start with list_files, then read every file the task names (all files if it names none) in ONE message of parallel read_file calls. You have at most ${maxRounds} tool rounds; report what you have before they run out. Check: CSP rules (no fetch()/WebSocket/raw external <img>/<video> src — only ctx.*), every ctx.data rejection caught and rendered, loading/empty/error states, one requestAnimationFrame re-arm, timers/charts/subscriptions cleaned up in ctx.onCleanup, relative .js imports that resolve to real exports, parsing that matches the verified response shape, and for trading/account code a confirmation step before ctx.data.order plus handling of every OrderResult status. Probe an endpoint only when the parsing looks wrong for it. You have at most ${maxRounds} tool rounds.`,
       '',
       `Reply with ONLY this report, under ${reportMax} characters: the single line NO ISSUES, or numbered findings, highest severity first, max 8, one line each:`,
       'N. [high|medium|low] <file>:<line> — <defect, one sentence> — <fix, one sentence>',

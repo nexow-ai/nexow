@@ -235,6 +235,7 @@ export function toolTitle(ev: Extract<WidgetTurnEvent, { type: 'tool' }>): { nam
     return { name: role ? `${role[0]!.toUpperCase()}${role.slice(1)}` : 'Agent', arg: clip(task, 80) }
   }
   if (ev.name === 'set_design') return { name: 'Widget design', arg: clip(String(input.purpose ?? ''), 80) }
+  if (ev.name === 'check_draft') return { name: 'Dry run', arg: '' }
   if (ev.name === 'check_backend') return { name: 'Backend check', arg: '' }
   return { name: ev.name, arg: clip(arg) }
 }

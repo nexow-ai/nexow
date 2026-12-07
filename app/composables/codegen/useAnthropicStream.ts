@@ -12,7 +12,6 @@
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
-import type { WidgetFile } from '~/widgets/files'
 import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseIconFromReply, parseNameAndIcon, titleFromPrompt } from '~/codegen/titleContract'
 import type { WidgetIconPending } from '~/widgets/iconChoice'
 import {
@@ -133,6 +132,8 @@ export interface StreamOptions {
   /** The front door (see turnPlanner). Private mode runs it in-browser, for Claude only;
    *  platform mode arms it server-side (this field never leaves the client). */
   planner?: NonNullable<WidgetToolLoopOptions['planner']>
+  /** See WidgetToolLoopOptions.requireDesign (private mode; the server decides its own). */
+  requireDesign?: boolean
   /** A delta of the front door's acknowledgement / a planned team was accepted. */
   onAck?: (delta: string) => void
   onPlan?: (plan: PlanActivity) => void
@@ -142,11 +143,7 @@ export interface StreamOptions {
    *  platform mode wires its own server-side (this field never leaves the client). */
   /** See runWidgetToolLoop's `verify`: lint (tree-aware), repair budget, and the
    *  executor's draft snapshot that arms the verifier on any file-tool write. */
-  verify?: {
-    lint?: (code: string, files?: WidgetFile[]) => string[]
-    maxRepairRounds?: number
-    snapshot?: () => { code: string; files: WidgetFile[] } | null
-  }
+  verify?: WidgetToolLoopOptions['verify']
   /** A web_search server-tool call started (query known) / returned (results).
    *  Wired identically in both modes: SDK message content (private) or decoded from
    *  the platform stream's `search` activity records. */
@@ -219,7 +216,7 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
       let codeBuf = ''
       let codePath: string | undefined
       return runWidgetToolLoop({
-        requireDesign: true,
+        requireDesign: opts.requireDesign,
         client: client as never,
         model: opts.model,
         maxTokens: opts.maxTokens,
@@ -468,6 +465,13 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // what it used to be returned as, giving the widget builder a blank assistant bubble
   // with no error, no Retry and no way forward. Nothing was charged; it is safe to retry.
   if (!sawDone && !text.trim() && !sawWidgetCode && !usage) throw new AiStreamInterruptedError()
+  // Work arrived, then the body stopped with no clean-finish marker: the connection or the
+  // Worker died mid-turn. What streamed is a build cut off half-way — files written, nothing
+  // checked — and returning it let the caller commit it and deploy its backend as if the
+  // turn had finished (a backend whose app.json already named routes the code did not yet
+  // export). A platform turn is a durable job: it carries on server-side from its last
+  // checkpoint, so the caller follows that instead.
+  if (!sawDone) throw new AiStreamInterruptedError(true)
 
   opts.onText(text)
   return text
