@@ -2,12 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
-## [0.93.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.93.1-dev.1...v0.93.1-dev.2) (2026-12-07)
+# [0.94.0](https://github.com/nexow-ai/nexow/compare/v0.93.0...v0.94.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **connections:** never serve a Fast Connector on someone else's behalf ([6ae5bf9](https://github.com/nexow-ai/nexow/commit/6ae5bf970943121ee7271fc9cf2117743a7134c4))
 
 
 ### Features
 
-* **connections:** open eight watch-only wallets by pasted address ([4082516](https://github.com/nexow-ai/nexow/commit/40825161aad3fe58a8d437bf547f239892235abf))
+* **connections:** add read-only Google pack behind the Google sign-in ([c915416](https://github.com/nexow-ai/nexow/commit/c915416f571f46e1c2a22f22f6d8c76498a2747e))
+* **connections:** serve 19 news outlets from their official RSS feeds ([d335c2d](https://github.com/nexow-ai/nexow/commit/d335c2d974d5f95afcf6dd5de3f478e3393a09b7))
 
 ## [0.93.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.93.0...v0.93.1-dev.1) (2026-12-07)
 
