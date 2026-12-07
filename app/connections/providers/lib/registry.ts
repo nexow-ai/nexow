@@ -107,6 +107,7 @@ import { tavily } from '../tavily'
 import { nominatim } from '../nominatim'
 import { wikidata } from '../wikidata'
 import { gdelt } from '../gdelt'
+import { NEWS_PROVIDERS } from '../news'
 import { overpass } from '../overpass'
 import { acled } from '../acled'
 import { opensky } from '../opensky'
@@ -225,6 +226,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   nominatim,
   wikidata,
   gdelt,
+  ...NEWS_PROVIDERS,
   overpass,
   acled,
   opensky,
@@ -340,6 +342,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   nominatim,
   wikidata,
   gdelt,
+  ...Object.values(NEWS_PROVIDERS),
   overpass,
   acled,
   opensky,
