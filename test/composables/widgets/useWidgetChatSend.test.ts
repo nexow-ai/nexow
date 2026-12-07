@@ -298,7 +298,7 @@ vi.mock('~/widgets/db', () => ({
   })
 }))
 
-vi.mock('~/sync/outbox', () => ({ flushOutbox: async () => true }))
+vi.mock('~/sync/outbox', () => ({ flushOutbox: async () => true, flushWidgetOutbox: async () => true }))
 vi.mock('~/sync/mode', () => ({ isCloudMode: () => syncMode.cloud }))
 vi.mock('~/composables/widgets/useWidgetThread', () => ({ hydrateWidgetThread: vi.fn(async () => {}) }))
 vi.mock('~/composables/account/useAuth', async () => {
