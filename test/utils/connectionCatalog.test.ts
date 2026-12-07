@@ -402,9 +402,8 @@ describe('connectionCatalog', () => {
       const expected: Record<string, string[]> = {
         finance: ['stripe', 'plaid', 'paypal', 'wise', 'revolut', 'adyen', 'fidelity', 'etoro', 'tradier',
           'bloomberg', 'tradingview', 'morningstar'],
-        data: ['databricks', 'redshift', 'looker', 'metabase', 'posthog', 'amplitude'],
-        services: ['grafana', 'prometheus', 'datadog', 'sentry', 'pagerduty', 'notion', 'linear',
-          'reuters', 'cnn', 'ap_news'],
+        data: ['databricks', 'redshift', 'looker'],
+        services: ['notion', 'linear', 'reuters', 'cnn', 'ap_news'],
         socials: ['slack'],
         wallets: ['argent', 'keplr']
       }
