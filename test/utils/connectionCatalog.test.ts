@@ -404,7 +404,7 @@ describe('connectionCatalog', () => {
           'bloomberg', 'tradingview', 'morningstar'],
         data: ['databricks', 'redshift', 'looker', 'metabase', 'posthog', 'amplitude'],
         services: ['grafana', 'prometheus', 'datadog', 'sentry', 'pagerduty', 'notion', 'linear',
-          'reuters', 'bbc', 'nytimes', 'el_pais', 'africanews'],
+          'reuters', 'cnn', 'ap_news'],
         socials: ['slack'],
         wallets: ['trezor', 'rainbow', 'exodus', 'rabby', 'safe', 'argent', 'keplr', 'solflare',
           'backpack', 'bitget_wallet']

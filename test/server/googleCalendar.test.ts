@@ -30,7 +30,7 @@ describe('googleOAuth guards', () => {
     expect(hasScopes([...SERVICE_SCOPES.gmail, ...SERVICE_SCOPES.calendar], 'gmail')).toBe(true)
   })
 
-  it('parseService only knows the two services', async () => {
+  it('parseService only knows the configured services', async () => {
     const { parseService } = await import('~~/server/utils/googleOAuth')
     expect(parseService('calendar')).toBe('calendar')
     expect(parseService(['gmail'])).toBe('gmail')

@@ -237,13 +237,16 @@ async function finishFast(marker: string, quiet = false) {
 }
 
 // Removing a Fast connection also drops the SERVER-side credential: WhatsApp is unlinked; the
-// Google grant is revoked only when no other Google service (Gmail / Calendar) still uses it.
+// Google grant is revoked only when no other Google Fast Connector still uses it (one grant
+// covers them all).
 async function onRemove(id: string) {
   await removeConnection(id)
   try {
     if (fastAuth?.kind === 'qr') await unlinkWhatsapp()
     else if (fastAuth?.kind === 'google') {
-      const others = ['gmail', 'google_calendar'].filter((v) => v !== props.venue.id)
+      const others = Object.values(PROVIDERS)
+        .filter((p) => p.fastAuth?.kind === 'google' && p.id !== props.venue.id)
+        .map((p) => p.id)
       if (!others.some((v) => connectionsForVenue(v).length > 0)) await disconnectGoogle()
     }
   } catch {
