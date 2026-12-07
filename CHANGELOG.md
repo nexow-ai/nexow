@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.94.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.94.0...v0.94.1-dev.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **widgets:** ack a finished build once its own widget is on the server ([8898155](https://github.com/nexow-ai/nexow/commit/88981559cafbbc7cd8cdc92bf68fff4313a17fe6))
+* **widgets:** judge a draft from its first paint, not a fixed delay ([96560be](https://github.com/nexow-ai/nexow/commit/96560be050649d07d420fb5c22f4754d3608bcb7))
+* **widgets:** let a planned team write on a new widget ([2a02afc](https://github.com/nexow-ai/nexow/commit/2a02afcbe71c8072d12084c4cb9110a4b95d9939))
+* **widgets:** settle a lapsed build whose turn is already answered ([badc4d7](https://github.com/nexow-ai/nexow/commit/badc4d77232b6e46d14bd05e412390f25baeed3a))
+
+
+### Features
+
+* **connections:** open eight watch-only wallets by pasted address ([4082516](https://github.com/nexow-ai/nexow/commit/40825161aad3fe58a8d437bf547f239892235abf))
+
 # [0.94.0](https://github.com/nexow-ai/nexow/compare/v0.93.0...v0.94.0) (2026-12-07)
 
 
