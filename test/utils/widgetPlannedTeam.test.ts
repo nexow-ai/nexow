@@ -108,6 +108,29 @@ describe('the front door', () => {
     expect(out).toBe('Done.')
   })
 
+  it('lets the agents write on a new widget, where the builder itself is held to set_design', async () => {
+    // A build agent may not call set_design, so holding its lane to the builder's design gate
+    // refused every write it made: a planned team on a new widget wrote nothing at all.
+    const { client } = routed({
+      planner: plannerWithPlan,
+      agents: { 'lib/chart.js': [{ content: [write('lib/chart.js')] }, { text: ['chart report'] }], 'index.js': [{ content: [write('index.js')] }, { text: ['shell report'] }] }
+    })
+    const written: { path: unknown, agent: unknown }[] = []
+    const refused: string[] = []
+    await runWidgetToolLoop(opts(client, {
+      requireDesign: true,
+      executeTool: async (name, input, ctx) => {
+        if (name === 'write_file') written.push({ path: input.path, agent: (ctx as { agent?: string } | undefined)?.agent })
+        return 'wrote it'
+      },
+      onToolEnd: (e) => { if (!e.ok) refused.push(`${e.name}: ${e.result}`) }
+    }))
+
+    expect(refused).toEqual([])
+    expect(written.map((w) => w.path).sort()).toEqual(['index.js', 'lib/chart.js'])
+    expect(written.every((w) => typeof w.agent === 'string')).toBe(true)
+  })
+
   it('never mixes the acknowledgement into the builder\'s reply', async () => {
     const { client } = routed({ planner: { text: ['On it.'], content: [{ type: 'text', text: 'On it.' }] }, builder: [{ text: ['The answer.'] }] })
     const deltas: string[] = []
