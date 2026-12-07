@@ -66,6 +66,7 @@ import type {
   VenueRestParams
 } from '~/connections/contract'
 import type { ConnectionAccount, ConnectionScope } from '~/connections/connectionTypes'
+import type { GoogleFastService } from './googleConnect'
 
 /** What a venue's `validate` resolves: the normalized environment plus every
  *  account the credential can reach (auto-discovered — never collapsed to one). */
@@ -199,7 +200,7 @@ export interface MarketProvider {
    *  Nexow server holds the tokens, the browser only learns the outcome. Its
    *  presence drives the one-click "Connect with <provider>" button in the connect
    *  form. `google` runs the Google consent popup for the named service. */
-  fastAuth?: { kind: 'google'; service: 'calendar' | 'gmail' } | { kind: 'qr' }
+  fastAuth?: { kind: 'google'; service: GoogleFastService } | { kind: 'qr' }
   /** List calendar events. Present only for CALENDAR venues (Google Calendar);
    *  its presence IS the calendar capability marker (ctx.data.calendar). */
   calendarEvents?: (params: CalendarListParams, conn: ProviderConnection | null) => Promise<CalendarEvent[]>

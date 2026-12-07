@@ -1,4 +1,6 @@
-// Google OAuth for the user-facing Fast Connectors (Gmail, Google Calendar).
+// Google OAuth for the user-facing Fast Connectors: Gmail, Google Calendar and the
+// read-only Google pack (Docs, Slides, Tasks, Contacts, YouTube Studio, Analytics,
+// Search Console — proxied by server/api/connections/google.post.ts).
 //
 // Distinct from googleAuth.ts (service-account JWTs for BigQuery/Sheets): this is
 // the authorization-code flow with a NEXOW-OWNED Google client, so a user connects
@@ -16,19 +18,53 @@ import { serviceRoleClient } from './supabaseService'
 import { decryptSecret, encryptSecret } from './secretBox'
 import { readEventEnv } from './runtimeEnv'
 
-export type GoogleService = 'calendar' | 'gmail'
+export type GoogleService =
+  | 'calendar'
+  | 'gmail'
+  | 'docs'
+  | 'slides'
+  | 'tasks'
+  | 'contacts'
+  | 'youtube'
+  | 'analytics'
+  | 'search_console'
 
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events'
 // Gmail scopes are RESTRICTED: until Google's verification + CASA assessment pass,
 // users see the "unverified app" screen and the project is capped at 100 users.
 const GMAIL_READ_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send'
+// The read-only pack uses SENSITIVE scopes only (none is on Google's restricted list),
+// so Google's standard app verification applies but no CASA assessment. Drive
+// (drive.readonly / drive.metadata.readonly), Fit and Health are restricted and
+// deliberately not offered.
+const scope = (name: string) => `https://www.googleapis.com/auth/${name}`
 
 /** The scopes each service needs. A connect succeeds only if ALL of them are granted
  *  (the consent screen lets people untick boxes — a reply would then fail later). */
 export const SERVICE_SCOPES: Record<GoogleService, string[]> = {
   calendar: [CALENDAR_SCOPE],
-  gmail: [GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE]
+  gmail: [GMAIL_READ_SCOPE, GMAIL_SEND_SCOPE],
+  docs: [scope('documents.readonly')],
+  slides: [scope('presentations.readonly')],
+  tasks: [scope('tasks.readonly')],
+  contacts: [scope('contacts.readonly')],
+  youtube: [scope('youtube.readonly'), scope('yt-analytics.readonly')],
+  analytics: [scope('analytics.readonly')],
+  search_console: [scope('webmasters.readonly')]
+}
+
+/** How each service is named in a "connect … to continue" message. */
+export const SERVICE_LABEL: Record<GoogleService, string> = {
+  calendar: 'Google Calendar',
+  gmail: 'Gmail',
+  docs: 'Google Docs',
+  slides: 'Google Slides',
+  tasks: 'Google Tasks',
+  contacts: 'Google Contacts',
+  youtube: 'YouTube Studio',
+  analytics: 'Google Analytics',
+  search_console: 'Google Search Console'
 }
 
 export const GOOGLE_COOKIES = ['google_oauth_state', 'google_oauth_service', 'google_oauth_to'] as const
@@ -41,7 +77,7 @@ interface TokenResponse {
 
 export function parseService(value: unknown): GoogleService | null {
   const v = Array.isArray(value) ? value[0] : value
-  return v === 'calendar' || v === 'gmail' ? v : null
+  return typeof v === 'string' && Object.hasOwn(SERVICE_SCOPES, v) ? (v as GoogleService) : null
 }
 
 function googleClient(event: H3Event): { id: string; secret: string } {
@@ -169,8 +205,9 @@ export async function googleStatus(event: H3Event, userId: string) {
   return {
     connected: !!data,
     email: data?.email ?? null,
-    calendar: hasScopes(scopes, 'calendar'),
-    gmail: hasScopes(scopes, 'gmail')
+    ...(Object.fromEntries(
+      (Object.keys(SERVICE_SCOPES) as GoogleService[]).map((s) => [s, hasScopes(scopes, s)])
+    ) as Record<GoogleService, boolean>)
   }
 }
 
@@ -187,7 +224,7 @@ async function loadAccessToken(event: H3Event, userId: string, service: GoogleSe
   const { data: account } = await db.from('google_accounts').select('*').eq('user_id', userId).maybeSingle()
   if (!account) throw createError({ statusCode: 412, statusMessage: 'Google account not connected' })
   if (!hasScopes((account.scopes as string[]) ?? [], service)) {
-    throw createError({ statusCode: 412, statusMessage: `Connect ${service === 'gmail' ? 'Gmail' : 'Google Calendar'} to continue` })
+    throw createError({ statusCode: 412, statusMessage: `Connect ${SERVICE_LABEL[service]} to continue` })
   }
 
   if (account.access_ct && account.access_iv && account.expires_at && Date.parse(account.expires_at) > Date.now() + 60_000) {
