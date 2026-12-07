@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { WIDGET_SUMMARY_MAX_TOKENS, WIDGET_SUMMARY_REQUEST, WIDGET_SUMMARY_SYSTEM } from '~/codegen/widgetSummary'
-import { attachmentSummary, parseAssistantOptions } from '~/codegen/widgetChatHelpers'
+import { attachmentSummary, parseAssistantOptions, replyWithOptions } from '~/codegen/widgetChatHelpers'
 
 // These helpers are used before a generation is requested. Pulling the full
 // builder contract back through either leaf must fail this dependency check.
@@ -18,6 +18,12 @@ describe('lightweight widget prompt helpers', () => {
 
   it('exposes transcript and attachment helpers without a generation dependency', () => {
     expect(parseAssistantOptions('Ready\nOptions: Keep · Change')).toEqual({ content: 'Ready', options: ['Keep', 'Change'] })
+    // A comma or slash inside an option is part of it, and other languages' label works too.
+    expect(parseAssistantOptions('Listo\nOpciones: Sí, hazlo todo · Solo compra/venta')).toEqual({ content: 'Listo', options: ['Sí, hazlo todo', 'Solo compra/venta'] })
+    expect(parseAssistantOptions('Ok\nOptions: A, B').options).toEqual(['A', 'B'])
+    // The next turn has to know what "all of them" refers to.
+    expect(replyWithOptions({ content: 'Which?', options: ['A', 'B'] })).toBe('Which?\n\nOptions: A · B')
+    expect(replyWithOptions({ content: 'Done' })).toBe('Done')
     expect(attachmentSummary([{ kind: 'backend', targetId: 'alerts', label: 'Alerts' }])).toContain("ctx.on('backend:alerts', handler)")
   })
 })
