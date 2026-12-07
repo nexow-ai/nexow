@@ -9295,6 +9295,283 @@
       "auth": {
         "fields": []
       }
+    },
+    {
+      "id": "google_docs",
+      "name": "Google Docs",
+      "kind": "service",
+      "venue_type": "knowledge_service",
+      "fast": "oauth",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Sign in with Google to read your Google Docs (read-only) from widgets, agents and Copilot.",
+      "status": "available",
+      "logo": null,
+      "docs": [
+        "google_pack/GOOGLE_DOCS.md"
+      ],
+      "keywords": [
+        "google docs",
+        "docs",
+        "documents",
+        "google",
+        "writing"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://developers.google.com/workspace/docs/api/reference/rest",
+          "label": "Google Docs API reference"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "google_slides",
+      "name": "Google Slides",
+      "kind": "service",
+      "venue_type": "knowledge_service",
+      "fast": "oauth",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Sign in with Google to read your Google Slides decks and slide thumbnails (read-only).",
+      "status": "available",
+      "logo": null,
+      "docs": [
+        "google_pack/GOOGLE_SLIDES.md"
+      ],
+      "keywords": [
+        "google slides",
+        "slides",
+        "presentations",
+        "deck",
+        "google"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://developers.google.com/workspace/slides/api/reference/rest",
+          "label": "Google Slides API reference"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "google_tasks",
+      "name": "Google Tasks",
+      "kind": "service",
+      "venue_type": "knowledge_service",
+      "fast": "oauth",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Sign in with Google to read your task lists and tasks (read-only).",
+      "status": "available",
+      "logo": null,
+      "docs": [
+        "google_pack/GOOGLE_TASKS.md"
+      ],
+      "keywords": [
+        "google tasks",
+        "tasks",
+        "to-do",
+        "todo",
+        "google"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://developers.google.com/workspace/tasks/reference/rest",
+          "label": "Google Tasks API reference"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "google_contacts",
+      "name": "Google Contacts",
+      "kind": "service",
+      "venue_type": "data_service",
+      "fast": "oauth",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Sign in with Google to read your contacts and contact groups via the People API (read-only).",
+      "status": "available",
+      "logo": null,
+      "docs": [
+        "google_pack/GOOGLE_CONTACTS.md"
+      ],
+      "keywords": [
+        "google contacts",
+        "contacts",
+        "people",
+        "address book",
+        "google"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://developers.google.com/people/api/rest",
+          "label": "People API reference"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "youtube_studio",
+      "name": "YouTube Studio",
+      "kind": "service",
+      "venue_type": "data_service",
+      "extraVenueTypes": [
+        "video_platform"
+      ],
+      "fast": "oauth",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Sign in with Google to read your own YouTube channel: videos, playlists, comments and YouTube Analytics reports (read-only).",
+      "status": "available",
+      "logo": null,
+      "docs": [
+        "google_pack/YOUTUBE_STUDIO.md"
+      ],
+      "keywords": [
+        "youtube studio",
+        "youtube analytics",
+        "my channel",
+        "creator",
+        "youtube",
+        "google"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://developers.google.com/youtube/analytics",
+          "label": "YouTube Analytics API"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "google_analytics",
+      "name": "Google Analytics",
+      "kind": "service",
+      "venue_type": "data_service",
+      "extraVenueTypes": [
+        "analytics"
+      ],
+      "fast": "oauth",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Sign in with Google to read your Google Analytics 4 properties and run reports (read-only).",
+      "status": "available",
+      "logo": null,
+      "docs": [
+        "google_pack/GOOGLE_ANALYTICS.md"
+      ],
+      "keywords": [
+        "google analytics",
+        "ga4",
+        "analytics",
+        "traffic",
+        "web analytics",
+        "google"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://developers.google.com/analytics/devguides/reporting/data/v1",
+          "label": "Analytics Data API"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
+    },
+    {
+      "id": "google_search_console",
+      "name": "Google Search Console",
+      "kind": "service",
+      "venue_type": "data_service",
+      "extraVenueTypes": [
+        "analytics"
+      ],
+      "fast": "oauth",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest",
+        "oauth"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "notes": "Sign in with Google to read search performance, sitemaps and URL inspection for your verified sites (read-only).",
+      "status": "available",
+      "logo": null,
+      "docs": [
+        "google_pack/GOOGLE_SEARCH_CONSOLE.md"
+      ],
+      "keywords": [
+        "search console",
+        "seo",
+        "google search",
+        "webmasters",
+        "google"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://developers.google.com/webmaster-tools/v1/api_reference_index",
+          "label": "Search Console API reference"
+        }
+      },
+      "auth": {
+        "fields": []
+      }
     }
   ]
 }

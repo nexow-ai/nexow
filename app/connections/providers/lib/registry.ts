@@ -66,6 +66,15 @@ import { milvus } from '../milvus'
 import { telegram } from '../telegram'
 import { googleCalendar } from '../google-calendar'
 import { gmail } from '../gmail'
+import {
+  googleAnalytics,
+  googleContacts,
+  googleDocs,
+  googleSearchConsole,
+  googleSlides,
+  googleTasks,
+  youtubeStudio
+} from '../google-pack'
 import { whatsapp } from '../whatsapp'
 import { x } from '../x'
 import { youtube } from '../youtube'
@@ -178,6 +187,13 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   google_sheets: googleSheets,
   google_calendar: googleCalendar,
   gmail,
+  google_docs: googleDocs,
+  google_slides: googleSlides,
+  google_tasks: googleTasks,
+  google_contacts: googleContacts,
+  youtube_studio: youtubeStudio,
+  google_analytics: googleAnalytics,
+  google_search_console: googleSearchConsole,
   whatsapp,
   qdrant,
   weaviate,
@@ -293,6 +309,13 @@ export const PROVIDER_LIST: MarketProvider[] = [
   googleSheets,
   googleCalendar,
   gmail,
+  googleDocs,
+  googleSlides,
+  googleTasks,
+  googleContacts,
+  youtubeStudio,
+  googleAnalytics,
+  googleSearchConsole,
   whatsapp,
   qdrant,
   weaviate,
