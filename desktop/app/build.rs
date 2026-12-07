@@ -105,7 +105,7 @@ fn emit_sandbox_document() {
          sandbox document from app/widgets/sandbox.ts.",
         jiti.display()
     );
-    let status = Command::new("bun")
+    let status = Command::new(find_bun())
         .arg(&jiti)
         .arg(repo.join("desktop/scripts/emit-sandbox.ts"))
         // A JSON object: a Windows path's backslashes would be invalid escapes in it.
@@ -119,13 +119,55 @@ fn emit_sandbox_document() {
         .env("NEXOW_SANDBOX_OUT", &out)
         .current_dir(&repo)
         .status()
-        .unwrap_or_else(|e| panic!("running bun: {e}. The desktop build needs bun on PATH."));
+        .unwrap_or_else(|e| {
+            panic!(
+                "running bun: {e}. The desktop build needs bun: install it from https://bun.sh \
+                 (or set BUN to its executable) and open a new terminal."
+            )
+        });
     assert!(status.success(), "emit-sandbox.ts failed ({status})");
     assert!(
         non_empty(&out),
         "emit-sandbox.ts wrote nothing to {}",
         out.display()
     );
+}
+
+/// The bun to run, the first of these that answers `--version`:
+///
+/// 1. `BUN`, when set.
+/// 2. `bun` on PATH. On Windows that finds only a real `bun.exe` (from bun.sh or winget).
+/// 3. Windows only: `bun.cmd`, the shim `npm install -g bun` puts on PATH, and
+///    `%USERPROFILE%\.bun\bin\bun.exe`, where bun.sh installs it before a new terminal has
+///    picked up the PATH change.
+///
+/// Falls back to plain `bun`, so the error below names what was looked for.
+fn find_bun() -> std::ffi::OsString {
+    println!("cargo:rerun-if-env-changed=BUN");
+    if let Some(bun) = env::var_os("BUN") {
+        return bun;
+    }
+    let mut candidates: Vec<std::ffi::OsString> = vec!["bun".into()];
+    if cfg!(windows) {
+        candidates.push("bun.cmd".into());
+        if let Some(home) = env::var_os("USERPROFILE") {
+            candidates.push(
+                PathBuf::from(home)
+                    .join(r".bun\bin\bun.exe")
+                    .into_os_string(),
+            );
+        }
+    }
+    candidates
+        .into_iter()
+        .find(|bun| {
+            Command::new(bun)
+                .arg("--version")
+                .output()
+                .map(|out| out.status.success())
+                .unwrap_or(false)
+        })
+        .unwrap_or_else(|| "bun".into())
 }
 
 fn non_empty(path: &Path) -> bool {
