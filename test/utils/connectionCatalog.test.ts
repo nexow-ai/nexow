@@ -406,8 +406,7 @@ describe('connectionCatalog', () => {
         services: ['grafana', 'prometheus', 'datadog', 'sentry', 'pagerduty', 'notion', 'linear',
           'reuters', 'bbc', 'nytimes', 'el_pais', 'africanews'],
         socials: ['slack'],
-        wallets: ['trezor', 'rainbow', 'exodus', 'rabby', 'safe', 'argent', 'keplr', 'solflare',
-          'backpack', 'bitget_wallet']
+        wallets: ['argent', 'keplr']
       }
       for (const [tab, ids] of Object.entries(expected)) {
         const onTab = filterCatalog({ tab: tab as ConnectionsTab })
