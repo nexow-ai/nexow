@@ -35,12 +35,24 @@ export interface OversizedModule {
   lines: number
 }
 
-/** The modules over MODULE_MAX_LINES — of `only` (the paths a turn changed) when given. */
-export function oversizedModules(files: readonly WidgetFile[], only?: ReadonlySet<string>): OversizedModule[] {
+/** Lines a module that was ALREADY over the limit may gain before the turn has to split it. */
+export const OVERSIZED_GROWTH_LINES = 40
+
+/** Did this change make the module too big (or an already big one notably bigger)? A fix in a
+ *  large old module is just a fix: splitting it then costs more calls than the fix did, and
+ *  moves code nobody asked to touch. */
+export function outgrew(lines: number, linesBefore: number): boolean {
+  return lines > MODULE_MAX_LINES && (linesBefore <= MODULE_MAX_LINES || lines - linesBefore >= OVERSIZED_GROWTH_LINES)
+}
+
+/** The modules over MODULE_MAX_LINES — of `only` (the paths a turn changed) when given, and
+ *  only those it outgrew since `baseline` (the tree it started from) when given. */
+export function oversizedModules(files: readonly WidgetFile[], only?: ReadonlySet<string>, baseline?: readonly WidgetFile[]): OversizedModule[] {
+  const before = baseline && new Map(baseline.map((f) => [f.path, lineCount(f.code)]))
   return files
     .filter((f) => isSizedModule(f.path) && (!only || only.has(f.path)))
     .map((f) => ({ path: f.path, lines: lineCount(f.code) }))
-    .filter((m) => m.lines > MODULE_MAX_LINES)
+    .filter((m) => (before ? outgrew(m.lines, before.get(m.path) ?? 0) : m.lines > MODULE_MAX_LINES))
 }
 
 /** Appended to a write / edit result that left a module over the limit. */

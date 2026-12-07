@@ -17,13 +17,15 @@
 // ACTED ON, not merely accurate: they end in the next move, they name the file and the
 // line, and a failure says what to do differently. Vagueness here costs a whole round.
 
-import { MODULE_MAX_LINES, isSizedModule, moduleSummary, oversizedWriteNote } from './granularity'
+import { isSizedModule, moduleSummary, outgrew, oversizedWriteNote } from './granularity'
 import { BACKEND_DIR, ENTRY_PATH, isBackendPath, isManifestPath, isValidPath, MANIFEST_PATH, MAX_FILE_CHARS, MAX_FILES, MAX_TREE_CHARS, normalizeFiles, treeSize, type WidgetFile } from '~/widgets/files'
 import { importsOf, resolvePath } from '~/widgets/moduleGraph'
 import { DOCS_DIR, README_PATH, docHomeFor, isStrayDocPath } from '~/widgets/docs'
 import { formatManifestIssues, parseManifest } from '~/widgets/apps/manifest'
 import { assetDisplayPath, isAssetPointerPath } from '~/widgets/assets'
 import { lineDiff } from './lineDiff'
+import { locateEdit, nearestExcerpt } from './editMatch'
+import { writeFeedback } from './moduleSyntax'
 import type { WidgetToolMeta } from './turnEvents'
 
 /** Bytes of file content this turn may read back. Reading fills the context window just as
@@ -31,7 +33,7 @@ import type { WidgetToolMeta } from './turnEvents'
 export const READ_BUDGET_CHARS = 120_000
 /** The read budget of a SUBAGENT lane (a review agent reading the tree) — separate from
  *  the builder's, so a child's reads never starve the parent's. */
-export const SUBAGENT_READ_BUDGET_CHARS = 60_000
+export const SUBAGENT_READ_BUDGET_CHARS = 100_000
 /** Lines returned by an unbounded read_file before it truncates with a resume hint. */
 export const READ_DEFAULT_LINES = 600
 /** Consecutive failed edits of ONE path before the result orders a re-read. */
@@ -109,10 +111,10 @@ function countLines(code: string): number {
 
 /** SMALL FILES, ALWAYS (see ~/codegen/granularity): a write that leaves a code module over
  *  the limit says so while the model is still building, when a split costs least. */
-function sizeNote(path: string, code: string): string {
+function sizeNote(path: string, code: string, linesBefore: number): string {
   if (!isSizedModule(path)) return ''
   const lines = countLines(code)
-  return lines > MODULE_MAX_LINES ? oversizedWriteNote(path, lines) : ''
+  return outgrew(lines, linesBefore) ? oversizedWriteNote(path, lines) : ''
 }
 
 /** Named exports a file declares — the map's most useful column, and cheap. */
@@ -161,17 +163,31 @@ export function repoMap(files: readonly WidgetFile[]): string {
  */
 export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
   const files = new Map<string, string>(normalizeFiles(seed).map((f) => [f.path, f.code]))
-  // Per lane: what it has read this turn (for the re-read de-dup) and how much.
-  const readByScope = new Map<string, Map<string, string>>()
+  const seedLines = new Map([...files].map(([path, code]) => [path, countLines(code)]))
+  // Per lane: which LINES of which text it has been shown this turn (for the re-read de-dup),
+  // and how much. Lines, not files: a file longer than one read was marked read after its
+  // first page, so asking for the next page was answered "unchanged since you read it".
+  const readByScope = new Map<string, Map<string, { code: string, seen: [number, number][] }>>()
   const readCharsByScope = new Map<string, number>()
   let scope = 'main'
   const readThisTurn = {
-    get: (path: string) => readByScope.get(scope)?.get(path),
-    set: (path: string, code: string) => {
+    /** Does this lane already have every line of [from, to) as the file stands now? */
+    has: (path: string, code: string, from: number, to: number) => {
+      const r = readByScope.get(scope)?.get(path)
+      if (!r || r.code !== code) return false
+      let at = from
+      for (const [a, b] of [...r.seen].sort((x, y) => x[0] - y[0])) if (a <= at && b > at) at = b
+      return at >= to
+    },
+    add: (path: string, code: string, from: number, to: number) => {
       let m = readByScope.get(scope)
       if (!m) { m = new Map(); readByScope.set(scope, m) }
-      m.set(path, code)
+      const r = m.get(path)
+      if (r && r.code === code) r.seen.push([from, to])
+      else m.set(path, { code, seen: [[from, to]] })
     },
+    /** This lane's copy is in doubt (an edit missed): its next read answers with the text. */
+    forget: (path: string) => { readByScope.get(scope)?.delete(path) },
     delete: (path: string) => { for (const m of readByScope.values()) m.delete(path) }
   }
   const readBudget = () => (scope === 'main' ? READ_BUDGET_CHARS : SUBAGENT_READ_BUDGET_CHARS)
@@ -185,10 +201,14 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
   const known = () => [...files.keys()].sort()
   const listing = () => known().slice(0, 12).join(', ') + (files.size > 12 ? ` … (${files.size} total)` : '')
 
-  function mark(path: string): void {
+  /** `knows`: the model has the whole new text — it wrote the file, or had read all of it
+   *  before this edit. */
+  function mark(path: string, knows: boolean): void {
     revision++
     dirty = true
-    readThisTurn.set(path, files.get(path) ?? '')
+    const code = files.get(path) ?? ''
+    if (knows) readThisTurn.add(path, code, 0, countLines(code))
+    else readThisTurn.forget(path)
     editFailures.delete(path)
     if (!touched.includes(path)) touched.push(path)
   }
@@ -292,7 +312,11 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     // Re-read de-duplication. The largest saving available and trivially correct: a file
     // unchanged since this turn already read it teaches the model nothing new, and the
     // body would cost its full size in context again.
-    if (readThisTurn.get(path) === code) {
+    const lines = code.split('\n')
+    const offset = Math.min(Math.max(0, Math.floor(Number(input.offset) || 0)), lines.length - 1)
+    const limit = Math.max(1, Math.floor(Number(input.limit) || READ_DEFAULT_LINES))
+    const to = Math.min(lines.length, offset + limit)
+    if (readThisTurn.has(path, code, offset, to)) {
       return `${path} is unchanged since you read it earlier this turn (${countLines(code)} lines). `
         + 'Use what you already have rather than re-reading it.'
     }
@@ -300,15 +324,12 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
       return `Read budget for this turn is used up (${fmtSize(readBudget())}). Work with the files you have `
         + 'already read, or edit with a short, uniquely-anchored old_string.'
     }
-    const lines = code.split('\n')
-    const offset = Math.max(0, Number(input.offset) || 0)
-    const limit = Math.max(1, Number(input.limit) || READ_DEFAULT_LINES)
-    const slice = lines.slice(offset, offset + limit)
-    readThisTurn.set(path, code)
+    const slice = lines.slice(offset, to)
+    readThisTurn.add(path, code, offset, to)
     readCharsByScope.set(scope, (readCharsByScope.get(scope) ?? 0) + slice.join('\n').length)
     const numbered = slice.map((l, i) => `${String(offset + i + 1).padStart(5)}→${l}`).join('\n')
-    const more = offset + limit < lines.length
-      ? `\n…(truncated at line ${offset + limit} of ${lines.length} — read_file with offset: ${offset + limit} for the rest)`
+    const more = to < lines.length
+      ? `\n…(truncated at line ${to} of ${lines.length} — read_file with offset: ${to} for the rest)`
       : ''
     return `${path} (${lines.length} lines)\n${numbered}${more}`
   }
@@ -319,21 +340,21 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     const adding = !files.has(path)
     const refusal = refuseWrite(path, content, adding)
     if (refusal) { lastOk = false; return refusal }
+    const previous = files.get(path)
     files.set(path, content)
-    mark(path)
+    mark(path, true)
     lastChange = { op: adding ? 'create' : 'write', path, lines: countLines(content), bytes: content.length }
-    const dangling = adding ? [] : []
     const note = adding && path !== ENTRY_PATH && !importersOf(path).length
       ? ` Nothing imports ${path} yet — add the import in the file that needs it.`
       : ''
     return `${adding ? 'Created' : 'Wrote'} ${path} (${countLines(content)} lines, ${fmtSize(content.length)}). `
-      + `${files.size} files in the widget.${note}${dangling.length ? '' : ''}${sizeNote(path, content)}`
+      + `${files.size} files in the widget.${note}${sizeNote(path, content, seedLines.get(path) ?? 0)}${writeFeedback(path, content, previous)}`
   }
 
   function doEdit(input: Record<string, unknown>): string {
     const path = str(input.path)
-    const oldStr = str(input.old_string)
-    const newStr = str(input.new_string)
+    let oldStr = str(input.old_string)
+    let newStr = str(input.new_string)
     const all = input.replace_all === true
     const code = files.get(path)
     if (code === undefined) { lastOk = false; return `No file at "${path}". The repo has: ${listing()}` }
@@ -342,6 +363,7 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
       lastOk = false
       const n = (editFailures.get(path) ?? 0) + 1
       editFailures.set(path, n)
+      readThisTurn.forget(path)
       // A deterministic anti-loop guard, not prompt-hope: a model that keeps guessing at an
       // anchor will keep failing the same way until something tells it to go look.
       const nudge = n > EDIT_FAIL_LIMIT
@@ -353,27 +375,21 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     if (!oldStr) return fail(`edit_file needs a non-empty old_string. To create or replace a whole file, use write_file.`)
     if (oldStr === newStr) return fail('edit_file failed: old_string and new_string are identical, so there is nothing to change.')
 
-    const hits: number[] = []
-    for (let i = code.indexOf(oldStr); i !== -1; i = code.indexOf(oldStr, i + 1)) hits.push(i)
-
-    if (!hits.length) {
-      // Whitespace/indent drift is the single most common edit failure, and it is the one
-      // the model cannot see. Point at the near-miss so the fix takes one round, not three.
-      const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
-      const target = squash(oldStr)
-      const lines = code.split('\n')
-      let near = -1
-      for (let i = 0; i < lines.length; i++) {
-        const window = squash(lines.slice(i, i + oldStr.split('\n').length).join('\n'))
-        if (window === target) { near = i + 1; break }
-      }
+    // Exact first; then the three ways a correct edit misses without the model being able to
+    // see why (line endings, read_file's own "12→" prefixes, indentation). See editMatch.
+    const found = locateEdit(code, oldStr, newStr)
+    if (!found) {
+      const near = nearestExcerpt(code, oldStr)
       return fail(
         `edit_file failed: old_string does not appear in ${path}. Nothing was changed.`
-        + (near > 0
-          ? ` The closest match differs only in whitespace, at line ${near} — read the file back and copy the indentation exactly.`
-          : '')
+        + (near ? ` The closest text in the file is:\n${near}\nCopy old_string from these lines (without the line numbers) and try again.` : '')
       )
     }
+    oldStr = found.oldStr
+    newStr = found.newStr
+    const hits = found.hits
+    if (oldStr === newStr) return fail('edit_file failed: the file already reads that way, so there is nothing to change.')
+
     if (hits.length > 1 && !all) {
       const where = hits.slice(0, 5).map((i) => lineOf(code, i)).join(', ')
       return fail(
@@ -385,8 +401,9 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     const next = all ? code.split(oldStr).join(newStr) : code.slice(0, hits[0]!) + newStr + code.slice(hits[0]! + oldStr.length)
     const refusal = refuseWrite(path, next, false)
     if (refusal) { lastOk = false; return refusal }
+    const knows = readThisTurn.has(path, code, 0, countLines(code))
     files.set(path, next)
-    mark(path)
+    mark(path, knows)
     const diff = lineDiff(oldStr, newStr)
     lastChange = {
       op: 'edit',
@@ -400,7 +417,9 @@ export function createRepoDraft(seed: readonly WidgetFile[]): RepoDraft {
     return (all
       ? `Edited ${path}: ${hits.length} replacements. The file is now ${countLines(next)} lines.`
       : `Edited ${path}: 1 replacement at line ${lineOf(code, hits[0]!)}. The file is now ${countLines(next)} lines.`)
-      + sizeNote(path, next)
+      + (found.note ? ` ${found.note}` : '')
+      + sizeNote(path, next, seedLines.get(path) ?? 0)
+      + writeFeedback(path, next, code)
   }
 
   function doDelete(input: Record<string, unknown>): string {

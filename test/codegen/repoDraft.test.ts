@@ -137,17 +137,42 @@ describe('edit_file', () => {
     expect(d.snapshot()[0]!.code).toBe('y\ny\n')
   })
 
-  it('points at a whitespace-only near miss, which is THE common failure', () => {
-    // A MULTI-LINE anchor whose indentation is wrong: a single-line '  return 1' would
-    // still substring-match inside '    return 1', which is correct behaviour, not a miss.
-    const d = createRepoDraft([f(ENTRY_PATH, 'function a() {\n    return 1\n}\n')])
-    const out = d.apply('edit_file', {
-      path: ENTRY_PATH,
-      old_string: 'function a() {\n  return 1',
-      new_string: 'function a() {\n  return 2'
-    })
+  it('applies an edit that differs only in indentation, with the indentation of the file', () => {
+    // THE common failure, and an invisible one: a miss here used to cost a read and a retry.
+    const d = createRepoDraft([f(ENTRY_PATH, 'function a() {\n    if (x) {\n        return 1\n    }\n}\n')])
+    const out = d.apply('edit_file', { path: ENTRY_PATH, old_string: '  if (x) {\n    return 1\n  }', new_string: '  if (x) {\n    log()\n    return 2\n  }' })
+    expect(out).toMatch(/Edited index\.js/)
+    expect(out).toMatch(/ignoring indentation/)
+    expect(d.snapshot()[0]!.code).toBe('function a() {\n    if (x) {\n        log()\n        return 2\n    }\n}\n')
+  })
+
+  it('never guesses between two places that match without their indentation', () => {
+    const code = 'if (a) {\n    doThing(1)\n    end()\n}\nif (b) {\n      doThing(1)\n      end()\n}\n'
+    const d = createRepoDraft([f(ENTRY_PATH, code)])
+    expect(d.apply('edit_file', { path: ENTRY_PATH, old_string: '\tdoThing(1)\n\tend()', new_string: 'x()' })).toMatch(/does not appear/)
+    expect(d.snapshot()[0]!.code).toBe(code)
+  })
+
+  it('edits a CRLF file with the \\n text the model types, and keeps it CRLF', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'const a = 1\r\nconst b = 2\r\n')])
+    d.apply('edit_file', { path: ENTRY_PATH, old_string: 'const a = 1\nconst b = 2', new_string: 'const a = 3\nconst b = 4' })
+    expect(d.snapshot()[0]!.code).toBe('const a = 3\r\nconst b = 4\r\n')
+  })
+
+  it('accepts text copied with the line numbers read_file prints', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, src)])
+    d.apply('edit_file', { path: ENTRY_PATH, old_string: '    1→const a = 1\n    2→const b = 2', new_string: '    1→const a = 1\n    2→const b = 9' })
+    expect(d.snapshot()[0]!.code).toBe('const a = 1\nconst b = 9\nconst a2 = 1\n')
+  })
+
+  it('answers a real miss with the closest lines, and lets the model read the file again', () => {
+    const d = createRepoDraft([f(ENTRY_PATH, 'const price = load()\nconst total = price * 2\n')])
+    d.apply('read_file', { path: ENTRY_PATH })
+    const out = d.apply('edit_file', { path: ENTRY_PATH, old_string: 'const price = load()\nconst total = price * 3', new_string: 'x' })
     expect(out).toMatch(/does not appear/)
-    expect(out).toMatch(/differs only in whitespace, at line 1/)
+    expect(out).toContain('    2→const total = price * 2')
+    // It used to be told both "read the file back" and "unchanged, use what you have".
+    expect(d.apply('read_file', { path: ENTRY_PATH })).toContain('    1→const price')
   })
 
   it('refuses a no-op edit rather than reporting success', () => {
@@ -202,6 +227,11 @@ describe('read_file', () => {
     const out = d.apply('read_file', { path: ENTRY_PATH })
     expect(out).toMatch(/truncated at line 600 of 900/)
     expect(out).toMatch(/offset: 600/)
+    // The next page is NEW text: it used to be refused as "unchanged since you read it".
+    const rest = d.apply('read_file', { path: ENTRY_PATH, offset: 600 })
+    expect(rest).toContain('  601→l600')
+    expect(rest).toContain('  900→l899')
+    expect(d.apply('read_file', { path: ENTRY_PATH })).toMatch(/unchanged since you read it/)
   })
 
   it('lists what exists when the path is wrong', () => {

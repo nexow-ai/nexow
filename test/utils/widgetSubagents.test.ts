@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, it, expect, vi } from 'vitest'
+import { SUBAGENT_TIMEOUT_MS } from '~/codegen/toolLoop/limits'
 import {
   MAX_SUBAGENTS_PER_TURN,
   SUBAGENT_ROUND_BUDGET,
@@ -204,12 +205,28 @@ describe('run_agent — delegation', () => {
     })
     const { opts, tools, agents } = parentOpts(client, { agents: { deadlineAt: Date.now() + 300_000 } })
     const run = runWidgetToolLoop(opts as never)
-    // The review box is 60s: past it the child's stream is aborted, the parent carries on.
-    await vi.advanceTimersByTimeAsync(61_000)
+    // Past the review box the child's stream is aborted and the parent carries on.
+    await vi.advanceTimersByTimeAsync(SUBAGENT_TIMEOUT_MS.review + 1_000)
     await run
     expect(agents[1]).toMatchObject({ state: 'failed' })
     const end = tools.find((t) => t.name === 'run_agent' && t.ok !== undefined)
     expect(end).toMatchObject({ ok: false, result: 'The agent produced no report.' })
+  })
+
+  it('a review cut off mid-report hands over what it had written', async () => {
+    vi.useFakeTimers()
+    const { client } = routedClient({
+      parent: [{ content: [toolUse('tu1', 'run_agent', { role: 'review', task: 'slow' })] }, { text: ['Done.'] }],
+      review: [{ text: ['1. [high] index.js:4 — total is undefined'], delayMs: 10 * 60_000 }]
+    })
+    const { opts, tools } = parentOpts(client, { agents: { deadlineAt: Date.now() + 300_000 } })
+    const run = runWidgetToolLoop(opts as never)
+    await vi.advanceTimersByTimeAsync(SUBAGENT_TIMEOUT_MS.review + 1_000)
+    await run
+    const end = tools.find((t) => t.name === 'run_agent' && t.ok !== undefined)
+    expect(end?.ok).toBe(true)
+    expect(end?.result).toContain('total is undefined')
+    expect(end?.result).toContain('Incomplete')
   })
 
   it('refuses when little time is left, when delegation is off, in one-shot mode, and on a tiny output budget', async () => {

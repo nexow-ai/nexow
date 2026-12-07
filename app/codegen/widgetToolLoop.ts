@@ -294,11 +294,11 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   // A module this turn left past MODULE_MAX_LINES is split now, while the turn's context is
   // hot, so the next build never has to read (or rewrite) one big file to change one thing.
   // Before the verifier settles, so the split tree is what gets verified. The reply already
-  // on screen stays (runRound(true)); only this turn's files are asked about, so a small fix
-  // does not trigger a refactor of modules it never touched.
+  // on screen stays (runRound(true)); only modules this turn made too big are asked about, so
+  // a small fix to an old large module does not turn into a refactor of it.
   if (depth === 0 && isChat && !opts.plan && touched.size && opts.verify?.snapshot && !opts.signal?.aborted) {
     const snap = opts.verify.snapshot()
-    const big = snap ? oversizedModules(snap.files, touched) : []
+    const big = snap ? oversizedModules(snap.files, touched, opts.verify.baseline) : []
     if (big.length && budget.take()) {
       opts.onPhase?.('writing')
       loop.messages.push({ role: 'user', content: splitModulesPrompt(big) })
