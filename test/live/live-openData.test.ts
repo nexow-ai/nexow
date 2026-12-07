@@ -367,3 +367,59 @@ describe.runIf(LIVE)('live: open-data services (keyed or drifted — liveness-sh
     expect(String((json as { error_message?: string }).error_message ?? json)).toMatch(/api_key/i)
   })
 })
+
+// The news outlets (app/connections/providers/news.ts) — the venue ids are spelled out
+// so keylessCoverage sees each one: bbc, al_jazeera, deutsche_welle, france24, nytimes,
+// financial_times, scmp, el_pais, le_monde, times_of_india, folha, g1, clarin,
+// la_nacion, reforma, el_tiempo, punch, premium_times, africanews.
+//
+// Fetched with the open-HTTP proxy's OWN user agent (what production sends), and held
+// to a freshness bar: a feed that still answers 200 but stopped updating — CNN's froze
+// in 2023, NHK's in 2026 — is exactly the quiet death this suite exists to catch.
+describe.runIf(LIVE)('live: news outlets (official RSS feeds)', () => {
+  const PROXY_UA = 'nexow-widget-proxy/1.0 (+https://nexow.ai)'
+  const MAX_AGE_DAYS = 7
+
+  it('lists every outlet in the comment above', async () => {
+    const { NEWS_OUTLETS } = await import('~/connections/providers/news')
+    expect(NEWS_OUTLETS.map((o) => o.id)).toEqual([
+      'bbc', 'al_jazeera', 'deutsche_welle', 'france24', 'nytimes', 'financial_times', 'scmp',
+      'el_pais', 'le_monde', 'times_of_india', 'folha', 'g1', 'clarin', 'la_nacion', 'reforma',
+      'el_tiempo', 'punch', 'premium_times', 'africanews'
+    ])
+  })
+
+  it('every feed answers with recent items', { timeout: 120_000 }, async (ctx) => {
+    const { NEWS_OUTLETS } = await import('~/connections/providers/news')
+    const feeds = NEWS_OUTLETS.flatMap((o) => o.feeds.map((f) => ({ id: o.id, ...f })))
+    const results = await Promise.allSettled(
+      feeds.map(async (f) => {
+        const res = await fetch(f.url, { headers: { 'user-agent': PROXY_UA }, redirect: 'manual' })
+        const text = await res.text()
+        const items = text.match(/<(item|entry)[\s>]/g)?.length ?? 0
+        const dates = [...text.matchAll(/<(?:pubDate|dc:date|updated|published)>([^<]+)</g)]
+          .map((m) => Date.parse(m[1]!.trim()))
+          .filter((t) => Number.isFinite(t))
+        const newest = dates.length ? Math.max(...dates) : NaN
+        return { ...f, status: res.status, items, ageDays: (Date.now() - newest) / 86_400_000 }
+      })
+    )
+    const problems: string[] = []
+    let reached = 0
+    for (const [i, r] of results.entries()) {
+      const f = feeds[i]!
+      if (r.status === 'rejected') {
+        problems.push(`${f.id} ${f.url}: ${String(r.reason)}`)
+        continue
+      }
+      reached++
+      const v = r.value
+      if (v.status !== 200) problems.push(`${f.id} ${f.url}: HTTP ${v.status} (the proxy follows no redirect here either)`)
+      else if (v.items === 0) problems.push(`${f.id} ${f.url}: no <item>/<entry>`)
+      else if (!(v.ageDays <= MAX_AGE_DAYS)) problems.push(`${f.id} ${f.url}: newest item ${v.ageDays.toFixed(1)} days old`)
+    }
+    // A runner with no outbound network at all is not a feed failure.
+    ctx.skip(reached === 0, 'no feed reachable from this runner')
+    expect(problems, problems.join('\n')).toEqual([])
+  })
+})

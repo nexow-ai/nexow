@@ -7622,11 +7622,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "UK public broadcaster — follow world, business, and regional BBC News sections in live research boards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "bbc/bbc-icon.svg",
       "bannerLogo": "bbc/bbc-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.bbc.com/news",
@@ -7634,14 +7636,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your BBC News API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -7695,11 +7690,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Doha-based international broadcaster — track Middle East and global coverage for multilingual news widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "al_jazeera/al_jazeera-icon.svg",
       "bannerLogo": "al_jazeera/al_jazeera-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.aljazeera.com/",
@@ -7707,14 +7704,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Al Jazeera API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -7732,11 +7722,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Germany's international broadcaster — follow DW world news and analysis across languages on your boards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "deutsche_welle/deutsche_welle-icon.svg",
       "bannerLogo": "deutsche_welle/deutsche_welle-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.dw.com/",
@@ -7744,14 +7736,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Deutsche Welle API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -7769,11 +7754,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "French international 24-hour news channel — stream global and European headlines into live briefing widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "france24/france24-icon.svg",
       "bannerLogo": "france24/france24-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.france24.com/",
@@ -7781,14 +7768,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your France 24 API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -7841,11 +7821,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "US newspaper of record — pull top stories, business, and world coverage into research and morning-brief widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "nytimes/nytimes-icon.svg",
       "bannerLogo": "nytimes/nytimes-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.nytimes.com/",
@@ -7853,14 +7835,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your The New York Times API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -7878,11 +7853,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Global business newspaper — stream markets, companies, and macro coverage into trading and research dashboards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "financial_times/financial_times-icon.svg",
       "bannerLogo": "financial_times/financial_times-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.ft.com/",
@@ -7890,14 +7867,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Financial Times API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -7914,11 +7884,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Hong Kong English-language daily — follow Greater China and Asia news for regional research boards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "scmp/scmp-icon.svg",
       "bannerLogo": "scmp/scmp-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.scmp.com/",
@@ -7926,14 +7898,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your South China Morning Post API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -7950,11 +7915,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Leading Spanish-language newspaper — track Spain, Latin America, and world coverage in news widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "el_pais/el_pais-icon.svg",
       "bannerLogo": "el_pais/el_pais-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://elpais.com/",
@@ -7962,14 +7929,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your El País API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -7986,11 +7946,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "French newspaper of record — bring politics, economy, and international reporting into multilingual briefings.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "le_monde/le_monde-icon.svg",
       "bannerLogo": "le_monde/le_monde-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.lemonde.fr/",
@@ -7998,14 +7960,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Le Monde API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8022,11 +7977,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "India's largest English daily — surface South Asia headlines and business coverage for regional news boards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "times_of_india/times_of_india-icon.svg",
       "bannerLogo": "times_of_india/times_of_india-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://timesofindia.indiatimes.com/",
@@ -8034,14 +7991,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your The Times of India API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8058,11 +8008,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Brazil newspaper of record — stream São Paulo and national politics, business, and culture coverage into research boards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "folha/folha-icon.svg",
       "bannerLogo": "folha/folha-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.folha.uol.com.br/",
@@ -8070,14 +8022,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Folha de S.Paulo API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8094,11 +8039,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Globo's Brazilian news portal — pull national headlines, politics, and breaking stories for LatAm briefing widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "g1/g1-icon.svg",
       "bannerLogo": "g1/g1-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://g1.globo.com/",
@@ -8106,14 +8053,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your G1 API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8130,11 +8070,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Argentina's largest daily — follow Buenos Aires politics, economy, and regional coverage on news dashboards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "clarin/clarin-icon.svg",
       "bannerLogo": "clarin/clarin-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.clarin.com/",
@@ -8142,14 +8084,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Clarín API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8166,11 +8101,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Leading Argentine broadsheet — surface politics, markets, and international desks for Spanish-language research boards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "la_nacion/la_nacion-icon.svg",
       "bannerLogo": "la_nacion/la_nacion-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.lanacion.com.ar/",
@@ -8178,14 +8115,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your La Nación API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8202,11 +8132,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Major Mexican newspaper — track Mexico City politics, business, and national news for LatAm widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "reforma/reforma-icon.svg",
       "bannerLogo": "reforma/reforma-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.reforma.com/",
@@ -8214,14 +8146,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Reforma API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8238,11 +8163,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Colombia's leading daily — bring Bogotá politics, economy, and Andean regional coverage into news boards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "el_tiempo/el_tiempo-icon.svg",
       "bannerLogo": "el_tiempo/el_tiempo-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.eltiempo.com/",
@@ -8250,14 +8177,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your El Tiempo API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8382,11 +8302,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Nigeria's widely read daily — pull Lagos politics, business, and West Africa headlines into research widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "punch/punch-icon.svg",
       "bannerLogo": "punch/punch-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://punchng.com/",
@@ -8394,14 +8316,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Punch API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8418,11 +8333,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Nigerian investigative news outlet — follow accountability reporting and national politics for African boards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "premium_times/premium_times-icon.svg",
       "bannerLogo": "premium_times/premium_times-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.premiumtimesng.com/",
@@ -8430,14 +8347,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Premium Times API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8526,11 +8436,13 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Pan-African 24-hour news channel — stream continent-wide headlines and regional desks for research boards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "africanews/africanews-icon.svg",
       "bannerLogo": "africanews/africanews-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.africanews.com/",
@@ -8538,14 +8450,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Africanews API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
