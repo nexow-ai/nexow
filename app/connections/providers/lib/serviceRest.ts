@@ -44,6 +44,18 @@ async function callProxy(id: string, body: Record<string, unknown>): Promise<unk
   return $fetch<unknown>('/api/connections/services', { method: 'POST', body: { ...body, service: id } })
 }
 
+/** One read through the services proxy with a connection's credentials, for
+ *  adapters that build account/positions on top of these REST reads. */
+export function callService(
+  id: string,
+  apiKey: string,
+  meta: Record<string, string> | undefined,
+  path: string,
+  params?: Record<string, string | number>
+): Promise<unknown> {
+  return callProxy(id, serviceRestBody(apiKey, meta, path, params))
+}
+
 export function serviceRestProvider(opts: ServiceRestProviderOpts): MarketProvider {
   return {
     id: opts.id,

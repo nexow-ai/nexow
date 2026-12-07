@@ -6935,12 +6935,14 @@
         "cfd",
         "etp"
       ],
-      "notes": "Social trading broker for stocks and crypto — connect account data for positions, P&L, and copy-trade context.",
-      "status": "coming_soon",
+      "notes": "Read your eToro account through the eToro public API: cash, total value, P/L and held assets, plus instrument search, rates and candles for widgets. Create a key pair in eToro › Settings › Trading › API Key Management. Read-only: Nexow never opens or closes positions.",
+      "status": "available",
       "logo": "etoro/etoro-icon.svg",
       "bannerLogo": "etoro/etoro-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "etoro/ETORO.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.etoro.com/",
@@ -6950,20 +6952,36 @@
       "auth": {
         "fields": [
           {
+            "key": "environment",
+            "label": "Account",
+            "type": "select",
+            "value": "real",
+            "options": [
+              {
+                "label": "Real",
+                "value": "real"
+              },
+              {
+                "label": "Demo (virtual)",
+                "value": "demo"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Public API key",
             "type": "password",
-            "placeholder": "Paste your eToro API key"
+            "placeholder": "x-api-key — your app’s public key"
           },
           {
             "key": "secret",
-            "label": "API secret",
+            "label": "User key",
             "type": "password",
-            "placeholder": "Paste your eToro API secret"
+            "placeholder": "x-user-key — shown once when you create it"
           }
         ]
       },
-      "trading": true
+      "trading": false
     },
     {
       "id": "tradier",
@@ -6973,8 +6991,7 @@
         "US"
       ],
       "connectivity": [
-        "rest",
-        "websocket"
+        "rest"
       ],
       "asset_classes": [
         "equities",
@@ -6985,12 +7002,14 @@
         "option",
         "etp"
       ],
-      "notes": "Brokerage API for equities and options — stream quotes, positions, and order state into trading dashboards.",
-      "status": "coming_soon",
+      "notes": "Read your Tradier brokerage accounts (US stocks and options) with an access token, live or sandbox: balances, P/L and positions valued at the latest quote, plus quotes, history and option chains for widgets. Read-only: Nexow never places or cancels orders.",
+      "status": "available",
       "logo": "tradier/tradier-icon.svg",
       "bannerLogo": "tradier/tradier-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "tradier/TRADIER.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.tradier.com/",
@@ -7000,14 +7019,30 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Environment",
+            "type": "select",
+            "value": "live",
+            "options": [
+              {
+                "label": "Live",
+                "value": "live"
+              },
+              {
+                "label": "Sandbox (paper)",
+                "value": "sandbox"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Access token",
             "type": "password",
-            "placeholder": "Paste your Tradier API key"
+            "placeholder": "From dash.tradier.com › API Access (use the sandbox token for Sandbox)"
           }
         ]
       },
-      "trading": true
+      "trading": false
     },
     {
       "id": "bloomberg",
