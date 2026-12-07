@@ -6523,17 +6523,18 @@
         "global"
       ],
       "connectivity": [
-        "rest",
-        "oauth"
+        "rest"
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "All-in-one workspace — sync pages, databases, and runbooks into knowledge-backed agents and ops dashboards.",
-      "status": "coming_soon",
+      "notes": "Read Notion pages and databases shared with your internal integration: search, database rows and page content for dashboards and agents. Create the integration at notion.so/my-integrations, then share each page or database with it. Read-only.",
+      "status": "available",
       "logo": "notion/notion-icon.svg",
       "bannerLogo": "notion/notion-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "productivity/PRODUCTIVITY.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.notion.com/",
@@ -6544,9 +6545,9 @@
         "fields": [
           {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Internal integration secret",
             "type": "password",
-            "placeholder": "Paste your Notion API key"
+            "placeholder": "ntn_… / secret_… from notion.so/my-integrations"
           }
         ]
       }
@@ -6560,17 +6561,18 @@
         "global"
       ],
       "connectivity": [
-        "graphql",
-        "oauth"
+        "graphql"
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Issue tracking built for product teams — surface cycles, priorities, and shipping velocity on operations boards.",
-      "status": "coming_soon",
+      "notes": "Read Linear issues, projects, cycles and teams through its GraphQL API with a personal API key. Read-only: GraphQL mutations are refused.",
+      "status": "available",
       "logo": "linear/linear-icon.svg",
       "bannerLogo": "linear/linear-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "productivity/PRODUCTIVITY.md"
+      ],
       "links": {
         "website": {
           "url": "https://linear.app/",
@@ -6581,9 +6583,9 @@
         "fields": [
           {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Personal API key",
             "type": "password",
-            "placeholder": "Paste your Linear API key"
+            "placeholder": "lin_api_… from Settings › Security & access"
           }
         ]
       }
@@ -6597,18 +6599,18 @@
         "global"
       ],
       "connectivity": [
-        "rest",
-        "websocket",
-        "oauth"
+        "rest"
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Team messaging for ops workflows — read channels and threads so bots and agents can monitor and brief from Slack.",
-      "status": "coming_soon",
+      "notes": "Read Slack channels, message history, threads and users with a bot token (xoxb-) from your own Slack app, or search messages with a user token (xoxp-). Read-only: Nexow never posts.",
+      "status": "available",
       "logo": "slack/slack-icon.svg",
       "bannerLogo": "slack/slack-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "productivity/PRODUCTIVITY.md"
+      ],
       "links": {
         "website": {
           "url": "https://slack.com/",
@@ -6619,9 +6621,9 @@
         "fields": [
           {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Bot or user token",
             "type": "password",
-            "placeholder": "Paste your Slack API key"
+            "placeholder": "xoxb-… (channels:history, channels:read, users:read)"
           }
         ]
       },

@@ -403,9 +403,8 @@ describe('connectionCatalog', () => {
         finance: ['stripe', 'plaid', 'paypal', 'wise', 'revolut', 'adyen', 'fidelity', 'bloomberg',
           'tradingview', 'morningstar'],
         data: ['databricks', 'redshift', 'looker'],
-        services: ['notion', 'linear', 'reuters', 'cnn', 'ap_news'],
-        socials: ['slack'],
-        wallets: ['argent', 'keplr']
+        services: ['reuters', 'cnn', 'ap_news'],
+                wallets: ['argent', 'keplr']
       }
       for (const [tab, ids] of Object.entries(expected)) {
         const onTab = filterCatalog({ tab: tab as ConnectionsTab })

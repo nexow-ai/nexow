@@ -35,16 +35,56 @@ export interface ServiceRestSpec {
   label: string
   /** Fixed cloud hosts by region (first entry is the default). Absent → baseUrl. */
   regions?: Record<string, string>
-  /** GET paths must start with one of these. */
+  /** GET paths must start with one of these (or equal one, with exactPaths). */
   getPrefixes: string[]
+  exactPaths?: boolean
   /** The only paths a POST may target (read queries). */
   postRoutes?: RegExp[]
   keyRequired: boolean
   secretRequired?: boolean
+  /** Extra read-only check on a POST body (e.g. refuse GraphQL mutations). */
+  checkBody?: (path: string, body: Record<string, unknown>) => void
   headers: (apiKey: string, secret: string) => Record<string, string>
 }
 
 const MAX_PARAMS = 40
+/** Pinned Notion API version (the stable databases-era contract). */
+export const NOTION_VERSION = '2022-06-28'
+
+/** Slack Web API methods that only read. A path must equal /api/<method>. */
+export const SLACK_READ_METHODS = [
+  'auth.test',
+  'team.info',
+  'conversations.list',
+  'conversations.info',
+  'conversations.history',
+  'conversations.replies',
+  'conversations.members',
+  'users.list',
+  'users.info',
+  'users.profile.get',
+  'usergroups.list',
+  'reactions.get',
+  'pins.list',
+  'bookmarks.list',
+  'emoji.list',
+  'search.messages'
+]
+
+/** A GraphQL body that can only read: a query string with no mutation or
+ *  subscription operation. Fails closed — the word anywhere in the document
+ *  (even in a comment) is refused rather than parsed around. */
+export function assertGraphqlRead(body: Record<string, unknown>, label: string): void {
+  const query = body.query
+  if (typeof query !== 'string' || !query.trim()) throw new ServiceRestError(`${label} params.body needs a GraphQL query string`)
+  if (/\b(mutation|subscription)\b/i.test(query)) {
+    throw new ServiceRestError(`${label} is read-only: mutations and subscriptions are not allowed`)
+  }
+  for (const k of Object.keys(body)) {
+    if (!['query', 'variables', 'operationName'].includes(k)) throw new ServiceRestError(`${label} body field '${k}' is not allowed`)
+  }
+}
+
 const MAX_PARAM_LEN = 2000
 const MAX_BODY_LEN = 32_000
 
@@ -129,6 +169,37 @@ export const SERVICE_REST: Record<string, ServiceRestSpec> = {
     // every request needs a fresh x-request-id.
     headers: (k, s) => ({ 'x-api-key': k, 'x-user-key': s, 'x-request-id': globalThis.crypto.randomUUID() })
   },
+  // Productivity tools with a personal/integration token.
+  notion: {
+    label: 'Notion',
+    regions: { api: 'https://api.notion.com' },
+    getPrefixes: ['/v1/pages/', '/v1/blocks/', '/v1/databases/', '/v1/users', '/v1/comments'],
+    // Notion's search and database query are POST but read-only.
+    postRoutes: [/^\/v1\/search$/, /^\/v1\/databases\/[A-Za-z0-9-]+\/query$/],
+    keyRequired: true,
+    headers: (k) => ({ ...bearer(k), 'Notion-Version': NOTION_VERSION })
+  },
+  linear: {
+    label: 'Linear',
+    regions: { api: 'https://api.linear.app' },
+    getPrefixes: [],
+    postRoutes: [/^\/graphql$/],
+    keyRequired: true,
+    // Personal API keys go in Authorization as-is (no Bearer).
+    headers: (k) => ({ Authorization: k }),
+    checkBody: (_path, body) => assertGraphqlRead(body, 'Linear')
+  },
+  slack: {
+    label: 'Slack',
+    regions: { api: 'https://slack.com' },
+    // An exact list of Web API READ methods; chat.*, *.create, *.set… are absent.
+    getPrefixes: SLACK_READ_METHODS.map((m) => `/api/${m}`),
+    // Prefix matching would let '/api/users.list' admit '/api/users.listX';
+    // Slack has no such methods, but exactness is enforced anyway.
+    exactPaths: true,
+    keyRequired: true,
+    headers: (k) => bearer(k)
+  },
   amplitude: {
     label: 'Amplitude',
     regions: { us: 'https://amplitude.com', eu: 'https://analytics.eu.amplitude.com' },
@@ -201,7 +272,7 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
   const rawBody = params.body
   delete params.body
   const isPost = (spec.postRoutes ?? []).some((r) => r.test(path))
-  if (!isPost && !spec.getPrefixes.some((p) => path.startsWith(p))) {
+  if (!isPost && !spec.getPrefixes.some((p) => (spec.exactPaths ? path === p : path.startsWith(p)))) {
     throw new ServiceRestError(`${spec.label} path '${path}' is not on the read-only allow-list`)
   }
   if (rawBody !== undefined && !isPost) {
@@ -229,6 +300,7 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
     if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
       throw new ServiceRestError(`${spec.label} params.body must be a JSON object`)
     }
+    spec.checkBody?.(path, parsedBody as Record<string, unknown>)
   }
 
   const query = qs.toString()
@@ -285,7 +357,13 @@ export function credentialRefusal(label: string, status: number, data: unknown):
   const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
   const nested = d.error && typeof d.error === 'object' ? (d.error as Record<string, unknown>) : {}
   const meta = nested.metadata && typeof nested.metadata === 'object' ? (nested.metadata as Record<string, unknown>) : {}
-  const list = Array.isArray(d.errors) ? d.errors.filter((e) => typeof e === 'string').join('; ') : ''
+  // Datadog: errors: ['Forbidden']; GraphQL (Linear): errors: [{ message }].
+  const list = Array.isArray(d.errors)
+    ? d.errors
+        .map((e) => (typeof e === 'string' ? e : (e as { message?: unknown })?.message))
+        .filter((m): m is string => typeof m === 'string' && !!m)
+        .join('; ')
+    : ''
   const fault = d.fault && typeof d.fault === 'object' ? (d.fault as Record<string, unknown>).faultstring : undefined
   const reason = [d.detail, meta.details, nested.message, d.message, d.errorMessage, fault, list].find(
     (v) => typeof v === 'string' && v.trim()
