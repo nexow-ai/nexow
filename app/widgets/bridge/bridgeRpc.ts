@@ -237,6 +237,7 @@ export function createBridgeRpc(ctx: BridgeContext) {
           horizontalOverflow: s.horizontalOverflow === true,
           smallTargets: num(s.smallTargets),
           lowContrast: num(s.lowContrast),
+          tinyText: num(s.tinyText),
           offThemeBg: s.offThemeBg === true,
           rendered: typeof s.rendered === 'boolean' ? s.rendered : undefined,
           domNodes: num(s.domNodes),

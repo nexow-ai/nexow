@@ -126,6 +126,7 @@ import { ENTRY_PATH, entryCode, scannableCode, versionFiles, type WidgetFile } f
 import { createRepoDraft, isRepoTool } from '~/codegen/repoDraft'
 import { sanitizeCode } from '~/codegen/sanitize'
 import { widgetCollabId } from '~/sync/collabRouting'
+import { checkDraft, noteDraft } from '~/widgets/draftCheck'
 import { answerBrowserTool, runWidgetConsole } from '~/composables/widgets/useWidgetConsole'
 
 /**
@@ -568,11 +569,16 @@ export function useWidgetAI(widgetId: string) {
 
     // Fast mode swaps the model as well as the speed (it runs on one model only).
     const run = turnModel(model.value, input.speed)
+    const greenfield = isGreenfieldTree(input.previousFiles ?? [])
+    // The real syntax check for the builds that run in this tab, and for the lint of what any
+    // build produced. On demand: it must not weigh on the first load of the app.
+    await import('~/codegen/moduleParser').then((m) => m.installAcornParser()).catch(() => {})
     try {
       const text = await streamCompletion({
         model: run.model,
         speed: run.speed,
         team: input.team,
+        requireDesign: greenfield && !input.resume,
         maxTokens: CODEGEN_MAX_TOKENS,
         // Fast toggle skips extended thinking; deep toggle raises output effort.
         thinking: !input.fast,
@@ -581,7 +587,7 @@ export function useWidgetAI(widgetId: string) {
         system: WIDGET_CHAT_SYSTEM,
         userContent: '',
         planner: input.userText && !input.plan
-          ? { userText: input.userText, files: input.previousFiles ?? [], greenfield: isGreenfieldTree(input.previousFiles ?? []), billingModel: run.billingModel }
+          ? { userText: input.userText, files: input.previousFiles ?? [], greenfield, billingModel: run.billingModel }
           : undefined,
         onAck: (delta) => { recorder.ack(delta) },
         onPlan: (plan) => { recorder.plan(plan) },
@@ -741,7 +747,9 @@ export function useWidgetAI(widgetId: string) {
         // spends one automatic in-turn repair round on anything it found.
         verify: {
           lint: buildVerifierLint(input.providers),
-          snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null)
+          snapshot: () => (capturedFiles ? { code: capturedCode ?? '', files: capturedFiles } : null),
+          baseline: input.previousFiles ?? [],
+          dryRun: (files) => checkDraft(widgetId, files)
         },
         onSearchStart: ({ toolUseId, query, agent }) => {
           recorder.searchStart({ id: toolUseId, query, agent })
@@ -766,6 +774,7 @@ export function useWidgetAI(widgetId: string) {
             // Only set when the widget actually has a tree; a single-file build leaves
             // this null and commits exactly as it did before repos.
             capturedFiles = files?.length ? files : null
+            noteDraft(widgetId, capturedFiles ?? versionFiles({ code }))
             streamedCode.value = code
             streamPath.value = ''
             recordWrite()

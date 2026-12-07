@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue'
 import { notify } from '~/utils/notify'
 import { totalTokens } from '~/codegen/usage'
 import { WIDGET_CHAT_SYSTEM } from '~/codegen/widgetPrompt'
+import { replyWithOptions } from '~/codegen/widgetChatHelpers'
 import { contextFillRatio, estimateContextTokens, estimateTokens, planCompaction } from '~/codegen/aiContext'
 import { widgetContextLimit } from '~/codegen/config'
 import { summarizeWidgetChat } from '~/composables/codegen/useAnthropicStream'
@@ -44,7 +45,7 @@ export function createChatCompaction(x: ChatCompactionContext) {
   function asPriorTurn(m: WidgetChatMessage): { role: 'user' | 'assistant', content: string } {
     return m.summary
       ? { role: 'user', content: `<conversation_summary>\n${m.content}\n</conversation_summary>` }
-      : { role: m.role, content: m.content }
+      : { role: m.role, content: replyWithOptions(m) }
   }
 
   /**

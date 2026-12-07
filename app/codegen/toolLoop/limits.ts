@@ -34,7 +34,7 @@ export const CHAT_SLICE_ROUNDS = 12
 export const PARENT_RESERVE = 2
 /** Wall-clock box per child; research probes real endpoints, review only reads, build
  *  writes whole modules. */
-export const SUBAGENT_TIMEOUT_MS: Record<SubagentRole, number> = { research: 100_000, review: 60_000, build: 6 * 60_000 }
+export const SUBAGENT_TIMEOUT_MS: Record<SubagentRole, number> = { research: 100_000, review: 110_000, build: 6 * 60_000 }
 /** No child starts with less than this left in the turn: it would time out, then the
  *  route's timeout would requeue the WHOLE turn to the sweep and spend it all again. */
 export const MIN_SUBAGENT_TIME_MS = 120_000

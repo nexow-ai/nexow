@@ -29,6 +29,8 @@ import type { CompactOutcome, createChatCompaction } from './chatCompaction'
 import type { createChatTurnContext } from './chatTurnContext'
 import { uid, authorStamp, translate } from './chatHelpers'
 
+const CUT_OFF_FALLBACK = 'The connection to the build was cut off before it finished, so nothing it had written was saved as a version. Retry to continue from where it stopped.'
+
 /** What a turn may be sent with, beyond its text. */
 export interface SendOptions {
   auto?: boolean
@@ -596,7 +598,12 @@ export function createChatTurnRunner(x: ChatTurnContext) {
       // the turn. Say that plainly instead of relaying 'ai_stream_interrupted': the user
       // did nothing wrong, nothing was charged, and Retry is the whole answer.
       if (e instanceof AiStreamInterruptedError) {
-        patch(asstId, { content: '', pending: false, error: true, retryable: true, emptyReply: true, ...kept() })
+        // Cut off half-way (work had arrived): not "the AI said nothing" — a build that
+        // stopped mid-turn, whose half-written tree was deliberately NOT committed.
+        const cutOff = e.partial
+          ? { errorDetail: translate('widget.chat.cutOffBody', CUT_OFF_FALLBACK) }
+          : { emptyReply: true }
+        patch(asstId, { content: '', pending: false, error: true, retryable: true, ...cutOff, ...kept() })
         persist()
         return null
       }

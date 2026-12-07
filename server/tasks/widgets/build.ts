@@ -26,7 +26,7 @@
 
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { flushWidgetActivity } from '../../utils/widgetActivity'
-import { claimBuildJob, executeBuildJob, failBuildJob, isParkedPhase, parkForRetry } from '../../utils/widgetBuildJobs'
+import { claimBuildJob, executeBuildJob, failBuildJob, isParkedPhase, isTerminalUpstream, parkForRetry } from '../../utils/widgetBuildJobs'
 
 // Builds are heavy (a slice runs up to WIDGET_BUILD_TIMEOUT_MS). BATCH is also the
 // run-phase concurrency cap: 3 simultaneous Anthropic streams sits comfortably under
@@ -209,7 +209,8 @@ export default defineTask({
             // Terminal on the last allowed attempt; otherwise back to the queue for the
             // next sweep (transient upstream failures usually clear within a minute). The
             // checkpoint stays on the payload, so the retry resumes from the last round.
-            if (job.attempts >= MAX_ATTEMPTS) {
+            // An AI account that cannot pay for the request fails at once: no retry clears it.
+            if (job.attempts >= MAX_ATTEMPTS || isTerminalUpstream(err)) {
               // The failing slice already saved everything it had (see runBuildJob); this
               // records the failed turn in the chat from it.
               await failBuildJob(supabase, job, err instanceof Error ? err.message : String(err))

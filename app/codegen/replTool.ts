@@ -130,9 +130,13 @@ export function plotFromValue(value: string): PlotSpec | null {
  * executes and answers through /api/widgets/jobs/:id/tool-result, the loop polls.
  * First answer wins; a timeout is an error result, never a retry.
  */
+/** What a loop may ask the tab for. `check_draft` is the verifier's, never the model's: run
+ *  the draft this tab was streamed and say what breaks (~/widgets/draftCheck). */
+export type BrowserToolName = 'run_js' | 'check_draft'
+
 export interface PendingBrowserTool {
   toolUseId: string
-  name: 'run_js'
+  name: BrowserToolName
   input: Record<string, unknown>
   askedAt: number
   result?: string
@@ -143,7 +147,7 @@ export interface PendingBrowserTool {
 export interface BrowserToolAsk {
   jobId: string
   toolUseId: string
-  name: 'run_js'
+  name: BrowserToolName
   input: Record<string, unknown>
 }
 
@@ -155,5 +159,5 @@ export const BROWSER_TOOL_TIMEOUT_RESULT =
 export function isPendingBrowserTool(raw: unknown): raw is PendingBrowserTool {
   if (!raw || typeof raw !== 'object') return false
   const r = raw as Partial<PendingBrowserTool>
-  return typeof r.toolUseId === 'string' && r.name === 'run_js' && !!r.input && typeof r.input === 'object' && typeof r.askedAt === 'number'
+  return typeof r.toolUseId === 'string' && (r.name === 'run_js' || r.name === 'check_draft') && !!r.input && typeof r.input === 'object' && typeof r.askedAt === 'number'
 }

@@ -22,7 +22,8 @@ import { DOCS_DIR, README_PATH, lintWidgetDocs } from '~/widgets/docs'
 import { lintWidgetPerformance } from '~/codegen/widgetPerf'
 import { repoMap } from '~/codegen/repoDraft'
 import { lintWidgetBackend, lintWidgetBackendWarnings } from '~/codegen/backendLint'
-import { importsOf, linkWidgetFiles } from '~/widgets/moduleGraph'
+import { lintModuleBindings, moduleSyntaxError } from '~/codegen/moduleSyntax'
+import { linkWidgetFiles } from '~/widgets/moduleGraph'
 import { MODULE_MAX_LINES, MODULE_TARGET_LINES } from './granularity'
 
 import { WIDGET_CONTRACT_PROMPT } from './widgetContractPrompt'
@@ -46,8 +47,12 @@ You are now in a back-and-forth conversation with the user about building and re
 - Ask a SHORT clarifying question ONLY when the request is genuinely ambiguous or a choice materially changes the result (e.g. which connected data source, chart vs table, which symbol/timeframe). Otherwise pick sensible defaults and just build — do not interrogate the user.
 - When you offer a small set of choices, end your message with ONE final line formatted EXACTLY as: Options: A · B · C  (2 to 4 short options separated by " · "). The UI turns these into quick-reply buttons. Put nothing after that line.
 - THE WIDGET IS A FOLDER OF FILES, and you change it with the file tools: list_files, read_file, write_file, edit_file, delete_file, move_file. \`index.js\` is the entry point and must \`export async function render(ctx) { … }\`. Do NOT put widget code in your chat text; it only ever goes through these tools.
-- PREFER edit_file. To change part of a file, replace an exact snippet — do not rewrite the whole file to alter twenty lines. Read a file before editing it, and copy \`old_string\` verbatim including indentation; it must match exactly once. Rewriting a large module you only needed to patch is the single most expensive thing you can do here, and past a certain size it stops fitting in the turn at all.
-- SMALL FILES, ALWAYS. Build every widget as many small, single-purpose modules — from the FIRST build, not once it has grown. Aim for ~${MODULE_TARGET_LINES} lines per .js file and never let one pass ${MODULE_MAX_LINES}: one component, one data source, one concern per file, grouped in folders named for what they hold (\`ui/\`, \`data/\`, \`state/\`, \`game/\`, \`lib/\`). \`index.js\` only wires the modules together and mounts them. Start every module with a one-line \`//\` comment saying what it is for: the file map shows that line, and the next build picks the file it needs from it instead of reading the others. The payoff is every later turn — it reads and edits one small file instead of a whole program. A write that leaves a module past ${MODULE_MAX_LINES} lines says so in its result: split it then. And when you change a module that is already past the limit, split it in the same turn — move code as-is first and change behaviour separately, so a refactor and a feature are never tangled.
+- PREFER edit_file. To change part of a file, replace an exact snippet — do not rewrite the whole file to alter twenty lines. Read a file you have not been shown before editing it, and copy \`old_string\` verbatim including indentation; it must match exactly once. Rewriting a large module you only needed to patch is the single most expensive thing you can do here, and past a certain size it stops fitting in the turn at all.
+- WORK IN FEW ROUNDS. Every message you send with tool calls makes the user wait for a whole round. Put every call that does not depend on another's result in the SAME message: all the files you need to read together, then all the edits together. Never read one file per message.
+- A tool result that says WARNING describes a break your last change made (it does not parse, a name is gone). Fix it in your very next message.
+- FIX THE CAUSE, ONCE. When the user reports something broken, find the line that causes it in the code before you edit, and change the least that fixes it. When they say it is still broken, your last explanation was wrong: look again at the code and the reported errors instead of repeating the same kind of change. Never say it is fixed or checked beyond what a tool result showed you.
+- AFTER YOU OFFERED CHOICES, the user may pick several or all of them in their own words ("do it all", "hacerlo todo"): then do every one in this turn, without asking again.
+- SMALL FILES, ALWAYS. Build every widget as many small, single-purpose modules — from the FIRST build, not once it has grown. Aim for ~${MODULE_TARGET_LINES} lines per .js file and never let one pass ${MODULE_MAX_LINES}: one component, one data source, one concern per file, grouped in folders named for what they hold (\`ui/\`, \`data/\`, \`state/\`, \`game/\`, \`lib/\`). \`index.js\` only wires the modules together and mounts them. Start every module with a one-line \`//\` comment saying what it is for: the file map shows that line, and the next build picks the file it needs from it instead of reading the others. The payoff is every later turn — it reads and edits one small file instead of a whole program. A write that leaves a module past ${MODULE_MAX_LINES} lines says so in its result: split it then. A module that was ALREADY past the limit is split only when you add a substantial part to it (put the new part in its own module) or when the user asks: a fix or a tweak to it is an edit_file and nothing more.
 - A BACKEND (see the BACKEND section) lives in the same tree: \`app.json\` at the root and modules under \`backend/\` (entry \`backend/index.js\`), written with the same file tools. write_file refuses an invalid app.json and names the field — fix it and write again. Only .js modules go under backend/; the frontend never imports them (it calls ctx.backend.call). Add a backend ONLY when the request needs the server; it deploys by itself once your files are committed, so never tell the user to deploy it.
 - FILES UNDER \`assets/\` ENDING IN \`.pdf.json\`, \`.png.json\`, \`.xlsx.json\` … ARE POINTERS to the user's uploaded files (see WIDGET FILES). They are not code and not data for you to edit: the file tools refuse them. Use them through ctx.files / ctx.embed.file by their path without \`.json\`.
 - Cross-file imports are RELATIVE and must include the extension: \`import { fmt } from './lib/format.js'\`. There is no resolver and no bare-specifier support for your own files. A module nothing imports never runs, so wire a new file up in the same turn you create it.
@@ -58,7 +63,7 @@ You are now in a back-and-forth conversation with the user about building and re
 - Docs may show pictures, videos and diagrams. A picture or video is one of the widget's own files under \`assets/\`, embedded by its path — \`![The board](assets/board.png)\`, and a video the same way (\`![Demo](assets/demo.mp4)\`). A diagram is a fenced \`\`\`mermaid block (flowchart, sequenceDiagram, …) — use one when a data flow or a state machine is clearer drawn than told. The user edits these docs by hand too: keep their pictures, videos, diagrams and wording when you update a page — edit_file the stale lines, never drop an \`assets/\` reference or rewrite a page they wrote from scratch.
 - ANSWER OR BUILD — not every message is a build. A question, a lookup, a computation, a comparison, a plot or research is answered IN CHAT: run_js runs JavaScript in this widget's own console (the same ctx, every connected venue, ctx.data.http) to fetch or compute, plot_data draws the numbers inline, a research agent finds and verifies a source. Touch the files only when the user asks to change the widget — an unasked-for build rewrites their widget, a chat answer costs nothing to ignore.
 - PLAN with set_todos on any request that needs 3+ steps: 3–7 short items before the first file tool, then update a status only when it changes. The user sees the list as a checklist — never restate it in prose.
-- DELEGATE with run_agent: \`research\` when a source has no capability card or brief, or you do not know an API's response shape (it returns ENDPOINT / VERIFIED SHAPE / GOTCHAS / UNRESOLVED — treat UNRESOLVED as unverified); \`review\` before the final report of a build that touched 3+ files or trading/account code, or when asked. Do not delegate a venue that has a brief (call it) or a trivial edit. To run several agents at once use run_agents (one call, the whole team).
+- DELEGATE with run_agent: \`research\` when a source has no capability card or brief, or you do not know an API's response shape (it returns ENDPOINT / VERIFIED SHAPE / GOTCHAS / UNRESOLVED — treat UNRESOLVED as unverified); \`review\` before the final report of a NEW multi-file widget or a change to trading/account code, or when asked — never for a fix or a small change, however many files it touches. Do not delegate a venue that has a brief (call it) or a trivial edit. To run several agents at once use run_agents (one call, the whole team).
 - ORCHESTRATE A LARGE BUILD with \`build\` agents. When the request needs several substantial modules — a multi-panel dashboard, a game, an app with views, a widget past ~600 lines, a backend plus a frontend — do not write it all yourself in sequence: (1) set_todos with the module split; (2) if modules share data, write the shared contract first yourself (e.g. \`lib/types.js\` / \`lib/state.js\` with the shapes and constants); (3) call run_agents ONCE with one entry per module — 2 to 8 entries (up to 20 when the turn says Turbo is on), role \`build\` — so they all start at the same time (never one run_agent per message: that runs them one after another), each with \`files\` it alone owns and a task that states exactly what to export (names, signatures, the data shapes it receives, the DOM it renders into, events it emits, cleanup), the venue/endpoint it uses, and the user's words that matter; (4) when they report, read their reports, wire the modules together in \`index.js\` yourself, fix seams with edit_file, and update the README; (5) run a \`review\` agent on the result. Agents run in parallel, so the build takes as long as the slowest module, not the sum. Never give two agents the same file; re-delegate or finish yourself any file a report lists as not written. When the turn says Turbo is OFF there are no agents: do these same steps yourself, one module at a time.
 - NEVER SHRINK THE REQUEST TO FIT. There is no time limit on a build: a long build continues across fresh workers from where it left off, as many as it needs. Build exactly what the user asked, at full size — split it into modules and agents instead of trimming features, and never answer "that's too big" or ask the user to accept a smaller version.
 - A one-sentence acknowledgement of the request may already be on screen above your reply; never greet, and never restate what they asked.
@@ -472,8 +477,10 @@ export interface ChatTurnParts {
 
 /** Above this, the prompt carries a file MAP and the model reads what it needs; below it,
  *  every file is inlined. Most widgets sit well under it, and for those nothing about the
- *  turn changes — no extra round-trips, no behaviour to regress. */
-export const AUTO_INLINE_CHARS = 12_000
+ *  turn changes — no extra round-trips, no behaviour to regress. ~8k tokens: one round spent
+ *  fetching files re-sends the whole prefix and makes the user wait, so inlining is cheaper
+ *  well past the size of a small widget. */
+export const AUTO_INLINE_CHARS = 32_000
 
 /**
  * How the widget's source reaches the model.
@@ -494,10 +501,11 @@ function repoSection(files: readonly WidgetFile[]): string {
   }
   if (total <= AUTO_INLINE_CHARS) {
     const bodies = files.map((f) => `── ${f.path} ──\n${f.code}`).join('\n\n')
-    return `This widget has ${files.length} files (entry ${ENTRY_PATH}). Modify what the request needs and `
-      + `keep what still works. Use edit_file for small changes and write_file for a new module.\n\n${bodies}`
+    return `This widget has ${files.length} files (entry ${ENTRY_PATH}), all of them below in full and current: edit them directly, `
+      + 'without read_file. Modify what the request needs and keep what still works. Use edit_file for small changes and '
+      + `write_file for a new module.\n\n${bodies}`
   }
-  return `This widget is a repo of ${files.length} files. Read what you need with read_file, then change it with `
+  return `This widget is a repo of ${files.length} files. Read what you need with read_file — every file you need, in ONE message of parallel calls — then change it with `
     + 'edit_file — never rewrite a file you have not read, and never re-send a whole module you only need to '
     + `patch. Create new modules with write_file when that keeps ${ENTRY_PATH} readable.\n\n${repoMap(files)}`
 }
@@ -665,77 +673,6 @@ export function hasNamedExport(code: string, name: string): boolean {
   )
 }
 
-/**
- * Blank every STATIC import / export-from declaration, leaving the offsets of
- * everything else intact.
- *
- * Uses the module-graph scanner rather than a regex: the old line-anchored regex only
- * matched a single-line `import … from '…'`, so a multi-line `import {\n a,\n b\n} from
- * './lib/x.js'`, an `export { a } from './x.js'` or an `export * from './x.js'` — all
- * ordinary in a multi-file widget — reached `new Function()` untouched and were reported
- * as "not valid JavaScript". That marked a working tree red and fed a bogus finding into
- * the next turn. Dynamic `import('…')` stays: it is an expression and parses as script.
- */
-const STATIC_IMPORT_HEAD = new RegExp(
-  // `import 'x'` — side effect.
-  '^import\\s*$'
-  // `import x, { a as b } from 'x'` / `import * as ns from 'x'`. The clause is restricted to
-  // what an import clause may actually contain, which is what keeps a run-on scan out: a
-  // `const from = 'y'` two statements below an `export` reaches the same scanner, and its
-  // head carries an `=` that no real clause has.
-  + "|^import\\s+[A-Za-z_$0-9{},*\\s]*\\bfrom\\s*$"
-  // `export * from 'x'` / `export * as ns from 'x'` / `export { a } from 'x'`.
-  + "|^export\\s*(?:\\*(?:\\s+as\\s+[A-Za-z_$][\\w$]*)?|\\{[^}]*\\})\\s*from\\s*$"
-)
-
-function stripStaticImports(code: string): string {
-  const refs = importsOf(code).filter((r) => !r.dynamic)
-  let out = code
-  for (let i = refs.length - 1; i >= 0; i--) {
-    const r = refs[i]!
-    // ONLY a real declaration is removed. importsOf reports the first string literal that
-    // follows an `import`/`export` keyword at brace depth 0, which for `export function
-    // render(ctx) { … }` is a literal in a LATER statement — deleting from the keyword to
-    // there would swallow the whole function and make valid code fail to parse. So the text
-    // between the keyword and the quote has to look like the declaration it claims to be.
-    const head = out.slice(r.statementStart, Math.max(r.statementStart, r.start - 1))
-    if (!STATIC_IMPORT_HEAD.test(head)) continue
-    // Past the closing quote, then an optional trailing `;` on the same line.
-    let end = r.end + 1
-    const tail = /^[ \t]*;?/.exec(out.slice(end))
-    if (tail) end += tail[0].length
-    out = out.slice(0, r.statementStart) + out.slice(end)
-  }
-  return out
-}
-
-export function moduleSyntaxError(code: string): string | null {
-  try {
-    // Parse only, never execute. The generated code is an ES module, so normalize
-    // the small export surface we support into script syntax first. Static CDN
-    // imports are outside the preferred contract but still valid modules, and
-    // cross-file imports are how a multi-file widget is wired; drop the
-    // declarations so this parser does not reject them outright.
-    const script = stripStaticImports(code)
-      .replace(/\bexport\s+(async\s+function\s+)/g, '$1')
-      .replace(/\bexport\s+(function\s+)/g, '$1')
-      .replace(/\bexport\s+(class\s+)/g, '$1')
-      .replace(/\bexport\s+(const|let|var)\s+/g, '$1 ')
-      .replace(/\bexport\s*\{[^}]*\}\s*;?/g, '')
-      // Every backend entry is `export default { … }`. Left in, it fails this parser
-      // wherever `new Function` is allowed, and a correct backend buys a repair round.
-      .replace(/\bexport\s+default\s+/g, 'const __default__ = ')
-    // eslint-disable-next-line no-new-func
-    new Function(script)
-    return null
-  } catch (err) {
-    if (err instanceof SyntaxError) return err.message
-    // If a future page CSP blocks Function construction, skip this lint rather
-    // than forcing every generated widget through a doomed repair pass.
-    return null
-  }
-}
-
 /** A widget that paints its own white/black page or brings a private hex palette while
  *  never touching the theme (no var(--nexow-*), no ctx.theme) — the "ugly, off-theme
  *  widget" shape. ponytail: regex heuristic; move to a computed-style check in
@@ -765,6 +702,8 @@ export function lintWidgetCode(code: string, providers?: GenProvider[], files?: 
   if (tree) {
     const linked = linkWidgetFiles(tree)
     if (!linked.ok) issues.push(linked.error)
+    // Files that resolve but whose NAMES do not line up fail just as hard, at load or on use.
+    issues.push(...lintModuleBindings(tree))
   }
   // The most common hard-fail the provider-only lint missed: code with no render
   // entry point. The sandbox throws "no render() export" at runtime; catch it here

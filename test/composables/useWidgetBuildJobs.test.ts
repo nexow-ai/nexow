@@ -45,8 +45,13 @@ const client = {
         return chain
       },
       // The two queries refresh() runs are told apart by how they END: the active
-      // set by `.in(status)`, the recent failures by `.order(updated_at)`.
-      in: () => Promise.resolve({ data: state.rows, error: state.error }),
+      // set by `.in(status)` (awaited right there), the recent failures by
+      // `.order(updated_at)` — which also filters on `.in(status)` on the way, so `in`
+      // is both awaitable and chainable.
+      in: (col: string, val: unknown) => {
+        q.filters[col] = val
+        return Object.assign(Promise.resolve({ data: state.rows, error: state.error }), { gte: chain.gte, order: chain.order })
+      },
       order: () => Promise.resolve({ data: state.failed, error: null })
     }
     return chain
@@ -152,6 +157,24 @@ describe('useWidgetBuildJobs', () => {
       reason: 'did not finish inside the time limit'
     })
     expect(useWidgetBuildFailures().value['w-1']).toBeDefined()
+  })
+
+  // Seen in production: a build stopped after a quarter of an hour of 402s from the AI
+  // account told the user "the page probably closed" — the row was 'cancelled', with its
+  // reason only on the checkpoint, and the failure read only looked at 'error' rows.
+  it('explains a cancelled build from its checkpoint, and a provider failure as one', async () => {
+    state.failed = [
+      { widget_id: 'w-1', error: null, failure: '402 {"type":"error","error":{"type":"billing_error","message":"This request\'s maximum cost exceeds your available credits."}}', turn_id: 't-1', updated_at: fresh() },
+      { widget_id: 'w-2', error: null, failure: 'build failed: boom', turn_id: 't-2', updated_at: fresh() },
+      { widget_id: 'w-3', error: null, failure: null, turn_id: 't-3', updated_at: fresh() }
+    ]
+    const { start, failures } = useWidgetBuildJobs()
+    start('user-1')
+    await flush()
+    expect(state.queries[1]?.filters.status).toEqual(['error', 'cancelled'])
+    expect(failures.value['w-1']).toMatchObject({ aiUnavailable: true, reason: '' })
+    expect(failures.value['w-2']).toMatchObject({ reason: 'build failed: boom' })
+    expect(failures.value['w-3']).toBeUndefined()
   })
 
   it('does not mirror a failure for a turn this device already settled', async () => {

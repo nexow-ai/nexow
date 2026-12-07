@@ -24,6 +24,11 @@ describe('granularity — small files, always', () => {
   })
 
   it('tells the model what to do, in the write result and in the split pass', () => {
+    // Against the tree the turn started from: a fix in a large old module is not a refactor.
+    const old = [{ path: 'a.js', code: 'x\n'.repeat(600) }]
+    expect(oversizedModules([{ path: 'a.js', code: 'x\n'.repeat(603) }], new Set(['a.js']), old)).toEqual([])
+    expect(oversizedModules([{ path: 'a.js', code: 'x\n'.repeat(700) }], new Set(['a.js']), old)).toHaveLength(1)
+    expect(oversizedModules([{ path: 'a.js', code: 'x\n'.repeat(300) }], new Set(['a.js']), [])).toHaveLength(1)
     expect(oversizedWriteNote('lib/world.js', 412)).toContain('lib/world.js is now 412 lines')
     const prompt = splitModulesPrompt([{ path: 'lib/world.js', lines: 412 }])
     expect(prompt).toContain('- lib/world.js (412 lines)')

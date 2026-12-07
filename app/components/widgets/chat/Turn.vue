@@ -123,7 +123,9 @@ const errorCard = computed(() => {
   let icon = 'i-lucide-wifi-off'
   let title = t('widget.chat.errorTitle')
   let body = msg.content || t('widget.chat.errorBody')
-  if (msg.interrupted) { icon = 'i-lucide-unplug'; title = t('widget.chat.interruptedTitle'); body = t('widget.chat.interruptedBody') }
+  // An interrupted turn whose build was stopped by the provider (see decorateThread) is that
+  // provider card: the user did nothing wrong and nothing was charged.
+  if (msg.interrupted && !msg.aiUnavailable) { icon = 'i-lucide-unplug'; title = t('widget.chat.interruptedTitle'); body = t('widget.chat.interruptedBody') }
   else if (msg.truncated) { icon = 'i-lucide-scissors'; title = t('widget.chat.truncatedTitle'); body = t('widget.chat.truncatedBody') }
   else if (msg.emptyReply) { icon = 'i-lucide-message-square-off'; title = t('widget.chat.emptyReplyTitle'); body = t('widget.chat.emptyReplyBody') }
   else if (msg.needCredits) { icon = 'i-lucide-coins'; title = t('widget.chat.needCreditsTitle'); body = t('widget.chat.needCreditsBody') }
