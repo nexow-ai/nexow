@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.95.0](https://github.com/nexow-ai/nexow/compare/v0.94.0...v0.95.0) (2026-12-07)
+
+
+### Features
+
+* **connections:** open eight watch-only wallets by pasted address ([4082516](https://github.com/nexow-ai/nexow/commit/40825161aad3fe58a8d437bf547f239892235abf))
+
 # [0.94.0](https://github.com/nexow-ai/nexow/compare/v0.93.0...v0.94.0) (2026-12-07)
 
 
