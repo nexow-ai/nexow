@@ -12,7 +12,6 @@
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
-import type { WidgetFile } from '~/widgets/files'
 import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseIconFromReply, parseNameAndIcon, titleFromPrompt } from '~/codegen/titleContract'
 import type { WidgetIconPending } from '~/widgets/iconChoice'
 import {
