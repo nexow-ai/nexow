@@ -203,6 +203,16 @@ export const DIRECT_BLOCKED_VENUES: Record<string, string> = {
   tradovate: 'connections.detail.directBlockedTradovate',
   saxo_bank: 'connections.detail.directBlockedSaxo',
   robinhood: 'connections.detail.directBlockedRobinhood',
+  // The 2026-12 prop-firm platforms are proxy-only: each login (TopstepX API
+  // key, MetaApi token, cTrader app secret, TradeLocker / Match-Trader / DXtrade
+  // passwords) is exchanged for a session server-side, and Match-Trader /
+  // DXtrade hosts are user-chosen, so they must pass the server's SSRF gate.
+  topstepx: 'connections.detail.directBlockedPropPlatform',
+  metaapi: 'connections.detail.directBlockedPropPlatform',
+  ctrader: 'connections.detail.directBlockedPropPlatform',
+  tradelocker: 'connections.detail.directBlockedPropPlatform',
+  match_trader: 'connections.detail.directBlockedPropPlatform',
+  dxtrade: 'connections.detail.directBlockedPropPlatform',
   // OKX / Bybit are the Binance partly-direct shape: public candles + WS already
   // stream browser-direct (keyless, no proxy — see each adapter), but the keyed
   // account/trading calls are HMAC-signed with the raw secret, which must stay

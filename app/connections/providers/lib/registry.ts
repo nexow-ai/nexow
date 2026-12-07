@@ -30,6 +30,12 @@ import { rithmic } from '../rithmic'
 import { charlesSchwab } from '../charles-schwab'
 import { tastytrade } from '../tastytrade'
 import { tradovate } from '../tradovate'
+import { topstepx } from '../topstepx'
+import { metaapi } from '../metaapi'
+import { ctrader } from '../ctrader'
+import { tradelocker } from '../tradelocker'
+import { matchTrader } from '../match-trader'
+import { dxtrade } from '../dxtrade'
 import { saxoBank } from '../saxo-bank'
 import { robinhood } from '../robinhood'
 import { kalshi } from '../kalshi'
@@ -138,6 +144,12 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   charles_schwab: charlesSchwab,
   tastytrade,
   tradovate,
+  topstepx,
+  metaapi,
+  ctrader,
+  tradelocker,
+  match_trader: matchTrader,
+  dxtrade,
   saxo_bank: saxoBank,
   robinhood,
   massive,
@@ -250,6 +262,12 @@ export const PROVIDER_LIST: MarketProvider[] = [
   charlesSchwab,
   tastytrade,
   tradovate,
+  topstepx,
+  metaapi,
+  ctrader,
+  tradelocker,
+  matchTrader,
+  dxtrade,
   saxoBank,
   robinhood,
   massive,

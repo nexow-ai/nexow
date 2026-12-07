@@ -322,6 +322,7 @@
       "directBlockedSchwab": "对 Charles Schwab 不可用。Schwab 使用 OAuth2 登录：你的 7 天刷新令牌加应用密钥会被换取短期访问令牌。在 Nexow 服务器上完成该交换，可让两者都不出现在浏览器可访问的 JavaScript 中；若直连，则需要在浏览器中持有它们，才能在每次请求时铸造令牌。",
       "directBlockedTastytrade": "对 tastytrade 不可用。tastytrade 使用你真实的账户密码登录，并铸造一个 24 小时会话令牌。密码和会话都绝不能存在于浏览器 JavaScript 中，因此登录和每次调用都保留在 Nexow 服务器上，该服务器会确保它们只会传给 tastytrade，不会传给其他任何人。",
       "directBlockedTradovate": "对 Tradovate 不可用。Tradovate 的令牌请求会在一次调用中同时携带你的账户密码和 API 密钥。这些机密绝不能出现在浏览器 JavaScript 中，因此该交换和每次调用都通过 Nexow 服务器路由，该服务器会确保它们只会传给 Tradovate，不会传给其他任何人。",
+      "directBlockedPropPlatform": "不适用于自营交易公司平台。你的登录信息、API 密钥或应用密钥会在 Nexow 服务器上换取会话，只有该服务器与平台通信，因此密钥永远不会出现在浏览器 JavaScript 中。",
       "directBlockedSaxo": "对 Saxo Bank 不可用。Saxo 的 API 网关完全不会为我们的来源发送 CORS 头 — 即使是错误响应，浏览器也无法读取 — 因此每次调用（包括图表）都通过 Nexow 服务器路由，该服务器会确保你的令牌只会传给 Saxo，不会传给其他任何人。",
       "directBlockedRobinhood": "对 Robinhood 不可用。每个 Robinhood Crypto 请求都使用你的原始 Ed25519 私钥签名，而在浏览器中签名会使该密钥出现在浏览器可访问的 JavaScript 中（Robinhood 的 API 也不会为我们的来源提供 CORS）。在 Nexow 服务器上签名可确保密钥只会传给 Robinhood，不会传给其他任何人。",
       "directBlockedOkx": "对 OKX 部分可用。实时市场数据已通过 OKX 的公共 WebSocket 直接流式传输到你的浏览器 — 无需密钥，无需服务器。但已签名的账户和交易调用在每次请求时都用你的原始密钥进行 HMAC 签名；通过 Nexow 服务器路由可使该密钥不出现在浏览器可访问的 JavaScript 中，并确保只会传给 OKX，不会传给其他任何人。",

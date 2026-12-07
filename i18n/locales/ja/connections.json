@@ -322,6 +322,7 @@
       "directBlockedSchwab": "Charles Schwabでは利用できません。SchwabはOAuth2でサインインし、7日間有効なリフレッシュトークンとアプリシークレットを短期のアクセストークンに交換します。この交換をNexowサーバーで行うことで、両方をブラウザから到達できるJavaScriptの外に置けます。直接接続では、リクエストのたびにトークンを発行するためそれらをブラウザに保持する必要があります。",
       "directBlockedTastytrade": "tastytradeでは利用できません。tastytradeは実際のアカウントパスワードでサインインし、24時間有効なセッショントークンを発行します。パスワードもセッションもブラウザのJavaScriptに存在してはならないため、サインインとすべての呼び出しはNexowサーバー上にとどまり、tastytrade以外に渡りません。",
       "directBlockedTradovate": "Tradovateでは利用できません。Tradovateのトークンリクエストは、アカウントパスワードとAPIシークレットを1回の呼び出しで送ります。それらのシークレットをブラウザのJavaScriptに置いてはならないため、交換とすべての呼び出しはNexowサーバー経由になり、Tradovate以外に渡りません。",
+      "directBlockedPropPlatform": "プロップファームのプラットフォームでは利用できません。ログイン、APIキー、アプリのシークレットはNexowサーバーでセッションに交換され、そのサーバーだけがプラットフォームと通信するため、シークレットがブラウザのJavaScriptに置かれることはありません。",
       "directBlockedSaxo": "Saxo Bankでは利用できません。SaxoのAPIゲートウェイは当サービスのオリジンに対してCORSヘッダーをまったく返さず、エラー応答でさえブラウザでは読み取れません。そのため、チャートを含むすべての呼び出しがNexowサーバーを経由し、トークンはSaxo以外に渡りません。",
       "directBlockedRobinhood": "Robinhoodでは利用できません。Robinhood Cryptoのすべてのリクエストは生のEd25519秘密鍵で署名され、ブラウザで署名するとその鍵がブラウザから到達できるJavaScriptに置かれてしまいます(RobinhoodのAPIも当サービスのオリジンにCORSを返しません)。Nexowサーバーで署名することで、鍵はRobinhood以外に渡りません。",
       "directBlockedOkx": "OKXでは一部のみ利用できます。ライブマーケットデータはOKXの公開WebSocket経由でブラウザに直接配信されるため、キーもサーバーも不要です。ただし署名付きのアカウントとトレードの呼び出しはリクエストごとに生のシークレットでHMAC署名されます。Nexowサーバー経由にすることで、そのシークレットがブラウザから到達できるJavaScriptの外に置かれ、OKX以外に渡りません。",
