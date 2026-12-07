@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { useWidgetAI } from '~/composables/codegen/useWidgetAI'
 import { useAiModel } from '~/composables/ai/useAiModel'
+import { ACTIVITY_MARKER } from '~/codegen/activity'
+
+/** A real proxy ends every finished turn with the clean-finish record; a body without it is
+ *  a connection that died mid-turn, which the transport refuses to hand back as a result. */
+const DONE = ACTIVITY_MARKER + JSON.stringify({ t: 'done' }) + '\n'
 
 // These cases exercise the platform (Nitro proxy / fetch) codegen path: pin the
 // builder's pick to a Nexow model (another test may have left an own-key pick).
@@ -12,7 +17,7 @@ beforeEach(() => {
 // ReadableStream reader API generate() consumes (getReader().read()).
 function streamingResponse(chunks: string[], init: { ok?: boolean; status?: number } = {}) {
   const enc = new TextEncoder()
-  const queue = chunks.map((c) => enc.encode(c))
+  const queue = [...chunks, DONE].map((c) => enc.encode(c))
   let i = 0
   return {
     ok: init.ok ?? true,

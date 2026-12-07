@@ -70,7 +70,7 @@ export function decorateThread(
       error: true,
       retryable: true,
       interrupted: true,
-      ...(failure ? { reason: failure.reason } : {})
+      ...(failure?.aiUnavailable ? { aiUnavailable: true } : failure?.reason ? { reason: failure.reason } : {})
     })
   }
   return thread
@@ -96,7 +96,7 @@ export function settledIds(msgs: WidgetChatMessage[]): string {
 function tailKind(msgs: WidgetChatMessage[]): string {
   const last = msgs[msgs.length - 1]
   if (last?.id === BACKGROUND_BUILD_MSG_ID) return 'building'
-  if (last?.interrupted) return `interrupted:${last.reason ?? ''}`
+  if (last?.interrupted) return `interrupted:${last.aiUnavailable ? 'ai' : ''}:${last.reason ?? ''}`
   return 'settled'
 }
 

@@ -315,10 +315,28 @@ export class AiUnavailableError extends Error {
  * safe to retry.
  */
 export class AiStreamInterruptedError extends Error {
-  constructor() {
+  /** True when the stream was cut off AFTER work had arrived (text, code, usage): a build
+   *  that stopped half-way, whose partial tree must never be committed as its result. */
+  partial: boolean
+  constructor(partial = false) {
     super('ai_stream_interrupted')
     this.name = 'AiStreamInterruptedError'
+    this.partial = partial
   }
+}
+
+/**
+ * Whether a failure is OpenRouter refusing the OPERATOR's own account (the key Nexow pays
+ * the AI with — never the user's Nexow credits) for lack of funds:
+ *  - 'empty': the balance cannot cover the request's worst-case cost. Nothing changes until
+ *    someone tops the account up, so retrying only burns minutes.
+ *  - 'in-flight': the balance is reserved by requests still running (a builder plus parallel
+ *    agents). Can clear once those settle.
+ */
+export function operatorFundsFailure(message: string): 'empty' | 'in-flight' | null {
+  if (/in-flight requests|openrouter_in_flight_budget/i.test(message)) return 'in-flight'
+  if (/maximum cost exceeds your available credits|weight_exceeds_budget|openrouter_credits|credit balance is too low/i.test(message)) return 'empty'
+  return null
 }
 
 /**

@@ -69,6 +69,18 @@ describe('decorateThread', () => {
     expect(out[1]).toMatchObject({ interrupted: true, reason: 'did not finish inside the time limit' })
   })
 
+  // The AI account Nexow pays with ran dry: the card is the provider card (nothing charged,
+  // try again or use your own key), never the raw 402 JSON whose "your available credits"
+  // reads as the user's own.
+  it('turns a provider failure into the provider card, not a raw reason', () => {
+    const out = decorateThread([{ ...user('u1', 'hi'), at: 1000 }], {
+      building: false,
+      failure: { reason: '', aiUnavailable: true, at: 2000 }
+    })
+    expect(out[1]).toMatchObject({ interrupted: true, aiUnavailable: true })
+    expect(out[1]!.reason).toBeUndefined()
+  })
+
   it('ignores a failure that predates the turn it would explain', () => {
     const out = decorateThread([{ ...user('u1', 'hi'), at: 5000 }], {
       building: false,

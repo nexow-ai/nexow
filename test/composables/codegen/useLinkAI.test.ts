@@ -14,6 +14,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useLinkAI, type LinkGenerateInput } from '~/composables/codegen/useLinkAI'
 import { useAiModel } from '~/composables/ai/useAiModel'
 import { encodeUsageTrailer } from '~/codegen/usage'
+import { ACTIVITY_MARKER } from '~/codegen/activity'
+
+/** A real proxy ends every finished turn with the clean-finish record; a body without it is
+ *  a connection that died mid-turn, which the transport refuses to hand back as a result. */
+const DONE = ACTIVITY_MARKER + JSON.stringify({ t: 'done' }) + '\n'
 
 // A Nexow model (platform): an own-key pick would throw "no API key" long before the
 // fetch stub is reached (same reason useWidgetAI.test.ts pins the pick).
@@ -38,7 +43,7 @@ function input(overrides: Partial<LinkGenerateInput> = {}): LinkGenerateInput {
 /** A Response whose body streams the given string chunks, like the proxy route. */
 function streamingResponse(chunks: string[], init: { ok?: boolean; status?: number } = {}) {
   const enc = new TextEncoder()
-  const queue = chunks.map((c) => enc.encode(c))
+  const queue = [...chunks, DONE].map((c) => enc.encode(c))
   let i = 0
   return {
     ok: init.ok ?? true,
@@ -105,7 +110,7 @@ describe('useLinkAI.generate', () => {
   })
 
   it('publishes the partial module into streamedCode while the run is still open', async () => {
-    const chunks = ['export function ', 'connect(){}']
+    const chunks = ['export function ', 'connect(){}', DONE]
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => { release = resolve })
     let i = 0
