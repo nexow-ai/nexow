@@ -513,7 +513,8 @@
       "bannerLogo": "rithmic/rithmic-banner.png",
       "logoFit": "cover",
       "docs": [
-        "rithmic/RITHMIC.md"
+        "rithmic/RITHMIC.md",
+        "prop-firms/PROP_FIRMS.md"
       ],
       "links": {
         "apiKey": {
@@ -573,7 +574,19 @@
           }
         ]
       },
-      "trading": true
+      "trading": true,
+      "keywords": [
+        "apex",
+        "apex trader funding",
+        "bulenox",
+        "take profit trader",
+        "lucid",
+        "lucid trading",
+        "tradeify",
+        "earn2trade",
+        "daytraders",
+        "prop firm"
+      ]
     },
     {
       "id": "coinbase",
@@ -809,7 +822,7 @@
       "instrument_types": [
         "spot"
       ],
-      "notes": "Pioneer crypto exchange, now SPOT only \u2014 it settled its perpetual swaps and dated futures in September 2026 (those symbols still serve history). Underscored pairs, and Bitcoin is XBT: XBT_USDT, ETH_USDT, SOL_USDT. Public market data is keyless; trading needs an API key, with a full Testnet demo.",
+      "notes": "Pioneer crypto exchange, now SPOT only — it settled its perpetual swaps and dated futures in September 2026 (those symbols still serve history). Underscored pairs, and Bitcoin is XBT: XBT_USDT, ETH_USDT, SOL_USDT. Public market data is keyless; trading needs an API key, with a full Testnet demo.",
       "status": "available",
       "logo": "bitmex/bitmex-icon.png",
       "bannerLogo": "bitmex/bitmex-banner.jpg",
@@ -1634,7 +1647,8 @@
       "bannerLogo": "tradovate/tradovate-banner.png",
       "logoFit": "cover",
       "docs": [
-        "tradovate/TRADOVATE.md"
+        "tradovate/TRADOVATE.md",
+        "prop-firms/PROP_FIRMS.md"
       ],
       "links": {
         "officialDocs": {
@@ -1693,6 +1707,480 @@
         "multiAccount": true
       },
       "trading": true
+    },
+    {
+      "id": "topstepx",
+      "name": "TopstepX",
+      "venue_type": "broker",
+      "region": [
+        "US",
+        "global"
+      ],
+      "status": "available",
+      "logo": null,
+      "logoFit": "cover",
+      "trading": false,
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "indices",
+        "commodities",
+        "fixed_income",
+        "fx"
+      ],
+      "instrument_types": [
+        "future"
+      ],
+      "notes": "Topstep's futures platform on the ProjectX Gateway API. Watch Trading Combine and funded accounts: live balance and open positions (read-only). Needs your TopstepX username and an API key from TopstepX → Settings → API (ProjectX API add-on).",
+      "keywords": [
+        "topstep",
+        "topstepx",
+        "projectx",
+        "trading combine",
+        "express funded",
+        "prop firm",
+        "funded account"
+      ],
+      "docs": [
+        "topstepx/TOPSTEPX.md",
+        "prop-firms/PROP_FIRMS.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://topstepx.com/settings?tab=api",
+          "label": "Create a TopstepX API key"
+        },
+        "officialDocs": {
+          "url": "https://gateway.docs.projectx.com/",
+          "label": "ProjectX Gateway API"
+        },
+        "website": {
+          "url": "https://www.topstep.com/",
+          "label": "Topstep"
+        }
+      },
+      "auth": {
+        "multiAccount": true,
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Username",
+            "type": "text",
+            "placeholder": "TopstepX platform username (not your e-mail)"
+          },
+          {
+            "key": "secret",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Key from TopstepX → Settings → API"
+          }
+        ]
+      }
+    },
+    {
+      "id": "metaapi",
+      "name": "MetaApi (MT4/MT5)",
+      "venue_type": "broker",
+      "region": [
+        "global"
+      ],
+      "status": "available",
+      "logo": null,
+      "logoFit": "cover",
+      "trading": false,
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [
+        "fx",
+        "commodities",
+        "indices",
+        "crypto"
+      ],
+      "instrument_types": [
+        "cfd",
+        "spot"
+      ],
+      "notes": "MetaTrader 4/5 accounts — the platform of most forex prop firms — through the MetaApi cloud bridge. Add your MT accounts at app.metaapi.cloud (the read-only investor password is enough), then paste a MetaApi API token: every account is listed with live balance, equity, margin and open positions (read-only). MetaApi is a paid service.",
+      "keywords": [
+        "metatrader",
+        "mt4",
+        "mt5",
+        "ftmo",
+        "fundednext",
+        "the5ers",
+        "fundingpips",
+        "e8 markets",
+        "alpha capital",
+        "blue guardian",
+        "fxify",
+        "maven",
+        "goat funded trader",
+        "funding traders",
+        "instant funding",
+        "brightfunded",
+        "prop firm",
+        "funded account"
+      ],
+      "docs": [
+        "metaapi/METAAPI.md",
+        "prop-firms/PROP_FIRMS.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://app.metaapi.cloud/api-access/generate-token",
+          "label": "Get a MetaApi API token"
+        },
+        "officialDocs": {
+          "url": "https://metaapi.cloud/docs/client/",
+          "label": "MetaApi documentation"
+        },
+        "website": {
+          "url": "https://metaapi.cloud/",
+          "label": "MetaApi"
+        }
+      },
+      "auth": {
+        "multiAccount": true,
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "MetaApi API token",
+            "type": "password",
+            "placeholder": "Token from app.metaapi.cloud → API access"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ctrader",
+      "name": "cTrader",
+      "venue_type": "broker",
+      "region": [
+        "global"
+      ],
+      "status": "available",
+      "logo": null,
+      "logoFit": "cover",
+      "trading": false,
+      "connectivity": [
+        "websocket"
+      ],
+      "asset_classes": [
+        "fx",
+        "commodities",
+        "indices",
+        "crypto"
+      ],
+      "instrument_types": [
+        "cfd",
+        "spot"
+      ],
+      "notes": "cTrader accounts at prop firms and brokers via the cTrader Open API: balance, equity and open positions (read-only). Create a free app at openapi.ctrader.com, add this site's /oauth/ctrader as its redirect URI, paste its Client ID + Secret and authorize with your cTID.",
+      "keywords": [
+        "ctrader",
+        "ctid",
+        "spotware",
+        "ftmo",
+        "fundednext",
+        "the5ers",
+        "fundingpips",
+        "e8 markets",
+        "alpha capital",
+        "the trading pit",
+        "prop firm",
+        "funded account"
+      ],
+      "docs": [
+        "ctrader/CTRADER.md",
+        "prop-firms/PROP_FIRMS.md"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://openapi.ctrader.com/apps",
+          "label": "Create a cTrader Open API app"
+        },
+        "officialDocs": {
+          "url": "https://help.ctrader.com/open-api/",
+          "label": "cTrader Open API"
+        },
+        "website": {
+          "url": "https://ctrader.com/",
+          "label": "cTrader"
+        }
+      },
+      "auth": {
+        "multiAccount": true,
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Client ID",
+            "type": "text",
+            "placeholder": "Open API app Client ID"
+          },
+          {
+            "key": "secret",
+            "label": "Client secret",
+            "type": "password",
+            "placeholder": "Open API app secret"
+          },
+          {
+            "key": "accessToken",
+            "label": "Access token",
+            "type": "password",
+            "placeholder": "Filled in by \"Authorize with cTrader\""
+          }
+        ]
+      }
+    },
+    {
+      "id": "tradelocker",
+      "name": "TradeLocker",
+      "venue_type": "broker",
+      "region": [
+        "global"
+      ],
+      "status": "available",
+      "logo": null,
+      "logoFit": "cover",
+      "trading": false,
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "fx",
+        "commodities",
+        "indices",
+        "crypto"
+      ],
+      "instrument_types": [
+        "cfd",
+        "spot"
+      ],
+      "notes": "TradeLocker accounts at brokers and forex prop firms: balance, equity, P/L and open positions (read-only) with your platform login. The server name is the one shown on the TradeLocker login screen.",
+      "keywords": [
+        "tradelocker",
+        "fundingpips",
+        "e8 markets",
+        "alpha capital",
+        "blue guardian",
+        "fundednext",
+        "prop firm",
+        "funded account"
+      ],
+      "docs": [
+        "tradelocker/TRADELOCKER.md",
+        "prop-firms/PROP_FIRMS.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://public-api.tradelocker.com/",
+          "label": "TradeLocker public API"
+        },
+        "website": {
+          "url": "https://tradelocker.com/",
+          "label": "TradeLocker"
+        }
+      },
+      "auth": {
+        "multiAccount": true,
+        "environments": [
+          {
+            "value": "demo",
+            "label": "Demo"
+          },
+          {
+            "value": "live",
+            "label": "Live"
+          }
+        ],
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "E-mail",
+            "type": "text",
+            "placeholder": "TradeLocker login e-mail"
+          },
+          {
+            "key": "password",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "TradeLocker password"
+          },
+          {
+            "key": "server",
+            "label": "Server",
+            "type": "text",
+            "placeholder": "Server name from the TradeLocker login screen"
+          }
+        ]
+      }
+    },
+    {
+      "id": "match_trader",
+      "name": "Match-Trader",
+      "venue_type": "broker",
+      "region": [
+        "global"
+      ],
+      "status": "available",
+      "logo": null,
+      "logoFit": "cover",
+      "trading": false,
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "fx",
+        "commodities",
+        "indices",
+        "crypto"
+      ],
+      "instrument_types": [
+        "cfd",
+        "spot"
+      ],
+      "notes": "Match-Trader accounts at forex prop firms and brokers: balance, equity and open positions (read-only). Use the address you log in at (your firm's Match-Trader URL) with your e-mail and password; the broker id is read from the platform automatically.",
+      "keywords": [
+        "match-trader",
+        "match trader",
+        "matchtrader",
+        "fundednext",
+        "e8 markets",
+        "fundingpips",
+        "blue guardian",
+        "prop firm",
+        "funded account"
+      ],
+      "docs": [
+        "match-trader/MATCH_TRADER.md",
+        "prop-firms/PROP_FIRMS.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://app.theneo.io/match-trade/platform-api",
+          "label": "Match-Trader Platform API"
+        },
+        "website": {
+          "url": "https://match-trader.com/",
+          "label": "Match-Trader"
+        }
+      },
+      "auth": {
+        "multiAccount": true,
+        "fields": [
+          {
+            "key": "platformUrl",
+            "label": "Platform URL",
+            "type": "text",
+            "placeholder": "https://… — the Match-Trader address you log in at"
+          },
+          {
+            "key": "apiKey",
+            "label": "E-mail",
+            "type": "text",
+            "placeholder": "Login e-mail"
+          },
+          {
+            "key": "password",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "Login password"
+          },
+          {
+            "key": "brokerId",
+            "label": "Broker ID",
+            "type": "text",
+            "placeholder": "Leave empty — read from the platform",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "dxtrade",
+      "name": "DXtrade",
+      "venue_type": "broker",
+      "region": [
+        "global"
+      ],
+      "status": "available",
+      "logo": null,
+      "logoFit": "cover",
+      "trading": false,
+      "connectivity": [
+        "rest",
+        "websocket"
+      ],
+      "asset_classes": [
+        "fx",
+        "commodities",
+        "indices",
+        "crypto"
+      ],
+      "instrument_types": [
+        "cfd",
+        "spot"
+      ],
+      "notes": "DXtrade accounts at prop firms and brokers: balance, equity, open P/L and positions from the account metrics (read-only). Use your firm's DXtrade address, username and password; the domain is almost always \"default\". The firm must allow REST access.",
+      "keywords": [
+        "dxtrade",
+        "dx trade",
+        "devexperts",
+        "ftmo",
+        "alpha capital",
+        "fxify",
+        "prop firm",
+        "funded account"
+      ],
+      "docs": [
+        "dxtrade/DXTRADE.md",
+        "prop-firms/PROP_FIRMS.md"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://demo-xt.dx.trade/dxweb/specs/DX_REST_API.html",
+          "label": "DXtrade REST API"
+        },
+        "website": {
+          "url": "https://dx.trade/",
+          "label": "DXtrade"
+        }
+      },
+      "auth": {
+        "multiAccount": true,
+        "fields": [
+          {
+            "key": "serverUrl",
+            "label": "Server URL",
+            "type": "text",
+            "placeholder": "https://… — the DXtrade address you log in at"
+          },
+          {
+            "key": "apiKey",
+            "label": "Username",
+            "type": "text",
+            "placeholder": "DXtrade login"
+          },
+          {
+            "key": "password",
+            "label": "Password",
+            "type": "password",
+            "placeholder": "DXtrade password"
+          },
+          {
+            "key": "domain",
+            "label": "Domain",
+            "type": "text",
+            "value": "default",
+            "optional": true
+          }
+        ]
+      }
     },
     {
       "id": "saxo_bank",
