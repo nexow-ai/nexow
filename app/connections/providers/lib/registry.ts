@@ -106,6 +106,8 @@ import { nasa } from '../nasa'
 import { openaq } from '../openaq'
 import { guardian } from '../guardian'
 import { MONITORING_PROVIDERS } from '../monitoring'
+import { tradier } from '../tradier'
+import { etoro } from '../etoro'
 import { dataGov } from '../data-gov'
 import { browserUse } from '../browser-use'
 import { steel } from '../steel'
@@ -233,6 +235,8 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   openaq,
   guardian,
   ...MONITORING_PROVIDERS,
+  tradier,
+  etoro,
   data_gov: dataGov,
   public_apis: publicApis,
   browser_use: browserUse,
@@ -358,6 +362,8 @@ export const PROVIDER_LIST: MarketProvider[] = [
   openaq,
   guardian,
   ...Object.values(MONITORING_PROVIDERS),
+  tradier,
+  etoro,
   dataGov,
   publicApis,
   browserUse,

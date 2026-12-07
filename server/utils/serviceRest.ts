@@ -110,6 +110,25 @@ export const SERVICE_REST: Record<string, ServiceRestSpec> = {
     keyRequired: true,
     headers: (k) => bearer(k)
   },
+  // Brokers, read-only: account state, positions and market data. Order
+  // placement is POST/PUT/DELETE and none of it is on the list.
+  tradier: {
+    label: 'Tradier',
+    regions: { live: 'https://api.tradier.com', sandbox: 'https://sandbox.tradier.com' },
+    getPrefixes: ['/v1/user/profile', '/v1/accounts/', '/v1/markets/'],
+    keyRequired: true,
+    headers: (k) => bearer(k)
+  },
+  etoro: {
+    label: 'eToro',
+    regions: { api: 'https://public-api.etoro.com' },
+    getPrefixes: ['/api/v1/trading/info/', '/api/v1/market-data/', '/api/v2/market-data/'],
+    keyRequired: true,
+    secretRequired: true,
+    // x-api-key = the app's public key, x-user-key = the account's user key;
+    // every request needs a fresh x-request-id.
+    headers: (k, s) => ({ 'x-api-key': k, 'x-user-key': s, 'x-request-id': globalThis.crypto.randomUUID() })
+  },
   amplitude: {
     label: 'Amplitude',
     regions: { us: 'https://amplitude.com', eu: 'https://analytics.eu.amplitude.com' },
@@ -260,13 +279,17 @@ export async function handleServiceRest(id: string, body: ServiceRestBody): Prom
 }
 
 /** A readable 401/403: these services put the reason in assorted fields
- *  (Sentry/PostHog `detail`, Datadog `errors[]`, PagerDuty `error.message`). */
+ *  (Sentry/PostHog `detail`, Datadog `errors[]`, PagerDuty `error.message`,
+ *  eToro `errorMessage`, Tradier `fault.faultstring`). */
 export function credentialRefusal(label: string, status: number, data: unknown): string {
   const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
   const nested = d.error && typeof d.error === 'object' ? (d.error as Record<string, unknown>) : {}
   const meta = nested.metadata && typeof nested.metadata === 'object' ? (nested.metadata as Record<string, unknown>) : {}
   const list = Array.isArray(d.errors) ? d.errors.filter((e) => typeof e === 'string').join('; ') : ''
-  const reason = [d.detail, meta.details, nested.message, d.message, list].find((v) => typeof v === 'string' && v.trim())
+  const fault = d.fault && typeof d.fault === 'object' ? (d.fault as Record<string, unknown>).faultstring : undefined
+  const reason = [d.detail, meta.details, nested.message, d.message, d.errorMessage, fault, list].find(
+    (v) => typeof v === 'string' && v.trim()
+  )
   const base = status === 401 ? `${label} rejected the credentials (401)` : `${label} refused access (403): check the key's scopes`
   return reason ? `${base} — ${String(reason).trim().slice(0, 200)}` : base
 }
