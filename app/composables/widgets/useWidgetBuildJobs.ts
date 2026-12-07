@@ -21,6 +21,7 @@ import { onWake } from '~/sync/wake'
 import { isPendingBrowserTool, type PendingBrowserTool } from '~/codegen/replTool'
 import { createActivityReplayer } from '~/codegen/activityReplay'
 import { AI_STREAM_BUILD_STALL_MS, AI_STREAM_OPEN_MS, deadlineSignal, stallGuarded } from '~/codegen/streamWatchdog'
+import { operatorFundsFailure } from '~/codegen/credits'
 
 export interface ActiveWidgetBuild {
   jobId: string
@@ -53,6 +54,33 @@ function parseProgress(raw: unknown): { events: WidgetTurnEvent[]; at: number } 
 export interface WidgetBuildFailure {
   reason: string
   at: number
+  /** The AI provider failed on Nexow's side (its own AI account out of funds, rate limits,
+   *  an outage): the card says so in the user's language, and that nothing was charged,
+   *  instead of the provider's raw JSON — whose "your available credits" reads as the
+   *  user's own credits. */
+  aiUnavailable?: boolean
+}
+
+/** Provider-side trouble in a stored failure message (see server/widgetBuild/failures). */
+const PROVIDER_TROUBLE = /credit balance is too low|exceeds your available credits|billing_error|insufficient.*quota|exceeded your current quota|overloaded|rate.?limit|\b(429|5\d\d)\b/i
+
+/** A stored failure as the card shows it: the provider's own sentence out of a raw SDK
+ *  error (`402 {"type":"error",…}`), or the flag that the provider was at fault. */
+export function buildFailureFor(raw: string, at: number): WidgetBuildFailure | null {
+  const text = raw.trim()
+  if (!text) return null
+  if (operatorFundsFailure(text) || PROVIDER_TROUBLE.test(text)) return { reason: '', at, aiUnavailable: true }
+  const nested = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text)
+  let reason = text
+  if (nested) {
+    try {
+      reason = JSON.parse(`"${nested[1]}"`) as string
+    } catch {
+      reason = nested[1]!
+    }
+  }
+  reason = reason.replace(/\s+/g, ' ').trim()
+  return { reason: reason.length > 300 ? `${reason.slice(0, 299)}…` : reason, at }
 }
 
 /**
@@ -412,15 +440,19 @@ export function useWidgetBuildJobs() {
   async function recentFailures(userId: string): Promise<{
     widget_id: string
     error: string | null
+    /** What the build's last failing slice saved on its checkpoint. The only reason a
+     *  CANCELLED row has: a build that kept failing until it was stopped (or replaced by
+     *  the next message) used to explain itself as "the page probably closed". */
+    failure?: string | null
     turn_id: string | null
     updated_at: string
   }[]> {
     try {
       const { data, error } = await supabase
         .from('widget_build_jobs')
-        .select('widget_id, error, turn_id, updated_at')
+        .select('widget_id, error, turn_id, updated_at, failure:payload->resume->failure->>message')
         .eq('user_id', userId)
-        .eq('status', 'error')
+        .in('status', ['error', 'cancelled'])
         .gte('updated_at', new Date(Date.now() - FAILURE_WINDOW_MS).toISOString())
         .order('updated_at', { ascending: true })
       return error ? [] : (data ?? [])
@@ -454,10 +486,11 @@ export function useWidgetBuildJobs() {
     const nextFailures: Record<string, WidgetBuildFailure> = {}
     for (const row of failed) {
       if (row.turn_id && _settledTurns.has(row.turn_id)) continue
-      const reason = (row.error ?? '').trim()
-      if (!reason) continue
       const at = Date.parse(row.updated_at)
-      nextFailures[row.widget_id] = { reason, at: Number.isFinite(at) ? at : now }
+      const failure = buildFailureFor(row.error ?? row.failure ?? '', Number.isFinite(at) ? at : now)
+      if (failure) nextFailures[row.widget_id] = failure
+      // A newer row that explains nothing (a clean Stop) must not inherit an older reason.
+      else delete nextFailures[row.widget_id]
     }
     failures.value = nextFailures
 

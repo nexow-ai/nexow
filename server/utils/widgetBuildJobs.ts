@@ -78,6 +78,7 @@ export { readWidgetDoc, persistBuildResult, finishGenerationResult } from '../wi
 
 export {
   isTransientUpstream,
+  isTerminalUpstream,
   buildFailureDetail,
   failureFlags,
   persistBuildFailure,

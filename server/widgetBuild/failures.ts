@@ -6,6 +6,7 @@ import type { WidgetChatMessage } from '~/widgets/db'
 import { CHAT_MAX_ROUNDS } from '../../app/codegen/widgetToolLoop'
 import { capTurnEvents, type WidgetTurnEvent } from '../../app/codegen/turnEvents'
 import { totalTokens } from '../../app/codegen/usage'
+import { operatorFundsFailure } from '../../app/codegen/credits'
 import { newId } from '../../app/widgets/db/prune'
 import { WIDGET_CHILD_SEP } from '../../app/sync/docTypes'
 import { parseTeamMode } from '../../app/codegen/teamMode'
@@ -27,7 +28,19 @@ import { readWidgetDoc } from './persist'
 
 /** Provider-side trouble (operator funds, rate limits, an overloaded API): the user did
  *  nothing wrong and the card says "try again shortly" — see aiProviderError. */
-const PROVIDER_TROUBLE = /credit balance is too low|insufficient.*quota|exceeded your current quota|overloaded|rate.?limit|\b(429|5\d\d)\b/i
+const PROVIDER_TROUBLE = /credit balance is too low|exceeds your available credits|billing_error|insufficient.*quota|exceeded your current quota|overloaded|rate.?limit|\b(429|5\d\d)\b/i
+
+/**
+ * A failure no retry can clear: the AI account Nexow pays with cannot cover the request at
+ * all (OpenRouter's 402 `weight_exceeds_budget`). Nothing changes until someone tops that
+ * account up, so retrying spent up to three slices — a quarter of an hour of a build sitting
+ * on "retrying" — before the user heard anything. Fail it at once instead; the card says
+ * the provider was at fault and nothing was charged.
+ */
+export function isTerminalUpstream(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? '')
+  return operatorFundsFailure(message) === 'empty'
+}
 
 /** An upstream failure that a retry a little later can clear: a 429, a 5xx (529 overloaded
  *  included) the SDK's own retries did not, or a connection that dropped. Our own H3 errors

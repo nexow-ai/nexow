@@ -466,6 +466,13 @@ export async function streamCompletion(opts: StreamOptions): Promise<string> {
   // what it used to be returned as, giving the widget builder a blank assistant bubble
   // with no error, no Retry and no way forward. Nothing was charged; it is safe to retry.
   if (!sawDone && !text.trim() && !sawWidgetCode && !usage) throw new AiStreamInterruptedError()
+  // Work arrived, then the body stopped with no clean-finish marker: the connection or the
+  // Worker died mid-turn. What streamed is a build cut off half-way — files written, nothing
+  // checked — and returning it let the caller commit it and deploy its backend as if the
+  // turn had finished (a backend whose app.json already named routes the code did not yet
+  // export). A platform turn is a durable job: it carries on server-side from its last
+  // checkpoint, so the caller follows that instead.
+  if (!sawDone) throw new AiStreamInterruptedError(true)
 
   opts.onText(text)
   return text

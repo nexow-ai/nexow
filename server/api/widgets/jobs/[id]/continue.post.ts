@@ -23,7 +23,7 @@ import { BUILD_STREAM_KEEPALIVE_MS } from '../../../../../app/codegen/streamWatc
 import { requireUserId } from '../../../../utils/requestUser'
 import { serviceRoleClient } from '../../../../utils/supabaseService'
 import { closeAiTextStream, failAiTextStream } from '../../../../utils/aiStreamFrames'
-import { claimBuildJob, executeBuildJob, failBuildJob, isDueBuildJob, parkForRetry } from '../../../../utils/widgetBuildJobs'
+import { claimBuildJob, executeBuildJob, failBuildJob, isDueBuildJob, isTerminalUpstream, parkForRetry } from '../../../../utils/widgetBuildJobs'
 import { WIDGET_BUILD_ATTACHED_MAX_MS } from '../../../../utils/requestGuards'
 
 /** Failed slices allowed before the row is failed (mirror of the sweep's MAX_ATTEMPTS). */
@@ -103,7 +103,8 @@ export default defineEventHandler(async (event) => {
       } catch (err) {
         // A real failure of this slice: back to the queue (the checkpoint stays — the retry
         // resumes from the last round) or terminal on the last attempt, as the sweep does.
-        if (job.attempts >= MAX_ATTEMPTS) {
+        // An AI account that cannot pay for the request fails at once: no retry clears it.
+        if (job.attempts >= MAX_ATTEMPTS || isTerminalUpstream(err)) {
           // The failing slice saved everything it had; the failed turn goes into the chat.
           await failBuildJob(db, job, err instanceof Error ? err.message : String(err))
         } else {
