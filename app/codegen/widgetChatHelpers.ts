@@ -35,13 +35,22 @@ export function parseAssistantOptions(reply: string): { content: string; options
     if (lines[i]!.trim()) { last = i; break }
   }
   if (last < 0) return { content: text, options: [] }
-  const m = lines[last]!.match(/^\s*Options?\s*:\s*(.+?)\s*$/i)
+  const m = lines[last]!.match(/^\s*(?:Options?|Opciones|Opções|Optionen)\s*:\s*(.+?)\s*$/i)
   if (!m) return { content: text, options: [] }
   const options = m[1]!
-    .split(/\s*(?:·|•|\||\/|,)\s*/)
+    // " · " is what the prompt asks for. Commas and slashes separate only when there is none:
+    // with it, they are part of an option ("Yes, do it all", "Buy/sell view").
+    .split(/[·•|]/.test(m[1]!) ? /\s*[·•|]\s*/ : /\s*[/,]\s*/)
     .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 4)
   if (options.length < 2) return { content: text, options: [] }
   return { content: lines.slice(0, last).join('\n').trimEnd(), options }
+}
+
+/** An assistant reply as the NEXT turn must read it: with the choices it offered, which the
+ *  transcript keeps as buttons. Without them "the second one" or "do it all" refers to
+ *  nothing the model can see. */
+export function replyWithOptions(m: { content: string, options?: string[] }): string {
+  return m.options?.length ? `${m.content}\n\nOptions: ${m.options.join(' · ')}` : m.content
 }
