@@ -56,6 +56,13 @@ export async function callVenueRead(
   const { PROVIDERS } = await import('~/connections')
   const provider = PROVIDERS[venueId]
   if (!provider) throw new VenueReadError('This data is temporarily unavailable')
+  // A Fast Connector (Google sign-in, WhatsApp link) has no credential on the
+  // connection row: its proxy resolves the grant from the SESSION of whoever makes
+  // the request. Served on someone else's behalf, it would read the visitor's account
+  // or fail — never the owner's. So it is not servable, whatever the method.
+  if (provider.fastAuth) {
+    throw new VenueReadError(`${provider.name} reads the signed-in user's own account and cannot be served to others`, 403)
+  }
 
   const call = { ...params, provider: venueId } as Record<string, unknown>
   const runtime: ProviderConnection = { ...conn, providerId: venueId }
