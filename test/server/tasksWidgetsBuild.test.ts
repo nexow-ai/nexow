@@ -65,6 +65,8 @@ const db = vi.hoisted(() => ({
 }))
 
 const executeBuildJob = vi.hoisted(() => vi.fn(async (_db: unknown, _job: Row) => {}))
+/** Reads the user's widget thread in production (user_docs); scripted per test here. */
+const turnAlreadySettled = vi.hoisted(() => vi.fn(async (_db: unknown, _job: Row): Promise<{ versionId: string | null } | null> => null))
 
 // The front door has its own suite (widgetPlannedTeam); these script the builder's requests.
 process.env.NEXOW_BUILD_PLANNER = 'off'
@@ -75,7 +77,8 @@ vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ openrouterApiKey: 'test-
 // real, so "a failed job is terminal" is asserted against the update the app actually issues.
 vi.mock('~~/server/utils/widgetBuildJobs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~~/server/utils/widgetBuildJobs')>()),
-  executeBuildJob
+  executeBuildJob,
+  turnAlreadySettled
 }))
 
 vi.mock('~~/server/utils/supabaseService', () => {
@@ -302,6 +305,8 @@ beforeEach(() => {
   seeded = 0
   executeBuildJob.mockReset()
   executeBuildJob.mockImplementation(async () => {})
+  turnAlreadySettled.mockReset()
+  turnAlreadySettled.mockImplementation(async () => null)
 })
 
 afterEach(() => {
@@ -326,6 +331,21 @@ describe('widgets:build — claiming due work', () => {
     // everything downstream (its own retry accounting) reads it.
     expect(executeBuildJob).toHaveBeenCalledTimes(1)
     expect(executeBuildJob.mock.calls[0]![1]).toMatchObject({ id: 'j1', widget_id: 'w1', attempts: 1 })
+  })
+
+  it('settles a lapsed turn the thread already answered, instead of paying for it again', async () => {
+    // The build finished and the client persisted its reply, but the ack never landed: the
+    // lease ran out with the row still 'running'. Re-running it charged the whole turn twice.
+    const answered = seedJob({ id: 'answered', status: 'running', attempts: 0, lease_until: at(-1000) })
+    const open = seedJob({ id: 'open', widget_id: 'w2' })
+    turnAlreadySettled.mockImplementation(async (_db, job) => (job.id === 'answered' ? { versionId: 'v9' } : null))
+
+    const res = await sweep.run()
+
+    expect(ranIds()).toEqual(['open'])
+    expect(res.result).toMatchObject({ due: 2, ok: 1, settled: 1 })
+    expect(answered).toMatchObject({ status: 'done', phase: 'done', lease_until: null, version_id: 'v9', attempts: 0 })
+    expect(open.status).toBe('running')
   })
 
   it('rescues a running job past its lease, and leaves a live one alone', async () => {
