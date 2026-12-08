@@ -247,7 +247,6 @@ useHead(() => ({
           <CommunityDiscoverToolbar
             view="explore"
             hide-views
-            hide-compose
             :scope="scope"
             :authed="auth.isAuthenticated.value"
             @update:scope="(next: FeedScope) => { scope = next }"

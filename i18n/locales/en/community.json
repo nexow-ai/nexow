@@ -15,7 +15,8 @@
       "openingCommunity": "Opening Community...",
       "openFullCommunity": "Open full community",
       "openFeedDiscover": "Open feed view",
-      "openElsewhere": "Open in a new tab"
+      "openElsewhere": "Open in a new tab",
+      "openInCommunity": "Open in Community"
     },
     "profilePeek": {
       "back": "Back",
@@ -32,7 +33,10 @@
       "following": "Following",
       "friends": "Friends",
       "marketplace": "Marketplace",
-      "messages": "Messages"
+      "messages": "Messages",
+      "home": "Home",
+      "explore": "Explore",
+      "notifications": "Notifications"
     },
     "you": {
       "signedOutTitle": "Your corner of the community",
@@ -497,7 +501,10 @@
       "browseWidgets": "Browse widgets",
       "seeAll": "See all",
       "noMatch": "Nothing matches “{q}”",
-      "noMatchHint": "Try another word, a name, or a #tag."
+      "noMatchHint": "Try another word, a name, or a #tag.",
+      "open": "Search",
+      "openHint": "Search the community",
+      "close": "Close search"
     },
     "filters": {
       "mosaic": "Mosaic",
@@ -876,7 +883,8 @@
           "active": "Active",
           "live": "Live",
           "new": "New"
-        }
+        },
+        "browseShort": "Browse"
       },
       "create": {
         "title": "New room",
@@ -1533,6 +1541,34 @@
     "profilePhotos": {
       "viewAvatar": "View profile photo",
       "viewBanner": "View cover photo"
+    },
+    "create": {
+      "label": "Create",
+      "post": "New post",
+      "room": "New room"
+    },
+    "governance": {
+      "title": "Governance",
+      "body": "Vote on what Nexow builds next. Your reputation is your vote.",
+      "open": "Open the DAO",
+      "back": "Back to the community"
+    },
+    "display": {
+      "view": "View"
+    },
+    "context": {
+      "title": "Happening now",
+      "you": "Your progress",
+      "seeReputation": "See your reputation"
+    },
+    "activity": {
+      "empty": "Nothing new yet. Likes, comments and requests will land here.",
+      "tabs": {
+        "activity": "Activity",
+        "requests": "Requests",
+        "notices": "Notices",
+        "saved": "Saved"
+      }
     }
   }
 }

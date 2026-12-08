@@ -1,4 +1,4 @@
-// Account → Messages: the DM home. It consumes the shared stores and ROUTES —
+// Community → Messages (and the dock's Messages popup): the DM home. It consumes the shared stores and ROUTES —
 // which is where its two real behaviours live:
 //
 //   * OPENING FROM THE INBOX has to resolve the bare peer profile into a full
@@ -132,6 +132,18 @@ async function pickTab(w: Awaited<ReturnType<typeof mount>>, value: string) {
   await w.vm.$nextTick()
 }
 
+interface OptionItem { label: string, onSelect?: () => void, checked?: boolean, onUpdateChecked?: (value: boolean) => void }
+
+/** Pick one entry of the labelled options menu (call history / blocked / skin). */
+async function pickOption(w: Awaited<ReturnType<typeof mount>>, label: string, checked?: boolean) {
+  const groups = (w.vm as unknown as { optionItems: OptionItem[][] }).optionItems
+  const item = groups.flat().find(entry => entry.label === label)
+  if (!item) throw new Error(`no option "${label}"`)
+  if (checked === undefined) item.onSelect?.()
+  else item.onUpdateChecked?.(checked)
+  await w.vm.$nextTick()
+}
+
 describe('MessagesTab', () => {
   describe('the sub-views', () => {
     it('opens on the inbox', async () => {
@@ -150,22 +162,25 @@ describe('MessagesTab', () => {
       expect(inbox(wrapper).exists()).toBe(false)
     })
 
-    // Blocked is a mode, not a fifth tab — the sub-tabs stay visible but inert
-    // so it is obvious where you are and how to get back.
-    it('takes over with the blocked list, dimming the sub-tabs', async () => {
+    // Blocked is a mode, not a fifth tab: it is picked BY NAME from the options
+    // menu and takes over with its own titled bar, whose Back returns to the chats.
+    it('takes over with the blocked list, under a named bar', async () => {
       const wrapper = await mount()
-      await wrapper.find('button[aria-label="Blocked"]').trigger('click')
+      expect(wrapper.find('[data-testid="dm-options"]').attributes('aria-label')).toBe('Message options')
+      await pickOption(wrapper, 'Blocked people')
 
       expect(relations(wrapper).props('kind')).toBe('blocked')
-      expect(wrapper.find('.pointer-events-none').exists()).toBe(true)
+      expect(tabs(wrapper).exists()).toBe(false)
+      expect(wrapper.text()).toContain('Blocked people')
     })
 
     it('leaves the blocked list again', async () => {
       const wrapper = await mount()
-      await wrapper.find('button[aria-label="Blocked"]').trigger('click')
-      await wrapper.find('button[aria-label="Blocked"]').trigger('click')
+      await pickOption(wrapper, 'Blocked people')
+      await wrapper.find('[data-testid="dm-mode-back"]').trigger('click')
 
       expect(inbox(wrapper).exists()).toBe(true)
+      expect(tabs(wrapper).exists()).toBe(true)
     })
   })
 
@@ -329,7 +344,7 @@ describe('MessagesTab', () => {
 
     it('toggles off', async () => {
       const wrapper = await mount()
-      await wrapper.find('button[aria-label="Terminal skin"]').trigger('click')
+      await pickOption(wrapper, 'Terminal look', false)
 
       expect(wrapper.find('.dm-crt').exists()).toBe(false)
     })
@@ -358,52 +373,20 @@ describe('MessagesTab', () => {
   })
 })
 
-describe('MessagesTab — hub mode (Community → Inbox)', () => {
+// Community → Messages hosts the same surface with no dock popup around it.
+describe('MessagesTab — hub mode (Community → Messages)', () => {
   const mountHub = () => mountSuspended(MessagesTab, { props: { hub: true }, global: { stubs: STUBS } })
   const levels = (w: Awaited<ReturnType<typeof mountHub>>) => w.findAllComponents({ name: 'UiSegmentedControl' })
 
-  it('groups everything into four sections instead of eight flat tabs', async () => {
+  // One labelled row and nothing under it: notifications, requests, notices and
+  // saved links are Community → Notifications (CommunityActivityTab).
+  it('is conversations and the people you can write to — one level, nothing else', async () => {
     const wrapper = await mountHub()
+    expect(levels(wrapper)).toHaveLength(1)
     const items = levels(wrapper)[0]!.props('items') as Array<{ value: string }>
-    expect(items.map((i) => i.value)).toEqual(['conversations', 'people', 'activity', 'saved'])
+    expect(items.map((i) => i.value)).toEqual(['conversations', 'friends', 'followers', 'following'])
     expect(inbox(wrapper).exists()).toBe(true)
-  })
-
-  it('People opens a second level with the three relation lists', async () => {
-    const wrapper = await mountHub()
-    levels(wrapper)[0]!.vm.$emit('update:modelValue', 'people')
-    await wrapper.vm.$nextTick()
-    expect(relations(wrapper).props('kind')).toBe('friends')
-    levels(wrapper)[1]!.vm.$emit('update:modelValue', 'followers')
-    await wrapper.vm.$nextTick()
-    expect(relations(wrapper).props('kind')).toBe('followers')
-  })
-
-  it('Activity offers notifications, requests and notices', async () => {
-    const wrapper = await mountHub()
-    levels(wrapper)[0]!.vm.$emit('update:modelValue', 'activity')
-    await wrapper.vm.$nextTick()
-    const items = levels(wrapper)[1]!.props('items') as Array<{ value: string }>
-    expect(items.map((i) => i.value)).toEqual(['notifications', 'requests', 'notices'])
-    expect(wrapper.findComponent({ name: 'CommunityYouInbox' }).exists()).toBe(true)
-  })
-
-  it('leads the notifications with the pending widget invitations, re-read on open', async () => {
-    invites.ids.splice(0, invites.ids.length, 's1', 's2')
-    invites.loadIncoming.mockClear()
-    try {
-      const wrapper = await mountHub()
-      // Unseen invitations light the Activity section.
-      const sections = levels(wrapper)[0]!.props('items') as Array<{ value: string, chip?: { show: boolean } }>
-      expect(sections.find((i) => i.value === 'activity')!.chip!.show).toBe(true)
-      levels(wrapper)[0]!.vm.$emit('update:modelValue', 'activity')
-      await wrapper.vm.$nextTick()
-      expect(invites.loadIncoming).toHaveBeenCalled()
-      const rows = wrapper.findAllComponents({ name: 'ShareWidgetInviteNotification' })
-      expect(rows.map((r) => r.props('shareId'))).toEqual(['s1', 's2'])
-    } finally {
-      invites.ids.splice(0)
-    }
+    expect(wrapper.findComponent({ name: 'CommunityYouInbox' }).exists()).toBe(false)
   })
 
   it('wires the DM singletons itself, since no dock popup is open to do it', async () => {
@@ -414,8 +397,9 @@ describe('MessagesTab — hub mode (Community → Inbox)', () => {
     expect(state.presenceStart).toHaveBeenCalled()
   })
 
-  it('flat mode (the dock popup) is unchanged: no second level', async () => {
-    const wrapper = await mount()
-    expect(levels(wrapper)).toHaveLength(1)
+  it('the dock popup does not wire them a second time', async () => {
+    await mount()
+    expect(state.startRealtime).not.toHaveBeenCalled()
+    expect(state.presenceStart).not.toHaveBeenCalled()
   })
 })

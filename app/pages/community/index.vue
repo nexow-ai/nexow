@@ -281,6 +281,7 @@ useHead(() => ({
                 :view="view"
                 :scope="scope"
                 :authed="auth.isAuthenticated.value"
+                compose
                 @update:view="onViewChange"
                 @update:scope="(next: FeedScope) => { scope = next }"
                 @compose="openCompose"

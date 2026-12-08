@@ -19,6 +19,12 @@ const conversations = useDirectConversations()
 const presence = useDmPresence()
 const { t } = useI18n({ useScope: 'global' })
 
+// The popup is the quick way in; the place itself is Community → Messages.
+function openInCommunity() {
+  messagesOpen.value = false
+  useCommunity().openCommunityTab('messages')
+}
+
 watch(
   () => [messagesOpen.value, auth.isAuthenticated.value] as const,
   ([open, authed], prev) => {
@@ -60,6 +66,16 @@ watch(
             <UIcon name="i-lucide-message-circle" class="size-4 text-muted" />
             <span class="text-sm font-semibold text-highlighted">{{ t('account.messages.title') }}</span>
           </div>
+          <UButton
+            icon="i-lucide-panel-right-open"
+            :label="t('community.navigation.openInCommunity')"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="ml-auto"
+            data-testid="messages-open-community"
+            @click="openInCommunity"
+          />
           <UButton
             icon="i-lucide-x"
             color="neutral"

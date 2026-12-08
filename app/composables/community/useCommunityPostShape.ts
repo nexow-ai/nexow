@@ -8,6 +8,9 @@ export type PostShape = 'phone' | 'desktop'
 const KEY = 'nexow-community-post-shape'
 /** Width (px) from which an unchosen grid defaults to Desktop. */
 export const DESKTOP_DEFAULT_MIN_PX = 1100
+/** Width (px) from which a host that names the choice in its own toolbar offers it
+ *  (CommunityDiscoverToolbar) — and under which its grid stays on Phone. */
+export const SHAPE_CHOICE_MIN_PX = 560
 
 const chosen = ref<PostShape | null>(null)
 let loaded = false
