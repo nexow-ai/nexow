@@ -293,6 +293,8 @@
     border-radius: 999px;
     object-fit: cover;
   }
+  /* Your own logo (Themes → Logo, Elite): any shape, so contained, not cropped round. */
+  .nexow-splash__avatar--logo { border-radius: 0; object-fit: contain; }
   #nexow-splash.nexow-splash--avatar .nexow-splash__mark { display: none; }
   #nexow-splash.nexow-splash--avatar .nexow-splash__avatar { display: block; }
   .nexow-splash__bar {
@@ -627,33 +629,35 @@
     splash.style.setProperty('--nexow-splash-fill', colors.fill)
     splash.style.setProperty('--nexow-splash-bg', colors.bg)
 
-    // Your profile picture in place of the Nexow mark (Supporter). The URL is a
-    // device-local cache kept by plugins/splash-avatar.client.ts — this runs before
-    // auth exists. The same URL check as isSafeAvatarUrl in
-    // app/utils/appearance/splashAvatar.ts, and the same tier as
-    // FEATURE_TIER.splashAvatar in app/themes/tiers.ts — keep all three in step.
-    if (prefs?.splashAvatar === true && affords(RANK.supporter)) {
-      let avatarUrl = null
+    // In place of the Nexow mark: your own logo (Elite, `brandLogo` in the prefs),
+    // else your profile picture (Supporter) — a device-local cache kept by
+    // plugins/splash-avatar.client.ts, since this runs before auth exists. The same
+    // URL check as isSafeAvatarUrl in app/utils/appearance/splashAvatar.ts, and the
+    // same tiers as FEATURE_TIER.brandLogo / splashAvatar in app/themes/tiers.ts —
+    // keep all three in step.
+    const safeUrl = (u) => typeof u === 'string' && u.length <= 2048
+      && (/^https:\/\/[^\s"'<>]+$/i.test(u) || /^\/(?!\/)[^\s"'<>]*$/.test(u))
+    const brandLogo = affords(RANK.sponsor) && safeUrl(prefs?.brandLogo) ? prefs.brandLogo : null
+    let avatarUrl = brandLogo
+    if (!avatarUrl && prefs?.splashAvatar === true && affords(RANK.supporter)) {
       try { avatarUrl = localStorage.getItem('nexow-splash-avatar') } catch {}
-      const safe = typeof avatarUrl === 'string' && avatarUrl.length <= 2048
-        && (/^https:\/\/[^\s"'<>]+$/i.test(avatarUrl) || /^\/(?!\/)[^\s"'<>]*$/.test(avatarUrl))
-      const wrap = splash.querySelector('.nexow-splash__mark-wrap')
-      if (safe && wrap) {
-        const avatar = document.createElement('img')
-        avatar.className = 'nexow-splash__avatar'
-        avatar.alt = ''
-        avatar.width = 64
-        avatar.height = 64
-        avatar.decoding = 'async'
-        avatar.referrerPolicy = 'no-referrer'
-        avatar.onload = () => splash.classList.add('nexow-splash--avatar')
-        avatar.onerror = () => {
-          splash.classList.remove('nexow-splash--avatar')
-          avatar.remove()
-        }
-        avatar.src = avatarUrl
-        wrap.appendChild(avatar)
+    }
+    const wrap = splash.querySelector('.nexow-splash__mark-wrap')
+    if (safeUrl(avatarUrl) && wrap) {
+      const avatar = document.createElement('img')
+      avatar.className = brandLogo ? 'nexow-splash__avatar nexow-splash__avatar--logo' : 'nexow-splash__avatar'
+      avatar.alt = ''
+      avatar.width = 64
+      avatar.height = 64
+      avatar.decoding = 'async'
+      avatar.referrerPolicy = 'no-referrer'
+      avatar.onload = () => splash.classList.add('nexow-splash--avatar')
+      avatar.onerror = () => {
+        splash.classList.remove('nexow-splash--avatar')
+        avatar.remove()
       }
+      avatar.src = avatarUrl
+      wrap.appendChild(avatar)
     }
 
     // Mirror the canvas pattern so the boot screen reads as the same surface the

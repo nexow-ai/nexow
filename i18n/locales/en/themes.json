@@ -97,8 +97,7 @@
       "logo": {
         "full": "Full",
         "short": "Icon",
-        "none": "None",
-        "account": "Account"
+        "none": "None"
       },
       "skeletonMotionTitle": "Loading placeholders",
       "skeletonMotionHint": "Skeletons shown while panels, widgets and lists load.",
@@ -225,8 +224,16 @@
         "hint": "How your public profile and your posts in the community feed render when this theme is your profile theme.",
         "heading": "Headings"
       },
-      "logoHint": "Account shows your profile picture in the corner — click it to switch accounts.",
-      "logoLockedHint": "Your profile picture as the corner button, with one-click account switching, is a Lite feature.",
+      "brandLogo": {
+        "title": "Your logo",
+        "hint": "Replaces the Nexow logo across the app: header, icons, loading screen and browser tab.",
+        "upload": "Upload",
+        "replace": "Replace",
+        "remove": "Remove logo",
+        "unsupported": "Use a PNG, JPG, WebP, GIF or SVG image.",
+        "tooLarge": "The logo must be 1 MB or smaller.",
+        "failed": "Couldn't upload the logo"
+      },
       "tier": {
         "free": "Free",
         "supporter": "Lite",

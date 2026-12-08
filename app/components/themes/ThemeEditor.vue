@@ -22,8 +22,9 @@ import {
 } from '~/composables/settings/useAppearance'
 import { THEME_COLOR_DOMAINS, domainFieldKeys, type ColorDomainKey } from '~/themes/domains'
 import {
-  CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, LOGO_TIER, FEATURE_TIER
+  CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, FEATURE_TIER
 } from '~/themes/tiers'
+import { notify } from '~/utils/notify'
 import { rollAppearance } from '~/themes/generator'
 import { widgetTheme, type WidgetTheme } from '~/widgets/theme'
 import type { AppearanceTier } from '~/billing/entitlements'
@@ -114,7 +115,6 @@ const splashLoaderItems = computed(() => tieredItems(
   SPLASH_LOADER_TIER,
   k => t(`themes.editor.splashLoader.${k}`)
 ))
-const logoLocked = computed(() => !has(FEATURE_TIER.logo))
 const auroraLocked = computed(() => !has(FEATURE_TIER.canvasAurora))
 const splashAvatarLocked = computed(() => !has(FEATURE_TIER.splashAvatar))
 
@@ -183,8 +183,38 @@ function pickSplashLoader(value: SplashLoaderKey, locked: boolean) {
   touched()
 }
 function pickLogo(value: LogoMode) {
-  if (!has(LOGO_TIER[value])) return promptUpgrade()
   prefs.value.logo = value
+  touched()
+}
+
+// ---- Your logo (Elite): an image or SVG stored in the user's public avatars folder;
+// its URL rides the theme. Gated twice like every control: TierGate's shield and here.
+const BRAND_LOGO_MAX_BYTES = 1024 * 1024
+const brandLogoInput = ref<HTMLInputElement | null>(null)
+const brandLogoUploading = ref(false)
+async function onBrandLogoPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!has(FEATURE_TIER.brandLogo)) return promptUpgrade()
+  if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) {
+    return notify({ level: 'warn', title: t('themes.editor.brandLogo.unsupported'), force: true })
+  }
+  if (file.size > BRAND_LOGO_MAX_BYTES) {
+    return notify({ level: 'warn', title: t('themes.editor.brandLogo.tooLarge'), force: true })
+  }
+  brandLogoUploading.value = true
+  try {
+    const { url, error } = await auth.storeImage(file, 'avatars', 'brand-logo')
+    if (url) setGated('brandLogo', url, 'brandLogo')
+    else notify({ level: 'error', title: t('themes.editor.brandLogo.failed'), description: error, force: true })
+  } finally {
+    brandLogoUploading.value = false
+  }
+}
+function removeBrandLogo() {
+  prefs.value.brandLogo = null
   touched()
 }
 function toggleAurora(value: boolean) {
@@ -340,7 +370,7 @@ function customized(section: ResettableSection): boolean {
     case 'radius': return p.radius !== d.radius
     case 'minWidgetWidth': return p.minWidgetWidth !== d.minWidgetWidth
     case 'density': return p.density !== d.density
-    case 'logo': return p.logo !== d.logo
+    case 'logo': return p.logo !== d.logo || p.brandLogo !== d.brandLogo
     case 'letterSpacing': return p.letterSpacing !== d.letterSpacing
     case 'elevation': return p.elevation !== d.elevation
     case 'glass': return p.glass !== d.glass
@@ -683,20 +713,55 @@ function customized(section: ResettableSection): boolean {
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.elevationHint') }}</p>
       </ThemesEditorSection>
 
-      <!-- Logo (header brand: full wordmark / square icon / your avatar / hidden).
-           `Account` puts your profile picture in the corner as an account switcher. -->
+      <!-- Logo: the header brand (full wordmark / square icon / hidden), and on Elite
+           your own logo in place of Nexow's across the whole app. -->
       <ThemesEditorSection :title="t('themes.editor.logoTitle')" icon="i-lucide-badge" :customized="customized('logo')" @reset="resetSection('logo')">
-        <template #actions>
-          <ThemesPremiumBadge v-if="logoLocked" />
-        </template>
         <UiSegmentedControl
           :model-value="prefs.logo"
           :items="logoItems"
           @update:model-value="pickLogo($event as LogoMode)"
         />
-        <p class="px-1 pt-1.5 text-xs text-dimmed">
-          {{ logoLocked ? t('themes.editor.logoLockedHint') : t('themes.editor.logoHint') }}
-        </p>
+        <ThemesTierGate feature="brandLogo" class="mx-1 mt-3">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2.5">
+              <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-elevated">
+                <img v-if="prefs.brandLogo" :src="prefs.brandLogo" alt="" class="size-6 object-contain">
+                <UiNexowMarkIcon v-else size="sm" />
+              </span>
+              <div class="min-w-0">
+                <p class="text-xs leading-snug text-muted">{{ t('themes.editor.brandLogo.title') }}</p>
+                <p class="pt-0.5 text-xs leading-snug text-dimmed">{{ t('themes.editor.brandLogo.hint') }}</p>
+              </div>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <UButton
+                v-if="prefs.brandLogo"
+                icon="i-lucide-x"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                :aria-label="t('themes.editor.brandLogo.remove')"
+                @click="removeBrandLogo"
+              />
+              <UButton
+                icon="i-lucide-upload"
+                color="neutral"
+                variant="soft"
+                size="xs"
+                :label="prefs.brandLogo ? t('themes.editor.brandLogo.replace') : t('themes.editor.brandLogo.upload')"
+                :loading="brandLogoUploading"
+                @click="brandLogoInput?.click()"
+              />
+            </div>
+          </div>
+          <input
+            ref="brandLogoInput"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+            class="hidden"
+            @change="onBrandLogoPicked"
+          >
+        </ThemesTierGate>
       </ThemesEditorSection>
 
       <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). -->

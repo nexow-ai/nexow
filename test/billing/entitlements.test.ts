@@ -14,11 +14,11 @@ import {
 } from '~/billing/entitlements'
 import {
   gatePremiumPrefs, usesPremiumAppearance, requiredTier, defaultAppearance, sanitizePrefs,
-  isPremiumCanvasPattern, isPremiumSplashLoader, isPremiumLogo,
-  CANVAS_PATTERNS, SPLASH_LOADERS, LOGOS
+  isPremiumCanvasPattern, isPremiumSplashLoader,
+  CANVAS_PATTERNS, SPLASH_LOADERS
 } from '~/composables/settings/useAppearance'
 import {
-  CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, LOGO_TIER, ELEVATION_TIER,
+  CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, ELEVATION_TIER,
   WIDGET_SURFACE_TIER, WIDGET_HOVER_TIER, PANEL_GLASS_TIER, AURORA_MOTION_TIER
 } from '~/themes/tiers'
 
@@ -63,17 +63,27 @@ describe('premium appearance classification', () => {
     const d = defaultAppearance()
     expect(isPremiumCanvasPattern(d.canvasPattern)).toBe(false)
     expect(isPremiumSplashLoader(d.splashLoader)).toBe(false)
-    expect(isPremiumLogo(d.logo)).toBe(false)
     expect(usesPremiumAppearance(d)).toBe(false)
   })
 
-  it('classifies every canvas pattern, loader and logo mode', () => {
+  it('classifies every canvas pattern and loader', () => {
     // Guards against a new enum value silently landing on the wrong side.
     expect(Object.keys(CANVAS_PATTERNS).filter(k => isPremiumCanvasPattern(k as never)).sort())
       .toEqual(['circuit', 'crosshatch', 'diamonds', 'grid', 'iso', 'lines', 'noise', 'rings', 'topo'])
     expect(Object.keys(SPLASH_LOADERS).filter(k => isPremiumSplashLoader(k as never)).sort())
       .toEqual(['comet', 'orbit', 'pulse', 'ripple', 'shimmer'])
-    expect(Object.keys(LOGOS).filter(k => isPremiumLogo(k as never))).toEqual(['account'])
+  })
+
+  it('keeps the brand logo for Elite only, and only from a safe URL', () => {
+    const p = sanitizePrefs({ brandLogo: 'https://cdn.example.com/logo.svg' })
+    expect(p.brandLogo).toBe('https://cdn.example.com/logo.svg')
+    expect(requiredTier(p)).toBe('sponsor')
+    expect(gatePremiumPrefs(p, 'supporter').brandLogo).toBeNull()
+    expect(gatePremiumPrefs(p, 'sponsor').brandLogo).toBe('https://cdn.example.com/logo.svg')
+    expect(sanitizePrefs({ brandLogo: 'javascript:alert(1)' }).brandLogo).toBeNull()
+    expect(sanitizePrefs({ brandLogo: 'http://cdn.example.com/logo.png' }).brandLogo).toBeNull()
+    // The retired avatar brand mode falls back to the icon.
+    expect(sanitizePrefs({ logo: 'account' }).logo).toBe('short')
   })
 
   // Every enum member must carry a price. A key added to the enum without an
@@ -81,8 +91,7 @@ describe('premium appearance classification', () => {
   it('prices every member of every tiered enum', () => {
     const tables = [
       [CANVAS_PATTERNS, CANVAS_PATTERN_TIER],
-      [SPLASH_LOADERS, SPLASH_LOADER_TIER],
-      [LOGOS, LOGO_TIER]
+      [SPLASH_LOADERS, SPLASH_LOADER_TIER]
     ] as const
     for (const [members, tiers] of tables) {
       for (const key of Object.keys(members)) {
@@ -169,7 +178,7 @@ describe('gatePremiumPrefs', () => {
     p.canvasPattern = 'crosshatch'
     p.canvasAurora = true
     p.splashLoader = 'orbit'
-    p.logo = 'account'
+    p.brandLogo = 'https://cdn.example.com/logo.png'
     return p
   }
 
@@ -190,7 +199,7 @@ describe('gatePremiumPrefs', () => {
     expect(gated.canvasPattern).toBe(d.canvasPattern)
     expect(gated.canvasAurora).toBe(false)
     expect(gated.splashLoader).toBe(d.splashLoader)
-    expect(gated.logo).toBe(d.logo)
+    expect(gated.brandLogo).toBeNull()
   })
 
   it('does NOT mutate the source — the saved look survives a lapsed plan', () => {
@@ -199,7 +208,7 @@ describe('gatePremiumPrefs', () => {
     expect(p.canvasPattern).toBe('crosshatch')
     expect(p.canvasAurora).toBe(true)
     expect(p.splashLoader).toBe('orbit')
-    expect(p.logo).toBe('account')
+    expect(p.brandLogo).toBe('https://cdn.example.com/logo.png')
     // …and re-subscribing brings it straight back.
     expect(gatePremiumPrefs(p, 'sponsor')).toBe(p)
   })
@@ -288,12 +297,12 @@ describe('sanitizePrefs — new structural fields', () => {
       canvasPatternScale: 'lg',
       canvasAurora: true,
       splashLoader: 'shimmer',
-      logo: 'account'
+      brandLogo: 'https://cdn.example.com/logo.png'
     })
     expect(p.canvasPattern).toBe('noise')
     expect(p.canvasPatternScale).toBe('lg')
     expect(p.canvasAurora).toBe(true)
     expect(p.splashLoader).toBe('shimmer')
-    expect(p.logo).toBe('account')
+    expect(p.brandLogo).toBe('https://cdn.example.com/logo.png')
   })
 })

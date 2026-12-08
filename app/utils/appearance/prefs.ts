@@ -5,8 +5,9 @@
 import { isHex } from '~/utils/appearance/colorRamp'
 import { meetsTier, type AppearanceTier } from '~/billing/entitlements'
 import { COLOR_DOMAIN_KEYS, domainFieldKeys, emptyDomain, type ColorDomainKey } from '~/themes/domains'
-import { FEATURE_TIER, CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, LOGO_TIER, ELEVATION_TIER, WIDGET_SURFACE_TIER, WIDGET_HOVER_TIER, PANEL_GLASS_TIER, AURORA_MOTION_TIER } from '~/themes/tiers'
+import { FEATURE_TIER, CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, ELEVATION_TIER, WIDGET_SURFACE_TIER, WIDGET_HOVER_TIER, PANEL_GLASS_TIER, AURORA_MOTION_TIER } from '~/themes/tiers'
 import { PALETTE_HEX, GRADIENT_ACCENT_DEFS, accentGradientDef, resolveAccentHex } from '~/utils/appearance/accent'
+import { isSafeAvatarUrl } from '~/utils/appearance/splashAvatar'
 
 export const PALETTES = [
   'red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal',
@@ -95,8 +96,8 @@ export const DENSITIES = {
 export type DensityKey = keyof typeof DENSITIES
 
 // Header brand: the full wordmark (logo-black/white.png), the square icon
-// (favicon.png), your account avatar (doubles as the account switcher), or nothing.
-export const LOGOS = { full: 'Full', short: 'Icon', account: 'Account', none: 'None' } as const
+// (favicon.png), or nothing. An Elite `brandLogo` replaces either mark.
+export const LOGOS = { full: 'Full', short: 'Icon', none: 'None' } as const
 export type LogoMode = keyof typeof LOGOS
 
 // Chrome layout: which edge the header (screens bar) sits on and which way it reads
@@ -230,13 +231,9 @@ export const PREMIUM_CANVAS_PATTERNS: readonly CanvasPatternKey[] =
 /** Animated boot loaders; the static ring, bar and columns stay free. */
 export const PREMIUM_SPLASH_LOADERS: readonly SplashLoaderKey[] =
   (Object.keys(SPLASH_LOADERS) as SplashLoaderKey[]).filter(k => SPLASH_LOADER_TIER[k] !== 'free')
-/** Brand-slot modes beyond the built-in Nexow mark / wordmark. */
-export const PREMIUM_LOGOS: readonly LogoMode[] =
-  (Object.keys(LOGOS) as LogoMode[]).filter(k => LOGO_TIER[k] !== 'free')
 
 export function isPremiumCanvasPattern(v: CanvasPatternKey): boolean { return CANVAS_PATTERN_TIER[v] !== 'free' }
 export function isPremiumSplashLoader(v: SplashLoaderKey): boolean { return SPLASH_LOADER_TIER[v] !== 'free' }
-export function isPremiumLogo(v: LogoMode): boolean { return LOGO_TIER[v] !== 'free' }
 
 /** The tier `p` needs to render exactly as authored — 'free' when nothing in it
  *  is gated. Drives the "this theme needs Supporter" hint on a locked theme. */
@@ -245,7 +242,6 @@ export function requiredTier(p: AppearancePrefs): AppearanceTier {
   const raise = (t: AppearanceTier) => { if (!meetsTier(need, t)) need = t }
   raise(CANVAS_PATTERN_TIER[p.canvasPattern])
   raise(SPLASH_LOADER_TIER[p.splashLoader])
-  raise(LOGO_TIER[p.logo])
   raise(ELEVATION_TIER[p.elevation])
   raise(WIDGET_SURFACE_TIER[p.widgetSurface])
   raise(WIDGET_HOVER_TIER[p.widgetHover])
@@ -259,6 +255,7 @@ export function requiredTier(p: AppearancePrefs): AppearanceTier {
   if (p.profileGlow) raise(FEATURE_TIER.profileGlow)
   if (p.rgbMode) raise(FEATURE_TIER.rgbMode)
   if (p.splashAvatar) raise(FEATURE_TIER.splashAvatar)
+  if (p.brandLogo) raise(FEATURE_TIER.brandLogo)
   for (const k of ['light', 'dark'] as const) {
     const a = p.themes[k].accent
     if (a.type === 'gradient') raise(FEATURE_TIER.gradientAccent)
@@ -315,7 +312,6 @@ export function gatePremiumPrefs(p: AppearancePrefs, tier: AppearanceTier): Appe
     canvasAurora: p.canvasAurora && meetsTier(tier, FEATURE_TIER.canvasAurora),
     auroraMotion: gateEnum(p.auroraMotion, AURORA_MOTION_TIER, tier, d.auroraMotion),
     splashLoader: gateEnum(p.splashLoader, SPLASH_LOADER_TIER, tier, d.splashLoader),
-    logo: gateEnum(p.logo, LOGO_TIER, tier, d.logo),
     elevation: gateEnum(p.elevation, ELEVATION_TIER, tier, d.elevation),
     widgetSurface: gateEnum(p.widgetSurface, WIDGET_SURFACE_TIER, tier, d.widgetSurface),
     widgetHover: gateEnum(p.widgetHover, WIDGET_HOVER_TIER, tier, d.widgetHover),
@@ -324,7 +320,8 @@ export function gatePremiumPrefs(p: AppearancePrefs, tier: AppearanceTier): Appe
     panelEdgeBeam: p.panelEdgeBeam && meetsTier(tier, FEATURE_TIER.panelEdgeBeam),
     profileGlow: p.profileGlow && meetsTier(tier, FEATURE_TIER.profileGlow),
     rgbMode: p.rgbMode && meetsTier(tier, FEATURE_TIER.rgbMode),
-    splashAvatar: p.splashAvatar && meetsTier(tier, FEATURE_TIER.splashAvatar)
+    splashAvatar: p.splashAvatar && meetsTier(tier, FEATURE_TIER.splashAvatar),
+    brandLogo: meetsTier(tier, FEATURE_TIER.brandLogo) ? p.brandLogo : null
   }
 }
 
@@ -528,6 +525,9 @@ export interface AppearancePrefs {
    *  mark. The splash paints before auth, so it reads a device-local cache of the
    *  avatar URL (~/utils/appearance/splashAvatar) and falls back to the mark. */
   splashAvatar: boolean
+  /** Your own logo (an https image or SVG URL) in place of Nexow's across the app —
+   *  header, marks, boot splash, tab icon. Elite; null = the Nexow brand. */
+  brandLogo: string | null
   skeletonMotion: SkeletonMotionKey
   activePreset: string | null
 }
@@ -580,6 +580,7 @@ export function defaultAppearance(): AppearancePrefs {
     splashLoader: 'rounded',
     splashLoaderColors: defaultSplashLoaderColors(),
     splashAvatar: false,
+    brandLogo: null,
     skeletonMotion: 'animated',
     activePreset: null
   }
@@ -741,6 +742,7 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
     splashLoader: inEnum<SplashLoaderKey>(o.splashLoader, SPLASH_LOADERS, d.splashLoader),
     splashLoaderColors: sanitizeSplashLoaderColors(o.splashLoaderColors),
     splashAvatar: typeof o.splashAvatar === 'boolean' ? o.splashAvatar : d.splashAvatar,
+    brandLogo: isSafeAvatarUrl(o.brandLogo) ? o.brandLogo : null,
     skeletonMotion: inEnum<SkeletonMotionKey>(o.skeletonMotion, SKELETON_MOTIONS, d.skeletonMotion),
     activePreset: typeof o.activePreset === 'string' ? o.activePreset : null
   }

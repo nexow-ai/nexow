@@ -92,10 +92,8 @@ export {
   WIDGET_HOVERS,
   PREMIUM_CANVAS_PATTERNS,
   PREMIUM_SPLASH_LOADERS,
-  PREMIUM_LOGOS,
   isPremiumCanvasPattern,
   isPremiumSplashLoader,
-  isPremiumLogo,
   requiredTier,
   usesPremiumAppearance,
   gatePremiumPrefs,
@@ -589,7 +587,7 @@ export function useAppearance() {
       case 'radius': prefs.value.radius = d.radius; break
       case 'minWidgetWidth': prefs.value.minWidgetWidth = d.minWidgetWidth; break
       case 'density': prefs.value.density = d.density; break
-      case 'logo': prefs.value.logo = d.logo; break
+      case 'logo': prefs.value.logo = d.logo; prefs.value.brandLogo = d.brandLogo; break
       case 'letterSpacing': prefs.value.letterSpacing = d.letterSpacing; break
       case 'elevation': prefs.value.elevation = d.elevation; break
       case 'glass': prefs.value.glass = d.glass; break

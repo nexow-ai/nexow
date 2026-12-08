@@ -18,7 +18,7 @@
 
 import type { AppearanceTier } from '~/billing/entitlements'
 import type {
-  CanvasPatternKey, SplashLoaderKey, LogoMode, ElevationKey,
+  CanvasPatternKey, SplashLoaderKey, ElevationKey,
   WidgetSurfaceKey, WidgetHoverKey, PanelGlassKey, AuroraMotionKey
 } from '~/composables/settings/useAppearance'
 
@@ -47,7 +47,6 @@ export const TIER_LOOKS: Record<PlanTierKey, TierLook> = {
 export type GatedFeature =
   // Supporter
   | 'gradientAccent'
-  | 'logo'
   | 'elevation'
   | 'canvasAurora'
   | 'widgetSurface'
@@ -55,6 +54,7 @@ export type GatedFeature =
   | 'splashAvatar'
   // Sponsor
   | 'customGradient'
+  | 'brandLogo'
   | 'rgbMode'
   | 'auroraMotion'
   | 'widgetHover'
@@ -66,8 +66,6 @@ export const FEATURE_TIER: Record<GatedFeature, AppearanceTier> = {
   // ── Supporter ──────────────────────────────────────────────────────────────
   // The second accent colour, as advertised on the Supporter card.
   gradientAccent: 'supporter',
-  // Your avatar in the brand slot (doubles as the account switcher).
-  logo: 'supporter',
   // Shadow depth across widgets, panels, modals and the dock.
   elevation: 'supporter',
   // The drifting accent glow behind the canvas.
@@ -76,13 +74,15 @@ export const FEATURE_TIER: Record<GatedFeature, AppearanceTier> = {
   widgetSurface: 'supporter',
   // Frosted side panels.
   panelGlass: 'supporter',
-  // Your profile picture in place of the Nexow mark on the boot splash — the
-  // same personal touch as the avatar brand logo, so the same tier.
+  // Your profile picture in place of the Nexow mark on the boot splash.
   splashAvatar: 'supporter',
 
   // ── Sponsor ────────────────────────────────────────────────────────────────
   // Build your own gradient accent (from → mid → to, at your own angle).
   customGradient: 'sponsor',
+  // Your own logo (image or SVG) in place of Nexow's everywhere: the header, every
+  // app mark, the boot splash and the tab icon — the app wears your brand.
+  brandLogo: 'sponsor',
   // Sweep the accent through the whole spectrum, like a live RGB LED strip.
   rgbMode: 'sponsor',
   // Tune the aurora's strength and speed.
@@ -102,7 +102,7 @@ export function featureTier(feature: GatedFeature): AppearanceTier {
 }
 
 // ---- per-enum-member tiers --------------------------------------------------
-// Enum-valued controls (patterns, loaders, logo modes) gate per OPTION rather
+// Enum-valued controls (patterns, loaders…) gate per OPTION rather
 // than per control: the picker stays whole and only some tiles carry a lock.
 // Every member is listed explicitly so adding one to the enum without deciding
 // its price is a type error rather than a silent giveaway.
@@ -130,13 +130,6 @@ export const SPLASH_LOADER_TIER: Record<SplashLoaderKey, AppearanceTier> = {
   shimmer: 'supporter',
   ripple: 'sponsor',
   comet: 'sponsor'
-}
-
-export const LOGO_TIER: Record<LogoMode, AppearanceTier> = {
-  full: 'free',
-  short: 'free',
-  none: 'free',
-  account: 'supporter'
 }
 
 export const ELEVATION_TIER: Record<ElevationKey, AppearanceTier> = {

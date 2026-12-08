@@ -470,8 +470,6 @@ function build(): HeaderResponsiveApi {
     measured,
     compact: computed(() => appliedStage.value >= 1),
     sidebarCollapsed: computed(() => appliedStage.value >= 2),
-    // Reads the GATED prefs: 'account' is a paid brand mode, so an unentitled
-    // account falls back to the built-in mark before the stage logic runs.
     brandMode: computed<LogoMode>(() =>
       appliedStage.value >= 1 && effectivePrefs.value.logo === 'full' ? 'short' : effectivePrefs.value.logo
     ),
