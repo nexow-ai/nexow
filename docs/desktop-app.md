@@ -79,22 +79,27 @@ macOS refuses to open it: right-click Nexow and choose **Open**, then **Open** a
    (Microsoft's compiler and the Windows SDK).
 2. Install Rust (the default `x86_64-pc-windows-msvc` toolchain), Bun
    (`powershell -c "irm bun.sh/install.ps1 | iex"`) and Qt 6.10 (choose **MSVC 2022 64-bit** under
-   Qt 6.10.x). Open a new PowerShell window afterwards so Bun is on the PATH.
-3. In the repo, in PowerShell:
+   Qt 6.10.x, in the default `C:\Qt`).
+3. In the repo, in PowerShell (Windows PowerShell 5.1 or PowerShell 7):
 
    ```
-   bun install
-   cd desktop
-   $env:QMAKE = "C:\Qt\6.10.2\msvc2022_64\bin\qmake.exe"
-   cargo build --release -p nexow-desktop
-   powershell -ExecutionPolicy Bypass -File packaging\windows\build-zip.ps1
+   powershell -ExecutionPolicy Bypass -File desktop\packaging\windows\build.ps1
    ```
+
+   It checks the compiler, Rust, Bun and Qt (with WebEngine) first and says what is missing, finds
+   Qt in `C:\Qt` and Bun even when they aren't on the PATH, runs `bun install` if needed, then
+   builds and packages. To pick another Qt, set `QMAKE` to its `bin\qmake.exe` first.
 
 4. The result is `desktop\target\windows\Nexow-windows-x64.zip`: `Nexow.exe` with Qt, Qt WebEngine
-   and the Visual C++ runtime next to it.
+   and the Visual C++ runtime next to it, also unzipped in `desktop\target\windows\Nexow\`.
 
-To try it, unzip it anywhere and run `Nexow.exe`. The build isn't signed, so SmartScreen may warn:
-choose **More info**, then **Run anyway**.
+To try it, run `desktop\target\windows\Nexow\Nexow.exe` (not `target\release\nexow-desktop.exe`,
+which has no Qt next to it), or unzip the zip anywhere. The build isn't signed, so SmartScreen may
+warn: choose **More info**, then **Run anyway**.
+
+Building by hand works too: put Qt's `bin` on the PATH (Rust's Qt bindings find Qt only through
+`QMAKE` or `qmake` on the PATH), then `cargo build --release -p nexow-desktop` in `desktop\` and
+`packaging\windows\build-zip.ps1`.
 
 ### Linux
 
@@ -157,8 +162,9 @@ file is published: the link would otherwise lead to a 404.
 
 | Symptom | Fix |
 |---|---|
-| `Could not find Qt installation` / `no Qt 6 qmake found` | Set `QMAKE` to the `qmake` of Qt 6.10 (see above). |
-| `running bun: … The desktop build needs bun on PATH` | Install Bun and open a new terminal. |
+| `Could not find Qt installation` / `no Qt 6 qmake found` | Set `QMAKE` to the `qmake` of Qt 6.10 (see above). On Windows, `build.ps1` finds Qt in `C:\Qt` by itself. |
+| `running bun: … The desktop build needs bun` | Install Bun and open a new terminal, or set `BUN` to its `bun.exe`. |
+| Windows: `Nexow.exe` won't start (missing DLL, `0xc0000135`) | Run the one in `target\windows\Nexow\`, built by `build.ps1`; `target\release\` has no Qt next to it. |
 | `node_modules/jiti/... is missing` | Run `bun install` in the repo root. |
 | macOS: "Nexow can't be opened" / "is damaged" | Right-click → **Open**. If macOS still refuses: `xattr -dr com.apple.quarantine /Applications/Nexow.app`. |
 | Windows: SmartScreen warning | **More info** → **Run anyway** (the build is unsigned). |

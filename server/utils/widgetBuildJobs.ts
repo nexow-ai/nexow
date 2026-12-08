@@ -74,7 +74,7 @@ export {
 } from '../widgetBuild/jobs'
 export type { ParkedPhase } from '../widgetBuild/jobs'
 
-export { readWidgetDoc, persistBuildResult, finishGenerationResult } from '../widgetBuild/persist'
+export { readWidgetDoc, persistBuildResult, finishGenerationResult, settledTurn, turnAlreadySettled } from '../widgetBuild/persist'
 
 export {
   isTransientUpstream,

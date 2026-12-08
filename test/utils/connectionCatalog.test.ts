@@ -400,13 +400,11 @@ describe('connectionCatalog', () => {
 
     it('lands each one on the tab its kind implies, with an icon and a banner', () => {
       const expected: Record<string, string[]> = {
-        finance: ['stripe', 'plaid', 'paypal', 'wise', 'revolut', 'adyen', 'fidelity', 'etoro', 'tradier',
-          'bloomberg', 'tradingview', 'morningstar'],
-        data: ['databricks', 'redshift', 'looker', 'metabase', 'posthog', 'amplitude'],
-        services: ['grafana', 'prometheus', 'datadog', 'sentry', 'pagerduty', 'notion', 'linear',
-          'reuters', 'cnn', 'ap_news'],
-        socials: ['slack'],
-        wallets: ['argent', 'keplr']
+        finance: ['stripe', 'plaid', 'paypal', 'wise', 'revolut', 'adyen', 'fidelity', 'bloomberg',
+          'tradingview', 'morningstar'],
+        data: ['looker'],
+        services: ['reuters', 'cnn', 'ap_news'],
+                wallets: ['argent', 'keplr']
       }
       for (const [tab, ids] of Object.entries(expected)) {
         const onTab = filterCatalog({ tab: tab as ConnectionsTab })

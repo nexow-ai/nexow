@@ -112,7 +112,8 @@ export const googleContacts = googlePackProvider({
   service: 'contacts',
   description:
     "Read the user's Google Contacts via the People API (signed in with Google, read-only). Paths: /v1/people/me/connections (params: personFields REQUIRED e.g. 'names,emailAddresses,phoneNumbers', pageSize ≤1000, pageToken), /v1/people:searchContacts (query, readMask), /v1/people/<id>, /v1/contactGroups. Personal data: keep it inside the user's own widget.",
-  ping: { path: '/v1/people/me', params: { personFields: 'names' } }
+  // Not /v1/people/me: that needs the `profile` scope, which the grant does not carry.
+  ping: { path: '/v1/people/me/connections', params: { personFields: 'names', pageSize: 1 } }
 })
 
 export const youtubeStudio = googlePackProvider({

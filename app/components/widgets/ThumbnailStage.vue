@@ -18,8 +18,14 @@ import type { WidgetLogEntry } from '~/widgets/db'
 import { entryCode, versionFiles, type WidgetFile } from '~/widgets/files'
 import { DRAFT_CHECK_SIZE, draftFindings } from '~/widgets/draftCheck'
 
-/** Let a first paint and a first data answer land before judging what is on screen. */
-const DRAFT_SETTLE_MS = 2_500
+/** After the draft says it painted: let a first data answer land before judging the pixels. */
+const DRAFT_SETTLE_MS = 1_500
+/** How long the draft may take to boot (it can wait for a mount slot behind the live widget
+ *  the build is updating). Past this the run says nothing about its pixels: a slow boot is
+ *  not a blank widget. Stays well under DRAFT_CHECK_TIMEOUT_MS. */
+const DRAFT_BOOT_MS = 6_000
+/** A blank reading is taken twice, this far apart, before it becomes a finding. */
+const DRAFT_RECHECK_MS = 1_000
 
 /** What to mount: a version's file tree, or a bare module for the callers that only
  *  ever had one (a single-file widget is exactly a one-entry tree). */
@@ -31,6 +37,13 @@ const thumbnails = useWidgetThumbnails()
 // the pre-publish smoke test reported a boot error for a widget that works.
 const pending = ref<{ id: string; code: string; files: WidgetFile[]; draft?: boolean } | null>(null)
 let logs: WidgetLogEntry[] = []
+/** The staged runtime took its cover down: the sandbox painted (see Runtime's 'revealed'). */
+let revealed = false
+let onRevealed: (() => void) | null = null
+function markRevealed() {
+  revealed = true
+  onRevealed?.()
+}
 const runtime = ref<{ probe: () => Promise<import('~/widgets/stats/types').WidgetPerfProbe>; auditTheme: (dark: boolean) => void; auditPause: () => void; auditResume: () => void } | null>(null)
 const scenario = ref<{ width: number; height: number; zoom: number }>(RENDER_SCENARIOS[0])
 
@@ -119,13 +132,31 @@ function checkDraft(files: readonly WidgetFile[]): Promise<string[]> {
 async function checkDraftNow(files: readonly WidgetFile[]): Promise<string[]> {
   scenario.value = { ...DRAFT_CHECK_SIZE, zoom: 1 }
   logs = []
+  revealed = false
   pending.value = { id: `thumb-stage:${crypto.randomUUID()}`, code: entryCode({ files: [...files] }), files: [...files], draft: true }
+  const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
   try {
     await nextTick()
-    await new Promise(resolve => setTimeout(resolve, DRAFT_SETTLE_MS))
-    const probe = runtime.value ? await runtime.value.probe().catch(() => null) : null
+    // Judged from when it PAINTED, not from when it was asked to mount: a fixed wait read a
+    // draft still booting (queued behind the live widget) as "showed nothing at all", and
+    // the model then rewrote a working widget to answer it.
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, DRAFT_BOOT_MS)
+      onRevealed = () => { clearTimeout(timer); resolve() }
+      if (revealed) onRevealed()
+    })
+    onRevealed = null
+    if (!revealed) return draftFindings(logs, null)
+    await sleep(DRAFT_SETTLE_MS)
+    const read = () => (runtime.value ? runtime.value.probe().catch(() => null) : Promise.resolve(null))
+    let probe = await read()
+    if (probe && probe.rendered === false) {
+      await sleep(DRAFT_RECHECK_MS)
+      probe = await read()
+    }
     return draftFindings(logs, probe)
   } finally {
+    onRevealed = null
     pending.value = null
   }
 }
@@ -150,6 +181,6 @@ defineExpose({ captureCode, stage, smokeTest, checkDraft })
     class="pointer-events-none fixed left-0 top-0 -z-10 opacity-0"
     :style="{ width: `${scenario.width}px`, height: `${scenario.height}px` }"
   >
-    <WidgetsRuntime ref="runtime" :zoom="scenario.zoom" :code="pending.code" :files="pending.files" :widget-id="pending.id" :spectator="pending.draft" :embeds-inert="pending.draft" stats="off" @log="onLog" />
+    <WidgetsRuntime ref="runtime" :zoom="scenario.zoom" :code="pending.code" :files="pending.files" :widget-id="pending.id" :spectator="pending.draft" :embeds-inert="pending.draft" stats="off" @log="onLog" @revealed="markRevealed" />
   </div>
 </template>

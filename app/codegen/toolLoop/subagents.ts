@@ -252,6 +252,9 @@ export function runSubagent(
           maxRounds: SUBAGENT_MAX_ROUNDS[role],
           maxTokens: childMax,
           executeTool: (n, i, c) => opts.executeTool(n, i, { ...c, agent: laneId }),
+          // The design contract is the builder's: a lane may not call set_design (rolePolicy),
+          // so holding it to that gate refused every write a planned team made on a new widget.
+          requireDesign: false,
           plan: undefined,
           agents: undefined,
           slice: undefined,

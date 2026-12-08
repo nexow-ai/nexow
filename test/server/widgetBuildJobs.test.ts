@@ -477,6 +477,34 @@ describe('persistBuildResult — a poisoned client failure-stub must not swallow
   })
 })
 
+describe('turnAlreadySettled — the sweep asks before it re-runs a lapsed turn', () => {
+  const chatDoc = (id: string, seq: number, message: Record<string, unknown>) => ({
+    user_id: 'u1', collection: 'widget-chat', doc_id: `w1:${id}`,
+    data: { widgetId: 'w1', seq, message: { id, ...message } }, deleted: false, origin: null
+  })
+
+  it('answers with the built version once the thread holds the turn\'s settled reply', async () => {
+    const { turnAlreadySettled } = await import('~~/server/utils/widgetBuildJobs')
+    store.docs.push(
+      { user_id: 'u1', collection: 'widget', doc_id: 'w1', data: { widgetId: 'w1', versions: [], activeVersionId: null }, deleted: false, origin: null },
+      chatDoc('m-user', 0, { role: 'user', content: 'a BTC chart', turnId: 'turn-1' }),
+      chatDoc('m-real', 1, { role: 'assistant', content: 'Built it.', turnId: 'turn-1', versionId: 'v-real' })
+    )
+    expect(await turnAlreadySettled(makeDb(), { user_id: 'u1', widget_id: 'w1', turn_id: 'turn-1' })).toEqual({ versionId: 'v-real' })
+    expect(await turnAlreadySettled(makeDb(), { user_id: 'u1', widget_id: 'w1', turn_id: 'turn-2' })).toBeNull()
+  })
+
+  it('does not count the client\'s retryable stub, or a job with no turn id', async () => {
+    const { turnAlreadySettled } = await import('~~/server/utils/widgetBuildJobs')
+    store.docs.push(
+      { user_id: 'u1', collection: 'widget', doc_id: 'w1', data: { widgetId: 'w1', versions: [], activeVersionId: null }, deleted: false, origin: null },
+      chatDoc('m-stub', 0, { role: 'assistant', content: '', error: true, retryable: true, turnId: 'turn-1' })
+    )
+    expect(await turnAlreadySettled(makeDb(), { user_id: 'u1', widget_id: 'w1', turn_id: 'turn-1' })).toBeNull()
+    expect(await turnAlreadySettled(makeDb(), { user_id: 'u1', widget_id: 'w1', turn_id: null })).toBeNull()
+  })
+})
+
 describe('finishGenerationResult — the shared success/catch tail', () => {
   // Extracted from runBuildJob's own success/catch tail so the sweep's detached
   // re-run and the route's bounded late-disconnect finish path (generate.post.ts's

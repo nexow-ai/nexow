@@ -111,3 +111,26 @@ export async function resolvePinned(ids: string[]): Promise<{ id: string; name: 
     return { id, name: api ? publicApiPinNote(api) : id.slice(id.indexOf(':') + 1).split('@')[0]! }
   })
 }
+
+/**
+ * Get one widget's writes onto the server before its build is acked (see useWidgetChat's
+ * ackTurn), retrying a few times.
+ *
+ * The ack used to wait for a flush of the WHOLE outbox, which only says "true" when nothing
+ * at all is left queued afterwards. Right after a build — a new widget above all — other
+ * writes keep arriving while that flush runs (its thumbnail, the layout, the chat), so it
+ * said "false", the ack was skipped, and the server re-ran the finished turn when its lease
+ * expired: the user paid for the build twice. Only this widget's docs decide, and a flush
+ * that raced a late write gets another go.
+ */
+export async function flushForAck(flush: () => Promise<boolean>, tries = 3, waitMs = 1_500): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    try {
+      if (await flush()) return true
+    } catch {
+      // A throw is a failed attempt like any other.
+    }
+    if (i < tries - 1) await new Promise((resolve) => setTimeout(resolve, waitMs))
+  }
+  return false
+}

@@ -83,6 +83,39 @@ export async function readWidgetDoc(db: Db, userId: string, widgetId: string): P
   }
 }
 
+/**
+ * The reply a turn already has in the thread, or null when it has none yet. Only a SETTLED
+ * reply counts: the client stamps a failed or interrupted turn's own stub with the same
+ * turnId and `retryable: true` (see persistBuildResult), and that is not an answer.
+ */
+export function settledTurn(record: WidgetRecord, turnId: string): { versionId: string | null } | null {
+  const chat = record.chat ?? []
+  if (!chat.some((m) => m.turnId === turnId && m.role === 'assistant' && !m.retryable)) return null
+  return { versionId: chat.find((m) => m.turnId === turnId && m.versionId)?.versionId ?? null }
+}
+
+/**
+ * Whether a due job's turn already has its settled reply in the thread. Its build finished
+ * and the client persisted the result, but the job never got its 'done' (an ack lost to a
+ * closed tab, or a failed write), so the lease ran out. Re-running that turn costs the user
+ * the whole turn again, and the result is then thrown away anyway by persistBuildResult's
+ * idempotency check. Worse, by then the user has often sent a newer turn, and the re-run
+ * acts on the backend behind it. A failed read answers null: the sweep then runs the job,
+ * as it always has.
+ */
+export async function turnAlreadySettled(
+  db: Db,
+  job: { user_id: string, widget_id: string, turn_id?: string | null }
+): Promise<{ versionId: string | null } | null> {
+  if (!job.turn_id) return null
+  try {
+    const record = await readWidgetDoc(db, job.user_id, job.widget_id)
+    return record ? settledTurn(record, job.turn_id) : null
+  } catch {
+    return null
+  }
+}
+
 /** How many chat messages the widget already has, so appended messages get the next
  *  `seq` values (thread order is carried explicitly — message ids are uuids). */
 function nextChatSeq(record: WidgetRecord): number {
@@ -179,13 +212,8 @@ export async function persistBuildResult(
   // turn (ask-only or built, with or without lint warnings) ever sets `retryable`, so this
   // stays a clean discriminator between "really done" and "a client gave up on this turn."
   if (args.turnId) {
-    const already = (record.chat ?? []).some(
-      (m) => m.turnId === args.turnId && m.role === 'assistant' && !m.retryable
-    )
-    if (already) {
-      const built = (record.chat ?? []).find((m) => m.turnId === args.turnId && m.versionId)
-      return { versionId: built?.versionId ?? null }
-    }
+    const already = settledTurn(record, args.turnId)
+    if (already) return already
   }
 
   const writes: { collection: string, doc_id: string, data: Json }[] = []
