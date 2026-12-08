@@ -123,9 +123,29 @@ export function beginWidgetAbort(widgetId: string): AbortController {
   return controller
 }
 
+const _idleListeners = new Set<() => void>()
+function settled(): void {
+  if (_controllers.size) return
+  for (const cb of _idleListeners) cb()
+}
+
+/** No widget build is running in this tab: a page reload now would cut nothing short. */
+export function isWidgetGenerationIdle(): boolean {
+  return _controllers.size === 0
+}
+
+/** Called each time the last running build of this tab settles; returns the unsubscribe. */
+export function onWidgetGenerationsIdle(cb: () => void): () => void {
+  _idleListeners.add(cb)
+  return () => _idleListeners.delete(cb)
+}
+
 /** Clear the stored controller once a run settles (no-op if a newer run replaced it). */
 export function endWidgetAbort(widgetId: string, controller: AbortController): void {
-  if (_controllers.get(widgetId) === controller) _controllers.delete(widgetId)
+  if (_controllers.get(widgetId) === controller) {
+    _controllers.delete(widgetId)
+    settled()
+  }
 }
 
 /** Cancel an in-flight run for a widget (Stop button / removal). */
@@ -134,6 +154,7 @@ export function abortWidgetGeneration(widgetId: string): void {
   if (controller) {
     controller.abort()
     _controllers.delete(widgetId)
+    settled()
   }
 }
 
