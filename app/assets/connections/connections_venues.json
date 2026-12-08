@@ -12,7 +12,8 @@
       "auth": "Declarative connect-form spec: fields[] (key/label/type/...), environments[] (demo/live split), multiAccount (bool).",
       "trading": "Whether the venue supports order execution (true) or is data-only (false).",
       "news": "Whether the venue exposes headlines, sentiment, or news-wire feeds (true).",
-      "modalities": "What a kind=ai venue's models generate: 'text' | 'image' | 'video'. Derives the AI tab's capability facets."
+      "modalities": "What a kind=ai venue's models generate: 'text' | 'image' | 'video'. Derives the AI tab's capability facets.",
+      "beta": "true on a newly added venue: once connectable it shows a BETA badge until it has been exercised end-to-end with a real account; remove the flag then."
     }
   },
   "venues": [
@@ -1717,7 +1718,8 @@
         "global"
       ],
       "status": "available",
-      "logo": null,
+      "beta": true,
+      "logo": "topstepx/topstepx-icon.svg",
       "logoFit": "cover",
       "trading": false,
       "connectivity": [
@@ -1787,8 +1789,9 @@
         "global"
       ],
       "status": "available",
-      "logo": null,
-      "logoFit": "cover",
+      "beta": true,
+      "logo": "metaapi/metaapi-icon.svg",
+      "logoFit": "contain",
       "trading": false,
       "connectivity": [
         "rest"
@@ -1862,8 +1865,9 @@
         "global"
       ],
       "status": "available",
-      "logo": null,
-      "logoFit": "cover",
+      "beta": true,
+      "logo": "ctrader/ctrader-icon.svg",
+      "logoFit": "contain",
       "trading": false,
       "connectivity": [
         "websocket"
@@ -1943,7 +1947,8 @@
         "global"
       ],
       "status": "available",
-      "logo": null,
+      "beta": true,
+      "logo": "tradelocker/tradelocker-icon.svg",
       "logoFit": "cover",
       "trading": false,
       "connectivity": [
@@ -2027,8 +2032,9 @@
         "global"
       ],
       "status": "available",
-      "logo": null,
-      "logoFit": "cover",
+      "beta": true,
+      "logo": "match_trader/match-trader-icon.svg",
+      "logoFit": "contain",
       "trading": false,
       "connectivity": [
         "rest",
@@ -2109,8 +2115,9 @@
         "global"
       ],
       "status": "available",
-      "logo": null,
-      "logoFit": "cover",
+      "beta": true,
+      "logo": "dxtrade/dxtrade-icon.svg",
+      "logoFit": "contain",
       "trading": false,
       "connectivity": [
         "rest",
@@ -3470,6 +3477,7 @@
       ],
       "notes": "Uniswap v3 liquidity positions of any public address — pair, fee tier, range, in-range status, token amounts and USD value on Ethereum, Arbitrum, OP Mainnet, Polygon and Base (watch-only, keyless).",
       "status": "available",
+      "beta": true,
       "logo": "uniswap/uniswap-icon.png",
       "bannerLogo": "uniswap/uniswap-banner.png",
       "logoFit": "cover",
@@ -3987,7 +3995,7 @@
       "instrument_types": [],
       "notes": "Bring your own REST API. Point a widget at any base URL — with an optional header, bearer, or query-parameter API key — and read it with ctx.data.customApi({ path, params }). GET-only; the request never leaves the base URL you configure here.",
       "status": "available",
-      "logo": null,
+      "logo": "custom_api/custom-api-icon.svg",
       "docs": [
         "custom_api/CUSTOM_API.md"
       ],
@@ -4045,7 +4053,8 @@
             "optional": true
           }
         ]
-      }
+      },
+      "logoFit": "cover"
     },
     {
       "id": "browser_use",
@@ -5968,6 +5977,7 @@
       "instrument_types": [],
       "notes": "Read dashboards, alert rules, firing alerts and datasource queries from your Grafana Cloud or self-hosted instance (public https URL) with a Viewer service-account token. Read-only: Nexow never changes dashboards or alerts.",
       "status": "available",
+      "beta": true,
       "logo": "grafana/grafana-icon.svg",
       "bannerLogo": "grafana/grafana-banner.webp",
       "logoFit": "cover",
@@ -6013,6 +6023,7 @@
       "instrument_types": [],
       "notes": "Run PromQL instant and range queries, and read alerts and targets, from your Prometheus HTTP API (public https URL, optional Bearer token). Read-only.",
       "status": "available",
+      "beta": true,
       "logo": "prometheus/prometheus-icon.svg",
       "bannerLogo": "prometheus/prometheus-banner.webp",
       "logoFit": "cover",
@@ -6058,6 +6069,7 @@
       "instrument_types": [],
       "notes": "Query metrics, monitors, events and logs from your Datadog site with an API key plus an application key. Read-only: monitors and dashboards are never changed.",
       "status": "available",
+      "beta": true,
       "logo": "datadog/datadog-icon.svg",
       "bannerLogo": "datadog/datadog-banner.webp",
       "logoFit": "cover",
@@ -6138,6 +6150,7 @@
       "instrument_types": [],
       "notes": "Read issues, events, projects and release health from Sentry (sentry.io, US or EU data region) with a read-scoped auth token. Read-only.",
       "status": "available",
+      "beta": true,
       "logo": "sentry/sentry-icon.svg",
       "bannerLogo": "sentry/sentry-banner.webp",
       "logoFit": "cover",
@@ -6192,6 +6205,7 @@
       "instrument_types": [],
       "notes": "Show open incidents, on-call schedules and services from PagerDuty (US or EU account) with a read-only REST API key.",
       "status": "available",
+      "beta": true,
       "logo": "pagerduty/pagerduty-icon.svg",
       "bannerLogo": "pagerduty/pagerduty-banner.webp",
       "logoFit": "cover",
@@ -6248,6 +6262,7 @@
       "dbType": "sql",
       "notes": "Lakehouse platform for analytics and AI — read curated tables and feature datasets into research and dashboard widgets.",
       "status": "available",
+      "beta": true,
       "logo": "databricks/databricks-icon.svg",
       "bannerLogo": "databricks/databricks-banner.webp",
       "logoFit": "cover",
@@ -6318,6 +6333,7 @@
       "dbType": "sql",
       "notes": "AWS cloud data warehouse — query analytics marts and operational aggregates for dashboard and reporting widgets.",
       "status": "available",
+      "beta": true,
       "logo": "redshift/redshift-icon.svg",
       "bannerLogo": "redshift/redshift-banner.webp",
       "logoFit": "cover",
@@ -6522,6 +6538,7 @@
       "dbType": "sql",
       "notes": "Google Cloud BI platform — connect Looker explores and Looks so agents and widgets reuse governed business metrics.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "looker/looker-icon.svg",
       "bannerLogo": "looker/looker-banner.webp",
       "logoFit": "cover",
@@ -6565,6 +6582,7 @@
       "instrument_types": [],
       "notes": "List and run your saved Metabase questions and read dashboards (public https URL + API key). Ad-hoc SQL is not run: save a question first. Read-only.",
       "status": "available",
+      "beta": true,
       "logo": "metabase/metabase-icon.svg",
       "bannerLogo": "metabase/metabase-banner.webp",
       "logoFit": "cover",
@@ -6612,6 +6630,7 @@
       "instrument_types": [],
       "notes": "Run HogQL queries and read projects and saved insights from PostHog Cloud (US or EU) with a personal API key scoped to project:read and query:read. Read-only.",
       "status": "available",
+      "beta": true,
       "logo": "posthog/posthog-icon.svg",
       "bannerLogo": "posthog/posthog-banner.webp",
       "logoFit": "cover",
@@ -6669,6 +6688,7 @@
       "instrument_types": [],
       "notes": "Read event types, segmentation and active-user metrics from the Amplitude Dashboard REST API (US or EU residency) with the project API key and secret key. Read-only.",
       "status": "available",
+      "beta": true,
       "logo": "amplitude/amplitude-icon.svg",
       "bannerLogo": "amplitude/amplitude-banner.webp",
       "logoFit": "cover",
@@ -6732,6 +6752,7 @@
       "instrument_types": [],
       "notes": "Read Notion pages and databases shared with your internal integration: search, database rows and page content for dashboards and agents. Create the integration at notion.so/my-integrations, then share each page or database with it. Read-only.",
       "status": "available",
+      "beta": true,
       "logo": "notion/notion-icon.svg",
       "bannerLogo": "notion/notion-banner.webp",
       "logoFit": "cover",
@@ -6770,6 +6791,7 @@
       "instrument_types": [],
       "notes": "Read Linear issues, projects, cycles and teams through its GraphQL API with a personal API key. Read-only: GraphQL mutations are refused.",
       "status": "available",
+      "beta": true,
       "logo": "linear/linear-icon.svg",
       "bannerLogo": "linear/linear-banner.webp",
       "logoFit": "cover",
@@ -6808,6 +6830,7 @@
       "instrument_types": [],
       "notes": "Read Slack channels, message history, threads and users with a bot token (xoxb-) from your own Slack app, or search messages with a user token (xoxp-). Read-only: Nexow never posts.",
       "status": "available",
+      "beta": true,
       "logo": "slack/slack-icon.svg",
       "bannerLogo": "slack/slack-banner.webp",
       "logoFit": "cover",
@@ -6846,6 +6869,7 @@
       "instrument_types": [],
       "notes": "Payments infrastructure — chart revenue, charges, refunds, and subscription health on finance and ops dashboards.",
       "status": "available",
+      "beta": true,
       "logo": "stripe/stripe-icon.svg",
       "bannerLogo": "stripe/stripe-banner.webp",
       "logoFit": "cover",
@@ -6888,6 +6912,7 @@
       "instrument_types": [],
       "notes": "Enterprise payment platform — chart authorization rates, settlement, and revenue across markets and channels.",
       "status": "available",
+      "beta": true,
       "logo": "adyen/adyen-icon.svg",
       "bannerLogo": "adyen/adyen-banner.webp",
       "logoFit": "cover",
@@ -6947,6 +6972,7 @@
       "instrument_types": [],
       "notes": "Global payments network — surface payouts, balances, and transaction volume on ops and finance boards.",
       "status": "available",
+      "beta": true,
       "logo": "paypal/paypal-icon.svg",
       "bannerLogo": "paypal/paypal-banner.webp",
       "logoFit": "cover",
@@ -7012,6 +7038,7 @@
       "instrument_types": [],
       "notes": "Cross-border payments and multi-currency accounts — chart transfers, balances, and FX rates on finance widgets.",
       "status": "available",
+      "beta": true,
       "logo": "wise/wise-icon.svg",
       "bannerLogo": "wise/wise-banner.webp",
       "logoFit": "cover",
@@ -7073,6 +7100,7 @@
       "instrument_types": [],
       "notes": "Digital banking and multi-currency cards — track account balances, cards, and FX activity in live widgets.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "revolut/revolut-icon.svg",
       "bannerLogo": "revolut/revolut-banner.webp",
       "logoFit": "cover",
@@ -7111,6 +7139,7 @@
       "instrument_types": [],
       "notes": "Open banking connectivity — link bank and brokerage accounts so agents and widgets read balances and transactions.",
       "status": "available",
+      "beta": true,
       "logo": "plaid/plaid-icon.svg",
       "bannerLogo": "plaid/plaid-banner.webp",
       "logoFit": "cover",
@@ -7190,6 +7219,7 @@
       ],
       "notes": "Full-service broker and wealth platform — bring brokerage balances, positions, and activity into finance dashboards.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "fidelity/fidelity-icon.svg",
       "bannerLogo": "fidelity/fidelity-banner.webp",
       "logoFit": "cover",
@@ -7242,6 +7272,7 @@
       ],
       "notes": "Read your eToro account through the eToro public API: cash, total value, P/L and held assets, plus instrument search, rates and candles for widgets. Create a key pair in eToro › Settings › Trading › API Key Management. Read-only: Nexow never opens or closes positions.",
       "status": "available",
+      "beta": true,
       "logo": "etoro/etoro-icon.svg",
       "bannerLogo": "etoro/etoro-banner.webp",
       "logoFit": "cover",
@@ -7309,6 +7340,7 @@
       ],
       "notes": "Read your Tradier brokerage accounts (US stocks and options) with an access token, live or sandbox: balances, P/L and positions valued at the latest quote, plus quotes, history and option chains for widgets. Read-only: Nexow never places or cancels orders.",
       "status": "available",
+      "beta": true,
       "logo": "tradier/tradier-icon.svg",
       "bannerLogo": "tradier/tradier-banner.webp",
       "logoFit": "cover",
@@ -7377,6 +7409,7 @@
       ],
       "notes": "Terminal-grade market data and news — stream prices, curves, and headlines into research and trading dashboards.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "bloomberg/bloomberg-icon.svg",
       "bannerLogo": "bloomberg/bloomberg-banner.webp",
       "logoFit": "cover",
@@ -7426,6 +7459,7 @@
       ],
       "notes": "Charts and market community data — pull symbols, watchlists, and alert context into Nexow research widgets.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "tradingview/tradingview-icon.svg",
       "bannerLogo": "tradingview/tradingview-banner.webp",
       "logoFit": "cover",
@@ -7471,6 +7505,7 @@
       ],
       "notes": "Investment research and fund ratings — pull equity/fund analytics, star ratings, and market commentary into research widgets.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "morningstar/morningstar-icon.svg",
       "bannerLogo": "morningstar/morningstar-banner.webp",
       "logoFit": "cover",
@@ -7522,6 +7557,7 @@
       ],
       "notes": "Paste the public address of one Trezor account — Bitcoin (bc1…, 1…, 3…), EVM (0x…) or Solana — and Nexow tracks it watch-only: balances, holdings, USD value, and recent activity via public APIs (mempool.space, Blockscout, Jupiter). The device and its keys never touch Nexow; xpubs are not accepted.",
       "status": "available",
+      "beta": true,
       "logo": "trezor/trezor-icon.svg",
       "bannerLogo": "trezor/trezor-banner.webp",
       "logoFit": "cover",
@@ -7613,6 +7649,7 @@
       ],
       "notes": "Paste a Rainbow wallet’s public EVM address and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (single network or all at once). Nexow never asks for signatures or transactions.",
       "status": "available",
+      "beta": true,
       "logo": "rainbow/rainbow-icon.svg",
       "bannerLogo": "rainbow/rainbow-banner.webp",
       "logoFit": "cover",
@@ -7706,6 +7743,7 @@
       ],
       "notes": "Paste the public address of one Exodus account — Bitcoin (bc1…, 1…, 3…), EVM (0x…) or Solana — and Nexow tracks it watch-only: balances, holdings, USD value, and recent activity via public APIs (mempool.space, Blockscout, Jupiter). No signing, no transactions.",
       "status": "available",
+      "beta": true,
       "logo": "exodus/exodus-icon.svg",
       "bannerLogo": "exodus/exodus-banner.webp",
       "logoFit": "cover",
@@ -7796,6 +7834,7 @@
       ],
       "notes": "Paste a Rabby wallet’s public EVM address and Nexow tracks it watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs (single network or all at once). Nexow never asks for signatures or transactions.",
       "status": "available",
+      "beta": true,
       "logo": "rabby/rabby-icon.svg",
       "bannerLogo": "rabby/rabby-banner.webp",
       "logoFit": "cover",
@@ -7887,6 +7926,7 @@
       ],
       "notes": "Paste a Safe (multisig smart account) address and Nexow tracks the treasury watch-only: native balance, ERC-20 holdings, USD value, and recent activity via Blockscout public APIs. Owners and pending proposals are not read; no signing, no transactions.",
       "status": "available",
+      "beta": true,
       "logo": "safe/safe-icon.svg",
       "bannerLogo": "safe/safe-banner.webp",
       "logoFit": "cover",
@@ -7973,6 +8013,7 @@
       ],
       "notes": "Smart wallet for Ethereum and Starknet — track Argent accounts for balances and activity without custodial keys.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "argent/argent-icon.svg",
       "bannerLogo": "argent/argent-banner.webp",
       "logoFit": "cover",
@@ -8017,6 +8058,7 @@
       ],
       "notes": "Cosmos ecosystem wallet — watch Keplr addresses across Cosmos chains for balances and staking-related activity.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "keplr/keplr-icon.svg",
       "bannerLogo": "keplr/keplr-banner.webp",
       "logoFit": "cover",
@@ -8060,6 +8102,7 @@
       ],
       "notes": "Paste a Solflare wallet’s public Solana address and Nexow tracks it watch-only: SOL balance, SPL token holdings, and USD value via Jupiter public APIs. Nexow never asks for signatures or transactions.",
       "status": "available",
+      "beta": true,
       "logo": "solflare/solflare-icon.svg",
       "bannerLogo": "solflare/solflare-banner.webp",
       "logoFit": "cover",
@@ -8112,6 +8155,7 @@
       ],
       "notes": "Paste the public address of one Backpack account — Solana or EVM (0x…) — and Nexow tracks it watch-only: balances, holdings, USD value, and recent activity via public APIs (Jupiter, Blockscout). No signing, no transactions.",
       "status": "available",
+      "beta": true,
       "logo": "backpack/backpack-icon.svg",
       "bannerLogo": "backpack/backpack-banner.webp",
       "logoFit": "cover",
@@ -8205,6 +8249,7 @@
       ],
       "notes": "Paste the public address of one Bitget Wallet account — Bitcoin (bc1…, 1…, 3…), EVM (0x…) or Solana — and Nexow tracks it watch-only: balances, holdings, USD value, and recent activity via public APIs (mempool.space, Blockscout, Jupiter). BNB Chain is not read yet. No signing, no transactions.",
       "status": "available",
+      "beta": true,
       "logo": "bitget_wallet/bitget_wallet-icon.svg",
       "bannerLogo": "bitget_wallet/bitget_wallet-banner.webp",
       "logoFit": "cover",
@@ -8283,6 +8328,7 @@
       "instrument_types": [],
       "notes": "Global news wire — stream international headlines, markets coverage, and breaking stories into research and briefing widgets.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "reuters/reuters-icon.svg",
       "bannerLogo": "reuters/reuters-banner.webp",
       "logoFit": "cover",
@@ -8320,6 +8366,7 @@
       "instrument_types": [],
       "notes": "US-based wire service — pull AP headlines and worldwide desk coverage for news dashboards and agent briefings.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "ap_news/ap_news-icon.svg",
       "bannerLogo": "ap_news/ap_news-banner.webp",
       "logoFit": "cover",
@@ -8357,6 +8404,7 @@
       "instrument_types": [],
       "notes": "Agence France-Presse wire — bring French and international newswire headlines into agent research workflows.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "afp/afp-icon.svg",
       "bannerLogo": "afp/afp-banner.webp",
       "logoFit": "cover",
@@ -8394,6 +8442,7 @@
       "instrument_types": [],
       "notes": "UK public broadcaster — follow world, business, and regional BBC News sections in live research boards.",
       "status": "available",
+      "beta": true,
       "logo": "bbc/bbc-icon.svg",
       "bannerLogo": "bbc/bbc-banner.webp",
       "logoFit": "cover",
@@ -8426,6 +8475,7 @@
       "instrument_types": [],
       "notes": "Global cable and digital news network — surface top stories and topic feeds on ops and research canvases.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "cnn/cnn-icon.svg",
       "bannerLogo": "cnn/cnn-banner.webp",
       "logoFit": "cover",
@@ -8462,6 +8512,7 @@
       "instrument_types": [],
       "notes": "Doha-based international broadcaster — track Middle East and global coverage for multilingual news widgets.",
       "status": "available",
+      "beta": true,
       "logo": "al_jazeera/al_jazeera-icon.svg",
       "bannerLogo": "al_jazeera/al_jazeera-banner.webp",
       "logoFit": "cover",
@@ -8494,6 +8545,7 @@
       "instrument_types": [],
       "notes": "Germany's international broadcaster — follow DW world news and analysis across languages on your boards.",
       "status": "available",
+      "beta": true,
       "logo": "deutsche_welle/deutsche_welle-icon.svg",
       "bannerLogo": "deutsche_welle/deutsche_welle-banner.webp",
       "logoFit": "cover",
@@ -8526,6 +8578,7 @@
       "instrument_types": [],
       "notes": "French international 24-hour news channel — stream global and European headlines into live briefing widgets.",
       "status": "available",
+      "beta": true,
       "logo": "france24/france24-icon.svg",
       "bannerLogo": "france24/france24-banner.webp",
       "logoFit": "cover",
@@ -8557,6 +8610,7 @@
       "instrument_types": [],
       "notes": "Japan's public broadcaster international service — surface Asia-Pacific headlines and Japan desk coverage.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "nhk/nhk-icon.svg",
       "bannerLogo": "nhk/nhk-banner.webp",
       "logoFit": "cover",
@@ -8593,6 +8647,7 @@
       "instrument_types": [],
       "notes": "US newspaper of record — pull top stories, business, and world coverage into research and morning-brief widgets.",
       "status": "available",
+      "beta": true,
       "logo": "nytimes/nytimes-icon.svg",
       "bannerLogo": "nytimes/nytimes-banner.webp",
       "logoFit": "cover",
@@ -8625,6 +8680,7 @@
       "instrument_types": [],
       "notes": "Global business newspaper — stream markets, companies, and macro coverage into trading and research dashboards.",
       "status": "available",
+      "beta": true,
       "logo": "financial_times/financial_times-icon.svg",
       "bannerLogo": "financial_times/financial_times-banner.webp",
       "logoFit": "cover",
@@ -8656,6 +8712,7 @@
       "instrument_types": [],
       "notes": "Hong Kong English-language daily — follow Greater China and Asia news for regional research boards.",
       "status": "available",
+      "beta": true,
       "logo": "scmp/scmp-icon.svg",
       "bannerLogo": "scmp/scmp-banner.webp",
       "logoFit": "cover",
@@ -8687,6 +8744,7 @@
       "instrument_types": [],
       "notes": "Leading Spanish-language newspaper — track Spain, Latin America, and world coverage in news widgets.",
       "status": "available",
+      "beta": true,
       "logo": "el_pais/el_pais-icon.svg",
       "bannerLogo": "el_pais/el_pais-banner.webp",
       "logoFit": "cover",
@@ -8718,6 +8776,7 @@
       "instrument_types": [],
       "notes": "French newspaper of record — bring politics, economy, and international reporting into multilingual briefings.",
       "status": "available",
+      "beta": true,
       "logo": "le_monde/le_monde-icon.svg",
       "bannerLogo": "le_monde/le_monde-banner.webp",
       "logoFit": "cover",
@@ -8749,6 +8808,7 @@
       "instrument_types": [],
       "notes": "India's largest English daily — surface South Asia headlines and business coverage for regional news boards.",
       "status": "available",
+      "beta": true,
       "logo": "times_of_india/times_of_india-icon.svg",
       "bannerLogo": "times_of_india/times_of_india-banner.webp",
       "logoFit": "cover",
@@ -8780,6 +8840,7 @@
       "instrument_types": [],
       "notes": "Brazil newspaper of record — stream São Paulo and national politics, business, and culture coverage into research boards.",
       "status": "available",
+      "beta": true,
       "logo": "folha/folha-icon.svg",
       "bannerLogo": "folha/folha-banner.webp",
       "logoFit": "cover",
@@ -8811,6 +8872,7 @@
       "instrument_types": [],
       "notes": "Globo's Brazilian news portal — pull national headlines, politics, and breaking stories for LatAm briefing widgets.",
       "status": "available",
+      "beta": true,
       "logo": "g1/g1-icon.svg",
       "bannerLogo": "g1/g1-banner.webp",
       "logoFit": "cover",
@@ -8842,6 +8904,7 @@
       "instrument_types": [],
       "notes": "Argentina's largest daily — follow Buenos Aires politics, economy, and regional coverage on news dashboards.",
       "status": "available",
+      "beta": true,
       "logo": "clarin/clarin-icon.svg",
       "bannerLogo": "clarin/clarin-banner.webp",
       "logoFit": "cover",
@@ -8873,6 +8936,7 @@
       "instrument_types": [],
       "notes": "Leading Argentine broadsheet — surface politics, markets, and international desks for Spanish-language research boards.",
       "status": "available",
+      "beta": true,
       "logo": "la_nacion/la_nacion-icon.svg",
       "bannerLogo": "la_nacion/la_nacion-banner.webp",
       "logoFit": "cover",
@@ -8904,6 +8968,7 @@
       "instrument_types": [],
       "notes": "Major Mexican newspaper — track Mexico City politics, business, and national news for LatAm widgets.",
       "status": "available",
+      "beta": true,
       "logo": "reforma/reforma-icon.svg",
       "bannerLogo": "reforma/reforma-banner.webp",
       "logoFit": "cover",
@@ -8935,6 +9000,7 @@
       "instrument_types": [],
       "notes": "Colombia's leading daily — bring Bogotá politics, economy, and Andean regional coverage into news boards.",
       "status": "available",
+      "beta": true,
       "logo": "el_tiempo/el_tiempo-icon.svg",
       "bannerLogo": "el_tiempo/el_tiempo-banner.webp",
       "logoFit": "cover",
@@ -8966,6 +9032,7 @@
       "instrument_types": [],
       "notes": "El Mercurio's Chilean digital portal — follow Santiago politics, markets, and Southern Cone headlines.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "emol/emol-icon.svg",
       "bannerLogo": "emol/emol-banner.webp",
       "logoFit": "cover",
@@ -9002,6 +9069,7 @@
       "instrument_types": [],
       "notes": "South Africa's largest digital news site — stream national politics, business, and African desk coverage.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "news24/news24-icon.svg",
       "bannerLogo": "news24/news24-banner.webp",
       "logoFit": "cover",
@@ -9038,6 +9106,7 @@
       "instrument_types": [],
       "notes": "South African investigative weekly — surface in-depth politics, society, and continental analysis.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "mail_guardian/mail_guardian-icon.svg",
       "bannerLogo": "mail_guardian/mail_guardian-banner.webp",
       "logoFit": "cover",
@@ -9074,6 +9143,7 @@
       "instrument_types": [],
       "notes": "Nigeria's widely read daily — pull Lagos politics, business, and West Africa headlines into research widgets.",
       "status": "available",
+      "beta": true,
       "logo": "punch/punch-icon.svg",
       "bannerLogo": "punch/punch-banner.webp",
       "logoFit": "cover",
@@ -9105,6 +9175,7 @@
       "instrument_types": [],
       "notes": "Nigerian investigative news outlet — follow accountability reporting and national politics for African boards.",
       "status": "available",
+      "beta": true,
       "logo": "premium_times/premium_times-icon.svg",
       "bannerLogo": "premium_times/premium_times-banner.webp",
       "logoFit": "cover",
@@ -9136,6 +9207,7 @@
       "instrument_types": [],
       "notes": "Kenya's flagship Nation Media daily — track East Africa politics, business, and regional breaking news.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "daily_nation/daily_nation-icon.svg",
       "bannerLogo": "daily_nation/daily_nation-banner.webp",
       "logoFit": "cover",
@@ -9172,6 +9244,7 @@
       "instrument_types": [],
       "notes": "Egypt's historic newspaper — bring Cairo politics, Middle East, and North Africa coverage into multilingual widgets.",
       "status": "coming_soon",
+      "beta": true,
       "logo": "al_ahram/al_ahram-icon.svg",
       "bannerLogo": "al_ahram/al_ahram-banner.webp",
       "logoFit": "cover",
@@ -9208,6 +9281,7 @@
       "instrument_types": [],
       "notes": "Pan-African 24-hour news channel — stream continent-wide headlines and regional desks for research boards.",
       "status": "available",
+      "beta": true,
       "logo": "africanews/africanews-icon.svg",
       "bannerLogo": "africanews/africanews-banner.webp",
       "logoFit": "cover",
@@ -9270,7 +9344,9 @@
       },
       "auth": {
         "fields": []
-      }
+      },
+      "logo": "wikidata/wikidata-icon.svg",
+      "logoFit": "cover"
     },
     {
       "id": "gdelt",
@@ -9317,7 +9393,9 @@
       },
       "auth": {
         "fields": []
-      }
+      },
+      "logo": "gdelt/gdelt-icon.svg",
+      "logoFit": "cover"
     },
     {
       "id": "overpass",
@@ -9365,7 +9443,9 @@
       },
       "auth": {
         "fields": []
-      }
+      },
+      "logo": "overpass/overpass-icon.svg",
+      "logoFit": "cover"
     },
     {
       "id": "acled",
@@ -9422,7 +9502,9 @@
             "placeholder": "Paste your ACLED API key"
           }
         ]
-      }
+      },
+      "logo": "acled/acled-icon.svg",
+      "logoFit": "cover"
     },
     {
       "id": "anthropic",
@@ -9989,7 +10071,8 @@
       "instrument_types": [],
       "notes": "Sign in with Google to read your Google Docs (read-only) from widgets, agents and Copilot.",
       "status": "available",
-      "logo": null,
+      "beta": true,
+      "logo": "google_docs/google-docs-icon.svg",
       "docs": [
         "google_pack/GOOGLE_DOCS.md"
       ],
@@ -10008,7 +10091,8 @@
       },
       "auth": {
         "fields": []
-      }
+      },
+      "logoFit": "contain"
     },
     {
       "id": "google_slides",
@@ -10027,7 +10111,8 @@
       "instrument_types": [],
       "notes": "Sign in with Google to read your Google Slides decks and slide thumbnails (read-only).",
       "status": "available",
-      "logo": null,
+      "beta": true,
+      "logo": "google_slides/google-slides-icon.svg",
       "docs": [
         "google_pack/GOOGLE_SLIDES.md"
       ],
@@ -10046,7 +10131,8 @@
       },
       "auth": {
         "fields": []
-      }
+      },
+      "logoFit": "contain"
     },
     {
       "id": "google_tasks",
@@ -10065,7 +10151,8 @@
       "instrument_types": [],
       "notes": "Sign in with Google to read your task lists and tasks (read-only).",
       "status": "available",
-      "logo": null,
+      "beta": true,
+      "logo": "google_tasks/google-tasks-icon.svg",
       "docs": [
         "google_pack/GOOGLE_TASKS.md"
       ],
@@ -10084,7 +10171,8 @@
       },
       "auth": {
         "fields": []
-      }
+      },
+      "logoFit": "contain"
     },
     {
       "id": "google_contacts",
@@ -10103,7 +10191,8 @@
       "instrument_types": [],
       "notes": "Sign in with Google to read your contacts and contact groups via the People API (read-only).",
       "status": "available",
-      "logo": null,
+      "beta": true,
+      "logo": "google_contacts/google-contacts-icon.svg",
       "docs": [
         "google_pack/GOOGLE_CONTACTS.md"
       ],
@@ -10122,7 +10211,8 @@
       },
       "auth": {
         "fields": []
-      }
+      },
+      "logoFit": "contain"
     },
     {
       "id": "youtube_studio",
@@ -10144,7 +10234,8 @@
       "instrument_types": [],
       "notes": "Sign in with Google to read your own YouTube channel: videos, playlists, comments and YouTube Analytics reports (read-only).",
       "status": "available",
-      "logo": null,
+      "beta": true,
+      "logo": "youtube_studio/youtube-studio-icon.svg",
       "docs": [
         "google_pack/YOUTUBE_STUDIO.md"
       ],
@@ -10164,7 +10255,8 @@
       },
       "auth": {
         "fields": []
-      }
+      },
+      "logoFit": "contain"
     },
     {
       "id": "google_analytics",
@@ -10186,7 +10278,8 @@
       "instrument_types": [],
       "notes": "Sign in with Google to read your Google Analytics 4 properties and run reports (read-only).",
       "status": "available",
-      "logo": null,
+      "beta": true,
+      "logo": "google_analytics/google-analytics-icon.svg",
       "docs": [
         "google_pack/GOOGLE_ANALYTICS.md"
       ],
@@ -10206,7 +10299,8 @@
       },
       "auth": {
         "fields": []
-      }
+      },
+      "logoFit": "contain"
     },
     {
       "id": "google_search_console",
@@ -10228,7 +10322,8 @@
       "instrument_types": [],
       "notes": "Sign in with Google to read search performance, sitemaps and URL inspection for your verified sites (read-only).",
       "status": "available",
-      "logo": null,
+      "beta": true,
+      "logo": "google_search_console/google-search-console-icon.svg",
       "docs": [
         "google_pack/GOOGLE_SEARCH_CONSOLE.md"
       ],
@@ -10247,7 +10342,8 @@
       },
       "auth": {
         "fields": []
-      }
+      },
+      "logoFit": "contain"
     },
     {
       "kind": "service",
@@ -10260,6 +10356,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "shopify",
       "name": "Shopify",
       "venue_type": "data_service",
@@ -10307,7 +10404,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "shopify/shopify-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -10320,6 +10419,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "woocommerce",
       "name": "WooCommerce",
       "venue_type": "data_service",
@@ -10372,7 +10472,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "woocommerce/woocommerce-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -10385,6 +10487,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "ebay",
       "name": "eBay",
       "venue_type": "data_service",
@@ -10447,7 +10550,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "ebay/ebay-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -10460,6 +10565,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "etsy",
       "name": "Etsy",
       "venue_type": "data_service",
@@ -10505,7 +10611,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "etsy/etsy-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -10518,6 +10626,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "duffel",
       "name": "Duffel",
       "venue_type": "data_service",
@@ -10558,7 +10667,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "duffel/duffel-icon.svg",
+      "logoFit": "contain"
     },
     {
       "kind": "service",
@@ -10571,6 +10682,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "flightaware",
       "name": "FlightAware AeroAPI",
       "venue_type": "geo_service",
@@ -10611,7 +10723,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "flightaware/flightaware-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -10624,6 +10738,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "football_data",
       "name": "Football-Data.org",
       "venue_type": "data_service",
@@ -10666,7 +10781,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "football_data/football-data-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -10679,6 +10796,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "github",
       "name": "GitHub",
       "venue_type": "knowledge_service",
@@ -10720,7 +10838,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "github/github-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -10733,6 +10853,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "airtable",
       "name": "Airtable",
       "venue_type": "knowledge_service",
@@ -10773,7 +10894,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "airtable/airtable-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -10786,6 +10909,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "hubspot",
       "name": "HubSpot",
       "venue_type": "data_service",
@@ -10827,7 +10951,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "hubspot/hubspot-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -10840,6 +10966,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "microsoft365",
       "name": "Microsoft 365",
       "venue_type": "knowledge_service",
@@ -10896,7 +11023,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "microsoft365/microsoft365-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "social",
@@ -10909,6 +11038,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "facebook",
       "name": "Facebook",
       "venue_type": "social_network",
@@ -10955,7 +11085,9 @@
             "optional": true
           }
         ]
-      }
+      },
+      "logo": "facebook/facebook-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "social",
@@ -10968,6 +11100,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "instagram",
       "name": "Instagram",
       "venue_type": "social_network",
@@ -11008,7 +11141,9 @@
             "placeholder": "Long-lived Instagram user access token"
           }
         ]
-      }
+      },
+      "logo": "instagram/instagram-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -11021,6 +11156,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "home_assistant",
       "name": "Home Assistant",
       "venue_type": "data_service",
@@ -11066,7 +11202,9 @@
             "placeholder": "Profile → Security → Long-lived access tokens"
           }
         ]
-      }
+      },
+      "logo": "home_assistant/home-assistant-icon.svg",
+      "logoFit": "cover"
     },
     {
       "kind": "service",
@@ -11079,6 +11217,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "coingecko",
       "name": "CoinGecko",
       "venue_type": "data_service",
@@ -11137,7 +11276,9 @@
           }
         ]
       },
-      "trading": false
+      "trading": false,
+      "logo": "coingecko/coingecko-icon.svg",
+      "logoFit": "contain"
     },
     {
       "kind": "service",
@@ -11150,6 +11291,7 @@
       "asset_classes": [],
       "instrument_types": [],
       "status": "available",
+      "beta": true,
       "id": "defillama",
       "name": "DefiLlama",
       "venue_type": "data_service",
@@ -11180,7 +11322,9 @@
       "auth": {
         "fields": []
       },
-      "trading": false
+      "trading": false,
+      "logo": "defillama/defillama-icon.svg",
+      "logoFit": "contain"
     }
   ]
 }
