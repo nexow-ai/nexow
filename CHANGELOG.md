@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.99.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.99.1-dev.1...v0.99.1-dev.2) (2026-12-08)
+
+## [0.99.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.99.0...v0.99.1-dev.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **ai:** give OpenRouter's shared pool more retries before a build hands over ([44190da](https://github.com/nexow-ai/nexow/commit/44190da2b5ff9be56859bcc0bbad59d961ce8dc9))
+* **auth:** serve the desktop sign-in return under /api ([85bc123](https://github.com/nexow-ai/nexow/commit/85bc123c11479a6487c1d36d76b1ff2efea8efaa))
+* **codegen:** keep the builder from retracting an earlier reply's checks ([9f253fd](https://github.com/nexow-ai/nexow/commit/9f253fdd3a28beb454193d18ad127c3983659e15))
+* **codegen:** name the field types a collection schema accepts ([d50b41c](https://github.com/nexow-ai/nexow/commit/d50b41cf300f99439cd3f8412221fbeab9788b95))
+* **desktop:** return provider sign-in through /api/auth/desktop ([ec10575](https://github.com/nexow-ai/nexow/commit/ec10575e424510e14ae0aa84ece931428d371364))
+* **widget-apps:** stop serving a 404 for 30 s after a backend goes live ([35907c7](https://github.com/nexow-ai/nexow/commit/35907c7aa99d7b97bd14def4584f70b5de1921b2))
+* **widgets:** show the landed build in the chat's live preview ([b72c4ac](https://github.com/nexow-ai/nexow/commit/b72c4ac87c188a2dd92930aa774faf7c282d5da4))
+* **widgets:** stop flagging a route's input refusals as a broken backend ([d089f75](https://github.com/nexow-ai/nexow/commit/d089f7513f356f69a2231a582787dd853eb8801b))
+
 # [0.99.0](https://github.com/nexow-ai/nexow/compare/v0.98.0...v0.99.0) (2026-12-08)
 
 # [0.98.0](https://github.com/nexow-ai/nexow/compare/v0.97.0...v0.98.0) (2026-12-08)

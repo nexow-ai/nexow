@@ -34,8 +34,14 @@ export function requirePlatformAiKey(event?: H3Event): string {
 
 /** The Anthropic SDK pointed at OpenRouter. Each request keeps its own model. Typed as
  *  the SDK client its callers already use: the wrapper forwards to one. */
+// OpenRouter answers 429 when the model's shared upstream pool is momentarily full (seen on
+// x-dev in 2 of 5 builds in one afternoon). The SDK's default 2 retries are spent within
+// about a second and a half; 4 gives the pool ~8–15 s with backoff before a durable build
+// pays a whole slice handover to resume.
+const PLATFORM_MAX_RETRIES = 4
+
 export function platformClient(key: string): Anthropic {
-  const inner = new Anthropic({ baseURL: OPENROUTER_API, apiKey: null, authToken: key, defaultHeaders: { 'X-Title': 'Nexow' } })
+  const inner = new Anthropic({ baseURL: OPENROUTER_API, apiKey: null, authToken: key, maxRetries: PLATFORM_MAX_RETRIES, defaultHeaders: { 'X-Title': 'Nexow' } })
   return compatClient(inner as never, BUILDER_PROVIDERS.openrouter) as unknown as Anthropic
 }
 

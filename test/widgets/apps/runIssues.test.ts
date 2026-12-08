@@ -12,14 +12,14 @@ describe('backendRunIssues', () => {
   it('groups failures by handler, worst first, with the newest message', () => {
     const issues = backendRunIssues([
       run('api', 'get-history', 'error', "Cannot read properties of undefined (reading 'ts')"),
-      run('api', 'get-current', 'error', 'newest'),
+      run('api', 'get-current', 'error', 'TypeError: rows.map is not a function'),
       run('api', 'get-history', 'error', 'older'),
       run('api', 'get-current', 'ok'),
       run('job', 'poll', 'ok')
     ])
     expect(issues).toEqual([
       { kind: 'route', name: 'get-history', error: "Cannot read properties of undefined (reading 'ts')", failed: 2, total: 2 },
-      { kind: 'route', name: 'get-current', error: 'newest', failed: 1, total: 2 }
+      { kind: 'route', name: 'get-current', error: 'TypeError: rows.map is not a function', failed: 1, total: 2 }
     ])
     expect(backendRunIssueLine(issues[0]!)).toBe('Backend route "get-history" throws when it runs (2 of its last 2 runs): Cannot read properties of undefined (reading \'ts\')')
   })
@@ -38,7 +38,15 @@ describe('backendRunIssues', () => {
   })
 
   it('caps the list', () => {
-    const many = ['a', 'b', 'c', 'd', 'e'].map((n) => run('api', n, 'error', 'boom'))
+    const many = ['a', 'b', 'c', 'd', 'e'].map((n) => run('api', n, 'error', 'TypeError: boom'))
     expect(backendRunIssues(many)).toHaveLength(3)
+  })
+
+  it('a route refusing bad input is not broken; the same refusal on every call is', () => {
+    const refusal = 'El precio objetivo debe ser un número positivo.'
+    expect(backendRunIssues([run('api', 'create-alert', 'error', refusal)])).toEqual([])
+    expect(backendRunIssues([run('job', 'check', 'error', refusal)])).toHaveLength(1)
+    const repeated = [1, 2, 3].map(() => run('api', 'create-alert', 'error', refusal))
+    expect(backendRunIssues(repeated)).toEqual([{ kind: 'route', name: 'create-alert', error: refusal, failed: 3, total: 3 }])
   })
 })
