@@ -10,9 +10,9 @@
 // The audio the avatar reacts to is the level the app sends (~/kwami/embedBridge): the
 // library is handed a stand-in analyser, never a real AudioContext stream.
 import type { Avatar } from 'kwami'
-import { applyBlobConfigDiff, applyBlobOrientation, blobConfigFromPreset, fittedBlobScale, stagePixelRatio, BLOB_CAMERA, type KwamiBlobConfig } from '~/kwami/blobConfig'
+import { applyBlobConfigDiff, applyBlobOrientation, blobConfigFromPreset, fittedBlobScale, stagePixelRatio, turnByDrag, BLOB_CAMERA, DRAG_CLICK_SLOP_PX, type KwamiBlobConfig } from '~/kwami/blobConfig'
 import { isKwamiRenderer, sceneBackgroundConfig, SCENE_GRADIENTS, type KwamiAvatarConfig, type KwamiRendererId } from '~/kwami/avatarConfig'
-import { applyLookDiff, type Look, type LookRendererId } from '~/kwami/looks'
+import { applyLookDiff, blackHolePose, type Look, type LookRendererId } from '~/kwami/looks'
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
 import { displacementCap, throttleDisplacement } from '~/kwami/displacementThrottle'
 import { bandLevels } from '~/kwami/voice/bandLevels'
@@ -263,8 +263,14 @@ function pushLook() {
   const target = lookTarget()
   if (!target) return
   const look = props.avatar.looks[id as LookRendererId]
-  applyLookDiff(id as LookRendererId, target, appliedLook, look)
+  const prev = appliedLook
+  applyLookDiff(id as LookRendererId, target, prev, look)
   appliedLook = look
+  // Its pose has no setter (see ~/kwami/looks). Only when it changes: a turn made here
+  // isn't saved, so an unrelated look update must not snap it back.
+  const group = turnable()
+  const pose = blackHolePose(look)
+  if (id === 'black-hole' && group && (!prev || JSON.stringify(blackHolePose(prev)) !== JSON.stringify(pose))) applyBlobOrientation(group, pose)
 }
 
 function pushScene() {
@@ -315,7 +321,54 @@ watch(() => props.avatar.renderer, async () => {
 const DOUBLE_TAP_MS = 320
 const DOUBLE_TAP_PX = 28
 let lastTap: { at: number, x: number, y: number } | null = null
+
+// A one-finger drag turns the blob or the black hole, as in the panel (KwamiBody): the
+// library's own blob drag is mouse-only, so a finger did nothing. Not saved — the app
+// owns the config.
+let drag: { id: number, x: number, y: number, travel: number } | null = null
+
+/** What a drag turns: the blob's mesh, or the black hole's group. */
+function turnable() {
+  if (liveRenderer.value === 'black-hole') return avatar.value?.getBlackHole()?.getGroup() ?? null
+  if (liveRenderer.value === 'blob-xyz') return avatar.value?.getBlob()?.getMesh() ?? null
+  return null
+}
+
+function onStageMouseDown(e: MouseEvent) {
+  // The library's mouse drag would turn the blob a second time.
+  if (e.button === 0 && liveRenderer.value === 'blob-xyz') e.stopPropagation()
+}
+
+function onPointerDown(e: PointerEvent) {
+  if (e.button !== 0 || !turnable()) return
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 }
+  stageEl.value?.setPointerCapture?.(e.pointerId)
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!drag || e.pointerId !== drag.id) return
+  const dx = e.clientX - drag.x
+  const dy = e.clientY - drag.y
+  drag.x = e.clientX
+  drag.y = e.clientY
+  drag.travel += Math.abs(dx) + Math.abs(dy)
+  const { enabled, sensitivity } = liveRenderer.value === 'blob-xyz' ? props.blob.interaction.drag : { enabled: true, sensitivity: 1 }
+  const target = turnable()
+  if (enabled && target && drag.travel > DRAG_CLICK_SLOP_PX) turnByDrag(target.rotation, dx, dy, sensitivity)
+}
+
+function onPointerCancel() {
+  drag = null
+}
+
 function onPointerUp(e: PointerEvent) {
+  const dragged = !!drag && drag.id === e.pointerId && drag.travel > DRAG_CLICK_SLOP_PX
+  if (drag?.id === e.pointerId) drag = null
+  // The end of a turn is not half of a double tap.
+  if (dragged) {
+    lastTap = null
+    return
+  }
   const now = performance.now()
   const prev = lastTap
   if (prev && now - prev.at <= DOUBLE_TAP_MS && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= DOUBLE_TAP_PX) {
@@ -359,7 +412,11 @@ onBeforeUnmount(() => {
     :data-renderer="liveRenderer ?? undefined"
     :data-path="renderPath ?? undefined"
     @contextmenu.prevent
+    @mousedown.capture="onStageMouseDown"
+    @pointerdown="onPointerDown"
+    @pointermove="onPointerMove"
     @pointerup="onPointerUp"
+    @pointercancel="onPointerCancel"
   >
     <canvas :key="canvasKey" ref="canvasEl" class="kwami-embed-canvas" :class="{ 'kwami-embed-hidden': status !== 'ready' }" />
   </div>
