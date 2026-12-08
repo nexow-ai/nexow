@@ -32,6 +32,8 @@ export interface ServiceRestBody {
   baseUrl?: string
   /** Cloud services: a key of the spec's `regions` table. */
   region?: string
+  /** Microsoft Entra tenant (directory) ID or domain, for Microsoft Graph. */
+  tenant?: string
   path?: string
   params?: Record<string, string | number>
 }
@@ -58,8 +60,18 @@ export interface ServiceRestSpec {
    *  and secret (secret access key). */
   aws?: { service: string; targetPrefix: string; actions: string[] }
   /** OAuth client credentials (PayPal): apiKey/secret are the app's client ID
-   *  and secret, exchanged at this path for a short-lived Bearer token. */
-  clientCredentials?: { tokenPath: string; scope?: string }
+   *  and secret, exchanged at this path for a short-lived Bearer token. A
+   *  `tokenUrl` (Microsoft: a per-tenant host) replaces the path on the API host. */
+  clientCredentials?: { tokenPath?: string; tokenUrl?: (tenant: string) => string; scope?: string }
+}
+
+/** A Microsoft Entra tenant: a GUID or a domain (contoso.onmicrosoft.com). */
+export function msTenant(raw: string | undefined): string {
+  const t = (raw ?? '').trim()
+  if (!/^[A-Za-z0-9][A-Za-z0-9.-]{1,99}$/.test(t) || t.includes('..')) {
+    throw new ServiceRestError('Enter your Microsoft Entra tenant ID (a GUID) or primary domain')
+  }
+  return t
 }
 
 const MAX_PARAMS = 40
@@ -490,6 +502,92 @@ export const SERVICE_REST: Record<string, ServiceRestSpec> = {
     // Etsy wants the app's keystring and shared secret joined by a colon.
     headers: (k, s) => ({ 'x-api-key': `${k}:${s}` })
   },
+  // Travel and sports data.
+  duffel: {
+    label: 'Duffel',
+    regions: { api: 'https://api.duffel.com' },
+    getPrefixes: [
+      '/air/airlines',
+      '/air/airports',
+      '/air/aircraft',
+      '/air/offers',
+      '/air/offer_requests',
+      '/air/orders',
+      '/air/seat_maps',
+      '/places/suggestions'
+    ],
+    // A flight SEARCH is a POST that creates an offer request; it books and
+    // charges nothing. Orders (bookings) and payments are refused.
+    postRoutes: [/^\/air\/offer_requests$/],
+    keyRequired: true,
+    headers: (k) => ({ ...bearer(k), 'Duffel-Version': 'v2' }),
+    checkBody: (_path, body) => {
+      for (const k of Object.keys(body)) {
+        if (k !== 'data') throw new ServiceRestError(`Duffel offer request field '${k}' is not allowed (wrap the search in { data })`)
+      }
+    }
+  },
+  flightaware: {
+    label: 'FlightAware AeroAPI',
+    regions: { api: 'https://aeroapi.flightaware.com' },
+    getPrefixes: [
+      '/aeroapi/flights/',
+      '/aeroapi/airports',
+      '/aeroapi/operators',
+      '/aeroapi/aircraft/',
+      '/aeroapi/history/',
+      '/aeroapi/schedules/',
+      '/aeroapi/account/usage'
+    ],
+    keyRequired: true,
+    headers: (k) => ({ 'x-apikey': k })
+  },
+  football_data: {
+    label: 'Football-Data.org',
+    regions: { api: 'https://api.football-data.org' },
+    getPrefixes: ['/v4/'],
+    keyRequired: true,
+    headers: (k) => ({ 'X-Auth-Token': k })
+  },
+  // Work tools with the user's own token.
+  github: {
+    label: 'GitHub',
+    regions: { api: 'https://api.github.com' },
+    getPrefixes: ['/'],
+    postRoutes: [/^\/graphql$/],
+    keyRequired: true,
+    headers: (k) => ({ ...bearer(k), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }),
+    checkBody: (_path, body) => assertGraphqlRead(body, 'GitHub')
+  },
+  airtable: {
+    label: 'Airtable',
+    regions: { api: 'https://api.airtable.com' },
+    getPrefixes: ['/v0/'],
+    keyRequired: true,
+    headers: (k) => bearer(k)
+  },
+  hubspot: {
+    label: 'HubSpot',
+    regions: { api: 'https://api.hubapi.com' },
+    getPrefixes: ['/crm/v3/', '/crm/v4/', '/account-info/v3/', '/marketing/v3/', '/automation/v4/', '/conversations/v3/', '/settings/v3/users'],
+    // CRM search and batch read are POST reads; create/update/archive are not listed.
+    postRoutes: [/^\/crm\/v3\/objects\/[A-Za-z0-9_-]+\/(search|batch\/read)$/],
+    keyRequired: true,
+    headers: (k) => bearer(k)
+  },
+  microsoft365: {
+    label: 'Microsoft 365',
+    regions: { global: 'https://graph.microsoft.com' },
+    // Microsoft Graph with an app-only token: every GET under v1.0 reads.
+    getPrefixes: ['/v1.0/'],
+    keyRequired: true,
+    secretRequired: true,
+    headers: () => ({}),
+    clientCredentials: {
+      tokenUrl: (tenant) => `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`,
+      scope: 'https://graph.microsoft.com/.default'
+    }
+  },
   amplitude: {
     label: 'Amplitude',
     regions: { us: 'https://amplitude.com', eu: 'https://analytics.eu.amplitude.com' },
@@ -629,7 +727,9 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
     ...(spec.clientCredentials
       ? {
           tokenExchange: {
-            url: `${base}${spec.clientCredentials.tokenPath}`,
+            url: spec.clientCredentials.tokenUrl
+              ? spec.clientCredentials.tokenUrl(msTenant(body?.tenant))
+              : `${base}${spec.clientCredentials.tokenPath ?? ''}`,
             clientId: apiKey,
             clientSecret: secret,
             scope: spec.clientCredentials.scope
