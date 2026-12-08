@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref, computed, nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import WidgetPromptPanel from '~/components/widgets/PromptPanel.vue'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 
 // The prompt tab is now the agentic chat (WidgetsPromptChat, stubbed here). This
 // suite covers PromptPanel's OWN responsibilities: mounting side effects, tab
@@ -212,6 +213,14 @@ describe('WidgetPromptPanel', () => {
     await mount()
     expect(refresh).toHaveBeenCalled()
     expect(ensureLoaded).toHaveBeenCalled()
+  })
+
+  it('re-reads the record when a build lands, so the live preview leaves the old version', async () => {
+    await mount()
+    const before = refresh.mock.calls.length
+    useWidgetGeneration('w1').revision.value++
+    await nextTick()
+    expect(refresh.mock.calls.length).toBeGreaterThan(before)
   })
 
   it('shows the chat in the Prompt tab by default', async () => {

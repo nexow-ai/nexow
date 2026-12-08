@@ -5,6 +5,8 @@ import { useWidgetVersions } from '~/composables/widgets/useWidgetVersions'
 import { useWidgetView } from '~/composables/widgets/useWidgetView'
 import { useWidgetEditorTab, visibleEditorTabs, WIDGET_EDITOR_TAB_META, type WidgetEditorTab } from '~/composables/widgets/useWidgetEditorTab'
 import { useWidgetVersionPick } from '~/composables/widgets/useWidgetVersionPick'
+import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
+import { onStoreChange } from '~/utils/persistence/crossTab'
 import { versionOrdinals } from '~/widgets/history'
 import { scannableCode, versionFiles } from '~/widgets/files'
 import { isAppWidget } from '~/widgets/apps/tree'
@@ -98,6 +100,21 @@ watch(
   () => versionPick.pickedId(props.widgetId),
   () => { void versions.refresh() }
 )
+
+// A build landed — in this tab's chat (it bumps `revision`) or elsewhere (a background
+// job, another tab). This copy of the record predates it, and the chat's live preview
+// now stays on screen after a build, so without a re-read it kept showing the previous
+// version, or the "appears after the first build" placeholder on a new widget.
+// Re-reading moves `selectedVersion`, and the watcher below reloads the editor onto it.
+const generation = useWidgetGeneration(props.widgetId)
+watch(() => generation.revision.value, () => { void versions.refresh() })
+let unbindStoreChange: (() => void) | null = null
+onMounted(() => {
+  unbindStoreChange = onStoreChange('widgets', (id) => {
+    if (id === props.widgetId) void versions.refresh()
+  })
+})
+onBeforeUnmount(() => unbindStoreChange?.())
 
 // Shared with the widget header icons so Chat / Wires / Code / Terminal each
 // open the matching tab rather than a generic "edit" toggle.
