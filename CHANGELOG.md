@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.96.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.96.1-dev.2...v0.96.1-dev.3) (2026-12-08)
+
+
+### Features
+
+* **files:** hold text, PowerPoint and more audio formats in widgets ([edec00a](https://github.com/nexow-ai/nexow/commit/edec00a292a0eab739cfcc41187c089376b61a69))
+* **header:** show the network in a header chip ([e4a2c31](https://github.com/nexow-ai/nexow/commit/e4a2c3167ed9d989bd51c473940420b1dc2cc132))
+* **themes:** let Elite replace the Nexow logo with your own ([b2157f4](https://github.com/nexow-ai/nexow/commit/b2157f4f33a1c0cc440c760be51402b1b0e493c2))
+* **themes:** swap the workspaces into the header tabs ([dc32a31](https://github.com/nexow-ai/nexow/commit/dc32a313738380a2605bae90ef43ec0b3fbfd9f3))
+
 ## [0.96.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.96.1-dev.1...v0.96.1-dev.2) (2026-12-08)
 
 
