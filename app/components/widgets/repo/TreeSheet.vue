@@ -221,10 +221,7 @@ function onThumbError(row: GraphRow, event: Event): void {
     </template>
 
     <template #body>
-      <div v-if="repoTree.loading.value && !repoTree.tree.value" class="flex items-center gap-2 p-4 text-sm text-muted">
-        <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-        {{ t('widget.repoTree.loading') }}
-      </div>
+      <UiLoadingSkeleton v-if="repoTree.loading.value && !repoTree.tree.value" :rows="6" class="py-4" />
       <UAlert
         v-else-if="!repoTree.tree.value"
         color="neutral"

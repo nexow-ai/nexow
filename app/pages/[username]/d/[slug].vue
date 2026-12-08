@@ -115,10 +115,7 @@ useHead(() => ({
     </header>
 
     <div class="relative min-h-0 flex-1">
-      <div v-if="loading" class="flex h-full flex-col items-center justify-center gap-3 text-center">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-primary" />
-        <p class="text-sm font-medium text-muted">{{ t('screens.share.viewer.loading') }}</p>
-      </div>
+      <USkeleton v-if="loading" class="absolute inset-0 m-4" />
 
       <ShareSharedScreenView
         v-else-if="screen && payload"

@@ -13,7 +13,7 @@ useHead({ title: 'Shared widget · Nexow', meta: [{ name: 'robots', content: 'no
   <main class="h-dvh w-full overflow-hidden bg-default text-default">
     <ClientOnly v-if="data?.code">
       <div class="h-dvh w-full"><WidgetsRuntime :widget-id="data.id" :code="data.code" :files="data.files" :title="data.title" :mobile-auth-token="token" :mobile-data-session="data.dataSession" fill-viewport stats="off" /></div>
-      <template #fallback><div class="flex h-dvh items-center justify-center text-sm text-muted">Loading shared widget…</div></template>
+      <template #fallback><USkeleton class="h-dvh w-full rounded-none" /></template>
     </ClientOnly>
     <section v-else class="flex h-dvh items-center justify-center p-6 text-center"><p role="alert">{{ error?.statusCode === 403 ? 'Access to this shared widget has ended.' : 'This shared widget could not be loaded. Return to Nexow and retry.' }}</p></section>
   </main>

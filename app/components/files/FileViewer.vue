@@ -244,10 +244,7 @@ defineExpose({ save, discard, editing })
     <p v-if="formatError" class="shrink-0 border-b border-default bg-error/10 px-3 py-1.5 text-xs text-error">{{ formatError }}</p>
 
     <div class="relative min-h-0 flex-1">
-      <div v-if="loadState === 'loading'" class="absolute inset-0 flex items-center justify-center gap-2 text-xs text-muted">
-        <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-        {{ t('files.state.loading', { name: pointer.name }) }}
-      </div>
+      <USkeleton v-if="loadState === 'loading'" class="absolute inset-0 rounded-none" />
       <div
         v-else-if="loadState !== 'ready'"
         class="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center"

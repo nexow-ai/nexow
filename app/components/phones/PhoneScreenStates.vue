@@ -115,7 +115,7 @@ const providerBody = computed(() => {
   <div class="phone-screen absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-5 text-center" :data-phone-view="view.kind">
     <!-- loading -->
     <template v-if="view.kind === 'loading'">
-      <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-white/60" />
+      <USkeleton class="absolute inset-0 rounded-none bg-white/10" />
     </template>
 
     <!-- gone -->

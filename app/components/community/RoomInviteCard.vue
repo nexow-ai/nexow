@@ -40,7 +40,10 @@ async function onJoin(): Promise<void> {
   <UiModal :open="true" :title="t('community.chat.invites.landingTitle')" @update:open="(v: boolean) => { if (!v) emit('close') }">
     <template #body>
       <div class="flex flex-col items-center gap-3 text-center" data-testid="room-invite-card">
-        <UIcon v-if="!info" name="i-lucide-loader-circle" class="size-6 animate-spin text-primary" />
+        <template v-if="!info">
+          <USkeleton class="size-20 rounded-2xl" />
+          <UiLoadingSkeleton :rows="2" class="items-center" />
+        </template>
         <template v-else-if="info.status === 'ok' || info.status === 'member' || info.status === 'full'">
           <div class="relative size-20 overflow-hidden rounded-2xl bg-elevated ring-1 ring-default">
             <video v-if="info.coverKind === 'video' && info.coverUrl" :src="info.coverUrl" muted playsinline class="size-full object-cover" />
