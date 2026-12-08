@@ -26,6 +26,7 @@ import {
   sanitizeBlobConfig,
   sanitizeInteraction,
   stagePixelRatio,
+  turnByDrag,
   type BlobSetters,
   type KwamiBlobConfig
 } from '~/kwami/blobConfig'
@@ -311,6 +312,18 @@ describe('orientationFromRadians', () => {
   it('turns a spun-on mesh pose back into whole, wrapped degrees', () => {
     expect(orientationFromRadians({ x: Math.PI, y: -Math.PI / 2, z: 4 * Math.PI + 0.01 }))
       .toEqual({ x: 180, y: 270, z: 1 })
+  })
+})
+
+describe('turnByDrag', () => {
+  it('turns like the library mouse drag, scaled by sensitivity', () => {
+    const r = { x: 0, y: 0, z: 0 }
+    turnByDrag(r, 10, 0, 2)
+    expect(r.y).toBeCloseTo(0.2)
+    expect(r.z).toBeCloseTo(0.1)
+    turnByDrag(r, 0, 10, 1)
+    expect(r.x).toBeCloseTo(0.1)
+    expect(r.z).toBeCloseTo(0.05)
   })
 })
 

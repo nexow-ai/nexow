@@ -590,3 +590,17 @@ export function orientationFromRadians(rotation: Vec3): Vec3 {
   const deg = (r: number) => ((Math.round((r * 180) / Math.PI) % 360) + 360) % 360
   return { x: deg(rotation.x), y: deg(rotation.y), z: deg(rotation.z) }
 }
+
+/** Past this much pointer travel a press is a drag, and its trailing click must not poke. */
+export const DRAG_CLICK_SLOP_PX = 4
+
+/** The library's own drag factor (BlobXyz.enableClickInteraction), times the user's sensitivity. */
+const DRAG_RADIANS_PER_PX = 0.01
+
+/** Turn an object by one pointer-move of a drag, the way the library's mouse drag does. */
+export function turnByDrag(rotation: Vec3, dx: number, dy: number, sensitivity: number): void {
+  const k = DRAG_RADIANS_PER_PX * sensitivity
+  rotation.y += dx * k
+  rotation.x += dy * k
+  rotation.z += (Math.abs(dx) > Math.abs(dy) ? dx : -dy) * k * 0.5
+}
