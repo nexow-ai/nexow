@@ -51,7 +51,11 @@ export interface ServiceRestSpec {
   secretRequired?: boolean
   /** Extra read-only check on a POST body (e.g. refuse GraphQL mutations). */
   checkBody?: (path: string, body: Record<string, unknown>) => void
-  headers: (apiKey: string, secret: string) => Record<string, string>
+  /** `region` is the resolved region key ('' for user-URL services). */
+  headers: (apiKey: string, secret: string, region: string) => Record<string, string>
+  /** Keyless multi-host APIs (DefiLlama): a first path segment listed here
+   *  selects that host and is stripped, e.g. '/coins/prices/…' → coins host. */
+  pathHosts?: Record<string, string>
   /** User base URL services: the host must end with one of these (the
    *  vendor's own cloud domains), so the proxy only ever reaches that vendor. */
   hostSuffixes?: string[]
@@ -588,6 +592,51 @@ export const SERVICE_REST: Record<string, ServiceRestSpec> = {
       scope: 'https://graph.microsoft.com/.default'
     }
   },
+  // Meta Graph API, read-only (every write is a POST/DELETE).
+  facebook: {
+    label: 'Facebook',
+    regions: { graph: 'https://graph.facebook.com' },
+    getPrefixes: ['/'],
+    keyRequired: true,
+    headers: (k) => bearer(k)
+  },
+  instagram: {
+    label: 'Instagram',
+    // Instagram API with Instagram Login (professional accounts).
+    regions: { graph: 'https://graph.instagram.com' },
+    getPrefixes: ['/'],
+    keyRequired: true,
+    headers: (k) => bearer(k)
+  },
+  // Home Assistant REST API on the user's public URL (Nabu Casa or own
+  // domain). Reads only: calling a service or firing an event is a POST.
+  home_assistant: {
+    label: 'Home Assistant',
+    getPrefixes: ['/api/'],
+    keyRequired: true,
+    headers: (k) => bearer(k)
+  },
+  // Crypto market data.
+  coingecko: {
+    label: 'CoinGecko',
+    regions: { demo: 'https://api.coingecko.com', pro: 'https://pro-api.coingecko.com' },
+    getPrefixes: ['/api/v3/'],
+    keyRequired: false,
+    headers: (k, _s, region): Record<string, string> =>
+      k ? (region === 'pro' ? { 'x-cg-pro-api-key': k } : { 'x-cg-demo-api-key': k }) : {}
+  },
+  defillama: {
+    label: 'DefiLlama',
+    regions: { api: 'https://api.llama.fi' },
+    pathHosts: {
+      coins: 'https://coins.llama.fi',
+      stablecoins: 'https://stablecoins.llama.fi',
+      yields: 'https://yields.llama.fi'
+    },
+    getPrefixes: ['/'],
+    keyRequired: false,
+    headers: () => ({})
+  },
   amplitude: {
     label: 'Amplitude',
     regions: { us: 'https://amplitude.com', eu: 'https://analytics.eu.amplitude.com' },
@@ -647,10 +696,12 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
   if (spec.secretRequired && !secret) throw new ServiceRestError(`Missing ${spec.label} secret key`)
 
   let base: string
+  let regionKey = ''
   if (spec.regions) {
     const region = (body?.region ?? '').trim() || Object.keys(spec.regions)[0]!
     if (!Object.hasOwn(spec.regions, region)) throw new ServiceRestError(`Unknown ${spec.label} region '${region}'`)
     base = spec.regions[region]!
+    regionKey = region
   } else {
     base = normalizeInstanceUrl(body?.baseUrl, spec.label)
     const host = new URL(base).hostname.toLowerCase()
@@ -718,10 +769,15 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
       awsSign: { region, service: spec.aws.service, accessKeyId: apiKey, secretAccessKey: secret, signed }
     }
   }
+  let target = `${base}${path}`
+  const segment = path.split('/')[1] ?? ''
+  if (spec.pathHosts && Object.hasOwn(spec.pathHosts, segment)) {
+    target = `${spec.pathHosts[segment]}${path.slice(segment.length + 1) || '/'}`
+  }
   return {
-    url: `${base}${path}${query ? `?${query}` : ''}`,
+    url: `${target}${query ? `?${query}` : ''}`,
     method: isPost ? 'POST' : 'GET',
-    headers: { 'User-Agent': 'Nexow/1.0', Accept: 'application/json', ...spec.headers(apiKey, secret) },
+    headers: { 'User-Agent': 'Nexow/1.0', Accept: 'application/json', ...spec.headers(apiKey, secret, regionKey) },
     body: parsedBody,
     userHost: !spec.regions,
     ...(spec.clientCredentials

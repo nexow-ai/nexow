@@ -113,6 +113,8 @@ import { WAREHOUSE_PROVIDERS } from '../warehouses'
 import { PAYMENTS_PROVIDERS } from '../payments'
 import { COMMERCE_PROVIDERS } from '../commerce'
 import { WORK_TRAVEL_PROVIDERS } from '../workTravel'
+import { SOCIAL_HOME_CRYPTO_PROVIDERS } from '../socialHomeCrypto'
+import { uniswap } from '../uniswap'
 import { dataGov } from '../data-gov'
 import { browserUse } from '../browser-use'
 import { steel } from '../steel'
@@ -247,6 +249,8 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   ...PAYMENTS_PROVIDERS,
   ...COMMERCE_PROVIDERS,
   ...WORK_TRAVEL_PROVIDERS,
+  ...SOCIAL_HOME_CRYPTO_PROVIDERS,
+  uniswap,
   data_gov: dataGov,
   public_apis: publicApis,
   browser_use: browserUse,
@@ -379,6 +383,8 @@ export const PROVIDER_LIST: MarketProvider[] = [
   ...Object.values(PAYMENTS_PROVIDERS),
   ...Object.values(COMMERCE_PROVIDERS),
   ...Object.values(WORK_TRAVEL_PROVIDERS),
+  ...Object.values(SOCIAL_HOME_CRYPTO_PROVIDERS),
+  uniswap,
   dataGov,
   publicApis,
   browserUse,

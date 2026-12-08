@@ -311,8 +311,10 @@ describe('connectionCatalog', () => {
         'bluesky',
         'devto',
         'discord',
+        'facebook',
         'gmail',
         'hackernews',
+        'instagram',
         'lemmy',
         'mastodon',
         'reddit',
@@ -348,7 +350,7 @@ describe('connectionCatalog', () => {
       // primary types (+ extras: Reddit is community-first but also a social
       // network; Bluesky/Mastodon/StockTwits are network-first but also
       // communities).
-      expect(byType('social_network')).toEqual(['bluesky', 'lemmy', 'mastodon', 'reddit', 'twitter'])
+      expect(byType('social_network')).toEqual(['bluesky', 'facebook', 'instagram', 'lemmy', 'mastodon', 'reddit', 'twitter'])
       expect(byType('video_platform')).toEqual(['youtube'])
       expect(byType('music_platform')).toEqual(['spotify'])
       expect(byType('fitness_platform')).toEqual(['strava'])

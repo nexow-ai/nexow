@@ -98,7 +98,10 @@ describe('which venues reach the widget builder', () => {
     for (const id of keyless) {
       const card = info.find((p) => p.id === id)
       expect(card, `${id} is a keyless open-data venue but the builder never sees it`).toBeTruthy()
-      expect(card!.capabilities?.http, `${id} must be flagged as a public-HTTP source`).toBe(true)
+      // A keyless venue with its own venueGet (CoinGecko, DefiLlama: services
+      // proxy) advertises `rest` instead of the generic public-HTTP door.
+      if (PROVIDERS[id]!.restGet) expect(card!.capabilities?.rest, `${id} must advertise venueGet`).toBe(true)
+      else expect(card!.capabilities?.http, `${id} must be flagged as a public-HTTP source`).toBe(true)
       // No credential to wait for, so it is usable immediately.
       expect(card!.connected, `${id} needs no key and should read as usable`).toBe(true)
       // ...but "usable" is only the public half. With no stored row the card must

@@ -3468,12 +3468,14 @@
       "instrument_types": [
         "spot"
       ],
-      "notes": "Decentralized exchange protocol for token swaps and AMM liquidity across Ethereum and supported EVM networks.",
-      "status": "coming_soon",
+      "notes": "Uniswap v3 liquidity positions of any public address — pair, fee tier, range, in-range status, token amounts and USD value on Ethereum, Arbitrum, OP Mainnet, Polygon and Base (watch-only, keyless).",
+      "status": "available",
       "logo": "uniswap/uniswap-icon.png",
       "bannerLogo": "uniswap/uniswap-banner.png",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "social_home_crypto/SOCIAL_HOME_CRYPTO.md"
+      ],
       "links": {
         "officialDocs": {
           "url": "https://docs.uniswap.org/",
@@ -3487,11 +3489,42 @@
       "auth": {
         "fields": [
           {
-            "key": "walletAddress",
+            "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x...",
-            "optional": true
+            "placeholder": "0x… — public address, tracked watch-only"
+          },
+          {
+            "key": "chain",
+            "label": "Network",
+            "type": "select",
+            "value": "all",
+            "options": [
+              {
+                "label": "All networks",
+                "value": "all"
+              },
+              {
+                "label": "Ethereum",
+                "value": "ethereum"
+              },
+              {
+                "label": "Arbitrum One",
+                "value": "arbitrum"
+              },
+              {
+                "label": "OP Mainnet",
+                "value": "optimism"
+              },
+              {
+                "label": "Polygon",
+                "value": "polygon"
+              },
+              {
+                "label": "Base",
+                "value": "base"
+              }
+            ]
           }
         ]
       },
@@ -10862,6 +10895,290 @@
             "placeholder": "Client secret value"
           }
         ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "social",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "facebook",
+      "name": "Facebook",
+      "venue_type": "social_network",
+      "notes": "Your Facebook Pages — posts with reactions, comments and shares, follower counts and Page insights (read-only Graph API).",
+      "docs": [
+        "social_home_crypto/SOCIAL_HOME_CRYPTO.md"
+      ],
+      "keywords": [
+        "facebook",
+        "meta",
+        "page",
+        "posts",
+        "social",
+        "insights",
+        "followers"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://developers.facebook.com/tools/explorer/",
+          "label": "Graph API Explorer (generate a Page token)"
+        },
+        "officialDocs": {
+          "url": "https://developers.facebook.com/docs/graph-api/",
+          "label": "Meta Graph API"
+        },
+        "website": {
+          "url": "https://www.facebook.com/",
+          "label": "Facebook"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Access token",
+            "type": "password",
+            "placeholder": "Page token or user token (pages_read_engagement)"
+          },
+          {
+            "key": "pageId",
+            "label": "Default Page ID",
+            "type": "text",
+            "placeholder": "Page id for the feed (optional)",
+            "optional": true
+          }
+        ]
+      }
+    },
+    {
+      "kind": "social",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "instagram",
+      "name": "Instagram",
+      "venue_type": "social_network",
+      "notes": "Your Instagram professional account — posts, likes, comments, followers and insights (read-only).",
+      "docs": [
+        "social_home_crypto/SOCIAL_HOME_CRYPTO.md"
+      ],
+      "keywords": [
+        "instagram",
+        "meta",
+        "posts",
+        "reels",
+        "social",
+        "insights",
+        "followers",
+        "creator"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/",
+          "label": "Instagram API with Instagram Login (access token)"
+        },
+        "officialDocs": {
+          "url": "https://developers.facebook.com/docs/instagram-platform/",
+          "label": "Instagram Platform"
+        },
+        "website": {
+          "url": "https://www.instagram.com/",
+          "label": "Instagram"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Access token",
+            "type": "password",
+            "placeholder": "Long-lived Instagram user access token"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "home_assistant",
+      "name": "Home Assistant",
+      "venue_type": "data_service",
+      "notes": "Sensor states, history and logbook of your Home Assistant (read-only, over its public URL) — energy, climate and presence dashboards.",
+      "docs": [
+        "social_home_crypto/SOCIAL_HOME_CRYPTO.md"
+      ],
+      "keywords": [
+        "home assistant",
+        "smart home",
+        "sensors",
+        "energy",
+        "iot",
+        "automation",
+        "temperature"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://www.home-assistant.io/docs/authentication/#your-account-profile",
+          "label": "Create a long-lived access token"
+        },
+        "officialDocs": {
+          "url": "https://developers.home-assistant.io/docs/api/rest/",
+          "label": "Home Assistant REST API"
+        },
+        "website": {
+          "url": "https://www.home-assistant.io/",
+          "label": "Home Assistant"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Public URL",
+            "type": "text",
+            "placeholder": "https://xxxx.ui.nabu.casa"
+          },
+          {
+            "key": "apiKey",
+            "label": "Long-lived access token",
+            "type": "password",
+            "placeholder": "Profile → Security → Long-lived access tokens"
+          }
+        ]
+      }
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "coingecko",
+      "name": "CoinGecko",
+      "venue_type": "data_service",
+      "notes": "Crypto prices, market caps, volumes, OHLC history, trending coins and global market stats — keyless or with your Demo/Pro key.",
+      "docs": [
+        "social_home_crypto/SOCIAL_HOME_CRYPTO.md"
+      ],
+      "keywords": [
+        "coingecko",
+        "crypto",
+        "prices",
+        "market cap",
+        "bitcoin",
+        "ethereum",
+        "altcoins",
+        "trending"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://www.coingecko.com/en/developers/dashboard",
+          "label": "CoinGecko API key (Demo is free)"
+        },
+        "officialDocs": {
+          "url": "https://docs.coingecko.com/",
+          "label": "CoinGecko API"
+        },
+        "website": {
+          "url": "https://www.coingecko.com/",
+          "label": "CoinGecko"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "region",
+            "label": "Plan",
+            "type": "select",
+            "value": "demo",
+            "options": [
+              {
+                "label": "Public / Demo",
+                "value": "demo"
+              },
+              {
+                "label": "Pro",
+                "value": "pro"
+              }
+            ]
+          },
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Optional for Public; Demo or Pro key",
+            "optional": true
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "defillama",
+      "name": "DefiLlama",
+      "venue_type": "data_service",
+      "notes": "DeFi TVL by protocol and chain, DEX volumes, fees, stablecoin supply, yields and token prices — keyless.",
+      "docs": [
+        "social_home_crypto/SOCIAL_HOME_CRYPTO.md"
+      ],
+      "keywords": [
+        "defillama",
+        "defi",
+        "tvl",
+        "dex volume",
+        "fees",
+        "stablecoins",
+        "yields",
+        "crypto"
+      ],
+      "links": {
+        "officialDocs": {
+          "url": "https://api-docs.defillama.com/",
+          "label": "DefiLlama API"
+        },
+        "website": {
+          "url": "https://defillama.com/",
+          "label": "DefiLlama"
+        }
+      },
+      "auth": {
+        "fields": []
       },
       "trading": false
     }
