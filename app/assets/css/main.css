@@ -729,8 +729,12 @@ html.dark .shiki span,
   padding-inline: 0.75rem;
 }
 
-/* Tab rows sit on the rule like header screen tabs sit on the accent. */
+/* Tab rows sit on the rule like header screen tabs sit on the accent. They are a
+   panel's navigation, so they stand a little taller than the chrome's own bar: a
+   tab is never under 32px high to aim at, whatever the density. */
 .chrome-panel-subheader:has(.chrome-tab-sub-shell) {
+  --nexow-tab-row-size: max(var(--nexow-chrome-bar-size), 2rem);
+  height: var(--nexow-tab-row-size);
   align-items: flex-end;
   overflow: visible;
 }
@@ -921,7 +925,7 @@ html.dark .shiki span,
   position: relative;
   display: flex;
   overflow: visible;
-  height: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
+  height: calc(var(--nexow-tab-row-size, var(--nexow-chrome-bar-size)) - var(--nexow-chrome-inset));
   margin-bottom: calc(-1 * var(--nexow-chrome-inset));
   min-width: 0;
   border-radius: var(--nexow-chrome-tab-radius) var(--nexow-chrome-tab-radius) 0 0;
