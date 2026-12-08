@@ -10,7 +10,7 @@ export const COMMUNITY_ICON = 'i-lucide-users'
 // over the panel, 'dao' → the DAO over the panel, 'inbox' → Notifications,
 // 'contacts' → Messages, 'marketplace' → Explore.
 export type CommunityOpenTarget = 'home' | 'explore' | 'chat' | 'messages' | 'notifications'
-  | 'discover' | 'you' | 'dao' | 'following' | 'people' | 'search' | 'contacts' | 'inbox'
+  | 'discover' | 'you' | 'dao' | 'following' | 'friends' | 'people' | 'search' | 'contacts' | 'inbox' | 'marketplace'
 /** @deprecated Use ProfileSection from useAccount — Profile moved out of Community. */
 export type YouSection = ProfileSection
 
