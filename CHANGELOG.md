@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.97.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.97.1-dev.2...v0.97.1-dev.3) (2026-12-08)
+
+
+### Performance Improvements
+
+* **connections:** serve connector logos as files, not inlined in the entry ([b612ef5](https://github.com/nexow-ai/nexow/commit/b612ef534f4092726d76b0f1a97fa6dc526f88f8))
+
 ## [0.97.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.97.1-dev.1...v0.97.1-dev.2) (2026-12-08)
 
 
