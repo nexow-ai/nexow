@@ -6,7 +6,9 @@
       "audio": "音频",
       "pdf": "PDF",
       "word": "Word",
-      "excel": "电子表格"
+      "excel": "电子表格",
+      "text": "文本",
+      "slides": "幻灯片"
     },
     "toolbar": {
       "edit": "编辑",
@@ -31,7 +33,7 @@
     "saveError": "无法保存 {name}",
     "discardConfirm": "放弃对 {name} 的更改？",
     "error": {
-      "unsupported": "小组件无法容纳此文件。它支持图片、视频、MP3、PDF、Word 和 Excel 文件。",
+      "unsupported": "小组件无法容纳此文件。它支持图片、视频、音频、PDF、Word、Excel、PowerPoint 和文本文件。",
       "tooLarge": "{name} 超过了 {limit} 的限制。",
       "signedOut": "登录后才能向小组件添加文件。",
       "bucketMissing": "文件存储暂不可用。请在下次更新后重试。",
@@ -46,7 +48,7 @@
       "open": "打开"
     },
     "drop": {
-      "unsupported": "将图片、视频、MP3、PDF、Word 或 Excel 文件拖放到仪表盘上",
+      "unsupported": "将图片、视频、音频、PDF、Word、Excel、PowerPoint 或文本文件拖放到仪表盘上",
       "signIn": "登录后才能向仪表盘添加文件",
       "error": "无法添加一个或多个文件"
     },
@@ -288,6 +290,25 @@
       "ready": "{name} 已就绪",
       "readyBody": "你的小组件准备了一个文件，可保存到此设备。",
       "save": "保存"
+    },
+    "audio": {
+      "loadFailed": "此浏览器无法播放该音频。请下载后收听。",
+      "cannotTrim": "此浏览器无法剪辑该音频。",
+      "convertFailed": "无法生成剪辑后的音频。",
+      "converting": "正在处理音频… {percent}%"
+    },
+    "text": {
+      "loadFailed": "无法以文本形式读取此文件。",
+      "invalidJson": "这不是有效的 JSON——请在保存前修正。"
+    },
+    "slides": {
+      "loadFailed": "无法打开此演示文稿。",
+      "empty": "此演示文稿没有幻灯片。",
+      "slide": "幻灯片 {n}"
+    },
+    "doc": {
+      "loadFailed": "无法读取此 Word 文档。",
+      "textOnly": "Word 97–2003 文档——文本预览。另存为 .docx 即可在此编辑。"
     }
   }
 }

@@ -115,9 +115,7 @@ onBeforeUnmount(() => observer?.disconnect())
         :paused="!visible"
         stats="off"
       />
-      <div v-else class="flex h-full items-center justify-center">
-        <ThemesActiveLoader :size="22" :label="t('screens.share.viewer.loadingWidget')" />
-      </div>
+      <WidgetsBootPoster v-else :label="t('screens.share.viewer.loadingWidget')" />
 
       <!-- Headerless tiles still say whether their data is fixed or refreshing. -->
       <span

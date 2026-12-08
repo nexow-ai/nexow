@@ -39,6 +39,8 @@ export function serviceRestBody(
     baseUrl: (meta?.baseUrl || '').trim() || undefined,
     region: (meta?.region || '').trim() || undefined,
     tenant: (meta?.tenantId || '').trim() || undefined,
+    refreshToken: (meta?.refreshToken || '').trim() || undefined,
+    issuer: (meta?.issuer || '').trim() || undefined,
     path,
     params
   }

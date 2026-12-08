@@ -6,6 +6,7 @@
 // same thing. The attempt covers only what comes before a row: a deploy on its way, or a
 // refusal that never reached one.
 import { heldJobName } from '~/widgets/apps/manifest'
+import { backendRunIssueLine, backendRunIssues } from '~/widgets/apps/runIssues'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useWidgetApp } from '~/composables/widgets/useWidgetApp'
 import { useWidgetDeployAttempts } from '~/composables/widgets/useWidgetDeployAttempts'
@@ -80,6 +81,13 @@ function checkLabel(url: string): string {
   return 'error' in c ? t('widget.chat.outcome.unreachable') : `${c.status} · ${c.ms} ms`
 }
 
+// What the live backend throws when it runs. The build only loads a backend, so this is the
+// first place a route that fails on every call shows up (see ~/widgets/apps/runIssues).
+const runIssues = computed(() => (backendState.value === 'live' ? backendRunIssues(app.runs.value, own.value?.deployed_at) : []))
+function fixRuns(): void {
+  emit('send', t('widget.chat.outcome.fixRunsPrompt', { errors: runIssues.value.map(backendRunIssueLine).join('\n') }))
+}
+
 function fixDeploy(): void {
   emit('send', t('widget.chat.outcome.fixPrompt', { error: backendError.value ?? '' }))
 }
@@ -116,6 +124,12 @@ async function copy(url: string): Promise<void> {
           </button>
         </li>
       </ul>
+      <div v-if="runIssues.length" class="wc-outcome-hold" data-testid="backend-run-issues">
+        <p v-for="issue in runIssues" :key="issue.kind + ':' + issue.name" class="wc-result wc-result--error">
+          {{ t(`widget.chat.outcome.runFails.${issue.kind}`, { name: issue.name, failed: issue.failed, total: issue.total }) }} {{ issue.error }}
+        </p>
+        <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-wand-sparkles" class="mt-1" @click="fixRuns">{{ t('widget.chat.outcome.fix') }}</UButton>
+      </div>
       <p v-if="needsUsername" class="wc-result wc-result--muted">{{ t('widget.chat.outcome.needsUsername') }}</p>
       <p v-if="missingSecrets.length" class="wc-result wc-result--muted">{{ t('widget.chat.outcome.missingSecrets', { names: missingSecrets.join(', ') }) }}</p>
       <div v-if="heldJobs.length || heldRoutes.length || (backendState === 'live' && app.needsTradeConsent.value)" class="wc-outcome-hold">

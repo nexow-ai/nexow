@@ -254,7 +254,7 @@ function filesRequest(method, params){
     parent.postMessage({ __nexow:true, type:'files:request', reqId, method, params }, '*');
   });
 }
-var FILE_ACCEPT = { image: 'image/*', video: 'video/*', audio: '.mp3,audio/mpeg', pdf: '.pdf,application/pdf', word: '.docx', excel: '.xlsx,.xls,.csv' };
+var FILE_ACCEPT = { image: 'image/*', video: 'video/*', audio: '.mp3,.wav,.m4a,.aac,.ogg,.flac,audio/mpeg', pdf: '.pdf,application/pdf', word: '.docx', excel: '.xlsx,.xls,.csv', text: '.md,.txt,.json', slides: '.pptx' };
 var fileObjectUrls = new Map();
 var fileChangeCbs = new Set();
 var fileDropCbs = new Set();
@@ -323,6 +323,7 @@ const files = {
     return filesRequest('download', { name: String(name || 'download'), blob: blob });
   },
   remove: (path) => filesRequest('remove', { path: String(path || '') }),
+  content: (path) => filesRequest('content', { path: String(path || '') }),
   open: (path, opts) => filesRequest('open', { path: String(path || ''), edit: !!(opts && opts.edit) }),
   onChange: (cb) => { fileChangeCbs.add(cb); return () => fileChangeCbs.delete(cb); },
   onDrop: (cb) => {

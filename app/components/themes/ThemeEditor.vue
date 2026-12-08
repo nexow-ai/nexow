@@ -8,22 +8,23 @@
 // theme under edit live in ThemesPanel's footer, not here.
 import {
   useAppearance, defaultAppearance, defaultAccentPalette, PALETTES, GRADIENT_ACCENTS, GRADIENT_ACCENT_DEFS,
-  gradientAccentCss, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
+  gradientAccentCss, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS, SKELETON_MOTIONS,
   CANVAS_PATTERNS, CANVAS_PATTERN_SCALES, CANVAS_VIGNETTES, AURORA_MOTIONS, LETTER_SPACINGS,
   ELEVATIONS, GLASS_LEVELS, PANEL_GLASS, WIDGET_SURFACES, WIDGET_HOVERS,
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, GRADIENT_ANGLES, DEFAULT_GRADIENT_ANGLE,
   SPLASH_LOADER_COLOR_DEFAULTS, resolveSplashLoaderColors, accentGradientDef,
-  HEADER_POSITIONS, HEADER_DIRECTIONS, RAIL_SIDES,
-  type HeaderPositionKey, type HeaderDirectionKey, type RailSideKey,
-  type CanvasPatternKey, type SplashLoaderKey, type LogoMode, type AuroraMotionKey,
+  HEADER_POSITIONS, HEADER_DIRECTIONS, RAIL_SIDES, HEADER_TABS,
+  type HeaderPositionKey, type HeaderDirectionKey, type RailSideKey, type HeaderTabsKey,
+  type CanvasPatternKey, type SplashLoaderKey, type SkeletonMotionKey, type LogoMode, type AuroraMotionKey,
   type LetterSpacingKey, type ElevationKey, type GlassLevelKey, type PanelGlassKey,
   type WidgetSurfaceKey, type WidgetHoverKey, type CanvasVignetteKey,
   type SplashLoaderThemeColors, type ResettableSection, type ThemeDef, type AppearancePrefs
 } from '~/composables/settings/useAppearance'
 import { THEME_COLOR_DOMAINS, domainFieldKeys, type ColorDomainKey } from '~/themes/domains'
 import {
-  CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, LOGO_TIER, FEATURE_TIER
+  CANVAS_PATTERN_TIER, SPLASH_LOADER_TIER, FEATURE_TIER
 } from '~/themes/tiers'
+import { notify } from '~/utils/notify'
 import { rollAppearance } from '~/themes/generator'
 import { widgetTheme, type WidgetTheme } from '~/widgets/theme'
 import type { AppearanceTier } from '~/billing/entitlements'
@@ -49,6 +50,9 @@ const widgetRadiusItems = (Object.keys(WIDGET_RADII) as (keyof typeof WIDGET_RAD
 const densityItems = computed(() => (Object.keys(DENSITIES) as (keyof typeof DENSITIES)[]).map(value => ({
   value, label: t(`themes.editor.density.${value}`)
 })))
+const skeletonMotionItems = computed(() => (Object.keys(SKELETON_MOTIONS) as SkeletonMotionKey[]).map(value => ({
+  value, label: t(`themes.editor.skeletonMotion.${value}`)
+})))
 // Off is translated; the widths show their raw pixel value (like the radius rows).
 const minWidgetWidthItems = computed(() => (Object.entries(MIN_WIDGET_WIDTHS) as [keyof typeof MIN_WIDGET_WIDTHS, number][])
   .map(([value, px]) => ({ value, label: px === 0 ? t('themes.editor.minWidth.off') : String(px) })))
@@ -58,7 +62,8 @@ const logoItems = computed(() => (Object.keys(LOGOS) as LogoMode[]).map(value =>
 const LAYOUT_ICONS: Record<string, string> = {
   top: 'i-lucide-panel-top', bottom: 'i-lucide-panel-bottom',
   ltr: 'i-lucide-arrow-right', rtl: 'i-lucide-arrow-left',
-  left: 'i-lucide-panel-left', right: 'i-lucide-panel-right'
+  left: 'i-lucide-panel-left', right: 'i-lucide-panel-right',
+  screens: 'i-lucide-app-window', workspaces: 'i-lucide-layers'
 }
 const layoutOptions = (keys: string[]) => keys.map(value => ({
   value, label: t(`themes.editor.layout.${value}`), icon: LAYOUT_ICONS[value]
@@ -72,7 +77,8 @@ const layoutRows = computed(() => {
     { key: 'headerMobile', value: p.headerPosition.mobile, items: positions, set: (v: string) => { p.headerPosition.mobile = v as HeaderPositionKey } },
     { key: 'directionDesktop', value: p.headerDirection.desktop, items: directions, set: (v: string) => { p.headerDirection.desktop = v as HeaderDirectionKey } },
     { key: 'directionMobile', value: p.headerDirection.mobile, items: directions, set: (v: string) => { p.headerDirection.mobile = v as HeaderDirectionKey } },
-    { key: 'rail', value: p.railSide, items: layoutOptions(Object.keys(RAIL_SIDES)), set: (v: string) => { p.railSide = v as RailSideKey } }
+    { key: 'rail', value: p.railSide, items: layoutOptions(Object.keys(RAIL_SIDES)), set: (v: string) => { p.railSide = v as RailSideKey } },
+    { key: 'headerTabs', value: p.headerTabs, items: layoutOptions(Object.keys(HEADER_TABS)), set: (v: string) => { p.headerTabs = v as HeaderTabsKey } }
   ]
 })
 const canvasScaleItems = computed(() => (Object.keys(CANVAS_PATTERN_SCALES) as (keyof typeof CANVAS_PATTERN_SCALES)[])
@@ -111,7 +117,6 @@ const splashLoaderItems = computed(() => tieredItems(
   SPLASH_LOADER_TIER,
   k => t(`themes.editor.splashLoader.${k}`)
 ))
-const logoLocked = computed(() => !has(FEATURE_TIER.logo))
 const auroraLocked = computed(() => !has(FEATURE_TIER.canvasAurora))
 const splashAvatarLocked = computed(() => !has(FEATURE_TIER.splashAvatar))
 
@@ -180,8 +185,38 @@ function pickSplashLoader(value: SplashLoaderKey, locked: boolean) {
   touched()
 }
 function pickLogo(value: LogoMode) {
-  if (!has(LOGO_TIER[value])) return promptUpgrade()
   prefs.value.logo = value
+  touched()
+}
+
+// ---- Your logo (Elite): an image or SVG stored in the user's public avatars folder;
+// its URL rides the theme. Gated twice like every control: TierGate's shield and here.
+const BRAND_LOGO_MAX_BYTES = 1024 * 1024
+const brandLogoInput = ref<HTMLInputElement | null>(null)
+const brandLogoUploading = ref(false)
+async function onBrandLogoPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!has(FEATURE_TIER.brandLogo)) return promptUpgrade()
+  if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) {
+    return notify({ level: 'warn', title: t('themes.editor.brandLogo.unsupported'), force: true })
+  }
+  if (file.size > BRAND_LOGO_MAX_BYTES) {
+    return notify({ level: 'warn', title: t('themes.editor.brandLogo.tooLarge'), force: true })
+  }
+  brandLogoUploading.value = true
+  try {
+    const { url, error } = await auth.storeImage(file, 'avatars', 'brand-logo')
+    if (url) setGated('brandLogo', url, 'brandLogo')
+    else notify({ level: 'error', title: t('themes.editor.brandLogo.failed'), description: error, force: true })
+  } finally {
+    brandLogoUploading.value = false
+  }
+}
+function removeBrandLogo() {
+  prefs.value.brandLogo = null
   touched()
 }
 function toggleAurora(value: boolean) {
@@ -337,7 +372,7 @@ function customized(section: ResettableSection): boolean {
     case 'radius': return p.radius !== d.radius
     case 'minWidgetWidth': return p.minWidgetWidth !== d.minWidgetWidth
     case 'density': return p.density !== d.density
-    case 'logo': return p.logo !== d.logo
+    case 'logo': return p.logo !== d.logo || p.brandLogo !== d.brandLogo
     case 'letterSpacing': return p.letterSpacing !== d.letterSpacing
     case 'elevation': return p.elevation !== d.elevation
     case 'glass': return p.glass !== d.glass
@@ -353,6 +388,7 @@ function customized(section: ResettableSection): boolean {
         || p.canvasAurora !== d.canvasAurora
         || p.auroraMotion !== d.auroraMotion
         || p.canvasVignette !== d.canvasVignette
+    case 'skeletonMotion': return p.skeletonMotion !== d.skeletonMotion
     case 'splashLoader':
       return p.splashLoader !== d.splashLoader
         || JSON.stringify(p.splashLoaderColors) !== JSON.stringify(d.splashLoaderColors)
@@ -362,6 +398,7 @@ function customized(section: ResettableSection): boolean {
       return JSON.stringify(p.headerPosition) !== JSON.stringify(d.headerPosition)
         || JSON.stringify(p.headerDirection) !== JSON.stringify(d.headerDirection)
         || p.railSide !== d.railSide
+        || p.headerTabs !== d.headerTabs
     case 'accent':
       return JSON.stringify(p.themes[k].accent) !== JSON.stringify(d.themes[k].accent)
     case 'neutral': return p.themes[k].neutral !== d.themes[k].neutral || p.themes[k].neutralCustom !== d.themes[k].neutralCustom
@@ -679,20 +716,55 @@ function customized(section: ResettableSection): boolean {
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.elevationHint') }}</p>
       </ThemesEditorSection>
 
-      <!-- Logo (header brand: full wordmark / square icon / your avatar / hidden).
-           `Account` puts your profile picture in the corner as an account switcher. -->
+      <!-- Logo: the header brand (full wordmark / square icon / hidden), and on Elite
+           your own logo in place of Nexow's across the whole app. -->
       <ThemesEditorSection :title="t('themes.editor.logoTitle')" icon="i-lucide-badge" :customized="customized('logo')" @reset="resetSection('logo')">
-        <template #actions>
-          <ThemesPremiumBadge v-if="logoLocked" />
-        </template>
         <UiSegmentedControl
           :model-value="prefs.logo"
           :items="logoItems"
           @update:model-value="pickLogo($event as LogoMode)"
         />
-        <p class="px-1 pt-1.5 text-xs text-dimmed">
-          {{ logoLocked ? t('themes.editor.logoLockedHint') : t('themes.editor.logoHint') }}
-        </p>
+        <ThemesTierGate feature="brandLogo" class="mx-1 mt-3">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2.5">
+              <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-elevated">
+                <img v-if="prefs.brandLogo" :src="prefs.brandLogo" alt="" class="size-6 object-contain">
+                <UiNexowMarkIcon v-else size="sm" />
+              </span>
+              <div class="min-w-0">
+                <p class="text-xs leading-snug text-muted">{{ t('themes.editor.brandLogo.title') }}</p>
+                <p class="pt-0.5 text-xs leading-snug text-dimmed">{{ t('themes.editor.brandLogo.hint') }}</p>
+              </div>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <UButton
+                v-if="prefs.brandLogo"
+                icon="i-lucide-x"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                :aria-label="t('themes.editor.brandLogo.remove')"
+                @click="removeBrandLogo"
+              />
+              <UButton
+                icon="i-lucide-upload"
+                color="neutral"
+                variant="soft"
+                size="xs"
+                :label="prefs.brandLogo ? t('themes.editor.brandLogo.replace') : t('themes.editor.brandLogo.upload')"
+                :loading="brandLogoUploading"
+                @click="brandLogoInput?.click()"
+              />
+            </div>
+          </div>
+          <input
+            ref="brandLogoInput"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+            class="hidden"
+            @change="onBrandLogoPicked"
+          >
+        </ThemesTierGate>
       </ThemesEditorSection>
 
       <!-- Fonts (Sans = UI text everywhere, Mono = code / numbers / kbd). -->
@@ -996,6 +1068,21 @@ function customized(section: ResettableSection): boolean {
             />
           </div>
         </ThemesTierGate>
+      </ThemesEditorSection>
+
+      <!-- In-app loading placeholders (panels, widgets, lists): pulsing or still.
+           The two bars are real `nexow-skeleton`s, so they obey the pick live. -->
+      <ThemesEditorSection :title="t('themes.editor.skeletonMotionTitle')" icon="i-lucide-rows-3" :customized="customized('skeletonMotion')" @reset="resetSection('skeletonMotion')">
+        <UiSegmentedControl
+          :model-value="prefs.skeletonMotion"
+          :items="skeletonMotionItems"
+          @update:model-value="prefs.skeletonMotion = $event as SkeletonMotionKey; touched()"
+        />
+        <div class="flex flex-col gap-2 px-1 pt-3" aria-hidden="true">
+          <div class="nexow-skeleton h-3 w-full animate-pulse rounded-full bg-elevated" />
+          <div class="nexow-skeleton h-3 w-2/3 animate-pulse rounded-full bg-elevated" />
+        </div>
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.skeletonMotionHint') }}</p>
       </ThemesEditorSection>
     </div>
 

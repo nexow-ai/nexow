@@ -29,6 +29,7 @@
 // A windowed app on Windows: release builds get no console window next to Nexow.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod auth;
 mod shell;
 mod webengine;
 mod widget_host;

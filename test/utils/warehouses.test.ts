@@ -289,6 +289,6 @@ describe('catalog wiring', () => {
       'dbUser',
       'secretArn'
     ])
-    expect(getVenue('looker')!.status).toBe('coming_soon')
+    expect(getVenue('looker')!.status).toBe('available')
   })
 })

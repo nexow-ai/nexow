@@ -103,15 +103,15 @@ describe('useAppearance premium gating', () => {
     await mountSuspended(Harness)
     api.prefs.value.canvasPattern = 'crosshatch'
     api.prefs.value.canvasAurora = true
-    api.prefs.value.logo = 'account'
+    api.prefs.value.brandLogo = 'https://cdn.example.com/logo.png'
     await nextTick()
 
     expect(api.effectivePrefs.value.canvasPattern).toBe('dots')
     expect(api.effectivePrefs.value.canvasAurora).toBe(false)
-    expect(api.effectivePrefs.value.logo).toBe('short')
+    expect(api.effectivePrefs.value.brandLogo).toBeNull()
     // The saved prefs are untouched — this is a render-time downgrade only.
     expect(api.prefs.value.canvasPattern).toBe('crosshatch')
-    expect(api.prefs.value.logo).toBe('account')
+    expect(api.prefs.value.brandLogo).toBe('https://cdn.example.com/logo.png')
   })
 
   it('reveals the same fields the moment the plan entitles them', async () => {

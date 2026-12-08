@@ -6,7 +6,9 @@
       "audio": "Audio",
       "pdf": "PDF",
       "word": "Word",
-      "excel": "Hoja de cálculo"
+      "excel": "Hoja de cálculo",
+      "text": "Texto",
+      "slides": "Diapositivas"
     },
     "toolbar": {
       "edit": "Editar",
@@ -31,7 +33,7 @@
     "saveError": "No se ha podido guardar {name}",
     "discardConfirm": "¿Descartar los cambios en {name}?",
     "error": {
-      "unsupported": "Un widget no puede contener este archivo. Admite imágenes, vídeo, MP3, PDF, Word y Excel.",
+      "unsupported": "Un widget no puede contener este archivo. Admite imágenes, vídeo, audio, PDF, Word, Excel, PowerPoint y texto.",
       "tooLarge": "{name} supera el límite de {limit}.",
       "signedOut": "Inicia sesión para añadir archivos a un widget.",
       "bucketMissing": "El almacenamiento de archivos aún no está disponible. Inténtalo tras la próxima actualización.",
@@ -46,7 +48,7 @@
       "open": "Abrir"
     },
     "drop": {
-      "unsupported": "Suelta en el panel una imagen, un vídeo, un MP3, un PDF, un Word o un Excel",
+      "unsupported": "Suelta en el panel una imagen, un vídeo, un audio, un PDF, un Word, un Excel, un PowerPoint o un texto",
       "signIn": "Inicia sesión para añadir archivos al panel",
       "error": "No se pudieron añadir uno o más archivos"
     },
@@ -288,6 +290,25 @@
       "ready": "{name} está listo",
       "readyBody": "Tu widget ha preparado un archivo para guardar en este dispositivo.",
       "save": "Guardar"
+    },
+    "audio": {
+      "loadFailed": "Este audio no se puede reproducir en este navegador. Descárgalo para escucharlo.",
+      "cannotTrim": "Este audio no se puede recortar en este navegador.",
+      "convertFailed": "No se pudo crear el audio recortado.",
+      "converting": "Procesando el audio… {percent}%"
+    },
+    "text": {
+      "loadFailed": "No se pudo leer este archivo como texto.",
+      "invalidJson": "Esto no es JSON válido: corrígelo antes de guardar."
+    },
+    "slides": {
+      "loadFailed": "No se pudo abrir esta presentación.",
+      "empty": "Esta presentación no tiene diapositivas.",
+      "slide": "Diapositiva {n}"
+    },
+    "doc": {
+      "loadFailed": "No se pudo leer este documento de Word.",
+      "textOnly": "Documento de Word 97–2003: vista previa del texto. Guárdalo como .docx para editarlo aquí."
     }
   }
 }

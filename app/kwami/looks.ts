@@ -84,8 +84,19 @@ const BLACK_HOLE_FIELDS: readonly LookField[] = [
   n('motion', 'twinkleSpeed', 'setTwinkleSpeed', 2.5, 0, 6, 0.1),
   b('audio', 'audioEnabled', 'setAudioEnabled', true),
   n('audio', 'audioReactivity', 'setAudioReactivity', 1, 0, 3, 0.05),
-  n('size', 'scale', 'setScale', 1, 0.3, 2, 0.05)
+  n('size', 'scale', 'setScale', 1, 0.3, 2, 0.05),
+  // The pose a drag leaves it at, in whole degrees like the blob's orientation. Set by
+  // turning it on the stage, never a slider: no setter (applyLookDiff skips it; see
+  // blackHolePose), and the settings and the randomizer leave the section out.
+  n('pose', 'orientX', '', 0, 0, 359, 1),
+  n('pose', 'orientY', '', 0, 0, 359, 1),
+  n('pose', 'orientZ', '', 0, 0, 359, 1)
 ]
+
+/** The black hole's saved pose, for applyBlobOrientation on its group. */
+export function blackHolePose(look: Look): { x: number, y: number, z: number } {
+  return { x: Number(look.orientX) || 0, y: Number(look.orientY) || 0, z: Number(look.orientZ) || 0 }
+}
 
 // ── eye ──
 export const EYE_PALETTES = ['light-brown', 'hazel', 'blue-grey', 'green-blue'] as const
@@ -339,7 +350,7 @@ export function eyeLookFromPreset(p: EyePresetLike, base: Look): Look {
 export function randomLook(renderer: LookRendererId, base: Look, rand: () => number = Math.random): Look {
   const next: Look = { ...base }
   for (const f of LOOK_FIELDS[renderer]) {
-    if (f.section === 'size' || f.kind === 'text' || f.key === 'quality' || f.section === 'audio' || f.section === 'follow') continue
+    if (f.section === 'size' || f.section === 'pose' || f.kind === 'text' || f.key === 'quality' || f.section === 'audio' || f.section === 'follow') continue
     if (f.kind === 'number') {
       const lo = f.min ?? 0
       const hi = f.max ?? 1

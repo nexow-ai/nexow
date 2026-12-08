@@ -6,7 +6,9 @@
       "audio": "Audio",
       "pdf": "PDF",
       "word": "Word",
-      "excel": "Tabelle"
+      "excel": "Tabelle",
+      "text": "Text",
+      "slides": "Folien"
     },
     "toolbar": {
       "edit": "Bearbeiten",
@@ -31,7 +33,7 @@
     "saveError": "{name} konnte nicht gespeichert werden",
     "discardConfirm": "Deine Änderungen an {name} verwerfen?",
     "error": {
-      "unsupported": "Ein Widget kann diese Datei nicht enthalten. Es unterstützt Bilder, Videos sowie MP3-, PDF-, Word- und Excel-Dateien.",
+      "unsupported": "Ein Widget kann diese Datei nicht enthalten. Es unterstützt Bilder, Videos sowie Audio-, PDF-, Word-, Excel-, PowerPoint- und Textdateien.",
       "tooLarge": "{name} überschreitet das Limit von {limit}.",
       "signedOut": "Melde dich an, um Dateien zu einem Widget hinzuzufügen.",
       "bucketMissing": "Der Dateispeicher ist noch nicht verfügbar. Versuche es nach dem nächsten Update erneut.",
@@ -46,7 +48,7 @@
       "open": "Öffnen"
     },
     "drop": {
-      "unsupported": "Lege ein Bild, Video oder eine MP3-, PDF-, Word- oder Excel-Datei auf dem Dashboard ab",
+      "unsupported": "Lege ein Bild, Video oder eine Audio-, PDF-, Word-, Excel-, PowerPoint- oder Textdatei auf dem Dashboard ab",
       "signIn": "Melde dich an, um Dateien zum Dashboard hinzuzufügen",
       "error": "Eine oder mehrere Dateien konnten nicht hinzugefügt werden"
     },
@@ -288,6 +290,25 @@
       "ready": "{name} ist bereit",
       "readyBody": "Dein Widget hat eine Datei zum Speichern auf diesem Gerät vorbereitet.",
       "save": "Speichern"
+    },
+    "audio": {
+      "loadFailed": "Diese Audiodatei kann in diesem Browser nicht abgespielt werden. Lade sie herunter, um sie anzuhören.",
+      "cannotTrim": "Diese Audiodatei kann in diesem Browser nicht gekürzt werden.",
+      "convertFailed": "Die gekürzte Audiodatei konnte nicht erstellt werden.",
+      "converting": "Audio wird verarbeitet … {percent} %"
+    },
+    "text": {
+      "loadFailed": "Diese Datei konnte nicht als Text gelesen werden.",
+      "invalidJson": "Das ist kein gültiges JSON – korrigiere es vor dem Speichern."
+    },
+    "slides": {
+      "loadFailed": "Diese Präsentation konnte nicht geöffnet werden.",
+      "empty": "Diese Präsentation hat keine Folien.",
+      "slide": "Folie {n}"
+    },
+    "doc": {
+      "loadFailed": "Dieses Word-Dokument konnte nicht gelesen werden.",
+      "textOnly": "Word-97–2003-Dokument – Textvorschau. Speichere es als .docx, um es hier zu bearbeiten."
     }
   }
 }

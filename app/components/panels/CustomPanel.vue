@@ -100,11 +100,15 @@ const confirmRemove = ref(false)
           stats="bg"
           class="h-full"
         />
+        <!-- Same cover the runtime raises next, so the handoff does not blink. -->
+        <div v-else-if="open && !loaded" class="relative h-full">
+          <WidgetsBootPoster :poster="posterFor(panel.widgetId) ?? null" :label="t('widget.toPanel.loading')" />
+        </div>
         <div
           v-else-if="open"
           class="flex h-full items-center justify-center px-6 text-center text-sm text-muted"
         >
-          {{ loaded ? t('widget.toPanel.missing') : t('widget.toPanel.loading') }}
+          {{ t('widget.toPanel.missing') }}
         </div>
       </div>
     </div>

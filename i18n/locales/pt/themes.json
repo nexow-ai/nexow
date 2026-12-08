@@ -82,8 +82,7 @@
       "logo": {
         "full": "Completo",
         "short": "Ícone",
-        "none": "Nenhum",
-        "account": "Conta"
+        "none": "Nenhum"
       },
       "splashLoaderTitle": "Carregador",
       "splashLoaderHint": "Exibido enquanto o app carrega na primeira visita. Estilo e cores entram em vigor no próximo recarregamento.",
@@ -204,8 +203,16 @@
         "hint": "Como seu perfil público e suas publicações no feed da comunidade aparecem quando este tema é o tema do seu perfil.",
         "heading": "Títulos"
       },
-      "logoHint": "Conta mostra sua foto de perfil no canto — clique nela para trocar de conta.",
-      "logoLockedHint": "Sua foto de perfil como botão do canto, com troca de conta em um clique, é um recurso Lite.",
+      "brandLogo": {
+        "title": "Seu logo",
+        "hint": "Substitui o logo da Nexow em todo o app: cabeçalho, ícones, tela de carregamento e aba do navegador.",
+        "upload": "Enviar",
+        "replace": "Trocar",
+        "remove": "Remover logo",
+        "unsupported": "Use uma imagem PNG, JPG, WebP, GIF ou SVG.",
+        "tooLarge": "O logo deve ter no máximo 1 MB.",
+        "failed": "Não foi possível enviar o logo"
+      },
       "tier": {
         "free": "Free",
         "supporter": "Lite",

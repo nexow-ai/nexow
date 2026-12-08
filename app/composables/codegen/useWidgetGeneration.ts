@@ -22,6 +22,7 @@ import type { ActivityPhase } from '~/codegen/activity'
 import type { WidgetChatMessage, WidgetChatAction } from '~/widgets/db'
 import type { WidgetTurnEvent } from '~/codegen/turnEvents'
 import { clearAutoRepair } from '~/widgets/autoRepair'
+import { abortWidgetGeneration } from '~/codegen/generationRegistry'
 
 export type { WidgetChatMessage, WidgetChatAction }
 
@@ -108,34 +109,9 @@ export interface WidgetGeneration {
   activeTurnId: Ref<string | null>
 }
 
-// In-flight generation controllers, keyed by widget id, so a run can be cancelled
-// (Stop button) or aborted when the widget is removed. Kept here — alongside the
-// rest of the per-widget generation lifecycle — rather than in useWidgetAI so the
-// removal path (clearWidgetGeneration) can reach it without an AI instance.
-const _controllers = new Map<string, AbortController>()
-
-/** Start an abortable run: cancels any prior in-flight run for this widget and
- *  returns the fresh controller (pass its signal to the transport). */
-export function beginWidgetAbort(widgetId: string): AbortController {
-  _controllers.get(widgetId)?.abort()
-  const controller = new AbortController()
-  _controllers.set(widgetId, controller)
-  return controller
-}
-
-/** Clear the stored controller once a run settles (no-op if a newer run replaced it). */
-export function endWidgetAbort(widgetId: string, controller: AbortController): void {
-  if (_controllers.get(widgetId) === controller) _controllers.delete(widgetId)
-}
-
-/** Cancel an in-flight run for a widget (Stop button / removal). */
-export function abortWidgetGeneration(widgetId: string): void {
-  const controller = _controllers.get(widgetId)
-  if (controller) {
-    controller.abort()
-    _controllers.delete(widgetId)
-  }
-}
+// The in-flight registry lives in ~/codegen/generationRegistry (no imports), so the PWA
+// update plugin can ask it without pulling this composable into the first-visit bundle.
+export { abortWidgetGeneration, beginWidgetAbort, endWidgetAbort, isWidgetGenerationIdle, onWidgetGenerationsIdle } from '~/codegen/generationRegistry'
 
 export function useWidgetGeneration(widgetId: string): WidgetGeneration {
   return {

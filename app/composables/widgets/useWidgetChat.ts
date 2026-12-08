@@ -22,7 +22,10 @@ import { messageUsage } from '~/widgets/chatTranscript'
 import type { ChatMode } from '~/widgets/chatCommands'
 import { addUsage, zeroUsage } from '~/codegen/usage'
 import { useApiKey } from '~/composables/codegen/useApiKey'
-import { getVersionLogs, setWidgetChat } from '~/widgets/db'
+import { getVersionLogs, getWidgetRecord, setWidgetChat } from '~/widgets/db'
+import { isAppVersion } from '~/widgets/apps/tree'
+import { backendRunIssueLine, backendRunIssues } from '~/widgets/apps/runIssues'
+import type { AppStatusResponse } from '~/widgets/apps/api'
 import { loadLocalBuildResume } from '~/widgets/buildResume'
 import { autoRepairPrompt, themeRepairPrompt } from '~/widgets/autoRepair'
 import { flushWidgetOutbox } from '~/sync/outbox'
@@ -288,6 +291,21 @@ export function useWidgetChat(widgetId: () => string) {
       if (m.builtVersion) {
         if (m.issues?.length) out.push(...m.issues)
         break
+      }
+    }
+    // The backend's own runtime failures since it was deployed. The build only ever loads a
+    // backend, so a route that throws on every call reached nobody (see ~/widgets/apps/runIssues).
+    if (isCloudMode()) {
+      try {
+        const record = await getWidgetRecord(widgetId())
+        const active = record?.versions.find((v) => v.id === record.activeVersionId) ?? null
+        const lineageId = record?.lineage?.id
+        if (lineageId && isAppVersion(active)) {
+          const { own } = await $fetch<AppStatusResponse>('/api/widgets/apps/status', { query: { lineageId } })
+          if (own) out.push(...backendRunIssues(own.runs, own.deployed_at).map(backendRunIssueLine))
+        }
+      } catch {
+        // Diagnostics are a bonus; never block a build on reading them.
       }
     }
     // Runtime errors the sandbox reported while running the CURRENT version. Readable here

@@ -184,7 +184,7 @@ function screenName(screenId: string): string {
         <div
           v-for="i in ghostCount"
           :key="i"
-          class="ghost overflow-hidden rounded-2xl bg-elevated/50 ring-1 ring-default"
+          class="ghost nexow-skeleton overflow-hidden rounded-2xl bg-elevated/50 ring-1 ring-default"
           :style="{ '--i': i - 1 }"
           aria-hidden="true"
         >

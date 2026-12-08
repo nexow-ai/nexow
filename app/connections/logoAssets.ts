@@ -11,10 +11,12 @@
 
 /** Bundled by Vite: the glob hands back hashed URLs keyed by file path. We map
  *  relative path (and basename as a fallback) -> url so the JSON can reference a
- *  logo by filename or nested path; a missing logo resolves to null. */
+ *  logo by filename or nested path; a missing logo resolves to null.
+ *  `no-inline`: this module sits in the entry, and Vite would otherwise inline every
+ *  logo under 4 KB (most of them) as a data URL into the first-visit JS. */
 const logoUrls = import.meta.glob('../assets/connections/logos/**/*.{png,svg,jpg,jpeg,webp}', {
   eager: true,
-  query: '?url',
+  query: '?url&no-inline',
   import: 'default'
 }) as Record<string, string>
 

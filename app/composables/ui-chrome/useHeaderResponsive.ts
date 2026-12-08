@@ -106,7 +106,13 @@ const NOMINAL_ICON_TAB_W = 32
 let singleton: HeaderResponsiveApi | null = null
 
 function build(): HeaderResponsiveApi {
-  const { dashboards, activeId } = useDashboards()
+  const { dashboards, activeId, workspaces, activeWorkspaceId } = useDashboards()
+  // The strip fitted here is whichever list the header carries: the screens, or the
+  // workspaces when the theme swaps them in (useChromeLayout). Only ids and the count
+  // are read, so either list fits the same way.
+  const { workspacesInHeader } = useChromeLayout()
+  const headerItems = computed(() => (workspacesInHeader.value ? workspaces.value : dashboards.value))
+  const headerActiveId = computed(() => (workspacesInHeader.value ? activeWorkspaceId.value : activeId.value))
   const { effectivePrefs } = useAppearance()
   const { visiblePanels } = usePanels()
   // 'auto' (the default) leaves the fit below in charge; the other two override it.
@@ -135,7 +141,7 @@ function build(): HeaderResponsiveApi {
   // popover / drag / rename.
   const appliedStage = ref(0)
   const appliedTabLayout = ref<TabLayout>({
-    visibleIds: dashboards.value.map(d => d.id),
+    visibleIds: headerItems.value.map(d => d.id),
     overflowIds: [],
     showOverflow: false,
     iconOnly: false
@@ -171,9 +177,9 @@ function build(): HeaderResponsiveApi {
   // to this the degradation ladder has run out — and only THEN is it worth taking
   // width off the chrome (see the stage order in the file header).
   const minTabRegionW = computed(() => {
-    const count = dashboards.value.length
+    const count = headerItems.value.length
     if (!count) return metrics.addBtnW
-    const active = activeId.value
+    const active = headerActiveId.value
     const activeW = (active ? tabCompactWidths.value.get(active) : undefined)
       ?? fallbackIconTabW.value
     const chip = count > 1 ? metrics.overflowChipW + metrics.tabGapW : 0
@@ -234,7 +240,7 @@ function build(): HeaderResponsiveApi {
       else break
     }
     // Guarantee the active tab is visible: evict from the tail until it fits.
-    const active = activeId.value
+    const active = headerActiveId.value
     if (active && !visible.includes(active)) {
       while (visible.length && used + w(active) + gap > budget) {
         const last = visible.pop() as string
@@ -256,7 +262,7 @@ function build(): HeaderResponsiveApi {
   }
 
   const rawTabLayout = computed<TabLayout>(() => {
-    const order = dashboards.value.map(d => d.id)
+    const order = headerItems.value.map(d => d.id)
     // No real width yet → show everything (also the SSR / test-DOM case). An
     // explicit icons-only pref still applies here: a strip persisted as icons
     // must not flash its titles for the frame before the header measures.
@@ -461,7 +467,7 @@ function build(): HeaderResponsiveApi {
     // can swap the brand element without any pref edit, and that changes widths.
     watch(effectivePrefs, () => scheduleMeasure(), { deep: true })
     watch(() => visiblePanels.value.length, () => scheduleMeasure())
-    watch(() => dashboards.value.length, () => scheduleMeasure())
+    watch(() => headerItems.value.length, () => scheduleMeasure())
     // Flipping the label mode changes every tab's rendered width.
     watch(labelMode, () => scheduleMeasure())
   })
@@ -470,8 +476,6 @@ function build(): HeaderResponsiveApi {
     measured,
     compact: computed(() => appliedStage.value >= 1),
     sidebarCollapsed: computed(() => appliedStage.value >= 2),
-    // Reads the GATED prefs: 'account' is a paid brand mode, so an unentitled
-    // account falls back to the built-in mark before the stage logic runs.
     brandMode: computed<LogoMode>(() =>
       appliedStage.value >= 1 && effectivePrefs.value.logo === 'full' ? 'short' : effectivePrefs.value.logo
     ),
@@ -489,14 +493,15 @@ function build(): HeaderResponsiveApi {
 // singleton's first (unmeasured) frame, so hydration matches.
 function serverStub(): HeaderResponsiveApi {
   const { effectivePrefs } = useAppearance()
-  const { dashboards } = useDashboards()
+  const { dashboards, workspaces } = useDashboards()
+  const { workspacesInHeader } = useChromeLayout()
   return {
     measured: ref(false),
     compact: computed(() => false),
     sidebarCollapsed: computed(() => false),
     brandMode: computed<LogoMode>(() => effectivePrefs.value.logo),
     tabLayout: computed(() => ({
-      visibleIds: dashboards.value.map(d => d.id),
+      visibleIds: (workspacesInHeader.value ? workspaces.value : dashboards.value).map(d => d.id),
       overflowIds: [],
       showOverflow: false,
       iconOnly: false

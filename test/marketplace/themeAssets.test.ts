@@ -94,3 +94,13 @@ describe('themeSwatch', () => {
     expect(swatch[2]).toBe('#0a0a0a')
   })
 })
+
+describe('brand logo', () => {
+  it('never leaves with a published theme, nor arrives with an installed one', () => {
+    const prefs = look()
+    prefs.brandLogo = 'https://cdn.example.com/acme.svg'
+    expect(themeAssetPayload({ name: 'Acme', prefs })!.prefs!.brandLogo).toBeNull()
+    // A payload crafted with one (it is untrusted input) installs without it.
+    expect(themeInstallPlan({ kind: 'theme', title: 'Acme', swatch: [], prefs })!.prefs.brandLogo).toBeNull()
+  })
+})

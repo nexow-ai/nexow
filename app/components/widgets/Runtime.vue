@@ -159,7 +159,8 @@ const theme = computed<WidgetTheme>(() => {
     // sandbox's font-src refuses, so this applies when the font is installed locally and
     // falls back to the system stack otherwise. Inline @font-face from gstatic if it matters.
     font: font && p.fonts.sans !== 'default' ? `'${font.label}', ui-sans-serif, system-ui, sans-serif` : undefined,
-    radius: RADII[p.radius]
+    radius: RADII[p.radius],
+    skeleton: p.skeletonMotion
   }
 })
 

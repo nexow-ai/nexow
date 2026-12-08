@@ -193,6 +193,7 @@ function applyThemeVars(t){
   if (acc && luminance(acc) > 0.18) s.setProperty('--nexow-accent-fg', '#0a0a0a'); else s.removeProperty('--nexow-accent-fg');
   if (t && typeof t.font === 'string' && t.font) s.setProperty('--nexow-font', t.font); else s.removeProperty('--nexow-font');
   if (t && typeof t.radius === 'string' && t.radius) s.setProperty('--nexow-radius', t.radius); else s.removeProperty('--nexow-radius');
+  if (t && t.skeleton === 'static') document.documentElement.dataset.nexowSkeleton = 'static'; else delete document.documentElement.dataset.nexowSkeleton;
 }
 // The host's own origin, seeded from the init message. Static for the iframe's
 // whole lifetime (does not change on a code regeneration), so it lives outside

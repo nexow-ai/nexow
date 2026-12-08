@@ -4,7 +4,7 @@
 
 // The ThemeDef type is imported type-only (erased at runtime), so this stays a
 // leaf module even though it knows how to read a theme.
-import type { ThemeDef } from '~/composables/settings/useAppearance'
+import type { SkeletonMotionKey, ThemeDef } from '~/composables/settings/useAppearance'
 import { resolveAccentHex } from '~/utils/appearance/accent'
 
 export interface WidgetTheme {
@@ -21,6 +21,8 @@ export interface WidgetTheme {
   font?: string
   /** Control corner radius (the app's --ui-radius). */
   radius?: string
+  /** Themes → Loader: `static` stills `.nx-skeleton` (default animated). */
+  skeleton?: SkeletonMotionKey
 }
 
 /** The app theme palette handed to a widget so it matches light/dark mode.

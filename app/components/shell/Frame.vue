@@ -102,7 +102,7 @@ function goBack() {
         <ShellNav />
         <template #fallback>
           <div class="flex flex-1 flex-col gap-1 max-xl:items-center" aria-hidden="true">
-            <div v-for="i in 6" :key="i" class="h-10 w-10 rounded-lg bg-elevated/40 xl:w-full" />
+            <div v-for="i in 6" :key="i" class="nexow-skeleton h-10 w-10 animate-pulse rounded-lg bg-elevated/40 xl:w-full" />
           </div>
         </template>
       </ClientOnly>

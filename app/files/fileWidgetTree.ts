@@ -33,7 +33,7 @@ export function fileWidgetTree(pointer: AssetPointer): FileWidgetTree {
  *  read (and edited — the toolbar, a formula bar), a picture or a clip less. The canvas's
  *  default box is sized for a chart and leaves a spreadsheet one row tall. */
 export function fileWidgetSize(kind: AssetPointer['kind']): { w: number; h: number } {
-  if (kind === 'pdf' || kind === 'word' || kind === 'excel') return { w: 520, h: 440 }
+  if (kind === 'pdf' || kind === 'word' || kind === 'excel' || kind === 'text' || kind === 'slides') return { w: 520, h: 440 }
   if (kind === 'audio') return { w: 380, h: 180 }
   return { w: 460, h: 320 }
 }

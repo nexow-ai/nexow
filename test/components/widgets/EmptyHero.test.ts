@@ -111,7 +111,7 @@ describe('EmptyHero — Insert website', () => {
     }
   })
 
-  it('offers Insert Spreadsheet and Insert Document (no chat prompt), and enables Phone and Insert PC', async () => {
+  it('offers Spreadsheet and Document (no chat prompt), and enables Phone and Insert PC', async () => {
     const widgetId = makeEmptyWidget()
     wrapper = await mountSuspended(EmptyHero, { props: { widgetId } })
 
@@ -123,8 +123,8 @@ describe('EmptyHero — Insert website', () => {
 
     // Both open their editor on a blank file instead of drafting a chat prompt.
     const labels = wrapper.findAll('button').map((b) => b.text().trim())
-    expect(labels).toContain('Insert Spreadsheet')
-    expect(labels).toContain('Insert Document')
+    expect(labels).toContain('Spreadsheet')
+    expect(labels).toContain('Document')
     expect(useWidgetDraft(() => widgetId).draft.value).toBe('')
 
     const phone = wrapper.findAll('button').find((b) => b.text().includes('Add a phone'))

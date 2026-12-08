@@ -53,8 +53,10 @@ export function themeSwatch(prefs: AppearancePrefs): string[] {
 export function themeAssetPayload(theme: Pick<UserTheme, 'name' | 'prefs'>): ThemeAssetArtifact | null {
   if (!theme?.prefs || typeof theme.prefs !== 'object') return null
   // canonicalLook drops the author's active colour MODE and preset: a shared theme
-  // defines a look, never whether the installer's app is in light or dark.
+  // defines a look, never whether the installer's app is in light or dark. Nor whose
+  // brand it wears: the author's own logo stays theirs.
   const prefs = canonicalLook(theme.prefs)
+  prefs.brandLogo = null
   return {
     kind: 'theme',
     title: theme.name,
@@ -89,10 +91,10 @@ export function themeInstallPlan(
   fallbackName = ''
 ): { name: string; prefs: AppearancePrefs } | null {
   if (!artifact.prefs) return null
-  return {
-    name: (artifact.title || fallbackName).trim() || 'Installed theme',
-    // Canonicalized again on the way in: the payload is untrusted input, and this is
-    // the same validation every locally-created theme goes through.
-    prefs: canonicalLook(artifact.prefs)
-  }
+  // Canonicalized again on the way in: the payload is untrusted input, and this is the
+  // same validation every locally-created theme goes through. A brand logo never
+  // installs — another account's logo must not take over this app's branding.
+  const prefs = canonicalLook(artifact.prefs)
+  prefs.brandLogo = null
+  return { name: (artifact.title || fallbackName).trim() || 'Installed theme', prefs }
 }

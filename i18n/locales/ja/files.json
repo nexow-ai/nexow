@@ -6,7 +6,9 @@
       "audio": "音声",
       "pdf": "PDF",
       "word": "Word",
-      "excel": "スプレッドシート"
+      "excel": "スプレッドシート",
+      "text": "テキスト",
+      "slides": "スライド"
     },
     "toolbar": {
       "edit": "編集",
@@ -31,7 +33,7 @@
     "saveError": "{name}を保存できませんでした",
     "discardConfirm": "{name}への変更を破棄しますか？",
     "error": {
-      "unsupported": "ウィジェットはこのファイルを保持できません。画像、動画、MP3、PDF、Word、Excelファイルに対応しています。",
+      "unsupported": "ウィジェットはこのファイルを保持できません。画像、動画、音声、PDF、Word、Excel、PowerPoint、テキストファイルに対応しています。",
       "tooLarge": "{name}は上限（{limit}）を超えています。",
       "signedOut": "ウィジェットにファイルを追加するにはサインインしてください。",
       "bucketMissing": "ファイルストレージはまだ利用できません。次回のアップデート後にもう一度お試しください。",
@@ -46,7 +48,7 @@
       "open": "開く"
     },
     "drop": {
-      "unsupported": "画像、動画、MP3、PDF、Word、Excelファイルをダッシュボードにドロップしてください",
+      "unsupported": "画像、動画、音声、PDF、Word、Excel、PowerPoint、テキストファイルをダッシュボードにドロップしてください",
       "signIn": "ダッシュボードにファイルを追加するにはサインインしてください",
       "error": "1つ以上のファイルを追加できませんでした"
     },
@@ -288,6 +290,25 @@
       "ready": "{name} の準備ができました",
       "readyBody": "ウィジェットがこのデバイスに保存するファイルを用意しました。",
       "save": "保存"
+    },
+    "audio": {
+      "loadFailed": "このブラウザではこの音声を再生できません。ダウンロードして聴いてください。",
+      "cannotTrim": "このブラウザではこの音声をトリミングできません。",
+      "convertFailed": "トリミングした音声を作成できませんでした。",
+      "converting": "音声を処理中… {percent}%"
+    },
+    "text": {
+      "loadFailed": "このファイルをテキストとして読み込めませんでした。",
+      "invalidJson": "有効なJSONではありません。保存する前に修正してください。"
+    },
+    "slides": {
+      "loadFailed": "このプレゼンテーションを開けませんでした。",
+      "empty": "このプレゼンテーションにはスライドがありません。",
+      "slide": "スライド {n}"
+    },
+    "doc": {
+      "loadFailed": "このWord文書を読み込めませんでした。",
+      "textOnly": "Word 97–2003 文書 — テキストのプレビューです。ここで編集するには .docx で保存してください。"
     }
   }
 }

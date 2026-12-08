@@ -82,8 +82,7 @@
       "logo": {
         "full": "Complet",
         "short": "Icône",
-        "none": "Aucun",
-        "account": "Compte"
+        "none": "Aucun"
       },
       "splashLoaderTitle": "Indicateur de chargement",
       "splashLoaderHint": "Affiché pendant le chargement de l'app à la première visite. Le style et les couleurs prennent effet au prochain rechargement.",
@@ -204,8 +203,16 @@
         "hint": "L'apparence de votre profil public et de vos publications dans le fil de la communauté quand ce thème est votre thème de profil.",
         "heading": "Titres"
       },
-      "logoHint": "Compte affiche votre photo de profil dans le coin — cliquez dessus pour changer de compte.",
-      "logoLockedHint": "Votre photo de profil comme bouton du coin, avec changement de compte en un clic, est une fonctionnalité de Lite.",
+      "brandLogo": {
+        "title": "Votre logo",
+        "hint": "Remplace le logo Nexow dans toute l’app : en-tête, icônes, écran de chargement et onglet du navigateur.",
+        "upload": "Importer",
+        "replace": "Remplacer",
+        "remove": "Retirer le logo",
+        "unsupported": "Utilisez une image PNG, JPG, WebP, GIF ou SVG.",
+        "tooLarge": "Le logo doit faire 1 Mo au maximum.",
+        "failed": "Impossible d’importer le logo"
+      },
       "tier": {
         "free": "Gratuit",
         "supporter": "Lite",

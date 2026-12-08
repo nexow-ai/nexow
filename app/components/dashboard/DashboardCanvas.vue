@@ -435,7 +435,7 @@ const menuItems = createCanvasMenuItems({
   toggleTray, showReportBugModal, exportingScreen, importingScreen, exportScreen, importScreen,
   isCollabGuest, collabSession, collabInviteOpen, shareHost, confirmClearOpen, confirmRemoveOpen,
   dashboards, activeWorkspace, addWidget, showHiddenWidgets, focusWidget, setGroupActiveTab, toggleLock, zoomCanvas, resetCanvasZoom, toggleAllowXScroll,
-  toggleAllowYScroll, onInsertBoardKind, openHiggsfield, zoomToFit, boardTools
+  toggleAllowYScroll, onInsertBoardKind, startFromPalette, openHiggsfield, zoomToFit, boardTools
 })
 
 // Right-click context menu for empty canvas areas (widgets handle their own).

@@ -2,6 +2,61 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.97.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.97.1-dev.2...v0.97.1-dev.3) (2026-12-08)
+
+
+### Performance Improvements
+
+* **connections:** serve connector logos as files, not inlined in the entry ([b612ef5](https://github.com/nexow-ai/nexow/commit/b612ef534f4092726d76b0f1a97fa6dc526f88f8))
+
+## [0.97.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.97.1-dev.1...v0.97.1-dev.2) (2026-12-08)
+
+
+### Features
+
+* **connections:** add logos for the 34 venues that showed a monogram ([66ea5eb](https://github.com/nexow-ai/nexow/commit/66ea5eba03c1cbdbf1585e20869bb9775b7bf88e))
+* **connections:** badge only newly added venues as BETA via a catalog flag ([c436eac](https://github.com/nexow-ai/nexow/commit/c436eac8bd0bca2dbf8c505b97dd13a51540931e))
+* **connections:** read Fidelity through Plaid and embed TradingView widgets ([5174b21](https://github.com/nexow-ai/nexow/commit/5174b21437d7ccad8b132490f0ed85b5b841bf30))
+* **connections:** read Looker, Revolut Business, Bloomberg DL and Morningstar ([af89784](https://github.com/nexow-ai/nexow/commit/af89784ab47701fe38a66bd9de875b784748dac3)), closes [PKCS#8](https://github.com/PKCS/issues/8) [PKCS#1](https://github.com/PKCS/issues/1)
+* **connections:** serve Reuters, AP, AFP, CNN, NHK and 5 more via Google News RSS ([0e56139](https://github.com/nexow-ai/nexow/commit/0e5613977f80e5cf1950b7a02ac58131b18f3e5e))
+* **connections:** track Keplr (Cosmos) and Argent (Starknet) wallets by address ([b7c4172](https://github.com/nexow-ai/nexow/commit/b7c4172f444c17ddd0d1453dca67965019bd77b1))
+
+## [0.97.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.97.0...v0.97.1-dev.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **codegen:** builder prompts stop claiming unverified or undeployed backends ([57baaa2](https://github.com/nexow-ai/nexow/commit/57baaa246b9ee3d2bcfdcf0804b31e15c333cb3e))
+* **codegen:** hand a cut-off tool call back once instead of failing the turn ([5efc9b2](https://github.com/nexow-ai/nexow/commit/5efc9b2da65b21ccff4aae332f9ad96656e77bcd))
+* **codegen:** state the backend's flat row shape next to the frontend's ([e1ec379](https://github.com/nexow-ai/nexow/commit/e1ec3799ec05e7522266b555f23964af7d3b4731))
+* **codegen:** take the planned team's contract as the widget design ([098fc95](https://github.com/nexow-ai/nexow/commit/098fc95127a38d67f32fb1caf54480e52f8e6b41))
+* **desktop:** finish provider sign-in in the system browser ([e559e04](https://github.com/nexow-ai/nexow/commit/e559e04421e5ea64538b8d997f1759c1ca919a08))
+* **desktop:** refuse to package while Nexow runs from the dist folder ([40c24a8](https://github.com/nexow-ai/nexow/commit/40c24a8dbb46a70ba64d66bb7b4bd4529a1ce687))
+* **desktop:** render through OpenGL on Windows to stop startup flicker ([2dc9a57](https://github.com/nexow-ai/nexow/commit/2dc9a57734048329ebaf1b255b9d31dbb6b7166f))
+* **kwami:** keep a tap poking the blob in the embed ([0a96f11](https://github.com/nexow-ai/nexow/commit/0a96f11a5b695bf3e876092de776c4630021a944))
+* **kwami:** let the black hole be turned by dragging, and keep its pose ([5e84bab](https://github.com/nexow-ai/nexow/commit/5e84babc3d2a80d2a039339abc9dc52045be580e))
+* **kwami:** turn the embed's avatar with a finger ([6a58e7a](https://github.com/nexow-ai/nexow/commit/6a58e7ac2381e3d7bd7ccc29d191ba7f34605253))
+* **pwa:** hold a waiting update while a widget build streams in the tab ([97431f2](https://github.com/nexow-ai/nexow/commit/97431f238642aefb34afccb5f810713c5152af58))
+* **widgets:** say how to start a scheduled job held for approval ([ea44ba9](https://github.com/nexow-ai/nexow/commit/ea44ba93ba5e707a6f3c42cef42bb689fa65b796))
+
+
+### Features
+
+* **auth:** add a loopback relay route for desktop sign-in ([d2dc59f](https://github.com/nexow-ai/nexow/commit/d2dc59f9fe622d92b160192a7bfdec7f2155e016))
+* **files:** hold text, PowerPoint and more audio formats in widgets ([edec00a](https://github.com/nexow-ai/nexow/commit/edec00a292a0eab739cfcc41187c089376b61a69))
+* **header:** show the network in a header chip ([e4a2c31](https://github.com/nexow-ai/nexow/commit/e4a2c3167ed9d989bd51c473940420b1dc2cc132))
+* **kwami:** squish the blob harder on a click ([7f15717](https://github.com/nexow-ai/nexow/commit/7f157174a401497bf9b2e69b27629e81cbfffbce))
+* **themes:** add a static/animated setting for loading skeletons ([e57bc01](https://github.com/nexow-ai/nexow/commit/e57bc01627d8af76234e41fab5bcc5c5d25227f7))
+* **themes:** let Elite replace the Nexow logo with your own ([b2157f4](https://github.com/nexow-ai/nexow/commit/b2157f4f33a1c0cc440c760be51402b1b0e493c2))
+* **themes:** swap the workspaces into the header tabs ([dc32a31](https://github.com/nexow-ai/nexow/commit/dc32a313738380a2605bae90ef43ec0b3fbfd9f3))
+* **widgets:** honour the skeleton setting inside the widget sandbox ([703460b](https://github.com/nexow-ai/nexow/commit/703460b6aea6c75c4a17aaa693d91fad40d7ff76))
+* **widgets:** surface a backend's runtime failures to the builder and the owner ([7a97500](https://github.com/nexow-ai/nexow/commit/7a97500725f38fddbc9c6eba2e2afd0b2a72c8c6))
+
+
+### Reverts
+
+* show the network in a header chip ([91ae526](https://github.com/nexow-ai/nexow/commit/91ae526bd822183b60c850b1a6b78e61a89ae444))
+
 # [0.97.0](https://github.com/nexow-ai/nexow/compare/v0.96.0...v0.97.0) (2026-12-08)
 
 

@@ -122,6 +122,9 @@ export interface WidgetAppTargetInfo {
   target: 'canonical' | 'own'
   deploymentId: string | null
   live: boolean
+  /** The app's public routes live under this URL on the host's origin (append '/<route>'):
+   *  null with no deployment or no deployer username. Never location.origin, the sandbox's. */
+  publicUrl: string | null
 }
 
 /** One row of an app collection as ctx.db.query returns it. */
@@ -166,18 +169,18 @@ export interface RenderCtx {
     /** Reserved for the app's own Phone element (utils/dashboard/phoneWidget):
      *  shows the cloud Android phone `id` names. Generated code never calls it. */
     phone: (params: { id: string; title?: string }) => Promise<unknown>
-    /** Show one of the widget's own FILES (an uploaded image, video, MP3, PDF, Word or
+    /** Show one of the widget's own FILES (an uploaded image, video, audio, PDF, Word or
      *  Excel document — `assets/report.pdf`) in the host's viewer, over the whole widget.
      *  The viewer has an Edit button for the owner. See ctx.files for reading the bytes. */
     file: (path: string | { path: string; title?: string }) => Promise<unknown>
     clear: () => Promise<unknown>
   }
-  /** The widget's own FILES — images, video, MP3, PDF, Word and Excel documents the user
+  /** The widget's own FILES — images, video, audio, PDF, Word and Excel documents the user
    *  uploaded into it (they live under `assets/` in the widget's tree as pointers; the bytes
    *  are in storage). Paths are display paths: `assets/report.pdf`. */
   files: {
     /** Every file the widget holds. */
-    list: () => Promise<Array<{ path: string; name: string; kind: 'image' | 'video' | 'audio' | 'pdf' | 'word' | 'excel'; mime: string; size: number }>>
+    list: () => Promise<Array<{ path: string; name: string; kind: 'image' | 'video' | 'audio' | 'pdf' | 'word' | 'excel' | 'text' | 'slides'; mime: string; size: number }>>
     /** A URL to put in an <img>/<video>/<audio> src. */
     url: (path: string) => Promise<string>
     /** The bytes: an ArrayBuffer (default), `{ as: 'text' }` or `{ as: 'blob' }`. */
@@ -189,6 +192,15 @@ export interface RenderCtx {
      *  `assets/<name>.<ext>` — replacing one already there. */
     save: (path: string, data: Blob | ArrayBuffer | ArrayBufferView | string, opts?: { name?: string }) => Promise<{ path: string; name: string; kind: string; mime: string; size: number }>
     remove: (path: string) => Promise<boolean>
+    /** What the file holds, parsed by the host: `{ name, kind, mime, size }` plus `sheets`
+     *  (`[{ name, rows: [[cell, …], …] }]`) for Excel/CSV, `text` for Word/PDF/text/PowerPoint
+     *  files and `pages` for a PDF (slides for a deck). `truncated: true` when it was capped. */
+    content: (path: string) => Promise<{
+      name: string; kind: string; mime: string; size: number
+      text?: string; pages?: number
+      sheets?: Array<{ name: string; rows: Array<Array<string | number | boolean | null>> }>
+      truncated?: boolean
+    }>
     /** Open a file in the host's full-screen viewer (its owner can edit it there). */
     open: (path: string, opts?: { edit?: boolean }) => Promise<boolean>
     /** Called with the new list whenever the widget's files change. Returns an unsubscribe. */

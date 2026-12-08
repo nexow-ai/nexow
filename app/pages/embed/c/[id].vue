@@ -48,11 +48,7 @@ useHead(() => ({
           stats="off"
         />
       </div>
-      <template #fallback>
-        <div class="flex h-dvh items-center justify-center text-sm text-muted">
-          Loading widget...
-        </div>
-      </template>
+      <template #fallback><USkeleton class="h-dvh w-full rounded-none" /></template>
     </ClientOnly>
 
     <section v-else class="flex h-dvh items-center justify-center px-6 text-center">

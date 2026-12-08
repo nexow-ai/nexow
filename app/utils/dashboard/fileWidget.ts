@@ -40,20 +40,38 @@ export function readFileWidget(code: string | null | undefined): FileWidgetInput
   const { path } = parsed as { path?: unknown }
   if (typeof path !== 'string') return null
   const input: FileWidgetInput = { path }
-  return fileWidgetCode(input) === code ? input : null
+  return fileWidgetCode(input) === code || legacyFileWidgetCode(input) === code ? input : null
 }
 
-export function fileWidgetCode(input: FileWidgetInput): string {
-  const file = { path: input.path }
-  return `export async function render(ctx) {
-  const file = ${JSON.stringify(file)};
-  try {
+const SHOW_FILE = `  try {
     await ctx.embed.file(file.path);
   } catch (err) {
     const message = err && err.message ? err.message : String(err);
     ctx.mount.innerHTML = '<pre style="margin:0;padding:8px;white-space:pre-wrap;color:#f87171;font:12px ui-monospace,monospace"></pre>';
     ctx.mount.querySelector('pre').textContent = message;
   }
+`
+
+/** The File widget's code. Besides showing the file it is WIREABLE: it emits `file` with
+ *  what the file holds (ctx.files.content — rows, text) at load and after every save, so
+ *  a chart wired to a spreadsheet follows its cells. */
+export function fileWidgetCode(input: FileWidgetInput): string {
+  const file = { path: input.path }
+  return `export async function render(ctx) {
+  const file = ${JSON.stringify(file)};
+${SHOW_FILE}  // Wires: { name, kind, mime, size, sheets?: [{ name, rows }], text?, pages?, truncated? }
+  const share = () => ctx.files.content(file.path).then((content) => ctx.emit('file', content), () => {});
+  share();
+  ctx.files.onChange(share);
 }
+`
+}
+
+/** The code File widgets were written with before they emitted `file` — still a File
+ *  widget (it opens the file editor), just not wireable until it is re-added. */
+function legacyFileWidgetCode(input: FileWidgetInput): string {
+  return `export async function render(ctx) {
+  const file = ${JSON.stringify({ path: input.path })};
+${SHOW_FILE}}
 `
 }

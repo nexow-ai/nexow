@@ -268,12 +268,15 @@
     "paletteStarter": {
       "camera": "Caméra",
       "website": "Site web",
-      "app": "Application",
-      "spreadsheet": "Insérer un tableur",
+      "spreadsheet": "Tableur",
+      "sheetName": "Tableur",
+      "document": "Document",
+      "pdf": "PDF",
+      "audio": "Audio",
+      "docName": "Document",
       "prompt": {
         "camera": "Partager ma caméra",
         "website": "Insérer un site web",
-        "app": "Créer une application",
         "spreadsheet": "Insérer un tableur"
       }
     },
@@ -518,11 +521,11 @@
     "emptyHeroCreate": "Créer mon propre widget",
     "emptyHeroPhoto": "Ajouter une photo",
     "emptyHeroMedia": "Ajouter un média",
-    "emptyHeroMediaUnsupported": "Utilisez un fichier image, vidéo, PDF, Word, Excel ou MP3.",
+    "emptyHeroMediaUnsupported": "Utilisez un fichier image, vidéo, audio, PDF, Word, Excel, PowerPoint ou texte.",
     "emptyHeroMediaOpen": "Ouvrir",
     "emptyHeroMediaKind": {
       "video": "Vidéo",
-      "audio": "MP3",
+      "audio": "Audio",
       "pdf": "PDF",
       "word": "Word",
       "excel": "Excel"
@@ -894,9 +897,14 @@
         "unreachable": "injoignable",
         "needsUsername": "Définissez un nom d'utilisateur dans votre Compte pour obtenir une URL publique.",
         "missingSecrets": "Ajoutez {names} dans l'onglet Backend pour qu'il fonctionne.",
-        "heldJobs": "En attente de votre accord : tâche planifiée {names}. Elle utilise l'IA et dépensera vos crédits sans que personne ne regarde.",
+        "heldJobs": "En attente de votre accord : tâche planifiée {names}. Elle utilise l'IA et dépensera vos crédits sans que personne ne regarde. Elle ne s'exécutera pas tant que vous n'aurez pas appuyé sur Approuver ; le reste du widget fonctionne déjà.",
         "heldRoutes": "En attente de votre accord : {names} lit via vos comptes connectés ; il est donc réservé au propriétaire jusqu'à ce que vous l'ouvriez.",
         "heldEndpoints": "En attente de votre accord : {names} lit via vos comptes connectés ; il est donc réservé au propriétaire jusqu'à ce que vous l'ouvriez.",
+        "fixRunsPrompt": "Le backend échoue à l'exécution. Corrige-le, s'il te plaît :\n{errors}",
+        "runFails": {
+          "route": "La route {name} échoue à l'appel ({failed} de ses {total} dernières exécutions) :",
+          "job": "La tâche planifiée {name} échoue à l'exécution ({failed} de ses {total} dernières exécutions) :"
+        },
         "backend": {
           "live": "Backend en ligne",
           "deploying": "Déploiement du backend…",
