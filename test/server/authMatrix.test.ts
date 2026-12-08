@@ -35,6 +35,7 @@ const PUBLIC: Record<string, string> = {
   'api/auth/exists.post.ts': 'sign-up form check (rate limited)',
   'api/auth/username.post.ts': 'sign-up form check (rate limited)',
   'api/auth/confirmed.post.ts': 'sign-up form check (rate limited)',
+  'api/auth/desktop.get.ts': 'desktop sign-in return: redirects only to 127.0.0.1 with a validated port, state and code',
   'api/contact.post.ts': 'anonymous contact form (rate limited)',
   'api/newsletter.post.ts': 'anonymous newsletter sign-up (rate limited)',
   'api/community/report.post.ts': 'anonymous bug report (rate limited)',

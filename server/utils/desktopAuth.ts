@@ -4,7 +4,7 @@
 // WebEngine). So the app does not follow the provider's authorize URL itself: it opens
 // it in the system browser, with Supabase's redirect_to pointed here:
 //
-//   /auth/desktop?port=<loopback port>&state=<nonce>&next=<path to return to>
+//   /api/auth/desktop?port=<loopback port>&state=<nonce>&next=<path to return to>
 //
 // Supabase appends `code` (or `error`) and the browser lands on this route, which
 // hands the result to the app's one-shot server on 127.0.0.1:<port>. The app then
