@@ -13,8 +13,8 @@ import {
   ELEVATIONS, GLASS_LEVELS, PANEL_GLASS, WIDGET_SURFACES, WIDGET_HOVERS,
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, GRADIENT_ANGLES, DEFAULT_GRADIENT_ANGLE,
   SPLASH_LOADER_COLOR_DEFAULTS, resolveSplashLoaderColors, accentGradientDef,
-  HEADER_POSITIONS, HEADER_DIRECTIONS, RAIL_SIDES,
-  type HeaderPositionKey, type HeaderDirectionKey, type RailSideKey,
+  HEADER_POSITIONS, HEADER_DIRECTIONS, RAIL_SIDES, HEADER_TABS,
+  type HeaderPositionKey, type HeaderDirectionKey, type RailSideKey, type HeaderTabsKey,
   type CanvasPatternKey, type SplashLoaderKey, type SkeletonMotionKey, type LogoMode, type AuroraMotionKey,
   type LetterSpacingKey, type ElevationKey, type GlassLevelKey, type PanelGlassKey,
   type WidgetSurfaceKey, type WidgetHoverKey, type CanvasVignetteKey,
@@ -62,7 +62,8 @@ const logoItems = computed(() => (Object.keys(LOGOS) as LogoMode[]).map(value =>
 const LAYOUT_ICONS: Record<string, string> = {
   top: 'i-lucide-panel-top', bottom: 'i-lucide-panel-bottom',
   ltr: 'i-lucide-arrow-right', rtl: 'i-lucide-arrow-left',
-  left: 'i-lucide-panel-left', right: 'i-lucide-panel-right'
+  left: 'i-lucide-panel-left', right: 'i-lucide-panel-right',
+  screens: 'i-lucide-app-window', workspaces: 'i-lucide-layers'
 }
 const layoutOptions = (keys: string[]) => keys.map(value => ({
   value, label: t(`themes.editor.layout.${value}`), icon: LAYOUT_ICONS[value]
@@ -76,7 +77,8 @@ const layoutRows = computed(() => {
     { key: 'headerMobile', value: p.headerPosition.mobile, items: positions, set: (v: string) => { p.headerPosition.mobile = v as HeaderPositionKey } },
     { key: 'directionDesktop', value: p.headerDirection.desktop, items: directions, set: (v: string) => { p.headerDirection.desktop = v as HeaderDirectionKey } },
     { key: 'directionMobile', value: p.headerDirection.mobile, items: directions, set: (v: string) => { p.headerDirection.mobile = v as HeaderDirectionKey } },
-    { key: 'rail', value: p.railSide, items: layoutOptions(Object.keys(RAIL_SIDES)), set: (v: string) => { p.railSide = v as RailSideKey } }
+    { key: 'rail', value: p.railSide, items: layoutOptions(Object.keys(RAIL_SIDES)), set: (v: string) => { p.railSide = v as RailSideKey } },
+    { key: 'headerTabs', value: p.headerTabs, items: layoutOptions(Object.keys(HEADER_TABS)), set: (v: string) => { p.headerTabs = v as HeaderTabsKey } }
   ]
 })
 const canvasScaleItems = computed(() => (Object.keys(CANVAS_PATTERN_SCALES) as (keyof typeof CANVAS_PATTERN_SCALES)[])
@@ -396,6 +398,7 @@ function customized(section: ResettableSection): boolean {
       return JSON.stringify(p.headerPosition) !== JSON.stringify(d.headerPosition)
         || JSON.stringify(p.headerDirection) !== JSON.stringify(d.headerDirection)
         || p.railSide !== d.railSide
+        || p.headerTabs !== d.headerTabs
     case 'accent':
       return JSON.stringify(p.themes[k].accent) !== JSON.stringify(d.themes[k].accent)
     case 'neutral': return p.themes[k].neutral !== d.themes[k].neutral || p.themes[k].neutralCustom !== d.themes[k].neutralCustom

@@ -110,6 +110,10 @@ export const HEADER_DIRECTIONS = { ltr: 'LTR', rtl: 'RTL' } as const
 export type HeaderDirectionKey = keyof typeof HEADER_DIRECTIONS
 export const RAIL_SIDES = { left: 'Left', right: 'Right' } as const
 export type RailSideKey = keyof typeof RAIL_SIDES
+// Which list rides the header: the screens (default) or the workspaces, with the
+// other one moving to the rail. Desktop only, like the rail side.
+export const HEADER_TABS = { screens: 'Screens', workspaces: 'Workspaces' } as const
+export type HeaderTabsKey = keyof typeof HEADER_TABS
 
 // In-app loading placeholders (every USkeleton and the custom ghosts tagged
 // `nexow-skeleton`): pulsing, or held still.
@@ -487,6 +491,7 @@ export interface AppearancePrefs {
   headerPosition: { desktop: HeaderPositionKey, mobile: HeaderPositionKey }
   headerDirection: { desktop: HeaderDirectionKey, mobile: HeaderDirectionKey }
   railSide: RailSideKey
+  headerTabs: HeaderTabsKey
   fonts: { sans: string, mono: string }
   /** UI-wide tracking. Structural (not per-mode) like radius and density. */
   letterSpacing: LetterSpacingKey
@@ -560,6 +565,7 @@ export function defaultAppearance(): AppearancePrefs {
     headerPosition: { desktop: 'top', mobile: 'bottom' },
     headerDirection: { desktop: 'ltr', mobile: 'ltr' },
     railSide: 'left',
+    headerTabs: 'screens',
     fonts: { sans: 'default', mono: 'default' },
     letterSpacing: 'normal',
     elevation: 'raised',
@@ -719,6 +725,7 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
       mobile: inEnum<HeaderDirectionKey>(headerDirection.mobile, HEADER_DIRECTIONS, d.headerDirection.mobile)
     },
     railSide: inEnum<RailSideKey>(o.railSide, RAIL_SIDES, d.railSide),
+    headerTabs: inEnum<HeaderTabsKey>(o.headerTabs, HEADER_TABS, d.headerTabs),
     fonts: {
       sans: inEnum(fonts.sans, SANS_FONTS, d.fonts.sans),
       mono: inEnum(fonts.mono, MONO_FONTS, d.fonts.mono)

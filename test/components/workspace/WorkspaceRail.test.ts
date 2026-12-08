@@ -273,3 +273,19 @@ describe('WorkspaceRail tab labels', () => {
     wrapper.unmount()
   })
 })
+
+// Themes → Layout → Header tabs: workspaces moves the screens into the rail.
+describe('WorkspaceRail carrying the screens', () => {
+  it('lists the active workspace\'s screens and switches screen on click', async () => {
+    const { dashboards, activeId } = useDashboards()
+    const wrapper = await mountSuspended(WorkspaceRail, { props: { kind: 'screen' } }) as VueWrapper
+
+    const squares = wrapper.findAll('button.chrome-tab-rail')
+    expect(squares.map((s) => s.attributes('aria-label'))).toEqual(dashboards.value.map((d) => d.name))
+    expect(wrapper.find('button[aria-label="Add screen"]').exists()).toBe(true)
+
+    const target = dashboards.value.findIndex((d) => d.id !== activeId.value)
+    await squares[target]!.trigger('click')
+    expect(activeId.value).toBe(dashboards.value[target]!.id)
+  })
+})

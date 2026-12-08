@@ -62,7 +62,7 @@ const { inRail: panelButtonsInRail } = usePanelButtonsPlacement()
 // chrome square when the rail is hidden or floating over the canvas.
 // Only when the brand sits over the rail, though: a mirrored header or a right-hand
 // rail (theme layout) can put the two on opposite edges.
-const { headerBottom, headerRtl, railRight, headerMenuSide } = useChromeLayout()
+const { headerBottom, headerRtl, railRight, headerMenuSide, workspacesInHeader } = useChromeLayout()
 const brandColumnW = computed(() =>
   railOpen.value && !railAutoHide.value && headerRtl.value === railRight.value ? `${railWidth.value}px` : undefined
 )
@@ -284,7 +284,11 @@ async function confirmClear() {
            bar, so the active tab's foot lands on the accent rule and the rule can
            break around it rather than box it. -->
       <div data-tour="screen-tabs" class="flex min-w-0 flex-1 items-stretch self-stretch">
-        <HeaderScreenTabs />
+        <!-- Keyed: the strip picks its list once, at setup (useNavStrip). -->
+        <HeaderScreenTabs
+          :key="workspacesInHeader ? 'workspace' : 'screen'"
+          :kind="workspacesInHeader ? 'workspace' : 'screen'"
+        />
       </div>
 
       <HeaderNetworkChip />

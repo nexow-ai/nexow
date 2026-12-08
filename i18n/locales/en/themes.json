@@ -73,7 +73,7 @@
       "app": "App",
       "widgetsLabel": "Widgets",
       "layoutTitle": "Layout",
-      "layoutHint": "Where the header and the workspace bar sit. Phones use the mobile rows; the workspace bar is desktop only.",
+      "layoutHint": "Where the header and the workspace bar sit, and which of them carries the workspaces. Phones use the mobile rows; the workspace bar and the swap are desktop only.",
       "layout": {
         "headerDesktop": "Header · desktop",
         "headerMobile": "Header · mobile",
@@ -85,7 +85,10 @@
         "ltr": "Logo left",
         "rtl": "Logo right",
         "left": "Left",
-        "right": "Right"
+        "right": "Right",
+        "headerTabs": "Header tabs",
+        "screens": "Screens",
+        "workspaces": "Workspaces"
       },
       "densityTitle": "Density",
       "density": {

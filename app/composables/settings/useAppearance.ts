@@ -78,6 +78,7 @@ export {
   HEADER_POSITIONS,
   HEADER_DIRECTIONS,
   RAIL_SIDES,
+  HEADER_TABS,
   SPLASH_LOADERS,
   SKELETON_MOTIONS,
   CANVAS_PATTERNS,
@@ -124,6 +125,7 @@ export type {
   HeaderPositionKey,
   HeaderDirectionKey,
   RailSideKey,
+  HeaderTabsKey,
   SplashLoaderKey,
   SkeletonMotionKey,
   CanvasPatternKey,
@@ -596,6 +598,7 @@ export function useAppearance() {
         prefs.value.headerPosition = d.headerPosition
         prefs.value.headerDirection = d.headerDirection
         prefs.value.railSide = d.railSide
+        prefs.value.headerTabs = d.headerTabs
         break
       case 'panelSurface':
         prefs.value.panelGlass = d.panelGlass
