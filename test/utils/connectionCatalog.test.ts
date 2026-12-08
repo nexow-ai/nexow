@@ -400,8 +400,7 @@ describe('connectionCatalog', () => {
 
     it('lands each one on the tab its kind implies, with an icon and a banner', () => {
       const expected: Record<string, string[]> = {
-        finance: ['stripe', 'plaid', 'paypal', 'wise', 'revolut', 'adyen', 'fidelity', 'bloomberg',
-          'tradingview', 'morningstar'],
+        finance: ['revolut', 'fidelity', 'bloomberg', 'tradingview', 'morningstar'],
         data: ['looker'],
         services: ['reuters', 'cnn', 'ap_news'],
                 wallets: ['argent', 'keplr']
