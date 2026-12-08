@@ -6812,12 +6812,18 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Payments infrastructure — chart revenue, charges, refunds, and subscription health on finance and ops dashboards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "stripe/stripe-icon.svg",
       "bannerLogo": "stripe/stripe-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "payments/PAYMENTS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://docs.stripe.com/keys#limit-access",
+          "label": "Stripe restricted API keys"
+        },
         "website": {
           "url": "https://stripe.com/",
           "label": "Stripe"
@@ -6827,9 +6833,9 @@
         "fields": [
           {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Restricted key",
             "type": "password",
-            "placeholder": "Paste your Stripe API key"
+            "placeholder": "rk_live_… (read permissions only)"
           }
         ]
       },
@@ -6848,12 +6854,18 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Enterprise payment platform — chart authorization rates, settlement, and revenue across markets and channels.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "adyen/adyen-icon.svg",
       "bannerLogo": "adyen/adyen-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "payments/PAYMENTS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://docs.adyen.com/api-explorer/Management/latest/overview",
+          "label": "Adyen Management API"
+        },
         "website": {
           "url": "https://www.adyen.com/",
           "label": "Adyen"
@@ -6862,10 +6874,26 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Environment",
+            "type": "select",
+            "value": "live",
+            "options": [
+              {
+                "label": "Live",
+                "value": "live"
+              },
+              {
+                "label": "Test",
+                "value": "test"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
             "label": "API key",
             "type": "password",
-            "placeholder": "Paste your Adyen API key"
+            "placeholder": "API credential key (read-only Management roles)"
           }
         ]
       },
@@ -6885,12 +6913,18 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Global payments network — surface payouts, balances, and transaction volume on ops and finance boards.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "paypal/paypal-icon.svg",
       "bannerLogo": "paypal/paypal-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "payments/PAYMENTS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://developer.paypal.com/api/rest/",
+          "label": "PayPal REST APIs"
+        },
         "website": {
           "url": "https://www.paypal.com/",
           "label": "PayPal"
@@ -6899,16 +6933,32 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Environment",
+            "type": "select",
+            "value": "live",
+            "options": [
+              {
+                "label": "Live",
+                "value": "live"
+              },
+              {
+                "label": "Sandbox",
+                "value": "sandbox"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Client ID",
             "type": "password",
-            "placeholder": "Paste your PayPal API key"
+            "placeholder": "Client ID of your PayPal REST app"
           },
           {
             "key": "secret",
-            "label": "API secret",
+            "label": "Secret",
             "type": "password",
-            "placeholder": "Paste your PayPal API secret"
+            "placeholder": "Secret of the same app"
           }
         ]
       },
@@ -6928,12 +6978,18 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Cross-border payments and multi-currency accounts — chart transfers, balances, and FX rates on finance widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "wise/wise-icon.svg",
       "bannerLogo": "wise/wise-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "payments/PAYMENTS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://docs.wise.com/api-docs/features/authentication-access/personal-tokens",
+          "label": "Wise personal API tokens"
+        },
         "website": {
           "url": "https://wise.com/",
           "label": "Wise"
@@ -6942,10 +6998,26 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Environment",
+            "type": "select",
+            "value": "live",
+            "options": [
+              {
+                "label": "Live",
+                "value": "live"
+              },
+              {
+                "label": "Sandbox",
+                "value": "sandbox"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
-            "label": "API key",
+            "label": "API token",
             "type": "password",
-            "placeholder": "Paste your Wise API key"
+            "placeholder": "Personal token with Read only access"
           }
         ]
       },
@@ -7005,12 +7077,18 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Open banking connectivity — link bank and brokerage accounts so agents and widgets read balances and transactions.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "plaid/plaid-icon.svg",
       "bannerLogo": "plaid/plaid-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "payments/PAYMENTS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://plaid.com/docs/api/",
+          "label": "Plaid API"
+        },
         "website": {
           "url": "https://plaid.com/",
           "label": "Plaid"
@@ -7019,16 +7097,38 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Environment",
+            "type": "select",
+            "value": "production",
+            "options": [
+              {
+                "label": "Production",
+                "value": "production"
+              },
+              {
+                "label": "Sandbox",
+                "value": "sandbox"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Client ID",
             "type": "password",
-            "placeholder": "Paste your Plaid API key"
+            "placeholder": "Your Plaid client_id"
           },
           {
             "key": "secret",
-            "label": "API secret",
+            "label": "Secret",
             "type": "password",
-            "placeholder": "Paste your Plaid API secret"
+            "placeholder": "Secret for the chosen environment"
+          },
+          {
+            "key": "accessToken",
+            "label": "Access token",
+            "type": "password",
+            "placeholder": "access-production-… of an Item your app linked"
           }
         ]
       },

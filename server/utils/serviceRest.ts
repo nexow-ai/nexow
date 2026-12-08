@@ -57,6 +57,9 @@ export interface ServiceRestSpec {
    *  POST to '/' with X-Amz-Target and SigV4-signed with apiKey (access key id)
    *  and secret (secret access key). */
   aws?: { service: string; targetPrefix: string; actions: string[] }
+  /** OAuth client credentials (PayPal): apiKey/secret are the app's client ID
+   *  and secret, exchanged at this path for a short-lived Bearer token. */
+  clientCredentials?: { tokenPath: string }
 }
 
 const MAX_PARAMS = 40
@@ -179,6 +182,22 @@ export function assertRedshiftStatement(body: Record<string, unknown>): void {
   if (refusal) throw new ServiceRestError(`Redshift: ${refusal}`)
   if (body.ResultFormat !== undefined && body.ResultFormat !== 'JSON') throw new ServiceRestError('Redshift results must be JSON')
 }
+
+/** Plaid endpoints that only read an Item the user already linked. Link
+ *  token creation, public-token exchange, transfers and sandbox helpers are
+ *  absent. */
+export const PLAID_READ_ROUTES = [
+  '/item/get',
+  '/accounts/get',
+  '/accounts/balance/get',
+  '/institutions/get_by_id',
+  '/transactions/sync',
+  '/transactions/get',
+  '/transactions/recurring/get',
+  '/investments/holdings/get',
+  '/investments/transactions/get',
+  '/liabilities/get'
+]
 
 /** Regions where the Redshift Data API is offered (first is the default). */
 export const REDSHIFT_REGIONS = [
@@ -352,6 +371,82 @@ export const SERVICE_REST: Record<string, ServiceRestSpec> = {
       if (path === '/ExecuteStatement') assertRedshiftStatement(body)
     }
   },
+  // Payments, read-only. Every write in these APIs is a POST/PUT/PATCH/DELETE
+  // that is not on a list here; Plaid's reads are POSTs, so they are listed.
+  stripe: {
+    label: 'Stripe',
+    regions: { api: 'https://api.stripe.com' },
+    getPrefixes: [
+      '/v1/account',
+      '/v1/balance',
+      '/v1/balance_transactions',
+      '/v1/charges',
+      '/v1/payment_intents',
+      '/v1/refunds',
+      '/v1/disputes',
+      '/v1/payouts',
+      '/v1/customers',
+      '/v1/invoices',
+      '/v1/subscriptions',
+      '/v1/products',
+      '/v1/prices',
+      '/v1/events'
+    ],
+    keyRequired: true,
+    headers: (k) => bearer(k)
+  },
+  wise: {
+    label: 'Wise',
+    regions: { live: 'https://api.wise.com', sandbox: 'https://api.wise-sandbox.com' },
+    getPrefixes: ['/v1/me', '/v1/profiles', '/v2/profiles', '/v4/profiles/', '/v1/transfers', '/v1/rates'],
+    keyRequired: true,
+    headers: (k) => bearer(k)
+  },
+  paypal: {
+    label: 'PayPal',
+    regions: { live: 'https://api-m.paypal.com', sandbox: 'https://api-m.sandbox.paypal.com' },
+    getPrefixes: [
+      '/v1/reporting/transactions',
+      '/v1/reporting/balances',
+      '/v2/invoicing/invoices',
+      '/v1/billing/plans',
+      '/v1/billing/subscriptions/',
+      '/v1/catalogs/products',
+      '/v1/customer/disputes',
+      '/v2/checkout/orders/',
+      '/v2/payments/captures/',
+      '/v2/payments/authorizations/',
+      '/v2/payments/refunds/'
+    ],
+    keyRequired: true,
+    secretRequired: true,
+    // The Bearer token comes from the client-credentials exchange.
+    headers: () => ({}),
+    clientCredentials: { tokenPath: '/v1/oauth2/token' }
+  },
+  adyen: {
+    label: 'Adyen',
+    // The Management API: company, merchant accounts, stores, terminals, webhooks.
+    regions: { live: 'https://management-live.adyen.com', test: 'https://management-test.adyen.com' },
+    getPrefixes: ['/v3/'],
+    keyRequired: true,
+    headers: (k) => ({ 'X-API-Key': k })
+  },
+  plaid: {
+    label: 'Plaid',
+    regions: { production: 'https://production.plaid.com', sandbox: 'https://sandbox.plaid.com' },
+    getPrefixes: [],
+    postRoutes: PLAID_READ_ROUTES.map((r) => new RegExp(`^${r.replace(/\//g, '\\/')}$`)),
+    keyRequired: true,
+    secretRequired: true,
+    headers: (k, s) => ({ 'PLAID-CLIENT-ID': k, 'PLAID-SECRET': s }),
+    // Credentials travel as headers only; never let a body override them.
+    checkBody: (_path, body) => {
+      for (const k of ['client_id', 'secret']) {
+        if (k in body) throw new ServiceRestError(`Plaid body field '${k}' is not allowed (the connection's keys are used)`)
+      }
+    }
+  },
   amplitude: {
     label: 'Amplitude',
     regions: { us: 'https://amplitude.com', eu: 'https://analytics.eu.amplitude.com' },
@@ -398,6 +493,8 @@ export interface ResolvedServiceRequest {
   userHost: boolean
   /** AWS APIs: sign these headers + the (string) body with SigV4 before sending. */
   awsSign?: { region: string; service: string; accessKeyId: string; secretAccessKey: string; signed: Record<string, string> }
+  /** Client-credentials services: fetch a Bearer token here before sending. */
+  tokenExchange?: { url: string; clientId: string; clientSecret: string }
 }
 
 /** Validate a proxy body against a service spec and build the upstream request.
@@ -485,8 +582,54 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
     method: isPost ? 'POST' : 'GET',
     headers: { 'User-Agent': 'Nexow/1.0', Accept: 'application/json', ...spec.headers(apiKey, secret) },
     body: parsedBody,
-    userHost: !spec.regions
+    userHost: !spec.regions,
+    ...(spec.clientCredentials
+      ? { tokenExchange: { url: `${base}${spec.clientCredentials.tokenPath}`, clientId: apiKey, clientSecret: secret } }
+      : {})
   }
+}
+
+/** Client-credentials tokens, keyed by a hash of (token URL, id, secret) so no
+ *  raw secret is held as a key; reused until a minute before they expire. */
+const tokenCache = new Map<string, { token: string; expires: number }>()
+const TOKEN_CACHE_MAX = 200
+
+async function cacheKey(parts: string[]): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parts.join('\n')))
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Exchange a client ID + secret for a Bearer token (RFC 6749 §4.4). */
+export async function clientCredentialsToken(ex: NonNullable<ResolvedServiceRequest['tokenExchange']>, label: string): Promise<string> {
+  const key = await cacheKey([ex.url, ex.clientId, ex.clientSecret])
+  const hit = tokenCache.get(key)
+  if (hit && hit.expires > Date.now()) return hit.token
+  let res: { access_token?: string; expires_in?: number }
+  try {
+    res = await $fetch<{ access_token?: string; expires_in?: number }>(ex.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${btoa(`${ex.clientId}:${ex.clientSecret}`)}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+        'User-Agent': 'Nexow/1.0'
+      },
+      body: 'grant_type=client_credentials',
+      timeout: 15_000
+    })
+  } catch (err) {
+    const status = (err as { statusCode?: number; status?: number }).statusCode ?? (err as { status?: number }).status
+    const data = (err as { data?: { error_description?: unknown } }).data
+    if (status === 400 || status === 401) {
+      const why = typeof data?.error_description === 'string' ? ` — ${data.error_description.slice(0, 200)}` : ''
+      throw new ServiceRestError(`${label} rejected the client ID / secret (401)${why}`, 401)
+    }
+    throw err
+  }
+  if (!res?.access_token) throw new ServiceRestError(`${label} returned no access token`, 502)
+  if (tokenCache.size >= TOKEN_CACHE_MAX) tokenCache.delete(tokenCache.keys().next().value!)
+  tokenCache.set(key, { token: res.access_token, expires: Date.now() + Math.max(0, (res.expires_in ?? 300) - 60) * 1000 })
+  return res.access_token
 }
 
 export async function handleServiceRest(id: string, body: ServiceRestBody): Promise<unknown> {
@@ -498,6 +641,15 @@ export async function handleServiceRest(id: string, body: ServiceRestBody): Prom
   } catch (err) {
     if (err instanceof ServiceRestError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
     throw err
+  }
+  if (req.tokenExchange) {
+    try {
+      const token = await clientCredentialsToken(req.tokenExchange, spec.label)
+      req = { ...req, headers: { ...req.headers, Authorization: `Bearer ${token}` } }
+    } catch (err) {
+      if (err instanceof ServiceRestError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
+      throw createError(proxyErrorResponse(err, spec.label))
+    }
   }
   if (req.awsSign) {
     const { signed, region, service, accessKeyId, secretAccessKey } = req.awsSign
