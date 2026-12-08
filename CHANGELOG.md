@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.95.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.95.1-dev.1...v0.95.1-dev.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **connections:** let keyless CoinGecko/DefiLlama venueGet run without a connection ([15883c7](https://github.com/nexow-ai/nexow/commit/15883c71684866cad2b9bb38dc562186cd7ad17a))
+
+
+### Features
+
+* **connections:** query Databricks and Amazon Redshift read-only ([eda05c0](https://github.com/nexow-ai/nexow/commit/eda05c0000195fb0136d16b7b07a299a05c46060))
+* **connections:** read Facebook, Instagram, Home Assistant, CoinGecko and DefiLlama ([35ead04](https://github.com/nexow-ai/nexow/commit/35ead0424323521ca8223590423005ced739fe9b))
+* **connections:** read Shopify, WooCommerce, eBay and Etsy ([f5468b7](https://github.com/nexow-ai/nexow/commit/f5468b7853ce4b6b463331d73a985c37f7677b4d))
+* **connections:** read Stripe, Wise, PayPal, Adyen and Plaid with the user's keys ([9066a37](https://github.com/nexow-ai/nexow/commit/9066a372ea6097d1883323d38bcc76bd2a3a3554))
+* **connections:** read travel, sports and work tools (Duffel, GitHub, HubSpot, M365…) ([d96fa3f](https://github.com/nexow-ai/nexow/commit/d96fa3fae032ffc7e4de2ac3b94df0447a9fcaf2))
+* **connections:** read Uniswap v3 liquidity positions of a public address ([6a22f3b](https://github.com/nexow-ai/nexow/commit/6a22f3b02ff596bf2e614f906e616734a5ff4181))
+
 ## [0.95.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.95.0...v0.95.1-dev.1) (2026-12-08)
 
 
