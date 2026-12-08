@@ -100,6 +100,12 @@
         "none": "Ninguno",
         "account": "Cuenta"
       },
+      "skeletonMotionTitle": "Marcadores de carga",
+      "skeletonMotionHint": "Esqueletos que se muestran mientras cargan paneles, widgets y listas.",
+      "skeletonMotion": {
+        "animated": "Animados",
+        "static": "Estáticos"
+      },
       "splashLoaderTitle": "Cargador",
       "splashLoaderHint": "Se muestra mientras la app carga en la primera visita. El estilo y los colores surten efecto en la próxima recarga.",
       "splashAvatar": {

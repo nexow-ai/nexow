@@ -317,6 +317,15 @@ describe('buildAppearanceCss — structural knobs', () => {
     expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('.widget-shell')
   })
 
+  it('stills every skeleton only when Loader → skeletons is Static', () => {
+    const still = buildAppearanceCss({ ...defaultAppearance(), skeletonMotion: 'static' }, 'light')
+    expect(still).toContain('html:root .nexow-skeleton,html:root .nexow-skeleton::before,html:root .nexow-skeleton::after{animation:none!important;}')
+
+    // Animated (default) leaves the components' own pulse alone; junk falls back to it.
+    expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('.nexow-skeleton')
+    expect(sanitizePrefs({ skeletonMotion: 'wobble' }).skeletonMotion).toBe('animated')
+  })
+
   it('strokes the panel edge in the accent only when the toggle is on', () => {
     const on = buildAppearanceCss({ ...defaultAppearance(), panelAccentBorder: true }, 'light')
     expect(on).toContain('html:root .chrome-panel-stack>aside{border-left-color:var(--ui-primary);}')

@@ -8,14 +8,14 @@
 // theme under edit live in ThemesPanel's footer, not here.
 import {
   useAppearance, defaultAppearance, defaultAccentPalette, PALETTES, GRADIENT_ACCENTS, GRADIENT_ACCENT_DEFS,
-  gradientAccentCss, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS,
+  gradientAccentCss, NEUTRALS, RADII, WIDGET_RADII, MIN_WIDGET_WIDTHS, DENSITIES, LOGOS, SPLASH_LOADERS, SKELETON_MOTIONS,
   CANVAS_PATTERNS, CANVAS_PATTERN_SCALES, CANVAS_VIGNETTES, AURORA_MOTIONS, LETTER_SPACINGS,
   ELEVATIONS, GLASS_LEVELS, PANEL_GLASS, WIDGET_SURFACES, WIDGET_HOVERS,
   PALETTE_HEX, NEUTRAL_HEX, SANS_FONTS, MONO_FONTS, GRADIENT_ANGLES, DEFAULT_GRADIENT_ANGLE,
   SPLASH_LOADER_COLOR_DEFAULTS, resolveSplashLoaderColors, accentGradientDef,
   HEADER_POSITIONS, HEADER_DIRECTIONS, RAIL_SIDES,
   type HeaderPositionKey, type HeaderDirectionKey, type RailSideKey,
-  type CanvasPatternKey, type SplashLoaderKey, type LogoMode, type AuroraMotionKey,
+  type CanvasPatternKey, type SplashLoaderKey, type SkeletonMotionKey, type LogoMode, type AuroraMotionKey,
   type LetterSpacingKey, type ElevationKey, type GlassLevelKey, type PanelGlassKey,
   type WidgetSurfaceKey, type WidgetHoverKey, type CanvasVignetteKey,
   type SplashLoaderThemeColors, type ResettableSection, type ThemeDef, type AppearancePrefs
@@ -48,6 +48,9 @@ const radiusItems = (Object.keys(RADII) as (keyof typeof RADII)[]).map(value => 
 const widgetRadiusItems = (Object.keys(WIDGET_RADII) as (keyof typeof WIDGET_RADII)[]).map(value => ({ value, label: value }))
 const densityItems = computed(() => (Object.keys(DENSITIES) as (keyof typeof DENSITIES)[]).map(value => ({
   value, label: t(`themes.editor.density.${value}`)
+})))
+const skeletonMotionItems = computed(() => (Object.keys(SKELETON_MOTIONS) as SkeletonMotionKey[]).map(value => ({
+  value, label: t(`themes.editor.skeletonMotion.${value}`)
 })))
 // Off is translated; the widths show their raw pixel value (like the radius rows).
 const minWidgetWidthItems = computed(() => (Object.entries(MIN_WIDGET_WIDTHS) as [keyof typeof MIN_WIDGET_WIDTHS, number][])
@@ -353,6 +356,7 @@ function customized(section: ResettableSection): boolean {
         || p.canvasAurora !== d.canvasAurora
         || p.auroraMotion !== d.auroraMotion
         || p.canvasVignette !== d.canvasVignette
+    case 'skeletonMotion': return p.skeletonMotion !== d.skeletonMotion
     case 'splashLoader':
       return p.splashLoader !== d.splashLoader
         || JSON.stringify(p.splashLoaderColors) !== JSON.stringify(d.splashLoaderColors)
@@ -996,6 +1000,21 @@ function customized(section: ResettableSection): boolean {
             />
           </div>
         </ThemesTierGate>
+      </ThemesEditorSection>
+
+      <!-- In-app loading placeholders (panels, widgets, lists): pulsing or still.
+           The two bars are real `nexow-skeleton`s, so they obey the pick live. -->
+      <ThemesEditorSection :title="t('themes.editor.skeletonMotionTitle')" icon="i-lucide-rows-3" :customized="customized('skeletonMotion')" @reset="resetSection('skeletonMotion')">
+        <UiSegmentedControl
+          :model-value="prefs.skeletonMotion"
+          :items="skeletonMotionItems"
+          @update:model-value="prefs.skeletonMotion = $event as SkeletonMotionKey; touched()"
+        />
+        <div class="flex flex-col gap-2 px-1 pt-3" aria-hidden="true">
+          <div class="nexow-skeleton h-3 w-full animate-pulse rounded-full bg-elevated" />
+          <div class="nexow-skeleton h-3 w-2/3 animate-pulse rounded-full bg-elevated" />
+        </div>
+        <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.skeletonMotionHint') }}</p>
       </ThemesEditorSection>
     </div>
 

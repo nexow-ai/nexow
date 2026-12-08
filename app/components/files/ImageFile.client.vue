@@ -322,10 +322,7 @@ defineExpose({ exportFile })
         @resize="commit({ type: 'resize', w: $event.w, h: $event.h })"
       />
       <div class="relative min-h-0 flex-1 bg-elevated/40">
-        <div v-if="phase === 'loading'" class="absolute inset-0 flex items-center justify-center gap-2 text-xs text-muted">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-          {{ t('files.image.preparing') }}
-        </div>
+        <USkeleton v-if="phase === 'loading'" class="absolute inset-0 rounded-none" />
         <div v-else-if="phase === 'failed'" class="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
           <UIcon name="i-lucide-image-off" class="size-6 text-muted" />
           <p class="text-xs text-muted">{{ t('files.image.decodeFailed') }}</p>

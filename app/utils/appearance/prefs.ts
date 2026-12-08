@@ -110,6 +110,11 @@ export type HeaderDirectionKey = keyof typeof HEADER_DIRECTIONS
 export const RAIL_SIDES = { left: 'Left', right: 'Right' } as const
 export type RailSideKey = keyof typeof RAIL_SIDES
 
+// In-app loading placeholders (every USkeleton and the custom ghosts tagged
+// `nexow-skeleton`): pulsing, or held still.
+export const SKELETON_MOTIONS = { animated: 'animated', static: 'static' } as const
+export type SkeletonMotionKey = keyof typeof SKELETON_MOTIONS
+
 // Boot splash progress indicator. `rounded` (ring around the mark), `horizontal`
 // (bar below it) and `bars` (three bouncing columns) are the free set; the
 // animated rest are tiered in ~/themes/tiers (SPLASH_LOADER_TIER).
@@ -523,6 +528,7 @@ export interface AppearancePrefs {
    *  mark. The splash paints before auth, so it reads a device-local cache of the
    *  avatar URL (~/utils/appearance/splashAvatar) and falls back to the mark. */
   splashAvatar: boolean
+  skeletonMotion: SkeletonMotionKey
   activePreset: string | null
 }
 
@@ -574,6 +580,7 @@ export function defaultAppearance(): AppearancePrefs {
     splashLoader: 'rounded',
     splashLoaderColors: defaultSplashLoaderColors(),
     splashAvatar: false,
+    skeletonMotion: 'animated',
     activePreset: null
   }
 }
@@ -583,7 +590,7 @@ export function defaultAppearance(): AppearancePrefs {
 export type ResettableSection =
   | ColorDomainKey
   | 'accent' | 'neutral' | 'radius' | 'minWidgetWidth'
-  | 'density' | 'logo' | 'splashLoader' | 'fonts' | 'canvasPattern'
+  | 'density' | 'logo' | 'splashLoader' | 'skeletonMotion' | 'fonts' | 'canvasPattern'
   | 'letterSpacing' | 'elevation' | 'glass' | 'panelSurface' | 'profileGlow'
   | 'layout'
 
@@ -734,6 +741,7 @@ export function sanitizePrefs(input: unknown): AppearancePrefs {
     splashLoader: inEnum<SplashLoaderKey>(o.splashLoader, SPLASH_LOADERS, d.splashLoader),
     splashLoaderColors: sanitizeSplashLoaderColors(o.splashLoaderColors),
     splashAvatar: typeof o.splashAvatar === 'boolean' ? o.splashAvatar : d.splashAvatar,
+    skeletonMotion: inEnum<SkeletonMotionKey>(o.skeletonMotion, SKELETON_MOTIONS, d.skeletonMotion),
     activePreset: typeof o.activePreset === 'string' ? o.activePreset : null
   }
 }

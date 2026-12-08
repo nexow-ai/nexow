@@ -131,9 +131,9 @@ async function verify(): Promise<void> {
   >
     <template #body>
       <div class="flex flex-col gap-3">
-        <div v-if="starting" class="flex items-center justify-center gap-2 py-8 text-xs text-muted">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-          {{ t('account.mfa.enrol.preparing') }}
+        <div v-if="starting" class="flex flex-col items-center gap-3 py-4">
+          <USkeleton class="size-40 rounded-lg" />
+          <UiLoadingSkeleton :rows="2" />
         </div>
 
         <template v-else-if="enrolment">

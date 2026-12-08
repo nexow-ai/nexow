@@ -1085,10 +1085,7 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
         v-if="status !== 'ready'"
         class="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-muted"
       >
-        <span v-if="status === 'loading'" class="flex items-center gap-2">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-          {{ t('kwami.loading') }}
-        </span>
+        <USkeleton v-if="status === 'loading'" class="size-32 rounded-full" />
         <span v-else>{{ t('kwami.failed') }}</span>
       </div>
 

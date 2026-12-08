@@ -82,7 +82,7 @@ const mount = (props: Record<string, unknown> = {}) =>
 
 const runtime = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'WidgetsRuntime' })
 const badge = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'ShareDataBadge' })
-const loader = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'ThemesActiveLoader' })
+const loader = (w: Awaited<ReturnType<typeof mount>>) => w.find('[data-widget-skeleton]')
 const io = () => FakeIntersectionObserver.instances.at(-1)
 
 describe('SharedWidgetTile', () => {

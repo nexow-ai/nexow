@@ -100,6 +100,12 @@
         "none": "None",
         "account": "Account"
       },
+      "skeletonMotionTitle": "Loading placeholders",
+      "skeletonMotionHint": "Skeletons shown while panels, widgets and lists load.",
+      "skeletonMotion": {
+        "animated": "Animated",
+        "static": "Static"
+      },
       "splashLoaderTitle": "Loader",
       "splashLoaderHint": "Shown while the app loads on first visit. Style and colors take effect on the next reload.",
       "splashAvatar": {

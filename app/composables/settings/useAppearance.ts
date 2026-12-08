@@ -79,6 +79,7 @@ export {
   HEADER_DIRECTIONS,
   RAIL_SIDES,
   SPLASH_LOADERS,
+  SKELETON_MOTIONS,
   CANVAS_PATTERNS,
   CANVAS_PATTERN_SCALES,
   CANVAS_VIGNETTES,
@@ -126,6 +127,7 @@ export type {
   HeaderDirectionKey,
   RailSideKey,
   SplashLoaderKey,
+  SkeletonMotionKey,
   CanvasPatternKey,
   CanvasPatternScaleKey,
   CanvasVignetteKey,
@@ -346,6 +348,12 @@ function emitStructuralRules(p: AppearancePrefs): string[] {
     blocks.push('html:root .chrome-panel-stack>aside.border-l{border-left-color:var(--ui-primary);}')
     blocks.push(`html:root .chrome-panel-stack>aside.border-l::before{content:"";position:absolute;z-index:5;top:0;bottom:0;left:0;width:${PANEL_BEAM.width};pointer-events:none;--nexow-panel-beam-from:${PANEL_BEAM.from};--nexow-panel-beam-to:${PANEL_BEAM.to};background-image:radial-gradient(7px 50% at 0 50%,color-mix(in oklch,var(--ui-primary) 30%,white),color-mix(in oklch,var(--ui-primary) 55%,transparent) 42%,transparent 100%),linear-gradient(to right,color-mix(in oklch,var(--ui-primary) 20%,transparent),transparent 5px);background-repeat:no-repeat;background-size:100% ${PANEL_BEAM.head},100% 100%;background-position:0 var(--nexow-panel-beam-from),0 0;animation:nexow-panel-beam ${PANEL_BEAM.cycle} linear infinite;}`)
     blocks.push('@media (prefers-reduced-motion:reduce){html:root .chrome-panel-stack>aside.border-l::before{animation:none;}}')
+  }
+  // Loading placeholders held still. `nexow-skeleton` rides every USkeleton (app.config)
+  // and the hand-drawn ghosts; !important beats their scoped keyframes, and the
+  // pseudo-elements catch the ones that sweep a ::before/::after across.
+  if (p.skeletonMotion === 'static') {
+    blocks.push('html:root .nexow-skeleton,html:root .nexow-skeleton::before,html:root .nexow-skeleton::after{animation:none!important;}')
   }
   return blocks
 }
@@ -604,6 +612,7 @@ export function useAppearance() {
         prefs.value.auroraMotion = d.auroraMotion
         prefs.value.canvasVignette = d.canvasVignette
         break
+      case 'skeletonMotion': prefs.value.skeletonMotion = d.skeletonMotion; break
       case 'splashLoader':
         prefs.value.splashLoader = d.splashLoader
         prefs.value.splashLoaderColors = d.splashLoaderColors
