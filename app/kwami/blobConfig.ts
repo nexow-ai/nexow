@@ -148,6 +148,11 @@ export const INTERACTION_LIMITS = {
   followSensitivity: { min: 0.1, max: 2.5, step: 0.05 }
 } satisfies Record<string, Limit>
 
+/** What a poke's strength is multiplied by on its way to the library. Its dent caps
+ *  its depth (-0.7) and at strength 1 only reaches that at the very point clicked,
+ *  so a click barely dimpled the blob; more strength widens the squish instead. */
+const TOUCH_GAIN = 2.5
+
 /** kwami-app's defaults (stores/avatar.blob-xyz.ts getDefaultClickEvents /
  *  getDefaultCursorTouch), with the double right-click — kwami-app's renderer
  *  switch — given the thinking swirl instead. */
@@ -465,7 +470,7 @@ export function applyBlobConfig(blob: BlobSetters, config: KwamiBlobConfig): voi
 }
 
 function applyBlobTouch(blob: BlobSetters, i: KwamiInteraction): void {
-  blob.setTouchStrength(i.touch.strength)
+  blob.setTouchStrength(i.touch.strength * TOUCH_GAIN)
   blob.setTouchDuration(i.touch.duration)
   blob.setMaxTouchPoints(i.touch.maxPoints)
   blob.setCursorFollowSensitivity(i.cursorFollow.sensitivity)
@@ -503,7 +508,7 @@ export function applyBlobConfigDiff(blob: BlobSetters, prev: KwamiBlobConfig | n
   if (next.breathing !== prev.breathing) blob.audioEffects.breathing = next.breathing
   const a = next.interaction
   const b = prev.interaction
-  if (a.touch.strength !== b.touch.strength) blob.setTouchStrength(a.touch.strength)
+  if (a.touch.strength !== b.touch.strength) blob.setTouchStrength(a.touch.strength * TOUCH_GAIN)
   if (a.touch.duration !== b.touch.duration) blob.setTouchDuration(a.touch.duration)
   if (a.touch.maxPoints !== b.touch.maxPoints) blob.setMaxTouchPoints(a.touch.maxPoints)
   if (a.cursorFollow.sensitivity !== b.cursorFollow.sensitivity) blob.setCursorFollowSensitivity(a.cursorFollow.sensitivity)
@@ -584,4 +589,18 @@ export function applyBlobOrientation(
 export function orientationFromRadians(rotation: Vec3): Vec3 {
   const deg = (r: number) => ((Math.round((r * 180) / Math.PI) % 360) + 360) % 360
   return { x: deg(rotation.x), y: deg(rotation.y), z: deg(rotation.z) }
+}
+
+/** Past this much pointer travel a press is a drag, and its trailing click must not poke. */
+export const DRAG_CLICK_SLOP_PX = 4
+
+/** The library's own drag factor (BlobXyz.enableClickInteraction), times the user's sensitivity. */
+const DRAG_RADIANS_PER_PX = 0.01
+
+/** Turn an object by one pointer-move of a drag, the way the library's mouse drag does. */
+export function turnByDrag(rotation: Vec3, dx: number, dy: number, sensitivity: number): void {
+  const k = DRAG_RADIANS_PER_PX * sensitivity
+  rotation.y += dx * k
+  rotation.x += dy * k
+  rotation.z += (Math.abs(dx) > Math.abs(dy) ? dx : -dy) * k * 0.5
 }

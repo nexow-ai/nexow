@@ -5,7 +5,7 @@
 // "only what changed" applier are the contract.
 import { describe, expect, it, vi } from 'vitest'
 import { AVATAR_CONFIG_KEY, defaultAvatarConfig, safeMediaUrl, sanitizeAvatarConfig, sceneBackgroundConfig } from '~/kwami/avatarConfig'
-import { applyLookDiff, blackHoleLookFromPreset, defaultLook, eyeLookFromPreset, LOOK_FIELDS, randomLook, sanitizeLook, withChoice } from '~/kwami/looks'
+import { applyLookDiff, blackHoleLookFromPreset, blackHolePose, defaultLook, eyeLookFromPreset, LOOK_FIELDS, randomLook, sanitizeLook, withChoice } from '~/kwami/looks'
 import { SETTINGS_DOC_KEYS } from '~/sync/docTypes'
 
 describe('looks', () => {
@@ -84,6 +84,15 @@ describe('looks', () => {
       expect(r.scale).toBe(base.scale)
       for (const f of LOOK_FIELDS[id]) if (f.section === 'audio' || f.kind === 'text') expect(r[f.key]).toBe(base[f.key])
     }
+  })
+
+  it("keeps the black hole's drag pose clamped, off the setters and out of the randomizer", () => {
+    const look = sanitizeLook('black-hole', { ...defaultLook('black-hole'), orientX: 90, orientY: 400, orientZ: -5 })
+    expect(blackHolePose(look)).toEqual({ x: 90, y: 359, z: 0 })
+    const target = { setScale: vi.fn() }
+    applyLookDiff('black-hole', target, defaultLook('black-hole'), look)
+    expect(target.setScale).not.toHaveBeenCalled()
+    expect(randomLook('black-hole', look, () => 0.999)).toMatchObject({ orientX: 90, orientY: 359, orientZ: 0 })
   })
 })
 
