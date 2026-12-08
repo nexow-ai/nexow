@@ -342,7 +342,8 @@ function onStageMouseDown(e: MouseEvent) {
 function onPointerDown(e: PointerEvent) {
   if (e.button !== 0 || !turnable()) return
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 }
-  stageEl.value?.setPointerCapture?.(e.pointerId)
+  // On the canvas, not the stage: capture retargets the click, and the library listens on the canvas.
+  canvasEl.value?.setPointerCapture?.(e.pointerId)
 }
 
 function onPointerMove(e: PointerEvent) {
