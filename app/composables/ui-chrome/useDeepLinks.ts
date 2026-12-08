@@ -131,6 +131,7 @@ export function useDeepLinks() {
   const dashboards = useDashboards()
   useFullscreen()
   const hashtag = useCommunityHashtag()
+  const panelExpand = usePanelExpand()
   const { openAuth } = useAuthModal()
   // Claims populate a beat after the session lands, so a `?signup` link must ask
   // both before deciding someone is signed out.
@@ -333,6 +334,14 @@ export function useDeepLinks() {
       surfaces[key].setOpen(true, sub)
     }
 
+    // `?full`: maximize that panel — opening it first when the link names no tab for
+    // it (`/?full=settings`), since a sheet only exists over an open panel.
+    if (wanted.full) {
+      const host = wanted.full === 'library' && wanted.surfaces.marketplace !== undefined ? 'marketplace' : wanted.full
+      if (wanted.surfaces[host] === undefined) surfaces[wanted.full].setOpen(true, '')
+      panelExpand.expandPanel(wanted.full)
+    }
+
     if (wanted.market) marketplace.openMarketItem(wanted.market)
     // A live shared screen. Resolved ASYNCHRONOUSLY on purpose: the session list
     // and the projection arrive several round trips after boot, so this cannot be
@@ -483,7 +492,9 @@ export function useDeepLinks() {
       collab: activeCollabSession(),
       // Only while the catalogue is actually open: a stale `?q=` on a closed panel
       // would be a search nobody is running.
-      search: marketplace.marketplaceOpen.value ? marketplace.marketplaceQuery.value : null
+      search: marketplace.marketplaceOpen.value ? marketplace.marketplaceQuery.value : null,
+      // The maximized panel, while it is open (closing a panel restores it).
+      full: panelExpand.expandedOpenPanelId.value
     })
   }
 

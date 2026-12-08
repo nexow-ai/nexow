@@ -58,6 +58,7 @@ import { useUrlBehavior } from '~/composables/settings/useUrlBehavior'
 import { useThemesPanel } from '~/composables/ui-chrome/useThemesPanel'
 import { useMonitorPanel } from '~/composables/ui-chrome/useMonitorPanel'
 import { useWidgetLibrary } from '~/composables/library/useWidgetLibrary'
+import { usePanelExpand } from '~/composables/ui-chrome/usePanelExpand'
 import { useKwamiPanel } from '~/composables/ui-chrome/useKwamiPanel'
 import { useAppearance } from '~/composables/settings/useAppearance'
 import { useAuthModal } from '~/composables/account/useAuthModal'
@@ -288,6 +289,40 @@ describe('URL → state: surfaces', () => {
   it('carries a catalogue search', () => {
     links.applyQuery({ marketplace: 'widget', q: 'binance' })
     expect(marketplace().marketplaceQuery.value).toBe('binance')
+  })
+})
+
+// A maximized panel has an address (`?full=<panel>`): it survives a reload and can be
+// sent to someone, like any other place.
+describe('URL ↔ state: the maximized panel', () => {
+  const expand = () => usePanelExpand()
+
+  beforeEach(() => {
+    expand().collapsePanel()
+  })
+
+  it('maximizes the panel a link opens', () => {
+    links.applyQuery({ community: 'chat', full: null })
+    expect(community().communityOpen.value).toBe(true)
+    expect(expand().expandedPanelId.value).toBe('community')
+  })
+
+  it('opens the panel it names when the link opens no tab of it', () => {
+    links.applyQuery({ full: 'settings' })
+    expect(settings().settingsOpen.value).toBe(true)
+    expect(expand().expandedPanelId.value).toBe('settings')
+  })
+
+  it('writes the maximized panel while it is open, and drops it once restored or closed', () => {
+    links.applyQuery({ community: 'chat', full: 'community' })
+    expect(links.nextQuery({}).full).toBe('community')
+
+    expand().collapsePanel()
+    expect(links.nextQuery({ full: 'community' }).full).toBeUndefined()
+
+    expand().expandPanel('community')
+    community().closeCommunity()
+    expect(links.nextQuery({ full: 'community' }).full).toBeUndefined()
   })
 })
 

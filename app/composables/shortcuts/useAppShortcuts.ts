@@ -1,6 +1,7 @@
 // Panel-toggle actions that should still fire while a panel is open.
 import { COPILOT_CONTROL_SHORTCUTS } from '~/copilot/copilotControlShortcuts'
 import { SHORTCUT_DEFS, eventToCombo, matchesEvent } from '~/composables/shortcuts/useShortcutConfig'
+import { PANEL_ACTIONS } from '~/composables/ui-chrome/usePanels'
 
 const PANEL_TOGGLES = new Set([
   'toggle-connectors',
@@ -14,7 +15,9 @@ const PANEL_TOGGLES = new Set([
   'toggle-store',
   'toggle-themes',
   'toggle-monitor',
-  'toggle-settings'
+  'toggle-settings',
+  // Acts on an open panel by definition.
+  'toggle-panel-full'
 ])
 
 // Chrome visibility shortcuts — always available, even when a panel is open.
@@ -156,6 +159,18 @@ function useShortcutActions(): Record<string, () => void> {
     'toggle-themes': () => { themesOpen.value = !themesOpen.value },
     'toggle-monitor': () => { monitorOpen.value = !monitorOpen.value },
     'toggle-settings': () => { settingsOpen.value = !settingsOpen.value },
+    // Restore the maximized panel, else maximize the one opened last (the strip's
+    // open order, most recent last). Nothing open: nothing to do.
+    'toggle-panel-full': () => {
+      const { expandedPanelId, collapsePanel, expandPanel } = usePanelExpand()
+      if (expandedPanelId.value) return collapsePanel()
+      const order = useState<string[]>('nexow-panels-open-order', () => []).value
+      const { isPanelOpen } = usePanelBehavior()
+      const target = [...order].reverse().find(id => isPanelOpen(id))
+        // The order is kept by the panel stack; before it has run, strip order.
+        ?? PANEL_ACTIONS.map(a => a.id).find(id => isPanelOpen(id))
+      if (target) expandPanel(target)
+    }
   }
 }
 
