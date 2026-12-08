@@ -608,3 +608,29 @@ describe('the AI tab', () => {
     expect(groups.find((g) => g.tab === 'ai')?.venues.map((v) => v.id)).toEqual(['anthropic'])
   })
 })
+
+describe('BETA badge and logos', () => {
+  it('only wears BETA where the catalog flags the venue as newly added', () => {
+    for (const v of getCatalog()) {
+      expect(v.beta, v.id).toBe(v.available && rawBeta(v.id))
+    }
+  })
+
+  it('keeps long-standing venues plain and newly added ones on BETA', () => {
+    for (const id of ['alpaca', 'oanda', 'binance', 'anthropic', 'gmail', 'google_sheets']) {
+      expect(getVenue(id)?.beta, id).toBe(false)
+    }
+    for (const id of ['stripe', 'notion', 'grafana', 'bbc', 'trezor', 'uniswap', 'shopify', 'coingecko']) {
+      expect(getVenue(id)?.beta, id).toBe(true)
+    }
+  })
+
+  it('resolves a bundled logo for every venue', () => {
+    for (const v of getCatalog()) expect(v.logoUrl, v.id).toBeTruthy()
+  })
+})
+
+function rawBeta(id: string): boolean {
+  const raw = JSON.parse(readFileSync(join(process.cwd(), 'app/assets/connections/connections_venues.json'), 'utf8'))
+  return raw.venues.find((v: { id: string }) => v.id === id)?.beta === true
+}
