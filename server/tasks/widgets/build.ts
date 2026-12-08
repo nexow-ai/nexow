@@ -26,7 +26,7 @@
 
 import { serviceRoleClient } from '../../utils/supabaseService'
 import { flushWidgetActivity } from '../../utils/widgetActivity'
-import { claimBuildJob, executeBuildJob, failBuildJob, isParkedPhase, isTerminalUpstream, parkForRetry } from '../../utils/widgetBuildJobs'
+import { claimBuildJob, executeBuildJob, failBuildJob, isParkedPhase, isTerminalUpstream, markJobDone, parkForRetry, turnAlreadySettled } from '../../utils/widgetBuildJobs'
 
 // Builds are heavy (a slice runs up to WIDGET_BUILD_TIMEOUT_MS). BATCH is also the
 // run-phase concurrency cap: 3 simultaneous Anthropic streams sits comfortably under
@@ -76,6 +76,8 @@ export default defineTask({
       deferred?: number
       /** Long builds this sweep advanced by one slice and handed to the next. */
       continued?: number
+      /** Due jobs whose turn was already answered in the thread: marked done, not re-run. */
+      settled?: number
       error?: string
     } = {
       due: 0,
@@ -162,6 +164,14 @@ export default defineTask({
       // leave this turn due; it replays once that run's job settles or its lease dies.
       if (busyWidgets.has(row.widget_id)) {
         summary.deferred = (summary.deferred ?? 0) + 1
+        continue
+      }
+      // The turn is already answered in the thread: the build finished and the client
+      // persisted it, but the job never got its 'done'. Settle it without running it again.
+      const settled = await turnAlreadySettled(supabase, row)
+      if (settled) {
+        await markJobDone(supabase, row.id, settled.versionId)
+        summary.settled = (summary.settled ?? 0) + 1
         continue
       }
       // Optimistic claim: take the lease only if the job is still due — the branch that made
