@@ -1,4 +1,4 @@
-# Watch-only wallets by pasted address (Rainbow, Rabby, Safe, Solflare, Trezor, Exodus, Backpack, Bitget Wallet)
+# Watch-only wallets by pasted address (Rainbow, Rabby, Safe, Solflare, Trezor, Exodus, Backpack, Bitget Wallet, Keplr, Argent)
 
 A connection is **one public address**, pasted — no login, no key, no extension
 pairing. **Watch-only by design**: no signing, no orders, no transfers; every read
@@ -48,3 +48,23 @@ priced at mempool.space's BTC/USD spot; if the price read fails, `price` and
 `usd` are 0 while `units` stays correct. EVM and Solana positions follow the
 `ledger` / `phantom` docs (largest 50 priced holdings; EVM adds up to 10
 `NFT:<symbol>` rows at zero USD).
+
+## Keplr (Cosmos) and Argent (Starknet)
+
+Same surfaces and field semantics; activity (`feed()`) is not available for these two.
+An Ethereum address (`0x` + 40 hex) on either venue reads exactly like the EVM wallets above.
+
+- **Keplr** — a bech32 address picks its chain: `cosmos1…` Cosmos Hub, `osmo1…` Osmosis,
+  `celestia1…`, `dydx1…`, `akash1…`, `axelar1…`, `neutron1…`, `stride1…`, `juno1…`,
+  `stars1…`, `noble1…`, `sei1…`, `kava1…`, `inj1…`, `dym1…`. Positions are spendable
+  balances plus IBC tokens whose base denom is known (native coins of those chains,
+  USDC, USDT, stATOM/stOSMO/stTIA); unknown IBC denoms are left out. Delegated stake is
+  its own row, e.g. `ATOM (staked)` (not `native`). With **Cosmos chains → All**, a
+  coin-type-118 address is read on every 118 chain at once (same key, same account
+  bytes under each prefix) and same-symbol rows merge. Source: cosmos.directory LCD.
+- **Argent** — a Starknet account (`0x` + up to 64 hex) reads ETH, STRK, USDC, USDC.e,
+  USDT, WBTC, DAI and wstETH on-chain (`balance_of`, publicnode RPC). ETH and STRK are
+  the `native` rows.
+- Both: `ctx.data.venueGet({ provider: 'keplr' | 'argent', path: '/holdings' })` →
+  `[{ symbol, units, price, usd }]`. Prices come from DefiLlama; a failed price read
+  leaves `price`/`usd` at 0 with `units` intact.

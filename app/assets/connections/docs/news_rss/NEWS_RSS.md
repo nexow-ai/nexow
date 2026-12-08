@@ -89,7 +89,23 @@ const items = [...xml.querySelectorAll('item, entry')].map((el) => ({
 | `punch` Punch | Latest news | en | https://rss.punchng.com/v1/category/latest_news |
 | `premium_times` Premium Times | Latest | en | https://www.premiumtimesng.com/feed |
 | `africanews` Africanews | All news | en | https://www.africanews.com/feed/rss |
+| `reuters` Reuters | Latest (via Google News) | en | https://news.google.com/rss/search?q=site:reuters.com+when:2d&hl=en-US&gl=US&ceid=US:en |
+| `ap_news` Associated Press | Latest (via Google News) | en | https://news.google.com/rss/search?q=site:apnews.com+when:2d&hl=en-US&gl=US&ceid=US:en |
+| `afp` AFP | Latest (via Google News) | en | https://news.google.com/rss/search?q=site:afp.com+when:2d&hl=en-US&gl=US&ceid=US:en |
+| `cnn` CNN | Latest (via Google News) | en | https://news.google.com/rss/search?q=site:cnn.com+when:2d&hl=en-US&gl=US&ceid=US:en |
+| `nhk` NHK World-Japan | Latest (via Google News) | en | https://news.google.com/rss/search?q=site:nhk.or.jp/nhkworld+when:2d&hl=en-US&gl=US&ceid=US:en |
+| `emol` Emol | Latest (via Google News) | es | https://news.google.com/rss/search?q=site:emol.com+when:2d&hl=es-419&gl=CL&ceid=CL:es-419 |
+| `news24` News24 | Latest (via Google News) | en | https://news.google.com/rss/search?q=site:news24.com+when:2d&hl=en-ZA&gl=ZA&ceid=ZA:en |
+| `mail_guardian` Mail & Guardian | Latest (via Google News) | en | https://news.google.com/rss/search?q=site:mg.co.za+when:2d&hl=en-ZA&gl=ZA&ceid=ZA:en |
+| `daily_nation` Daily Nation | Latest (via Google News) | en | https://news.google.com/rss/search?q=site:nation.africa+when:2d&hl=en-KE&gl=KE&ceid=KE:en |
+| `al_ahram` Ahram Online | Latest (via Google News) | en | https://news.google.com/rss/search?q=site:english.ahram.org.eg+when:2d&hl=en-US&gl=US&ceid=US:en |
 
-Not available as connectors (no working public feed): Reuters, AP News, AFP, CNN, NHK, News24,
-Mail & Guardian, Daily Nation, Al-Ahram, Emol. For Reuters/AP/AFP headlines, the `gdelt`
-connector can filter by source with `domain:reuters.com` in its query.
+## Outlets served through Google News
+
+Reuters, AP, AFP, CNN, NHK World, Emol, News24, Mail & Guardian, Daily Nation and Ahram Online
+publish no working feed of their own, so their feed is Google News' public RSS search pinned to
+the outlet's site (`site:<domain> when:2d`). Same recipe, two differences:
+
+- Each title ends with ` - <Outlet>`: strip it (`title.replace(/ - [^-]+$/, '')`).
+- `link` is a `news.google.com` redirect to the article: open it as the story link, do not fetch
+  it from the widget.

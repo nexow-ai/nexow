@@ -257,12 +257,12 @@ describe('catalog / registry wiring (all EVM wallets)', () => {
     { id: 'trust_wallet', provider: trustWallet }
   ]
 
-  it('each is registered and marks its venue available (BETA) on the Wallets tab', () => {
+  it('each is registered and marks its venue available (not BETA: shipped before the flag) on the Wallets tab', () => {
     for (const { id, provider } of wallets) {
       expect(PROVIDERS[id], id).toBe(provider)
       const venue = getVenue(id)
       expect(venue?.available, id).toBe(true)
-      expect(venue?.beta, id).toBe(true)
+      expect(venue?.beta, id).toBe(false)
       expect(venue?.kind, id).toBe('wallet')
       expect(venue?.capabilities, id).toEqual(['wallet_tracking'])
     }

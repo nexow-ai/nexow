@@ -89,11 +89,11 @@ describe('chunkMints', () => {
 })
 
 describe('catalog / registry wiring', () => {
-  it('is registered and marks the venue available (BETA) on the Wallets tab', () => {
+  it('is registered and marks the venue available (not BETA: shipped before the flag) on the Wallets tab', () => {
     expect(PROVIDERS.phantom).toBe(phantom)
     const venue = getVenue('phantom')
     expect(venue?.available).toBe(true)
-    expect(venue?.beta).toBe(true)
+    expect(venue?.beta).toBe(false)
     expect(venue?.kind).toBe('wallet')
     expect(venue?.capabilities).toEqual(['wallet_tracking'])
   })

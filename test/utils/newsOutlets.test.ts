@@ -57,11 +57,18 @@ describe('news outlets', () => {
     }
   })
 
-  it('keeps the outlets without a working public feed out', () => {
-    const missing = ['reuters', 'ap_news', 'afp', 'cnn', 'nhk', 'news24', 'mail_guardian', 'daily_nation', 'al_ahram', 'emol']
-    for (const id of missing) {
-      expect(PROVIDERS[id], id).toBeUndefined()
-      expect(venue(id)?.status, id).toBe('coming_soon')
+  it('serves the outlets without a feed of their own through Google News pinned to their site', () => {
+    const viaGoogle = ['reuters', 'ap_news', 'afp', 'cnn', 'nhk', 'emol', 'news24', 'mail_guardian', 'daily_nation', 'al_ahram']
+    expect(NEWS_OUTLETS.filter((o) => o.viaGoogleNews).map((o) => o.id)).toEqual(viaGoogle)
+    for (const o of NEWS_OUTLETS.filter((x) => x.viaGoogleNews)) {
+      const url = new URL(o.feeds[0]!.url)
+      expect(url.host, o.id).toBe('news.google.com')
+      expect(url.searchParams.get('q'), o.id).toMatch(/^site:[a-z0-9./-]+ when:2d$/)
+      expect(PROVIDERS[o.id]!.description, o.id).toContain('news.google.com redirect')
+    }
+    // An outlet with its own feed never goes through Google.
+    for (const o of NEWS_OUTLETS.filter((x) => !x.viaGoogleNews)) {
+      for (const f of o.feeds) expect(new URL(f.url).host, f.url).not.toBe('news.google.com')
     }
   })
 })
