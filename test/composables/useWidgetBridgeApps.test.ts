@@ -318,13 +318,30 @@ describe('backend:call', () => {
 })
 
 describe('app:request', () => {
-  it('target() answers locally from the resolved deployment', async () => {
+  it('target() answers from the resolved deployment, with the public URL on the HOST origin', async () => {
+    const base = fetchMock.getMockImplementation() as (url: string) => Promise<unknown>
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/widgets/apps/public-url') return jsonResponse({ path: '/me/apps/quotes' })
+      return base(url)
+    })
     const h = makeBridge()
     h.send({ type: 'app:request', reqId: 1, method: 'target' })
     expect(await h.reply('app:response', 1)).toMatchObject({
-      ok: true, result: { target: 'canonical', deploymentId: 'dep-canon', live: true }
+      ok: true, result: { target: 'canonical', deploymentId: 'dep-canon', live: true, publicUrl: `${window.location.origin}/me/apps/quotes` }
     })
+    h.send({ type: 'app:request', reqId: 2, method: 'target' })
+    await h.reply('app:response', 2)
+    expect(postsTo('/api/widgets/apps/public-url')).toHaveLength(1)
+    expect(bodyOf(postsTo('/api/widgets/apps/public-url')[0]!)).toEqual({ lineageId: 'lin-1', own: false })
     expect(postsTo('/api/widgets/apps/call')).toHaveLength(0)
+  })
+
+  it('target() still answers when the public URL cannot be read — publicUrl is null', async () => {
+    const h = makeBridge()
+    h.send({ type: 'app:request', reqId: 1, method: 'target' })
+    expect(await h.reply('app:response', 1)).toMatchObject({
+      ok: true, result: { target: 'canonical', deploymentId: 'dep-canon', live: true, publicUrl: null }
+    })
   })
 
   it('me() normalises the row and null stays null', async () => {

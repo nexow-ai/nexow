@@ -24,7 +24,7 @@ import type { NuxtApp } from '#app'
 import { notify } from '~/utils/notify'
 import { bootState } from '~/composables/account/useAppBoot'
 import { isScreenRecorderIdle } from '~/composables/ui-chrome/useScreenRecorder'
-import { isWidgetGenerationIdle, onWidgetGenerationsIdle } from '~/composables/codegen/useWidgetGeneration'
+import { isWidgetGenerationIdle, onWidgetGenerationsIdle } from '~/codegen/generationRegistry'
 import { isEmbeddedWidgetPath } from '~/widgets/pwa/embedBoundary'
 
 const BUILD_SETTLE_MS = 10_000

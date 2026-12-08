@@ -124,6 +124,9 @@ export interface RawVenue {
   notes?: string
   instrument_types_notes?: string
   status: 'available' | 'coming_soon'
+  /** Newly added and not yet exercised end-to-end with a real account: once
+   *  connectable it wears a BETA badge. Drop the flag when it has been proven. */
+  beta?: boolean
   /** List / avatar logo path under assets/connections/logos/ (flat or nested). */
   logo: string | null
   /** Optional wide cover image for the venue detail sidebar header. */
@@ -165,14 +168,9 @@ export interface CatalogVenue extends RawVenue {
   /** Connectable now: declared available AND a registry adapter exists. */
   available: boolean
   /** Connectable but not yet hands-on tested end-to-end — shown with a BETA badge.
-   *  True for every available venue except the proven ones in STABLE_VENUE_IDS. */
+   *  Opt-in per venue through the catalog's `beta` flag. */
   beta: boolean
 }
-
-/** Venues verified end-to-end (live connect + data + trading). These keep the
- *  plain "Available" badge; every other available venue is surfaced as BETA until
- *  it has been exercised the same way. */
-const STABLE_VENUE_IDS = new Set(['alpaca', 'oanda', 'anthropic'])
 
 /** Capability filter options, in display order. Labels are i18n'd in the UI. */
 export const CAPABILITIES: Capability[] = [
@@ -596,7 +594,7 @@ function catalog(): CatalogVenue[] {
       bannerLogoUrl: resolveLogoUrl(v.bannerLogo),
       logoFit: v.logoFit ?? 'contain',
       available: v.status === 'available' && !!PROVIDERS[v.id],
-      beta: v.status === 'available' && !!PROVIDERS[v.id] && !STABLE_VENUE_IDS.has(v.id)
+      beta: v.status === 'available' && !!PROVIDERS[v.id] && v.beta === true
     }))
     // Always present the catalog alphabetically, regardless of authoring order.
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))

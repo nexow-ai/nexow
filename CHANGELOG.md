@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.97.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.97.1-dev.2...v0.97.1-dev.3) (2026-12-08)
+
+
+### Performance Improvements
+
+* **connections:** serve connector logos as files, not inlined in the entry ([b612ef5](https://github.com/nexow-ai/nexow/commit/b612ef534f4092726d76b0f1a97fa6dc526f88f8))
+
+## [0.97.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.97.1-dev.1...v0.97.1-dev.2) (2026-12-08)
+
+
+### Features
+
+* **connections:** add logos for the 34 venues that showed a monogram ([66ea5eb](https://github.com/nexow-ai/nexow/commit/66ea5eba03c1cbdbf1585e20869bb9775b7bf88e))
+* **connections:** badge only newly added venues as BETA via a catalog flag ([c436eac](https://github.com/nexow-ai/nexow/commit/c436eac8bd0bca2dbf8c505b97dd13a51540931e))
+* **connections:** read Fidelity through Plaid and embed TradingView widgets ([5174b21](https://github.com/nexow-ai/nexow/commit/5174b21437d7ccad8b132490f0ed85b5b841bf30))
+* **connections:** read Looker, Revolut Business, Bloomberg DL and Morningstar ([af89784](https://github.com/nexow-ai/nexow/commit/af89784ab47701fe38a66bd9de875b784748dac3)), closes [PKCS#8](https://github.com/PKCS/issues/8) [PKCS#1](https://github.com/PKCS/issues/1)
+* **connections:** serve Reuters, AP, AFP, CNN, NHK and 5 more via Google News RSS ([0e56139](https://github.com/nexow-ai/nexow/commit/0e5613977f80e5cf1950b7a02ac58131b18f3e5e))
+* **connections:** track Keplr (Cosmos) and Argent (Starknet) wallets by address ([b7c4172](https://github.com/nexow-ai/nexow/commit/b7c4172f444c17ddd0d1453dca67965019bd77b1))
+
 ## [0.97.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.97.0...v0.97.1-dev.1) (2026-12-08)
 
 

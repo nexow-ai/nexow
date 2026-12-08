@@ -116,7 +116,7 @@ describe('PayPal client credentials', () => {
 })
 
 describe('catalog wiring', () => {
-  it('makes the five venues available with docs; Revolut stays coming soon', () => {
+  it('makes the five venues available with docs; Revolut follows in financeExtras', () => {
     for (const id of ['stripe', 'wise', 'paypal', 'adyen', 'plaid']) {
       expect(PROVIDERS[id], id).toBeDefined()
       const v = getVenue(id)!
@@ -125,6 +125,6 @@ describe('catalog wiring', () => {
       expect(v.trading, id).toBe(false)
     }
     expect(getVenue('plaid')!.auth!.fields.map((f) => f.key)).toEqual(['region', 'apiKey', 'secret', 'accessToken'])
-    expect(getVenue('revolut')!.status).toBe('coming_soon')
+    expect(getVenue('revolut')!.status).toBe('available')
   })
 })

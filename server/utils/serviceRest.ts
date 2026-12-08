@@ -20,6 +20,7 @@
 // action allow-list, SigV4-signed in ./awsSigV4 with the user's IAM keys).
 
 import { signAwsV4 } from './awsSigV4'
+import { hexBytes, hs256Jwt, rs256Jwt } from './jwtSign'
 import { isRefusedDbHost } from './net/privateHost'
 import { proxyErrorResponse } from './proxyError'
 import { readOnlySqlRefusal } from './readOnlySql'
@@ -34,6 +35,10 @@ export interface ServiceRestBody {
   region?: string
   /** Microsoft Entra tenant (directory) ID or domain, for Microsoft Graph. */
   tenant?: string
+  /** Revolut Business: the refresh token from the one-time consent. */
+  refreshToken?: string
+  /** Revolut Business: the JWT issuer — the domain of the app's redirect URI. */
+  issuer?: string
   path?: string
   params?: Record<string, string | number>
 }
@@ -66,10 +71,94 @@ export interface ServiceRestSpec {
   /** OAuth client credentials (PayPal): apiKey/secret are the app's client ID
    *  and secret, exchanged at this path for a short-lived Bearer token. A
    *  `tokenUrl` (Microsoft: a per-tenant host) replaces the path on the API host. */
-  clientCredentials?: { tokenPath?: string; tokenUrl?: (tenant: string) => string; scope?: string }
+  clientCredentials?: {
+    tokenPath?: string
+    tokenUrl?: (tenant: string) => string
+    scope?: string
+    /** How the client authenticates at the token endpoint: HTTP Basic (RFC 6749's
+     *  default), `form` — client_id/client_secret in the form body (Looker) — or
+     *  `revolut` — a refresh_token grant with an RS256 client assertion signed by
+     *  the app's private key (the `secret`), issued for `body.issuer`. */
+    clientAuth?: 'basic' | 'form' | 'revolut'
+    /** Authorization scheme of the API calls (default Bearer; Looker: `token`). */
+    scheme?: string
+  }
+  /** Headers signed per request (Bloomberg Data License's JWT). */
+  signRequest?: (r: { method: string; url: string; apiKey: string; secret: string }) => Promise<Record<string, string>>
+}
+
+/** For a token-exchange service with no cheap read: `validate` sends this path and
+ *  gets `{ ok: true }` once the credentials have been exchanged for a token. */
+export const SERVICE_AUTH_CHECK_PATH = '/_nexow/auth-check'
+
+/** Bloomberg Data License (BEAP) per-request JWT, as Bloomberg's own beap_auth
+ *  sample builds it: HS256 over the method/host/path, keyed by the hex secret. */
+export async function bloombergJwtHeaders(r: { method: string; url: string; apiKey: string; secret: string }): Promise<Record<string, string>> {
+  let key: Uint8Array<ArrayBuffer>
+  try {
+    key = hexBytes(r.secret)
+  } catch {
+    throw new ServiceRestError('Paste the Bloomberg client_secret exactly as in your credential file (a hex string)')
+  }
+  const u = new URL(r.url)
+  const now = Math.floor(Date.now() / 1000)
+  const token = await hs256Jwt(
+    {
+      iss: r.apiKey,
+      exp: now + 25,
+      nbf: now - 25,
+      iat: now - 25,
+      jti: crypto.randomUUID(),
+      region: 'default',
+      method: r.method.toUpperCase(),
+      path: u.pathname,
+      host: u.hostname,
+      client_id: r.apiKey
+    },
+    key
+  )
+  return { JWT: token, 'api-version': '2' }
+}
+
+/** Revolut Business endpoints that read (all GET). */
+export const REVOLUT_READ_PREFIXES = [
+  '/api/1.0/accounts',
+  '/api/1.0/counterparties',
+  '/api/1.0/counterparty/',
+  '/api/1.0/transactions',
+  '/api/1.0/transaction/',
+  '/api/1.0/rate',
+  '/api/1.0/expenses',
+  '/api/1.0/expense/',
+  '/api/1.0/cards',
+  '/api/1.0/team-members'
+]
+
+/** A Looker inline query run: a read whose body is a query definition, nothing else. */
+const LOOKER_QUERY_FIELDS = new Set(['model', 'view', 'fields', 'pivots', 'fill_fields', 'filters', 'filter_expression', 'sorts', 'limit', 'column_limit', 'total', 'row_total', 'subtotals', 'dynamic_fields', 'query_timezone'])
+export function assertLookerQuery(body: Record<string, unknown>): void {
+  for (const k of Object.keys(body)) {
+    if (!LOOKER_QUERY_FIELDS.has(k)) throw new ServiceRestError(`Looker query field '${k}' is not allowed`)
+  }
+  if (typeof body.model !== 'string' || typeof body.view !== 'string') {
+    throw new ServiceRestError('A Looker query needs a model and a view (explore)')
+  }
 }
 
 /** A Microsoft Entra tenant: a GUID or a domain (contoso.onmicrosoft.com). */
+/** Revolut Business: the refresh token and the JWT issuer (redirect-URI domain). */
+export function revolutGrant(body: ServiceRestBody): { refreshToken: string; issuer: string } {
+  const refreshToken = (body?.refreshToken ?? '').trim()
+  const issuer = (body?.issuer ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase()
+  if (!/^[A-Za-z0-9._~-]{10,400}$/.test(refreshToken)) {
+    throw new ServiceRestError('Paste the Revolut Business refresh token from the one-time consent (oa_prod_… or oa_sand_…)')
+  }
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(issuer)) {
+    throw new ServiceRestError('Enter the JWT issuer: the domain of the redirect URI set on your Revolut Business API certificate')
+  }
+  return { refreshToken, issuer }
+}
+
 export function msTenant(raw: string | undefined): string {
   const t = (raw ?? '').trim()
   if (!/^[A-Za-z0-9][A-Za-z0-9.-]{1,99}$/.test(t) || t.includes('..')) {
@@ -637,6 +726,52 @@ export const SERVICE_REST: Record<string, ServiceRestSpec> = {
     keyRequired: false,
     headers: () => ({})
   },
+  // Looker (Google Cloud core and legacy hosted instances), API 4.0. The API
+  // client ID/secret log in for a short-lived token sent as `token <t>`.
+  looker: {
+    label: 'Looker',
+    hostSuffixes: ['.looker.com', '.looker.app'],
+    getPrefixes: ['/api/4.0/'],
+    // Running a query (inline definition) is a read; nothing is saved.
+    postRoutes: [/^\/api\/4\.0\/queries\/run\/(json|json_detail|csv)$/],
+    checkBody: (_path, body) => assertLookerQuery(body),
+    keyRequired: true,
+    secretRequired: true,
+    headers: () => ({}),
+    clientCredentials: { tokenPath: '/api/4.0/login', clientAuth: 'form', scheme: 'token' }
+  },
+  // Revolut Business API: accounts, balances, transactions, counterparties.
+  revolut: {
+    label: 'Revolut Business',
+    regions: { live: 'https://b2b.revolut.com', sandbox: 'https://sandbox-b2b.revolut.com' },
+    getPrefixes: REVOLUT_READ_PREFIXES,
+    keyRequired: true,
+    secretRequired: true,
+    headers: () => ({}),
+    clientCredentials: { tokenPath: '/api/1.0/auth/token', clientAuth: 'revolut' }
+  },
+  // Bloomberg Data License REST API (BEAP / Hypermedia): catalogs, datasets,
+  // distributions, requests. Every call carries a fresh HS256 JWT.
+  bloomberg: {
+    label: 'Bloomberg Data License',
+    regions: { api: 'https://api.bloomberg.com' },
+    getPrefixes: ['/eap/'],
+    keyRequired: true,
+    secretRequired: true,
+    headers: () => ({}),
+    signRequest: bloombergJwtHeaders
+  },
+  // Morningstar's API platform (Direct Web Services and the data APIs on the
+  // us-api host): the account's API user name/password buy a Bearer token.
+  morningstar: {
+    label: 'Morningstar',
+    regions: { us: 'https://www.us-api.morningstar.com' },
+    getPrefixes: ['/'],
+    keyRequired: true,
+    secretRequired: true,
+    headers: () => ({}),
+    clientCredentials: { tokenPath: '/token/oauth' }
+  },
   amplitude: {
     label: 'Amplitude',
     regions: { us: 'https://amplitude.com', eu: 'https://analytics.eu.amplitude.com' },
@@ -684,7 +819,18 @@ export interface ResolvedServiceRequest {
   /** AWS APIs: sign these headers + the (string) body with SigV4 before sending. */
   awsSign?: { region: string; service: string; accessKeyId: string; secretAccessKey: string; signed: Record<string, string> }
   /** Client-credentials services: fetch a Bearer token here before sending. */
-  tokenExchange?: { url: string; clientId: string; clientSecret: string; scope?: string }
+  tokenExchange?: {
+    url: string
+    clientId: string
+    clientSecret: string
+    scope?: string
+    clientAuth?: 'basic' | 'form' | 'revolut'
+    scheme?: string
+    refreshToken?: string
+    issuer?: string
+  }
+  /** True for SERVICE_AUTH_CHECK_PATH: only the token exchange runs. */
+  authCheck?: boolean
 }
 
 /** Validate a proxy body against a service spec and build the upstream request.
@@ -722,8 +868,9 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
   if (spec.aws && !spec.aws.actions.includes(awsAction)) {
     throw new ServiceRestError(`${spec.label} action '${awsAction}' is not on the read-only allow-list`)
   }
+  const authCheck = path === SERVICE_AUTH_CHECK_PATH && !!spec.clientCredentials
   const isPost = !!spec.aws || (spec.postRoutes ?? []).some((r) => r.test(path))
-  if (!isPost && !spec.getPrefixes.some((p) => (spec.exactPaths ? path === p : path.startsWith(p)))) {
+  if (!authCheck && !isPost && !spec.getPrefixes.some((p) => (spec.exactPaths ? path === p : path.startsWith(p)))) {
     throw new ServiceRestError(`${spec.label} path '${path}' is not on the read-only allow-list`)
   }
   if (rawBody !== undefined && !isPost) {
@@ -788,8 +935,12 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
               : `${base}${spec.clientCredentials.tokenPath ?? ''}`,
             clientId: apiKey,
             clientSecret: secret,
-            scope: spec.clientCredentials.scope
-          }
+            scope: spec.clientCredentials.scope,
+            clientAuth: spec.clientCredentials.clientAuth,
+            scheme: spec.clientCredentials.scheme,
+            ...(spec.clientCredentials.clientAuth === 'revolut' ? revolutGrant(body) : {})
+          },
+          ...(authCheck ? { authCheck: true } : {})
         }
       : {})
   }
@@ -806,21 +957,52 @@ async function cacheKey(parts: string[]): Promise<string> {
 }
 
 /** Exchange a client ID + secret for a Bearer token (RFC 6749 §4.4). */
+/** The token request's form body for each client-authentication style. */
+async function tokenRequestBody(ex: NonNullable<ResolvedServiceRequest['tokenExchange']>): Promise<string> {
+  const form = new URLSearchParams()
+  if (ex.clientAuth === 'revolut') {
+    let assertion: string
+    try {
+      const now = Math.floor(Date.now() / 1000)
+      assertion = await rs256Jwt({ iss: ex.issuer, sub: ex.clientId, aud: 'https://revolut.com', exp: now + 300 }, ex.clientSecret)
+    } catch {
+      throw new ServiceRestError('Paste the PEM private key (BEGIN PRIVATE KEY or BEGIN RSA PRIVATE KEY) whose certificate you uploaded to Revolut Business')
+    }
+    form.set('grant_type', 'refresh_token')
+    form.set('refresh_token', ex.refreshToken ?? '')
+    form.set('client_id', ex.clientId)
+    form.set('client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer')
+    form.set('client_assertion', assertion)
+    return form.toString()
+  }
+  form.set('grant_type', 'client_credentials')
+  if (ex.scope) form.set('scope', ex.scope)
+  if (ex.clientAuth === 'form') {
+    form.set('client_id', ex.clientId)
+    form.set('client_secret', ex.clientSecret)
+  }
+  return form.toString()
+}
+
 export async function clientCredentialsToken(ex: NonNullable<ResolvedServiceRequest['tokenExchange']>, label: string): Promise<string> {
-  const key = await cacheKey([ex.url, ex.clientId, ex.clientSecret, ex.scope ?? ''])
+  const key = await cacheKey([ex.url, ex.clientId, ex.clientSecret, ex.scope ?? '', ex.refreshToken ?? ''])
   const hit = tokenCache.get(key)
   if (hit && hit.expires > Date.now()) return hit.token
+  // Built first: a malformed private key is the user's input error, not a refusal.
+  const form = await tokenRequestBody(ex)
   let res: { access_token?: string; expires_in?: number }
   try {
     res = await $fetch<{ access_token?: string; expires_in?: number }>(ex.url, {
       method: 'POST',
       headers: {
-        Authorization: `Basic ${btoa(`${ex.clientId}:${ex.clientSecret}`)}`,
+        ...(ex.clientAuth === 'form' || ex.clientAuth === 'revolut'
+          ? {}
+          : { Authorization: `Basic ${btoa(`${ex.clientId}:${ex.clientSecret}`)}` }),
         'Content-Type': 'application/x-www-form-urlencoded',
         Accept: 'application/json',
         'User-Agent': 'Nexow/1.0'
       },
-      body: `grant_type=client_credentials${ex.scope ? `&scope=${encodeURIComponent(ex.scope)}` : ''}`,
+      body: form,
       timeout: 15_000
     })
   } catch (err) {
@@ -830,6 +1012,7 @@ export async function clientCredentialsToken(ex: NonNullable<ResolvedServiceRequ
       const why = typeof data?.error_description === 'string' ? ` — ${data.error_description.slice(0, 200)}` : ''
       throw new ServiceRestError(`${label} rejected the client ID / secret (401)${why}`, 401)
     }
+    if (status === 404) throw new ServiceRestError(`${label} has no sign-in endpoint at this URL (404): check the instance URL`, 502)
     throw err
   }
   if (!res?.access_token) throw new ServiceRestError(`${label} returned no access token`, 502)
@@ -851,10 +1034,20 @@ export async function handleServiceRest(id: string, body: ServiceRestBody): Prom
   if (req.tokenExchange) {
     try {
       const token = await clientCredentialsToken(req.tokenExchange, spec.label)
-      req = { ...req, headers: { ...req.headers, Authorization: `Bearer ${token}` } }
+      if (req.authCheck) return { ok: true }
+      req = { ...req, headers: { ...req.headers, Authorization: `${req.tokenExchange.scheme ?? 'Bearer'} ${token}` } }
     } catch (err) {
       if (err instanceof ServiceRestError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
       throw createError(proxyErrorResponse(err, spec.label))
+    }
+  }
+  if (spec.signRequest) {
+    try {
+      const signed = await spec.signRequest({ method: req.method, url: req.url, apiKey: (body?.apiKey ?? '').trim(), secret: (body?.secret ?? '').trim() })
+      req = { ...req, headers: { ...req.headers, ...signed } }
+    } catch (err) {
+      if (err instanceof ServiceRestError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
+      throw err
     }
   }
   if (req.awsSign) {

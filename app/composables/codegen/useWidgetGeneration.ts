@@ -22,6 +22,7 @@ import type { ActivityPhase } from '~/codegen/activity'
 import type { WidgetChatMessage, WidgetChatAction } from '~/widgets/db'
 import type { WidgetTurnEvent } from '~/codegen/turnEvents'
 import { clearAutoRepair } from '~/widgets/autoRepair'
+import { abortWidgetGeneration } from '~/codegen/generationRegistry'
 
 export type { WidgetChatMessage, WidgetChatAction }
 
@@ -108,55 +109,9 @@ export interface WidgetGeneration {
   activeTurnId: Ref<string | null>
 }
 
-// In-flight generation controllers, keyed by widget id, so a run can be cancelled
-// (Stop button) or aborted when the widget is removed. Kept here — alongside the
-// rest of the per-widget generation lifecycle — rather than in useWidgetAI so the
-// removal path (clearWidgetGeneration) can reach it without an AI instance.
-const _controllers = new Map<string, AbortController>()
-
-/** Start an abortable run: cancels any prior in-flight run for this widget and
- *  returns the fresh controller (pass its signal to the transport). */
-export function beginWidgetAbort(widgetId: string): AbortController {
-  _controllers.get(widgetId)?.abort()
-  const controller = new AbortController()
-  _controllers.set(widgetId, controller)
-  return controller
-}
-
-const _idleListeners = new Set<() => void>()
-function settled(): void {
-  if (_controllers.size) return
-  for (const cb of _idleListeners) cb()
-}
-
-/** No widget build is running in this tab: a page reload now would cut nothing short. */
-export function isWidgetGenerationIdle(): boolean {
-  return _controllers.size === 0
-}
-
-/** Called each time the last running build of this tab settles; returns the unsubscribe. */
-export function onWidgetGenerationsIdle(cb: () => void): () => void {
-  _idleListeners.add(cb)
-  return () => _idleListeners.delete(cb)
-}
-
-/** Clear the stored controller once a run settles (no-op if a newer run replaced it). */
-export function endWidgetAbort(widgetId: string, controller: AbortController): void {
-  if (_controllers.get(widgetId) === controller) {
-    _controllers.delete(widgetId)
-    settled()
-  }
-}
-
-/** Cancel an in-flight run for a widget (Stop button / removal). */
-export function abortWidgetGeneration(widgetId: string): void {
-  const controller = _controllers.get(widgetId)
-  if (controller) {
-    controller.abort()
-    _controllers.delete(widgetId)
-    settled()
-  }
-}
+// The in-flight registry lives in ~/codegen/generationRegistry (no imports), so the PWA
+// update plugin can ask it without pulling this composable into the first-visit bundle.
+export { abortWidgetGeneration, beginWidgetAbort, endWidgetAbort, isWidgetGenerationIdle, onWidgetGenerationsIdle } from '~/codegen/generationRegistry'
 
 export function useWidgetGeneration(widgetId: string): WidgetGeneration {
   return {

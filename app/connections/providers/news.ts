@@ -8,8 +8,9 @@
 // Every URL here was fetched with the proxy's own user agent before it was listed, and
 // test/live/live-news.test.ts re-checks that each one still answers with RECENT items:
 // an outlet that quietly freezes its feed (CNN in 2023, NHK in 2026) must fail CI rather
-// than serve week-old headlines. Outlets without a working public feed (Reuters, AP,
-// AFP, CNN, NHK…) are deliberately absent and stay "coming soon" in the catalog.
+// than serve week-old headlines. Outlets without a working public feed of their own
+// (Reuters, AP, AFP, CNN, NHK…) are served by Google News' public RSS search pinned to
+// the outlet's site, and say so in their description.
 
 import { openDataProvider } from './lib/openData'
 import type { MarketProvider } from './lib/types'
@@ -26,6 +27,8 @@ export interface NewsOutlet {
   id: string
   name: string
   feeds: NewsFeed[]
+  /** No working feed of its own: served by Google News RSS pinned to its site. */
+  viaGoogleNews?: boolean
 }
 
 const f = (label: string, url: string, lang: string): NewsFeed => ({ label, url, lang })
@@ -159,13 +162,39 @@ export const NEWS_OUTLETS: NewsOutlet[] = [
   },
   { id: 'punch', name: 'Punch', feeds: [f('Latest news', 'https://rss.punchng.com/v1/category/latest_news', 'en')] },
   { id: 'premium_times', name: 'Premium Times', feeds: [f('Latest', 'https://www.premiumtimesng.com/feed', 'en')] },
-  { id: 'africanews', name: 'Africanews', feeds: [f('All news', 'https://www.africanews.com/feed/rss', 'en')] }
+  { id: 'africanews', name: 'Africanews', feeds: [f('All news', 'https://www.africanews.com/feed/rss', 'en')] },
+  // ── Outlets with no working feed of their own: Google News' public RSS search,
+  // filtered to the outlet's domain. Items carry the outlet's headline (suffixed
+  // " - <Outlet>") and a news.google.com link that redirects to the article.
+  gn('reuters', 'Reuters', 'reuters.com', 'en-US', 'US'),
+  gn('ap_news', 'Associated Press', 'apnews.com', 'en-US', 'US'),
+  gn('afp', 'AFP', 'afp.com', 'en-US', 'US'),
+  gn('cnn', 'CNN', 'cnn.com', 'en-US', 'US'),
+  gn('nhk', 'NHK World-Japan', 'nhk.or.jp/nhkworld', 'en-US', 'US'),
+  gn('emol', 'Emol', 'emol.com', 'es-419', 'CL'),
+  gn('news24', 'News24', 'news24.com', 'en-ZA', 'ZA'),
+  gn('mail_guardian', 'Mail & Guardian', 'mg.co.za', 'en-ZA', 'ZA'),
+  gn('daily_nation', 'Daily Nation', 'nation.africa', 'en-KE', 'KE'),
+  gn('al_ahram', 'Ahram Online', 'english.ahram.org.eg', 'en-US', 'US')
 ]
+
+/** A Google News RSS search pinned to one outlet's site, last 2 days. */
+function gn(id: string, name: string, site: string, hl: string, gl: string): NewsOutlet {
+  const lang = hl.split('-')[0]!
+  const ceid = `${gl}:${hl === 'es-419' ? hl : lang}`
+  const url = `https://news.google.com/rss/search?q=site:${site}+when:2d&hl=${hl}&gl=${gl}&ceid=${ceid}`
+  return { id, name, viaGoogleNews: true, feeds: [f('Latest (via Google News)', url, lang)] }
+}
 
 function describeOutlet(o: NewsOutlet): string {
   const feeds = o.feeds.map((x) => `${x.label} [${x.lang}]: ${x.url}`).join(' · ')
+  const source = o.viaGoogleNews
+    ? `${o.name} headlines from Google News' public RSS search pinned to the outlet's site (keyless; ` +
+      `the outlet publishes no working feed of its own). Titles end with " - ${o.name}" (strip it) and ` +
+      'each link is a news.google.com redirect to the original article. '
+    : `${o.name} headlines from the outlet's official RSS feeds (keyless). `
   return (
-    `${o.name} headlines from the outlet's official RSS feeds (keyless). ` +
+    source +
     `Feeds — ${feeds}. ` +
     "Read one with ctx.data.http({ url, as: 'text', cacheSeconds: 300 }) and parse res.text with " +
     "new DOMParser().parseFromString(res.text, 'text/xml'): items are <item> (RSS/RDF) or <entry> (Atom) with " +

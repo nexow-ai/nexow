@@ -188,8 +188,8 @@ describe('catalog and registry wiring', () => {
     for (const id of ['rainbow', 'trezor']) expect(getVenue(id)?.auth?.fields?.[1]?.key, id).toBe('chain')
   })
 
-  it('leaves the chains no engine reads as coming soon', () => {
-    expect(getVenue('keplr')?.status).toBe('coming_soon')
-    expect(getVenue('argent')?.status).toBe('coming_soon')
+  it('reads Cosmos (Keplr) and Starknet (Argent) with their own engines', () => {
+    expect(getVenue('keplr')?.status).toBe('available')
+    expect(getVenue('argent')?.status).toBe('available')
   })
 })

@@ -333,6 +333,17 @@ describe.runIf(LIVE)('live: public APIs directory (sampled entries still answer)
     expect(btc?.symbol).toBe('BTC')
     expect(btc?.price).toBeGreaterThan(0)
   })
+
+  it('tradingview: the documented widget page answers and may be framed', NET, async () => {
+    const { tradingViewWidgetUrl } = await import('~/connections/providers/financeExtras')
+    const url = tradingViewWidgetUrl('advanced-chart', { symbol: 'NASDAQ:AAPL', interval: 'D' })
+    const res = await fetch(url)
+    expect(res.status).toBe(200)
+    // ctx.embed.web mounts it in an iframe: neither header may forbid that.
+    expect(res.headers.get('x-frame-options')).toBeNull()
+    expect(res.headers.get('content-security-policy') ?? '').not.toMatch(/frame-ancestors/i)
+    expect(await res.text()).toMatch(/tradingview/i)
+  })
 })
 
 describe.runIf(LIVE)('live: open-data services (keyed or drifted — liveness-shape only)', () => {
@@ -407,7 +418,8 @@ describe.runIf(LIVE)('live: news outlets (official RSS feeds)', () => {
     expect(NEWS_OUTLETS.map((o) => o.id)).toEqual([
       'bbc', 'al_jazeera', 'deutsche_welle', 'france24', 'nytimes', 'financial_times', 'scmp',
       'el_pais', 'le_monde', 'times_of_india', 'folha', 'g1', 'clarin', 'la_nacion', 'reforma',
-      'el_tiempo', 'punch', 'premium_times', 'africanews'
+      'el_tiempo', 'punch', 'premium_times', 'africanews', 'reuters', 'ap_news', 'afp', 'cnn', 'nhk',
+      'emol', 'news24', 'mail_guardian', 'daily_nation', 'al_ahram'
     ])
   })
 
