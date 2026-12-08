@@ -10,6 +10,7 @@ import ai.nexow.desktop
 // - permissions (mic for Kwami, camera, screen capture for recordings, notifications,
 //   clipboard) granted to the Nexow origin only, never to a page it navigated to;
 // - links that ask for a new window open in the system browser;
+// - signing in with a provider (Google, GitHub...) continues in the system browser;
 // - downloads land in the Downloads folder; web notifications show as a toast.
 //
 // The page sees window.__NEXOW_DESKTOP__ (see src/shell.rs), so it knows it is inside
@@ -28,6 +29,19 @@ Window {
 
     ShellConfig {
         id: config
+    }
+
+    // Provider sign-in (Google, GitHub...) happens in the system browser: Google refuses
+    // it inside embedded browsers. See src/auth.rs.
+    DesktopAuth {
+        id: auth
+        onFinished: (url) => {
+            if (viewLoader.item)
+                viewLoader.item.url = url
+            window.raise()
+            window.requestActivate()
+        }
+        onFailed: (message) => toast.show(qsTr("Sign-in didn't finish: %1").arg(message))
     }
 
     WebEngineProfilePrototype {
@@ -59,8 +73,9 @@ Window {
     Component.onCompleted: viewLoader.active = true
 
     function setUp(view) {
-        // Google refuses sign-in in browsers it recognises as embedded; drop the
-        // QtWebEngine token so this window presents as the Chrome it is built on.
+        // Present as the Chrome this window is built on. (Provider sign-in still goes
+        // through the system browser, see DesktopAuth: Google spots embedded browsers by
+        // more than the user agent.)
         const profile = view.profile
         profile.httpUserAgent = profile.httpUserAgent.replace(/ QtWebEngine\/\S+/, "")
 
@@ -117,6 +132,17 @@ Window {
         settings.javascriptCanPaste: true
 
         onNewWindowRequested: (request) => Qt.openUrlExternally(request.requestedUrl)
+
+        onNavigationRequested: (request) => {
+            if (!request.isMainFrame)
+                return
+            const external = auth.begin(String(request.url), config.origin)
+            if (external === "")
+                return
+            request.reject()
+            Qt.openUrlExternally(external)
+            toast.show(qsTr("Continue signing in in your browser"))
+        }
 
         // The page's console, for diagnosing the app from a terminal (warnings and up).
         onJavaScriptConsoleMessage: (level, message, lineNumber, sourceID) => {
