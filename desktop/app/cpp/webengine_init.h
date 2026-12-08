@@ -2,7 +2,8 @@
 
 #include "rust/cxx.h"
 
-// QtWebEngineQuick::initialize(), which must run before the QGuiApplication exists.
+// QtWebEngineQuick::initialize(), which must run before the QGuiApplication exists. On
+// Windows it first selects OpenGL for Qt Quick (see webengine_init.cpp).
 void initialize_web_engine();
 
 // QGuiApplication::setDesktopFileName: the .desktop entry (Linux) the window belongs to,
