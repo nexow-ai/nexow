@@ -398,6 +398,8 @@ let clockTimer: ReturnType<typeof setInterval> | undefined
 // re-rendered the whole chat tab every second for users who never opened it.
 // As the /copilot page (usePanelPage) the tab is on screen whatever the panel flag says.
 const copilotPage = usePanelPage()
+// Maximized or dragged wide, the chat reads at a chat's measure, centred in the column.
+const panelWide = useIsPanelWide()
 watch(() => copilotPage.page || copilotOpen.value, (open) => {
   if (clockTimer) { clearInterval(clockTimer); clockTimer = undefined }
   if (!open) return
@@ -438,7 +440,7 @@ onBeforeUnmount(() => {
     <div
       ref="scrollEl"
       class="copilot-scroll relative min-h-0 flex-1 overflow-y-auto py-3"
-      :class="copilotPage.page ? 'copilot-page-measure' : 'px-3'"
+      :class="copilotPage.page || panelWide ? 'copilot-page-measure' : 'px-3'"
       @scroll="onScroll"
       @click="siteLaunch.onLinkClick"
       @auxclick="siteLaunch.onLinkClick"
@@ -612,7 +614,7 @@ onBeforeUnmount(() => {
     <div
       ref="composerEl"
       class="group/composer relative min-h-0 min-w-0 shrink-0 overflow-y-auto border-t border-default pb-3 pt-3"
-      :class="copilotPage.page ? 'copilot-page-measure' : 'px-3'"
+      :class="copilotPage.page || panelWide ? 'copilot-page-measure' : 'px-3'"
       :style="composerMaxHeight != null ? { maxHeight: `${composerMaxHeight}px` } : undefined"
     >
       <div

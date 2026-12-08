@@ -134,7 +134,7 @@ const tabItems = computed(() => [
     <div
       class="flex flex-col"
       ref="panelColumn"
-      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide, 'panel-wide--nav': panelWide && !pagePanel }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('account') + 'px' }"
     >
       <header class="chrome-panel-header">
@@ -234,11 +234,16 @@ const tabItems = computed(() => [
       </header>
 
       <!-- Account switcher (the panel lives behind the auth wall — always signed in) -->
-      <AccountSwitcher class="panel-page-aside" embedded />
+      <AccountSwitcher v-if="!(panelWide && !pagePanel)" class="panel-page-aside" embedded />
 
       <!-- Not flush: the account switcher above holds these tabs off the title bar,
            so the row stands on a rule of its own. -->
-      <UiPanelTabs v-model="tab" :items="tabItems" :flush="false" />
+      <UiPanelTabs v-model="tab" :items="tabItems" :vertical="panelWide && !pagePanel" :flush="false">
+        <!-- Wide, the tabs are a list down the left and the accounts lead it. -->
+        <template v-if="panelWide && !pagePanel" #leading>
+          <AccountSwitcher class="-mx-3 -mt-3 mb-2 border-b border-default" embedded />
+        </template>
+      </UiPanelTabs>
 
       <!-- Active tab body. Profile and Reputation own their own scroll/padding
            (Reputation pins its score header over one scroller); the rest share a pad. -->
