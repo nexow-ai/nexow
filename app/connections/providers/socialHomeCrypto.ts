@@ -164,6 +164,8 @@ function keyless(p: MarketProvider, id: string, ping: { path: string; params?: R
   return {
     ...p,
     requiresKey: false,
+    // No stored connection is needed: read with an empty key (public tier).
+    restGet: (params, conn) => p.restGet!(params, conn ?? { providerId: id, apiKey: '', meta: {} }),
     async validate({ apiKey, meta }): Promise<ValidateResult> {
       const body = serviceRestBody(apiKey ?? '', meta, ping.path, ping.params)
       await $fetch('/api/connections/services', { method: 'POST', body: { ...body, service: id } })
