@@ -10215,6 +10215,264 @@
       "auth": {
         "fields": []
       }
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "shopify",
+      "name": "Shopify",
+      "venue_type": "data_service",
+      "notes": "Your Shopify store's orders, products, customers and inventory (read-only Admin API) for sales and ops dashboards.",
+      "docs": [
+        "commerce/COMMERCE.md"
+      ],
+      "keywords": [
+        "shopify",
+        "ecommerce",
+        "store",
+        "orders",
+        "sales",
+        "products",
+        "inventory",
+        "shop"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://help.shopify.com/en/manual/apps/app-types/custom-apps",
+          "label": "Create a custom app and Admin API token"
+        },
+        "officialDocs": {
+          "url": "https://shopify.dev/docs/api/admin-graphql",
+          "label": "Shopify Admin API"
+        },
+        "website": {
+          "url": "https://www.shopify.com/",
+          "label": "Shopify"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Store URL",
+            "type": "text",
+            "placeholder": "https://your-store.myshopify.com"
+          },
+          {
+            "key": "apiKey",
+            "label": "Admin API access token",
+            "type": "password",
+            "placeholder": "shpat_… (read_* scopes only)"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "woocommerce",
+      "name": "WooCommerce",
+      "venue_type": "data_service",
+      "notes": "Your WooCommerce store's orders, products, customers and sales reports (read-only REST API).",
+      "docs": [
+        "commerce/COMMERCE.md"
+      ],
+      "keywords": [
+        "woocommerce",
+        "wordpress",
+        "ecommerce",
+        "store",
+        "orders",
+        "sales",
+        "products"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://woocommerce.com/document/woocommerce-rest-api/",
+          "label": "Generate REST API keys (Read)"
+        },
+        "officialDocs": {
+          "url": "https://woocommerce.github.io/woocommerce-rest-api-docs/",
+          "label": "WooCommerce REST API"
+        },
+        "website": {
+          "url": "https://woocommerce.com/",
+          "label": "WooCommerce"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "baseUrl",
+            "label": "Store URL",
+            "type": "text",
+            "placeholder": "https://shop.example.com"
+          },
+          {
+            "key": "apiKey",
+            "label": "Consumer key",
+            "type": "password",
+            "placeholder": "ck_… (Read permission)"
+          },
+          {
+            "key": "secret",
+            "label": "Consumer secret",
+            "type": "password",
+            "placeholder": "cs_…"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "ebay",
+      "name": "eBay",
+      "venue_type": "data_service",
+      "notes": "eBay marketplace search, item prices and categories through your own developer app — track resale and collectible prices.",
+      "docs": [
+        "commerce/COMMERCE.md"
+      ],
+      "keywords": [
+        "ebay",
+        "marketplace",
+        "listings",
+        "prices",
+        "resale",
+        "collectibles",
+        "auction"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://developer.ebay.com/my/keys",
+          "label": "eBay developer application keys"
+        },
+        "officialDocs": {
+          "url": "https://developer.ebay.com/api-docs/buy/browse/overview.html",
+          "label": "eBay Browse API"
+        },
+        "website": {
+          "url": "https://www.ebay.com/",
+          "label": "eBay"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "region",
+            "label": "Environment",
+            "type": "select",
+            "value": "production",
+            "options": [
+              {
+                "label": "Production",
+                "value": "production"
+              },
+              {
+                "label": "Sandbox",
+                "value": "sandbox"
+              }
+            ]
+          },
+          {
+            "key": "apiKey",
+            "label": "Client ID (App ID)",
+            "type": "password",
+            "placeholder": "Your eBay App ID"
+          },
+          {
+            "key": "secret",
+            "label": "Client secret (Cert ID)",
+            "type": "password",
+            "placeholder": "Your eBay Cert ID"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "etsy",
+      "name": "Etsy",
+      "venue_type": "data_service",
+      "notes": "Etsy public listings, shops and reviews through your own Open API app — research niches and pricing.",
+      "docs": [
+        "commerce/COMMERCE.md"
+      ],
+      "keywords": [
+        "etsy",
+        "marketplace",
+        "handmade",
+        "listings",
+        "shops",
+        "prices"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://www.etsy.com/developers/your-apps",
+          "label": "Your Etsy apps (keystring + shared secret)"
+        },
+        "officialDocs": {
+          "url": "https://developer.etsy.com/documentation",
+          "label": "Etsy Open API v3"
+        },
+        "website": {
+          "url": "https://www.etsy.com/",
+          "label": "Etsy"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Keystring",
+            "type": "password",
+            "placeholder": "Your app's keystring"
+          },
+          {
+            "key": "secret",
+            "label": "Shared secret",
+            "type": "password",
+            "placeholder": "Your app's shared secret"
+          }
+        ]
+      },
+      "trading": false
     }
   ]
 }

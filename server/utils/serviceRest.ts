@@ -59,7 +59,7 @@ export interface ServiceRestSpec {
   aws?: { service: string; targetPrefix: string; actions: string[] }
   /** OAuth client credentials (PayPal): apiKey/secret are the app's client ID
    *  and secret, exchanged at this path for a short-lived Bearer token. */
-  clientCredentials?: { tokenPath: string }
+  clientCredentials?: { tokenPath: string; scope?: string }
 }
 
 const MAX_PARAMS = 40
@@ -447,6 +447,49 @@ export const SERVICE_REST: Record<string, ServiceRestSpec> = {
       }
     }
   },
+  // Commerce, read-only: catalog, orders and listings; every write is refused.
+  shopify: {
+    label: 'Shopify',
+    hostSuffixes: ['.myshopify.com'],
+    getPrefixes: ['/admin/api/'],
+    postRoutes: [/^\/admin\/api\/\d{4}-\d{2}\/graphql\.json$/],
+    keyRequired: true,
+    headers: (k) => ({ 'X-Shopify-Access-Token': k }),
+    checkBody: (_path, body) => assertGraphqlRead(body, 'Shopify')
+  },
+  woocommerce: {
+    label: 'WooCommerce',
+    getPrefixes: ['/wp-json/wc/v3/'],
+    keyRequired: true,
+    secretRequired: true,
+    headers: (k, s) => ({ Authorization: `Basic ${btoa(`${k}:${s}`)}` })
+  },
+  ebay: {
+    label: 'eBay',
+    regions: { production: 'https://api.ebay.com', sandbox: 'https://api.sandbox.ebay.com' },
+    // Public marketplace data with an application token (no seller account).
+    getPrefixes: ['/buy/browse/v1/item_summary/search', '/buy/browse/v1/item/', '/commerce/taxonomy/v1/'],
+    keyRequired: true,
+    secretRequired: true,
+    headers: () => ({}),
+    clientCredentials: { tokenPath: '/identity/v1/oauth2/token', scope: 'https://api.ebay.com/oauth/api_scope' }
+  },
+  etsy: {
+    label: 'Etsy',
+    regions: { api: 'https://openapi.etsy.com' },
+    getPrefixes: [
+      '/v3/application/openapi-ping',
+      '/v3/application/listings',
+      '/v3/application/shops',
+      '/v3/application/users/',
+      '/v3/application/seller-taxonomy/',
+      '/v3/application/buyer-taxonomy/'
+    ],
+    keyRequired: true,
+    secretRequired: true,
+    // Etsy wants the app's keystring and shared secret joined by a colon.
+    headers: (k, s) => ({ 'x-api-key': `${k}:${s}` })
+  },
   amplitude: {
     label: 'Amplitude',
     regions: { us: 'https://amplitude.com', eu: 'https://analytics.eu.amplitude.com' },
@@ -494,7 +537,7 @@ export interface ResolvedServiceRequest {
   /** AWS APIs: sign these headers + the (string) body with SigV4 before sending. */
   awsSign?: { region: string; service: string; accessKeyId: string; secretAccessKey: string; signed: Record<string, string> }
   /** Client-credentials services: fetch a Bearer token here before sending. */
-  tokenExchange?: { url: string; clientId: string; clientSecret: string }
+  tokenExchange?: { url: string; clientId: string; clientSecret: string; scope?: string }
 }
 
 /** Validate a proxy body against a service spec and build the upstream request.
@@ -514,7 +557,7 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
     base = normalizeInstanceUrl(body?.baseUrl, spec.label)
     const host = new URL(base).hostname.toLowerCase()
     if (spec.hostSuffixes && !spec.hostSuffixes.some((sfx) => host.endsWith(sfx))) {
-      throw new ServiceRestError(`Enter your ${spec.label} workspace URL (a host ending in ${spec.hostSuffixes[0]} or another ${spec.label} cloud domain)`)
+      throw new ServiceRestError(`Enter your ${spec.label} URL: the host must end in ${spec.hostSuffixes.join(' or ')}`)
     }
   }
 
@@ -584,7 +627,14 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
     body: parsedBody,
     userHost: !spec.regions,
     ...(spec.clientCredentials
-      ? { tokenExchange: { url: `${base}${spec.clientCredentials.tokenPath}`, clientId: apiKey, clientSecret: secret } }
+      ? {
+          tokenExchange: {
+            url: `${base}${spec.clientCredentials.tokenPath}`,
+            clientId: apiKey,
+            clientSecret: secret,
+            scope: spec.clientCredentials.scope
+          }
+        }
       : {})
   }
 }
@@ -601,7 +651,7 @@ async function cacheKey(parts: string[]): Promise<string> {
 
 /** Exchange a client ID + secret for a Bearer token (RFC 6749 §4.4). */
 export async function clientCredentialsToken(ex: NonNullable<ResolvedServiceRequest['tokenExchange']>, label: string): Promise<string> {
-  const key = await cacheKey([ex.url, ex.clientId, ex.clientSecret])
+  const key = await cacheKey([ex.url, ex.clientId, ex.clientSecret, ex.scope ?? ''])
   const hit = tokenCache.get(key)
   if (hit && hit.expires > Date.now()) return hit.token
   let res: { access_token?: string; expires_in?: number }
@@ -614,7 +664,7 @@ export async function clientCredentialsToken(ex: NonNullable<ResolvedServiceRequ
         Accept: 'application/json',
         'User-Agent': 'Nexow/1.0'
       },
-      body: 'grant_type=client_credentials',
+      body: `grant_type=client_credentials${ex.scope ? `&scope=${encodeURIComponent(ex.scope)}` : ''}`,
       timeout: 15_000
     })
   } catch (err) {
@@ -690,7 +740,8 @@ export async function handleServiceRest(id: string, body: ServiceRestBody): Prom
   }
 }
 
-/** A readable 401/403: these services put the reason in assorted fields
+/** A readable 401/403 (Shopify: errors as a string; Etsy, Wise: error / error_description).
+ *  These services put the reason in assorted fields
  *  (Sentry/PostHog `detail`, Datadog `errors[]`, PagerDuty `error.message`,
  *  eToro `errorMessage`, Tradier `fault.faultstring`). */
 export function credentialRefusal(label: string, status: number, data: unknown): string {
@@ -705,9 +756,10 @@ export function credentialRefusal(label: string, status: number, data: unknown):
         .join('; ')
     : ''
   const fault = d.fault && typeof d.fault === 'object' ? (d.fault as Record<string, unknown>).faultstring : undefined
-  const reason = [d.detail, meta.details, nested.message, d.message, d.Message, d.errorMessage, fault, list].find(
+  const reason = [d.detail, meta.details, nested.message, d.message, d.Message, d.errorMessage, fault, list, d.errors, d.error_description, d.error].find(
     (v) => typeof v === 'string' && v.trim()
   )
   const base = status === 401 ? `${label} rejected the credentials (401)` : `${label} refused access (403): check the key's scopes`
-  return reason ? `${base} — ${String(reason).trim().slice(0, 200)}` : base
+  // Some answers are HTML fragments (WordPress): keep the text only.
+  return reason ? `${base} — ${String(reason).replace(/<[^>]*>/g, '').trim().slice(0, 200)}` : base
 }
