@@ -392,13 +392,14 @@ describe('connectionCatalog', () => {
     })
   })
 
-  // The roadmap venues imported from the marketing site. They are browsable but
-  // not connectable: `coming_soon` is what renders the "Coming soon" chip on the
-  // card and the coming-soon block in the detail view, so a venue that silently
-  // flipped to `available` without an adapter would offer a connect form that
-  // cannot work.
-  describe('coming-soon venues', () => {
+  // The roadmap venues imported from the marketing site. They were browsable-only
+  // (`coming_soon`) until each got an adapter; now every one is connectable and
+  // wears BETA. `coming_soon` still renders the "Coming soon" chip, so a venue
+  // left in it must never be connectable.
+  describe('former coming-soon venues', () => {
+    const ROADMAP = ['revolut', 'fidelity', 'bloomberg', 'tradingview', 'morningstar', 'looker', 'reuters', 'cnn', 'ap_news', 'argent', 'keplr', 'afp', 'nhk', 'emol', 'news24', 'mail_guardian', 'daily_nation', 'al_ahram']
     const soon = () => getCatalog().filter((v) => v.status === 'coming_soon')
+    const roadmap = () => ROADMAP.map((id) => getVenue(id)!)
 
     it('lands each one on the tab its kind implies, with an icon and a banner', () => {
       const expected: Record<string, string[]> = {
@@ -412,7 +413,9 @@ describe('connectionCatalog', () => {
         for (const id of ids) {
           const v = getVenue(id)
           expect(v, id).toBeTruthy()
-          expect(v?.status, id).toBe('coming_soon')
+          expect(v?.status, id).toBe('available')
+          expect(v?.available, id).toBe(true)
+          expect(v?.beta, id).toBe(true)
           expect(v?.logoUrl, id).toBeTruthy()
           expect(v?.bannerLogoUrl, id).toBeTruthy()
           expect(onTab.some((x) => x.id === id), `${id} on ${tab}`).toBe(true)
@@ -420,7 +423,8 @@ describe('connectionCatalog', () => {
       }
     })
 
-    it('never marks one connectable, and never claims BETA', () => {
+    it('leaves nothing coming soon, and never marks one connectable or BETA', () => {
+      expect(soon().map((v) => v.id)).toEqual([])
       for (const v of soon()) {
         expect(v.available, v.id).toBe(false)
         expect(v.beta, v.id).toBe(false)
@@ -434,7 +438,7 @@ describe('connectionCatalog', () => {
     it('resolves a distinct icon and banner for every one of them', () => {
       const icons = new Set<string>()
       const banners = new Set<string>()
-      for (const v of soon()) {
+      for (const v of roadmap()) {
         expect(v.logoUrl, `${v.id} icon`).toBeTruthy()
         expect(v.bannerLogoUrl, `${v.id} banner`).toBeTruthy()
         icons.add(v.logoUrl!)
@@ -442,8 +446,8 @@ describe('connectionCatalog', () => {
       }
       // No two venues may share an asset — a copy/paste in the JSON would show
       // one brand's mark on another's card.
-      expect(icons.size).toBe(soon().length)
-      expect(banners.size).toBe(soon().length)
+      expect(icons.size).toBe(ROADMAP.length)
+      expect(banners.size).toBe(ROADMAP.length)
     })
 
     it('gives the new facets their own capability instead of a market feed', () => {
@@ -457,7 +461,8 @@ describe('connectionCatalog', () => {
       expect(getVenue('reuters')?.capabilities).toEqual(['news'])
       expect(getVenue('notion')?.capabilities).toEqual(['open_data'])
       expect(getVenue('slack')?.capabilities).toEqual(['social_feed', 'social_search'])
-      expect(getVenue('fidelity')?.capabilities).toContain('trading')
+      // Fidelity is read through Plaid: holdings, never orders.
+      expect(getVenue('fidelity')?.capabilities).not.toContain('trading')
 
       const payments = filterCatalog({ capabilities: ['payments'], tab: 'finance' })
       expect(payments.map((v) => v.id).sort()).toEqual(
