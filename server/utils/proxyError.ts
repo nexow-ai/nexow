@@ -27,7 +27,7 @@ interface UpstreamError {
 const MAX_MESSAGE_LEN = 300
 
 /** Pull a human message out of the assorted shapes venues return, most-specific
- *  first (Binance `msg`, OANDA `errorMessage`, BitMEX/Kalshi nested `error.message`,
+ *  first (Binance `msg`, OANDA `errorMessage`, Plaid `error_message`, BitMEX/Kalshi nested `error.message`,
  *  the common `message`, TradeStation `Message`, OAuth `error_description`, or a
  *  bare string `error`). */
 function extractUpstreamMessage(data: unknown): string | undefined {
@@ -38,6 +38,8 @@ function extractUpstreamMessage(data: unknown): string | undefined {
   return (
     (d.msg as string) ||
     (d.errorMessage as string) ||
+    // Plaid: { error_code, error_message }.
+    (d.error_message as string) ||
     (nested as string) ||
     (d.message as string) ||
     (d.Message as string) ||
