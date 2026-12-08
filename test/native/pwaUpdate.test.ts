@@ -110,6 +110,22 @@ describe('pwa-update plugin', () => {
     expect(pwa.updateServiceWorker).not.toHaveBeenCalled()
   })
 
+  it('holds the update while a widget build streams, and applies it once the build settles', async () => {
+    vi.useFakeTimers()
+    const { beginWidgetAbort, endWidgetAbort } = await import('~/composables/codegen/useWidgetGeneration')
+    const { pwa } = boot()
+    const run = beginWidgetAbort('w1')
+    pwa.needRefresh = true
+    await nextTick()
+    setVisibility('hidden')
+    expect(pwa.updateServiceWorker).not.toHaveBeenCalled()
+
+    endWidgetAbort('w1', run)
+    expect(pwa.updateServiceWorker).not.toHaveBeenCalled() // the ack lands first
+    vi.advanceTimersByTime(10_000)
+    expect(pwa.updateServiceWorker).toHaveBeenCalledWith(true)
+  })
+
   it('checks for a new build on resume, at most every 5 minutes', () => {
     vi.useFakeTimers()
     const { update } = boot()

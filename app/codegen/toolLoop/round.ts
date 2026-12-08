@@ -7,7 +7,10 @@ import { widgetMessagesApi, withCacheBreakpoint } from './request'
 import { emitSearches, jsonStringReader } from './toolInput'
 import { executeOne } from './dispatch'
 import { armVerifier } from './verifier'
+import { SUBAGENT_MAX_TOKENS } from './limits'
+import { MODULE_MAX_LINES } from '../granularity'
 import type { LoopRun } from './run'
+import type { ToolResultBlock } from './types'
 
 /**
  * Coalesce appends until this many characters are pending — or WIDGET_CODE_FLUSH_MS
@@ -162,8 +165,20 @@ export async function runRound(loop: LoopRun, repair = false): Promise<'tools' |
   // MODULE IS THE PROSE, so truncated text is a truncated module. Chat mode with
   // prose and no tool call is the one safe case — the answer is merely short, and
   // nothing is persisted from it — so it is deliberately allowed through.
+  //
+  // In chat mode only the LAST block can be cut: every tool call before it closed. So once a
+  // turn, with a real output budget (not one the balance clamped), the cut call is handed back
+  // to the model as an error and the rest run: one oversized write_file used to fail the whole
+  // turn. A durable build (opts.slice) keeps its own path: it hands the cut step to the next
+  // slice and escalates on repeats (server/widgetBuild/slicePolicy), which this would double.
+  let cut: (typeof content)[number] | null = null
   if (msg.stop_reason === 'max_tokens' && (toolUses.length > 0 || !isChat)) {
-    throw new CodegenOutputTruncatedError(Boolean(turnText) || toolUses.length > 0)
+    const last = content.at(-1)
+    if (!isChat || opts.slice || last?.type !== 'tool_use' || loop.truncationRecovered || opts.maxTokens < SUBAGENT_MAX_TOKENS) {
+      throw new CodegenOutputTruncatedError(Boolean(turnText) || toolUses.length > 0)
+    }
+    loop.truncationRecovered = true
+    cut = last
   }
   // A refusal can cut a tool_use off mid-input (eager streaming hands it over
   // unvalidated) — never run that turn's tools. Reaching here means every model in the
@@ -193,9 +208,11 @@ export async function runRound(loop: LoopRun, repair = false): Promise<'tools' |
   // three probes costs one probe's latency, not three. Result order mirrors the
   // tool_use block order either way.
   opts.onPhase?.('reading-docs')
-  loop.messages.push({ role: 'assistant', content })
+  // The cut call goes back without its fragment: tens of thousands of tokens of half a file
+  // would ride along in every later round for nothing.
+  loop.messages.push({ role: 'assistant', content: cut ? content.map((b) => b === cut ? { ...b, input: cutInput(b.input) } : b) : content })
   loop.teamWidth = Math.max(1, toolUses.filter((tu) => tu.name === 'run_agent').length)
-  const dispatched = toolUses.map((tu) => executeOne(loop, tu, rawInput[content.indexOf(tu)]))
+  const dispatched = toolUses.map((tu) => tu === cut ? cutOff(loop, tu) : executeOne(loop, tu, rawInput[content.indexOf(tu)]))
   loop.teamWidth = 1
   const results = await Promise.all(dispatched)
   loop.messages.push({ role: 'user', content: results })
@@ -205,4 +222,22 @@ export async function runRound(loop: LoopRun, repair = false): Promise<'tools' |
   // executor that has no draft to snapshot.
   armVerifier(loop)
   return 'tools'
+}
+
+/** The tool call the output cap cut off: never run (its input is a fragment), answered with
+ *  what to do instead, and shown in the transcript like any refused call. */
+function cutOff(loop: LoopRun, tu: { id?: string; name?: string; input?: unknown }): Promise<ToolResultBlock> {
+  const { opts } = loop
+  const name = tu.name ?? ''
+  const input = (tu.input ?? {}) as Record<string, unknown>
+  const path = typeof input.path === 'string' ? ` (${input.path})` : ''
+  const content = `Your output hit the ${opts.maxTokens}-token limit while this ${name} call${path} was being written, so it was cut off and NOT run: nothing changed. Write it again in smaller pieces: split a large file into several modules of at most ~${MODULE_MAX_LINES} lines and write one per call, or grow an existing file with edit_file. The other calls of that message ran normally.`
+  opts.onToolStart?.({ id: tu.id, name, input })
+  opts.onToolEnd?.({ id: tu.id, name, input, ok: false, result: content, ms: 0 })
+  return Promise.resolve({ type: 'tool_result', tool_use_id: tu.id, is_error: true, content })
+}
+
+function cutInput(input: unknown): Record<string, unknown> {
+  const path = (input as { path?: unknown } | null)?.path
+  return typeof path === 'string' ? { path } : {}
 }

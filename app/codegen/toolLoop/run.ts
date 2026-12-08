@@ -21,6 +21,8 @@ import type {
 export interface LoopRun {
   opts: WidgetToolLoopOptions
   designRecorded: boolean
+  /** A tool call cut off by the output cap was already handed back once this turn. */
+  truncationRecovered?: boolean
   isChat: boolean
   depth: number
   teamMode: TeamMode | undefined

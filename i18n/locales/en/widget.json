@@ -937,9 +937,14 @@
         "unreachable": "unreachable",
         "needsUsername": "Set a username in your Account to get a public URL.",
         "missingSecrets": "Add {names} in the Backend tab for it to work.",
-        "heldJobs": "Waiting for your OK: scheduled job {names}. It uses AI and will spend your credits while nobody is watching.",
+        "heldJobs": "Waiting for your OK: scheduled job {names}. It uses AI and will spend your credits while nobody is watching. It will not run until you press Approve; the rest of the widget already works.",
         "heldRoutes": "Waiting for your OK: {names} reads through your connected accounts, so it is owner-only until you open it.",
         "heldEndpoints": "Waiting for your OK: {names} reads through your connected accounts, so it is owner-only until you open it.",
+        "fixRunsPrompt": "The backend fails when it runs. Fix it, please:\n{errors}",
+        "runFails": {
+          "route": "Route {name} fails when called ({failed} of its last {total} runs):",
+          "job": "Scheduled job {name} fails when it runs ({failed} of its last {total} runs):"
+        },
         "backend": {
           "live": "Backend live",
           "deploying": "Deploying the backend…",

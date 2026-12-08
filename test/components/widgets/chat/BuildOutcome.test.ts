@@ -13,8 +13,9 @@ const own = ref<Record<string, unknown> | null>(null)
 const engine = ref<string | undefined>('wfp')
 const jobs = ref<unknown[]>([])
 const secrets = ref<unknown[]>([])
+const runs = ref<unknown[]>([])
 const approve = vi.fn(async () => true)
-const useWidgetAppMock = vi.fn(() => ({ own, engine, jobs: computed(() => jobs.value), secrets: computed(() => secrets.value), busy: ref(null), approve, load: async () => {}, needsTradeConsent: ref(false) }))
+const useWidgetAppMock = vi.fn(() => ({ own, engine, jobs: computed(() => jobs.value), secrets: computed(() => secrets.value), runs: computed(() => runs.value), busy: ref(null), approve, load: async () => {}, needsTradeConsent: ref(false) }))
 vi.mock('~/composables/widgets/useWidgetApp', () => ({ useWidgetApp: () => useWidgetAppMock() }))
 
 const live = ref<Record<string, unknown>>({ enabled: false })
@@ -50,6 +51,7 @@ beforeEach(() => {
   engine.value = 'wfp'
   jobs.value = []
   secrets.value = []
+  runs.value = []
   live.value = { enabled: false }
   approve.mockClear()
   publish.mockClear()
@@ -87,6 +89,23 @@ describe('WidgetsChatBuildOutcome', () => {
     const w = await mount()
     await vi.waitFor(() => expect(w.text()).toContain('unreachable'))
     expect(w.text()).toContain('Backend live')
+  })
+
+  it('shows a live route that throws when called, and sends its error to fix', async () => {
+    // Seen on x-dev: a route threw on every call for a day and nobody saw it.
+    own.value = { status: 'active', manifest, slug: 'desk', deployed_at: '2026-12-07T10:00:00Z' }
+    runs.value = [
+      { trigger: 'api', name: 'quotes', status: 'error', error: "Cannot read properties of undefined (reading 'ts')", started_at: '2026-12-07T11:00:00Z' },
+      { trigger: 'api', name: 'quotes', status: 'ok', error: null, started_at: '2026-12-07T10:30:00Z' },
+      { trigger: 'job', name: 'poll', status: 'ok', error: null, started_at: '2026-12-07T10:20:00Z' }
+    ]
+    const w = await mount()
+    const box = w.find('[data-testid="backend-run-issues"]')
+    expect(box.text()).toContain('quotes')
+    expect(box.text()).toContain('1 of its last 2')
+    expect(box.text()).not.toContain('poll')
+    await box.findAll('button').find((b) => b.text().includes('Fix it'))!.trigger('click')
+    expect(String(w.emitted('send')?.[0]?.[0])).toContain("reading 'ts'")
   })
 
   it('says why a deploy failed and offers to fix it with the error in hand', async () => {
