@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.96.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.96.0...v0.96.1-dev.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **connections:** let keyless CoinGecko/DefiLlama venueGet run without a connection ([15883c7](https://github.com/nexow-ai/nexow/commit/15883c71684866cad2b9bb38dc562186cd7ad17a))
+* **desktop:** finish provider sign-in in the system browser ([e559e04](https://github.com/nexow-ai/nexow/commit/e559e04421e5ea64538b8d997f1759c1ca919a08))
+* **desktop:** refuse to package while Nexow runs from the dist folder ([40c24a8](https://github.com/nexow-ai/nexow/commit/40c24a8dbb46a70ba64d66bb7b4bd4529a1ce687))
+* **desktop:** render through OpenGL on Windows to stop startup flicker ([2dc9a57](https://github.com/nexow-ai/nexow/commit/2dc9a57734048329ebaf1b255b9d31dbb6b7166f))
+* **kwami:** keep a tap poking the blob in the embed ([0a96f11](https://github.com/nexow-ai/nexow/commit/0a96f11a5b695bf3e876092de776c4630021a944))
+* **kwami:** let the black hole be turned by dragging, and keep its pose ([5e84bab](https://github.com/nexow-ai/nexow/commit/5e84babc3d2a80d2a039339abc9dc52045be580e))
+* **kwami:** turn the embed's avatar with a finger ([6a58e7a](https://github.com/nexow-ai/nexow/commit/6a58e7ac2381e3d7bd7ccc29d191ba7f34605253))
+
+
+### Features
+
+* **auth:** add a loopback relay route for desktop sign-in ([d2dc59f](https://github.com/nexow-ai/nexow/commit/d2dc59f9fe622d92b160192a7bfdec7f2155e016))
+* **connections:** read Facebook, Instagram, Home Assistant, CoinGecko and DefiLlama ([35ead04](https://github.com/nexow-ai/nexow/commit/35ead0424323521ca8223590423005ced739fe9b))
+* **connections:** read Shopify, WooCommerce, eBay and Etsy ([f5468b7](https://github.com/nexow-ai/nexow/commit/f5468b7853ce4b6b463331d73a985c37f7677b4d))
+* **connections:** read Stripe, Wise, PayPal, Adyen and Plaid with the user's keys ([9066a37](https://github.com/nexow-ai/nexow/commit/9066a372ea6097d1883323d38bcc76bd2a3a3554))
+* **connections:** read travel, sports and work tools (Duffel, GitHub, HubSpot, M365…) ([d96fa3f](https://github.com/nexow-ai/nexow/commit/d96fa3fae032ffc7e4de2ac3b94df0447a9fcaf2))
+* **connections:** read Uniswap v3 liquidity positions of a public address ([6a22f3b](https://github.com/nexow-ai/nexow/commit/6a22f3b02ff596bf2e614f906e616734a5ff4181))
+* **kwami:** squish the blob harder on a click ([7f15717](https://github.com/nexow-ai/nexow/commit/7f157174a401497bf9b2e69b27629e81cbfffbce))
+
 # [0.96.0](https://github.com/nexow-ai/nexow/compare/v0.95.0...v0.96.0) (2026-12-08)
 
 
