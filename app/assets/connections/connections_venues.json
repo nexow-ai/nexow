@@ -10473,6 +10473,397 @@
         ]
       },
       "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "duffel",
+      "name": "Duffel",
+      "venue_type": "data_service",
+      "notes": "Live flight offers and fares from 300+ airlines through your Duffel account — search routes and track prices (no booking).",
+      "docs": [
+        "work_travel/WORK_TRAVEL.md"
+      ],
+      "keywords": [
+        "duffel",
+        "flights",
+        "airfare",
+        "airlines",
+        "travel",
+        "prices",
+        "offers"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://app.duffel.com/",
+          "label": "Create a Duffel access token"
+        },
+        "officialDocs": {
+          "url": "https://duffel.com/docs/api",
+          "label": "Duffel API"
+        },
+        "website": {
+          "url": "https://duffel.com/",
+          "label": "Duffel"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Access token",
+            "type": "password",
+            "placeholder": "duffel_test_… or duffel_live_…"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "flightaware",
+      "name": "FlightAware AeroAPI",
+      "venue_type": "geo_service",
+      "notes": "Real-time flight status, positions, airport boards and schedules from FlightAware AeroAPI (billed per query by FlightAware).",
+      "docs": [
+        "work_travel/WORK_TRAVEL.md"
+      ],
+      "keywords": [
+        "flightaware",
+        "aeroapi",
+        "flights",
+        "tracking",
+        "aviation",
+        "airports",
+        "delays"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://www.flightaware.com/aeroapi/portal/",
+          "label": "AeroAPI portal (API keys)"
+        },
+        "officialDocs": {
+          "url": "https://www.flightaware.com/aeroapi/portal/documentation",
+          "label": "AeroAPI documentation"
+        },
+        "website": {
+          "url": "https://www.flightaware.com/",
+          "label": "FlightAware"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API key",
+            "type": "password",
+            "placeholder": "Your AeroAPI key"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "football_data",
+      "name": "Football-Data.org",
+      "venue_type": "data_service",
+      "notes": "Football fixtures, live scores, standings and scorers for the top leagues and cups (free tier available).",
+      "docs": [
+        "work_travel/WORK_TRAVEL.md"
+      ],
+      "keywords": [
+        "football",
+        "soccer",
+        "fixtures",
+        "scores",
+        "standings",
+        "premier league",
+        "laliga",
+        "champions league",
+        "sports"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://www.football-data.org/client/register",
+          "label": "Register for a free API token"
+        },
+        "officialDocs": {
+          "url": "https://docs.football-data.org/general/v4/index.html",
+          "label": "Football-Data.org API v4"
+        },
+        "website": {
+          "url": "https://www.football-data.org/",
+          "label": "Football-Data.org"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "API token",
+            "type": "password",
+            "placeholder": "Your Football-Data.org token"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "github",
+      "name": "GitHub",
+      "venue_type": "knowledge_service",
+      "notes": "Your repositories, pull requests, issues, Actions runs and notifications (read-only REST and GraphQL).",
+      "docs": [
+        "work_travel/WORK_TRAVEL.md"
+      ],
+      "keywords": [
+        "github",
+        "git",
+        "repositories",
+        "pull requests",
+        "issues",
+        "actions",
+        "ci",
+        "code"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://github.com/settings/personal-access-tokens",
+          "label": "Create a fine-grained token (read-only)"
+        },
+        "officialDocs": {
+          "url": "https://docs.github.com/en/rest",
+          "label": "GitHub REST API"
+        },
+        "website": {
+          "url": "https://github.com/",
+          "label": "GitHub"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Personal access token",
+            "type": "password",
+            "placeholder": "github_pat_… (read-only permissions)"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "airtable",
+      "name": "Airtable",
+      "venue_type": "knowledge_service",
+      "notes": "Your Airtable bases, tables and records (read-only) for trackers, CRMs and research logs.",
+      "docs": [
+        "work_travel/WORK_TRAVEL.md"
+      ],
+      "keywords": [
+        "airtable",
+        "base",
+        "records",
+        "table",
+        "spreadsheet",
+        "database",
+        "tracker"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://airtable.com/create/tokens",
+          "label": "Create a personal access token"
+        },
+        "officialDocs": {
+          "url": "https://airtable.com/developers/web/api/introduction",
+          "label": "Airtable Web API"
+        },
+        "website": {
+          "url": "https://airtable.com/",
+          "label": "Airtable"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Personal access token",
+            "type": "password",
+            "placeholder": "pat… (data.records:read, schema.bases:read)"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "hubspot",
+      "name": "HubSpot",
+      "venue_type": "data_service",
+      "notes": "Your HubSpot CRM — deals, pipeline, contacts, companies and owners (read-only) for sales dashboards.",
+      "docs": [
+        "work_travel/WORK_TRAVEL.md"
+      ],
+      "keywords": [
+        "hubspot",
+        "crm",
+        "deals",
+        "pipeline",
+        "contacts",
+        "companies",
+        "sales",
+        "marketing"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://developers.hubspot.com/docs/api/private-apps",
+          "label": "Create a private app (read scopes)"
+        },
+        "officialDocs": {
+          "url": "https://developers.hubspot.com/docs/api/crm/understanding-the-crm",
+          "label": "HubSpot CRM API"
+        },
+        "website": {
+          "url": "https://www.hubspot.com/",
+          "label": "HubSpot"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "apiKey",
+            "label": "Private app token",
+            "type": "password",
+            "placeholder": "pat-… (crm.objects.*.read)"
+          }
+        ]
+      },
+      "trading": false
+    },
+    {
+      "kind": "service",
+      "region": [
+        "global"
+      ],
+      "connectivity": [
+        "rest"
+      ],
+      "asset_classes": [],
+      "instrument_types": [],
+      "status": "available",
+      "id": "microsoft365",
+      "name": "Microsoft 365",
+      "venue_type": "knowledge_service",
+      "notes": "Outlook mail and calendars, OneDrive/SharePoint files, Excel ranges and the directory of your Microsoft 365 tenant (read-only, through your own Entra app).",
+      "docs": [
+        "work_travel/WORK_TRAVEL.md"
+      ],
+      "keywords": [
+        "microsoft",
+        "office",
+        "365",
+        "outlook",
+        "email",
+        "calendar",
+        "onedrive",
+        "sharepoint",
+        "excel",
+        "teams",
+        "graph"
+      ],
+      "links": {
+        "apiKey": {
+          "url": "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+          "label": "Register an Entra app (application permissions)"
+        },
+        "officialDocs": {
+          "url": "https://learn.microsoft.com/en-us/graph/overview",
+          "label": "Microsoft Graph"
+        },
+        "website": {
+          "url": "https://www.microsoft.com/microsoft-365",
+          "label": "Microsoft 365"
+        }
+      },
+      "auth": {
+        "fields": [
+          {
+            "key": "tenantId",
+            "label": "Tenant ID",
+            "type": "text",
+            "placeholder": "Directory (tenant) ID or contoso.onmicrosoft.com"
+          },
+          {
+            "key": "apiKey",
+            "label": "Client ID",
+            "type": "password",
+            "placeholder": "Application (client) ID"
+          },
+          {
+            "key": "secret",
+            "label": "Client secret",
+            "type": "password",
+            "placeholder": "Client secret value"
+          }
+        ]
+      },
+      "trading": false
     }
   ]
 }

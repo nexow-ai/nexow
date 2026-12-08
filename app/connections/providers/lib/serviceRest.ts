@@ -38,6 +38,7 @@ export function serviceRestBody(
     secret: (meta?.secret || '').trim() || undefined,
     baseUrl: (meta?.baseUrl || '').trim() || undefined,
     region: (meta?.region || '').trim() || undefined,
+    tenant: (meta?.tenantId || '').trim() || undefined,
     path,
     params
   }
