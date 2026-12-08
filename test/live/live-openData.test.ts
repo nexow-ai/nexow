@@ -311,6 +311,28 @@ describe.runIf(LIVE)('live: public APIs directory (sampled entries still answer)
     expect(status, `${name} answered HTTP ${status} — the directory advertises a dead API`).toBe(200)
     assertBody(json as Record<string, unknown>)
   })
+
+  // CoinGecko and DefiLlama are keyless venueGet services (services proxy,
+  // server/utils/serviceRest.ts): these hit the exact hosts and paths the
+  // adapters' validate pings use.
+  it('coingecko: keyless ping and a BTC spot price', NET, async () => {
+    const ping = await liveGet('https://api.coingecko.com/api/v3/ping', { origin: false })
+    expect(ping.status).toBe(200)
+    const { status, json } = await liveGet('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd', { origin: false })
+    expect(status).toBe(200)
+    expect((json as { bitcoin?: { usd?: number } }).bitcoin?.usd).toBeGreaterThan(0)
+  })
+
+  it('defillama: chains TVL and the coins host behind the /coins prefix', NET, async () => {
+    const chains = await liveGet('https://api.llama.fi/v2/chains', { origin: false })
+    expect(chains.status).toBe(200)
+    expect(Array.isArray(chains.json) && (chains.json as unknown[]).length).toBeGreaterThan(10)
+    const { status, json } = await liveGet('https://coins.llama.fi/prices/current/coingecko:bitcoin', { origin: false })
+    expect(status).toBe(200)
+    const btc = (json as { coins?: Record<string, { price?: number; symbol?: string }> }).coins?.['coingecko:bitcoin']
+    expect(btc?.symbol).toBe('BTC')
+    expect(btc?.price).toBeGreaterThan(0)
+  })
 })
 
 describe.runIf(LIVE)('live: open-data services (keyed or drifted — liveness-shape only)', () => {
