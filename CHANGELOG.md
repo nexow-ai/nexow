@@ -2,22 +2,26 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
-## [0.95.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.95.1-dev.1...v0.95.1-dev.2) (2026-12-08)
+# [0.96.0](https://github.com/nexow-ai/nexow/compare/v0.95.0...v0.96.0) (2026-12-08)
 
 
 ### Bug Fixes
 
-* **connections:** let keyless CoinGecko/DefiLlama venueGet run without a connection ([15883c7](https://github.com/nexow-ai/nexow/commit/15883c71684866cad2b9bb38dc562186cd7ad17a))
+* **connections:** validate Google Contacts without the profile scope ([2835342](https://github.com/nexow-ai/nexow/commit/2835342a7ce8d972d75350e4bf8dc4210baf29e5))
+* **desktop:** find bun when only npm's shim or bun.sh's folder has it ([c01b30b](https://github.com/nexow-ai/nexow/commit/c01b30b81d6ce712e0bccfcd6ee564784ed7231b))
+* **desktop:** package the Windows zip reliably and ship the VC++ runtime ([c3bda72](https://github.com/nexow-ai/nexow/commit/c3bda72b9c2f5631a99de83d204dbfb71eb010b5))
+* **widgets:** ack a finished build once its own widget is on the server ([8898155](https://github.com/nexow-ai/nexow/commit/88981559cafbbc7cd8cdc92bf68fff4313a17fe6))
+* **widgets:** judge a draft from its first paint, not a fixed delay ([96560be](https://github.com/nexow-ai/nexow/commit/96560be050649d07d420fb5c22f4754d3608bcb7))
+* **widgets:** let a planned team write on a new widget ([2a02afc](https://github.com/nexow-ai/nexow/commit/2a02afcbe71c8072d12084c4cb9110a4b95d9939))
+* **widgets:** settle a lapsed build whose turn is already answered ([badc4d7](https://github.com/nexow-ai/nexow/commit/badc4d77232b6e46d14bd05e412390f25baeed3a))
 
 
 ### Features
 
 * **connections:** query Databricks and Amazon Redshift read-only ([eda05c0](https://github.com/nexow-ai/nexow/commit/eda05c0000195fb0136d16b7b07a299a05c46060))
-* **connections:** read Facebook, Instagram, Home Assistant, CoinGecko and DefiLlama ([35ead04](https://github.com/nexow-ai/nexow/commit/35ead0424323521ca8223590423005ced739fe9b))
-* **connections:** read Shopify, WooCommerce, eBay and Etsy ([f5468b7](https://github.com/nexow-ai/nexow/commit/f5468b7853ce4b6b463331d73a985c37f7677b4d))
-* **connections:** read Stripe, Wise, PayPal, Adyen and Plaid with the user's keys ([9066a37](https://github.com/nexow-ai/nexow/commit/9066a372ea6097d1883323d38bcc76bd2a3a3554))
-* **connections:** read travel, sports and work tools (Duffel, GitHub, HubSpot, M365…) ([d96fa3f](https://github.com/nexow-ai/nexow/commit/d96fa3fae032ffc7e4de2ac3b94df0447a9fcaf2))
-* **connections:** read Uniswap v3 liquidity positions of a public address ([6a22f3b](https://github.com/nexow-ai/nexow/commit/6a22f3b02ff596bf2e614f906e616734a5ff4181))
+* **connections:** read monitoring and analytics services with the user's key ([cf9a27a](https://github.com/nexow-ai/nexow/commit/cf9a27a4b6f2a2a9857331be5133c2f877632d3f))
+* **connections:** read Notion, Linear and Slack with the user's token ([9bdc2fd](https://github.com/nexow-ai/nexow/commit/9bdc2fdb832874c7abda415ba1ea16c009ab27e5))
+* **connections:** read Tradier and eToro accounts without placing orders ([5cddda3](https://github.com/nexow-ai/nexow/commit/5cddda34d1c6a029700e3da6b6c77eeb73471305))
 
 ## [0.95.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.95.0...v0.95.1-dev.1) (2026-12-08)
 
