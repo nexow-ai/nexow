@@ -228,7 +228,14 @@
       }
     },
     "pages": "页面",
-    "pageSignIn": "登录以使用{name}。"
+    "pageSignIn": "登录以使用{name}。",
+    "network": {
+      "title": "网络",
+      "switch": "切换网络",
+      "testnet": "Testnet",
+      "mainnet": "Mainnet",
+      "comingSoon": "即将推出"
+    }
   },
   "screenshot": {
     "toast": {

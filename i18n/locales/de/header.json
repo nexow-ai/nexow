@@ -228,7 +228,14 @@
       }
     },
     "pages": "Seiten",
-    "pageSignIn": "Melde dich an, um {name} zu nutzen."
+    "pageSignIn": "Melde dich an, um {name} zu nutzen.",
+    "network": {
+      "title": "Netzwerk",
+      "switch": "Netzwerk wechseln",
+      "testnet": "Testnet",
+      "mainnet": "Mainnet",
+      "comingSoon": "Demnächst"
+    }
   },
   "screenshot": {
     "toast": {

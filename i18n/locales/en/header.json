@@ -232,7 +232,14 @@
     },
     "findWidget": "Find a widget",
     "pages": "Pages",
-    "pageSignIn": "Sign in to use {name}."
+    "pageSignIn": "Sign in to use {name}.",
+    "network": {
+      "title": "Network",
+      "switch": "Switch network",
+      "testnet": "Testnet",
+      "mainnet": "Mainnet",
+      "comingSoon": "Coming soon"
+    }
   },
   "screenshot": {
     "toast": {

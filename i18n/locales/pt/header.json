@@ -228,7 +228,14 @@
       }
     },
     "pages": "Páginas",
-    "pageSignIn": "Entre para usar {name}."
+    "pageSignIn": "Entre para usar {name}.",
+    "network": {
+      "title": "Rede",
+      "switch": "Trocar de rede",
+      "testnet": "Testnet",
+      "mainnet": "Mainnet",
+      "comingSoon": "Em breve"
+    }
   },
   "screenshot": {
     "toast": {
