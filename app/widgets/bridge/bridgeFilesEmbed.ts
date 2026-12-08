@@ -113,6 +113,13 @@ export function createBridgeFilesEmbed(ctx: BridgeContext, deps: {
             const bytes = await assetBytes(a.pointer)
             return reply({ bytes, mime: a.pointer.mime, name: a.pointer.name }, [bytes])
           }
+          case 'content': {
+            // The file's data as JSON (rows / text) — parsed here, where the viewers'
+            // parsers already live. The File widget emits it to its wires.
+            const a = need(params.path)
+            const { fileContent } = await import('~/files/fileContent')
+            return reply(await fileContent(a.pointer, await assetBytes(a.pointer)))
+          }
           case 'open': {
             const a = need(params.path)
             if (!opts.onOpenFile) throw new Error('ctx.files.open is not available here.')
@@ -124,7 +131,7 @@ export function createBridgeFilesEmbed(ctx: BridgeContext, deps: {
             if (refusal) throw new Error(refusal)
             const list = Array.isArray(params.files) ? params.files.filter((f): f is File => f instanceof Blob && typeof (f as File).name === 'string') : []
             const usable = list.filter((f) => !!assetKindOf(f))
-            if (list.length && !usable.length) throw new Error('ctx.files.pick: a widget holds images, video, MP3, PDF, Word and Excel files.')
+            if (list.length && !usable.length) throw new Error('ctx.files.pick: a widget holds images, video, audio, PDF, Word, Excel and text files.')
             return reply(await addFilesToWidget(usable))
           }
           case 'save': {

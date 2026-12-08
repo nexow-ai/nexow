@@ -99,7 +99,7 @@ onBeforeUnmount(() => { ++launchEpoch })
           <button v-if="!preparing" class="rounded-lg border border-default px-4 py-2 text-sm" @click="open">{{ t('widget.persistence.retry') }}</button>
         </div>
       </section>
-      <template #fallback><div class="flex h-dvh items-center justify-center text-sm text-muted">{{ t('widget.mobile.opening') }}</div></template>
+      <template #fallback><USkeleton class="h-dvh w-full rounded-none" /></template>
     </ClientOnly>
   </main>
 </template>

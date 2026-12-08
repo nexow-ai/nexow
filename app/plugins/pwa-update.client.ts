@@ -11,7 +11,8 @@
 //     update is applied the next time the app is hidden, so the reload happens while
 //     nobody is looking instead of autoUpdate's reload mid-session (the "app loads
 //     twice" bug). Dashboards flush on hide (useDashboards) and panel state lives in the
-//     URL, so it comes back to the same view. A screen recording in flight holds it.
+//     URL, so it comes back to the same view. A screen recording or a widget build in flight
+//     holds it.
 //   * on the sign-in wall there is no Copilot turn to protect, and the AuthModal sits at
 //     z-130 above the toaster — so a waiting build is applied immediately there instead
 //     of relying on a toast the user cannot see (#200).
@@ -23,7 +24,10 @@ import type { NuxtApp } from '#app'
 import { notify } from '~/utils/notify'
 import { bootState } from '~/composables/account/useAppBoot'
 import { isScreenRecorderIdle } from '~/composables/ui-chrome/useScreenRecorder'
+import { isWidgetGenerationIdle, onWidgetGenerationsIdle } from '~/composables/codegen/useWidgetGeneration'
 import { isEmbeddedWidgetPath } from '~/widgets/pwa/embedBoundary'
+
+const BUILD_SETTLE_MS = 10_000
 
 export default defineNuxtPlugin((nuxtApp) => {
   if (isEmbeddedWidgetPath(window.location.pathname)) return
@@ -37,10 +41,14 @@ export default defineNuxtPlugin((nuxtApp) => {
     }
 
     const applyIfAway = () => {
-      if ($pwa.needRefresh && document.visibilityState === 'hidden' && isScreenRecorderIdle()) {
+      if ($pwa.needRefresh && document.visibilityState === 'hidden' && isScreenRecorderIdle() && isWidgetGenerationIdle()) {
         applyNow()
       }
     }
+    // A widget build streaming in this tab holds it too: the reload cut the stream, the turn
+    // never got its ack and the build looked dead. Applied a little after the last build
+    // settles, so the turn's ack and save land first.
+    onWidgetGenerationsIdle(() => setTimeout(applyIfAway, BUILD_SETTLE_MS))
 
     // Signed-out wall: no session work to protect, and the toast is covered by the modal.
     const applyIfWall = () => {

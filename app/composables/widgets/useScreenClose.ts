@@ -2,7 +2,7 @@ import type { Dashboard } from '~/composables/widgets/useDashboards'
 
 export const CLOSE_MOTION_MS = 180
 
-function waitForCloseMotion(): Promise<void> {
+export function waitForCloseMotion(): Promise<void> {
   if (
     !import.meta.client
     || (typeof window.matchMedia === 'function'

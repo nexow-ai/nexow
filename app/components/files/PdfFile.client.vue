@@ -420,10 +420,7 @@ const thumbsShown = computed(() => showThumbs.value && (!props.compact || props.
             />
           </div>
         </div>
-        <div v-else-if="state === 'loading'" class="absolute inset-0 flex items-center justify-center gap-2 text-xs text-muted">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-          {{ t('files.pdf.opening') }}
-        </div>
+        <USkeleton v-else-if="state === 'loading'" class="absolute inset-0 rounded-none" />
         <div v-else class="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
           <UIcon name="i-lucide-file-x" class="size-6 text-muted" />
           <p class="text-xs text-muted">{{ failure }}</p>

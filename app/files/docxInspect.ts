@@ -69,8 +69,8 @@ export function zipEntries(bytes: Uint8Array): Map<string, ZipEntry> {
   return entries
 }
 
-/** One entry's text (stored or deflated), or null when it is missing or unreadable. */
-export async function zipText(bytes: Uint8Array, entries: Map<string, ZipEntry>, name: string): Promise<string | null> {
+/** One entry's bytes (stored or deflated), or null when it is missing or unreadable. */
+export async function zipBytes(bytes: Uint8Array, entries: Map<string, ZipEntry>, name: string): Promise<Uint8Array | null> {
   const e = entries.get(name)
   if (!e) return null
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -78,13 +78,19 @@ export async function zipText(bytes: Uint8Array, entries: Map<string, ZipEntry>,
   const start = e.offset + 30 + v.getUint16(e.offset + 26, true) + v.getUint16(e.offset + 28, true)
   const data = bytes.subarray(start, start + e.compressed)
   try {
-    if (e.method === 0) return new TextDecoder().decode(data)
+    if (e.method === 0) return data.slice()
     if (e.method !== 8) return null
     const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-    return await new Response(stream).text()
+    return new Uint8Array(await new Response(stream).arrayBuffer())
   } catch {
     return null
   }
+}
+
+/** One entry's text (stored or deflated), or null when it is missing or unreadable. */
+export async function zipText(bytes: Uint8Array, entries: Map<string, ZipEntry>, name: string): Promise<string | null> {
+  const data = await zipBytes(bytes, entries, name)
+  return data ? new TextDecoder().decode(data) : null
 }
 
 // ── Inspection ────────────────────────────────────────────────────────────────────────

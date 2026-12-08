@@ -98,7 +98,7 @@ const previewContent = { side: 'right' as const, align: 'center' as const, sideO
           <UIcon :name="icon" class="size-6 text-white" />
         </span>
       </div>
-      <span v-if="shooting" class="screen-card__shimmer" data-testid="library-screen-shooting" />
+      <span v-if="shooting" class="screen-card__shimmer nexow-skeleton" data-testid="library-screen-shooting" />
     </div>
 
     <UPopover v-if="zoom && picture" :content="previewContent" :ui="{ content: 'overflow-hidden p-0' }">

@@ -424,8 +424,8 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="preparing" class="flex min-h-0 flex-1 items-center justify-center text-xs text-muted">
-      <UIcon name="i-lucide-loader-circle" class="mr-1.5 size-3.5 animate-spin" />{{ t('widget.docs.editor.preparing') }}
+    <div v-if="preparing" class="min-h-0 flex-1 pt-4">
+      <UiLoadingSkeleton :rows="6" />
     </div>
 
     <div

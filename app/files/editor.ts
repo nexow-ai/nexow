@@ -44,9 +44,9 @@ export interface FileFormatExpose {
   exportFile: () => Promise<FileExport | null>
 }
 
-/** Formats that have an editor. Audio is play-only; legacy .doc is preview-less. */
+/** Formats that have an editor. Legacy .doc and PowerPoint decks are read-only previews. */
 export function canEditFormat(p: Pick<AssetPointer, 'kind' | 'ext'>): boolean {
-  if (p.kind === 'audio') return false
+  if (p.kind === 'slides') return false
   if (p.kind === 'word') return p.ext === 'docx'
   if (p.kind === 'image') return p.ext !== 'svg' && p.ext !== 'gif'
   return true

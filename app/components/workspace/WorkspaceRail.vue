@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
 import type { ContextMenuItem } from '@nuxt/ui'
-import { COLLAB_WORKSPACE_ID, type Workspace } from '~/composables/widgets/useDashboards'
-import { CLOSE_MOTION_MS } from '~/composables/widgets/useScreenClose'
+import { useNavStrip, type NavItem, type NavKind } from '~/composables/ui-chrome/useNavStrip'
 import {
   trimTabName,
   useTabLabelsMenuItem,
@@ -26,17 +25,13 @@ import { selectRenameField } from '~/composables/ui-chrome/useInlineRename'
 // shrink-wrap the widest of them instead of holding the 24px of chrome. So the rail
 // sizes itself from its content and reports what it became (reportRailWidth) for the
 // spacer, the brand column and the panel-layout math to follow.
-const {
-  workspaces,
-  activeWorkspaceId,
-  setActiveWorkspace,
-  addWorkspace,
-  removeWorkspace,
-  updateWorkspace,
-  moveWorkspace,
-  beginGesture,
-  endGesture
-} = useDashboards()
+//
+// The squares are the workspaces, or — with Themes → Layout → Header tabs set to
+// workspaces — the active workspace's screens (useNavStrip). Same rail either way.
+const props = withDefaults(defineProps<{ kind?: NavKind }>(), { kind: 'workspace' })
+const strip = useNavStrip(props.kind)
+const { items, activeId, setActive, locked: isLocked, isClosing } = strip
+const { beginGesture, endGesture } = useDashboards()
 
 const { railOpen, railAutoHide, toggleAutoHide, railWidth, reportRailWidth, reportShown } = useWorkspaceRail()
 // Theme layout: the rail may dock to the right edge, opening its squares (and
@@ -71,17 +66,17 @@ function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || '?'
 }
 
-function letter(ws: Workspace): string {
+function letter(ws: NavItem): string {
   return ws.icon || initial(ws.name)
 }
 
 /** Rail letter / tooltip while editing reflect the in-progress draft. */
-function displayLetter(ws: Workspace): string {
+function displayLetter(ws: NavItem): string {
   if (editingId.value !== ws.id) return letter(ws)
   return editIcon.value || initial(editName.value)
 }
 
-function displayName(ws: Workspace): string {
+function displayName(ws: NavItem): string {
   if (editingId.value !== ws.id) return ws.name
   const draft = editName.value.trim()
   return draft || ws.name
@@ -89,12 +84,12 @@ function displayName(ws: Workspace): string {
 
 /** What a square prints when it prints a name at all: the draft while editing,
  *  the saved name otherwise, cut to the chosen length. */
-function tabLabel(ws: Workspace): string {
+function tabLabel(ws: NavItem): string {
   return trimTabName(displayName(ws), trimTabNames.value)
 }
 
 /** A cut name is only half the title, so it needs the tooltip the full one doesn't. */
-function isTrimmed(ws: Workspace): boolean {
+function isTrimmed(ws: NavItem): boolean {
   return tabLabel(ws) !== displayName(ws)
 }
 
@@ -139,7 +134,8 @@ watch(editName, (n) => {
   if (!iconTouched.value) editIcon.value = initial(n)
 })
 
-function openEditor(ws: Workspace) {
+function openEditor(ws: NavItem) {
+  if (isLocked(ws)) return
   editingId.value = ws.id
   iconTouched.value = !!ws.icon
   editName.value = ws.name
@@ -147,8 +143,8 @@ function openEditor(ws: Workspace) {
 }
 
 function onAdd() {
-  const ws = addWorkspace()
-  // Fresh workspace: empty name so typing auto-fills the letter; a blank save
+  const ws = strip.add()
+  // Fresh item: empty name so typing auto-fills the letter; a blank save
   // keeps the default "Workspace N".
   editingId.value = ws.id
   iconTouched.value = false
@@ -174,7 +170,7 @@ function onDragStart(id: string, e: DragEvent) {
 
 function onDragEnter(id: string) {
   if (draggingId.value && draggingId.value !== id) {
-    moveWorkspace(draggingId.value, id)
+    strip.move(draggingId.value, id)
   }
 }
 
@@ -187,7 +183,7 @@ function commitEdit() {
   const id = editingId.value
   if (!id) return
   const name = editName.value.trim()
-  updateWorkspace(id, {
+  strip.update(id, {
     name: name || undefined,
     icon: iconTouched.value ? editIcon.value : undefined
   })
@@ -253,7 +249,7 @@ function measureRail() {
 // fitted squares + the add button never overflow. (The "+N" chip stays in the
 // always-visible footer.)
 const fitCount = computed(() => {
-  const n = workspaces.value.length
+  const n = items.value.length
   if (railMetrics.availableH <= 0) return n // unmeasured / SSR → show all
   const step = railMetrics.itemH + railMetrics.gapH
   if (step <= 0) return n
@@ -262,11 +258,11 @@ const fitCount = computed(() => {
 })
 
 const rawLayout = computed(() => {
-  const all = workspaces.value
+  const all = items.value
   const k = fitCount.value
-  if (k >= all.length) return { visible: all, overflow: [] as Workspace[] }
-  if (k <= 0) return { visible: [] as Workspace[], overflow: all }
-  const activeIdx = Math.max(0, all.findIndex(w => w.id === activeWorkspaceId.value))
+  if (k >= all.length) return { visible: all, overflow: [] as NavItem[] }
+  if (k <= 0) return { visible: [] as NavItem[], overflow: all }
+  const activeIdx = Math.max(0, all.findIndex(w => w.id === activeId.value))
   const idxs = new Set<number>()
   for (let i = 0; i < k; i++) idxs.add(i)
   // Guarantee the active workspace is visible: evict the last kept for it.
@@ -280,8 +276,8 @@ const rawLayout = computed(() => {
 // Freeze the layout while the "+N" popover or an inline editor is open, so a resize
 // can't reshuffle squares under the pointer; flush the pending plan on close.
 const overflowOpen = ref(false)
-const appliedLayout = ref<{ visible: Workspace[]; overflow: Workspace[] }>({
-  visible: workspaces.value,
+const appliedLayout = ref<{ visible: NavItem[]; overflow: NavItem[] }>({
+  visible: items.value,
   overflow: []
 })
 const layoutLocked = computed(
@@ -292,7 +288,7 @@ watch([rawLayout, layoutLocked], () => {
   appliedLayout.value = rawLayout.value
 }, { immediate: true })
 
-const visibleWorkspaces = computed(() => {
+const visibleItems = computed(() => {
   const vis = new Set(appliedLayout.value.visible.map(w => w.id))
   const known = new Set(
     [...appliedLayout.value.visible, ...appliedLayout.value.overflow].map(w => w.id)
@@ -301,19 +297,19 @@ const visibleWorkspaces = computed(() => {
   // plus the workspace being renamed — its inline editor is only anchored in this
   // list, so it must stay visible even if a reflow (e.g. a resize while the
   // right-click menu was open) pushed it into overflow.
-  return workspaces.value.filter(
+  return items.value.filter(
     w => vis.has(w.id) || !known.has(w.id) || w.id === editingId.value
   )
 })
-const overflowWorkspaces = computed(() => {
+const overflowItems = computed(() => {
   const set = new Set(appliedLayout.value.overflow.map(w => w.id))
   // Never overflow the workspace being renamed (it's pinned visible above), so it
   // can't render in both lists.
-  return workspaces.value.filter(w => set.has(w.id) && w.id !== editingId.value)
+  return items.value.filter(w => set.has(w.id) && w.id !== editingId.value)
 })
 
-function activateOverflow(ws: Workspace) {
-  setActiveWorkspace(ws.id)
+function activateOverflow(ws: NavItem) {
+  setActive(ws.id)
   overflowOpen.value = false
 }
 
@@ -330,47 +326,8 @@ onMounted(() => {
   }
 })
 
-// ---- Close (always confirm; save to the workspace library first) -----------
-// Closing a workspace is easy to trigger by accident, and unlike a screen it
-// can hold several of them. Confirm every time, and snapshot anything runnable
-// into the workspace library so the user can open it again from the panel.
-const pendingRemove = ref<Workspace | null>(null)
-const closingWorkspaceId = ref<string | null>(null)
-const { saveWorkspace } = useWorkspaceLibrary()
-
-function requestRemove(ws: Workspace) {
-  pendingRemove.value = ws
-}
-
-async function confirmRemove() {
-  const ws = pendingRemove.value
-  if (!ws) return
-  pendingRemove.value = null
-  closingWorkspaceId.value = ws.id
-  // Empty workspaces return null and leave no Library entry. Saving and the
-  // short exit motion run together, so closing stays fast.
-  try {
-    await Promise.all([
-      saveWorkspace(ws),
-      import.meta.client
-        && !(typeof window.matchMedia === 'function'
-          && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-        ? new Promise(resolve => window.setTimeout(resolve, CLOSE_MOTION_MS))
-        : Promise.resolve()
-    ])
-  } catch (err) {
-    console.warn('[nexow] could not save workspace before close', err)
-    closingWorkspaceId.value = null
-    return
-  }
-  removeWorkspace(ws.id)
-  closingWorkspaceId.value = null
-}
-
 // ---- Right-click context menu (shared single-overlay system, like the tabs) ----
 const { openKey, x, y, show, close } = useOverlayContextMenu()
-const shareHost = useShareHost()
-const { copyCanvasLink } = useCanvasLink()
 
 const openWsId = computed(() => {
   const key = openKey.value
@@ -378,55 +335,12 @@ const openWsId = computed(() => {
 })
 const menuOpen = computed(() => openWsId.value !== null)
 
+// The item's own actions (useNavStrip), then the rail-wide tab-labels flyout.
 const menuItems = computed<ContextMenuItem[][]>(() => {
   const id = openWsId.value
-  if (!id) return []
-  const ws = workspaces.value.find((w) => w.id === id)
-  if (!ws) return []
-  // "Shared" is not ours: it holds screens other people invited us to. Renaming,
-  // publishing or removing it are all meaningless, and removing it would strand
-  // live sessions with nowhere to render. Leaving is per-SCREEN, from the tab.
-  if (ws.id === COLLAB_WORKSPACE_ID) {
-    return [
-      [{
-        label: t('collab.guest.workspaceTitle'),
-        icon: 'i-lucide-users',
-        disabled: true,
-        onSelect: () => {}
-      }],
-      [tabLabelsItem.value]
-    ]
-  }
-  return [
-    [
-      { label: t('workspaces.rename'), icon: 'i-lucide-pencil', onSelect: () => { close(); openEditor(ws) } },
-      {
-        // `/?y=<this square>` — a link straight to this workspace, from any
-        // device. No `?x=`: it opens on whichever screen you last had here.
-        label: t('common.copyLink'),
-        icon: 'i-lucide-link-2',
-        onSelect: () => {
-          close()
-          void copyCanvasLink(workspaces.value.findIndex((w) => w.id === ws.id) + 1)
-        }
-      },
-      {
-        // Publish every screen in this workspace, from the square it lives on.
-        label: t('common.publish'),
-        icon: 'i-lucide-share-2',
-        disabled: !ws.dashboards.some((d) => d.widgets.length),
-        onSelect: () => { close(); void shareHost.shareLiveWorkspace(ws) }
-      },
-      {
-        label: t('workspaces.close'),
-        icon: 'i-lucide-x',
-        color: 'error',
-        disabled: workspaces.value.length <= 1,
-        onSelect: () => { close(); requestRemove(ws) }
-      }
-    ],
-    [tabLabelsItem.value]
-  ]
+  const item = id ? items.value.find((w) => w.id === id) : undefined
+  if (!item) return []
+  return [...strip.menu(item, (i) => { close(); openEditor(i) }), [tabLabelsItem.value]]
 })
 
 // How every square in the rail renders itself — a rail-wide choice, not a
@@ -439,7 +353,7 @@ const tabLabelsItem = useTabLabelsMenuItem(
   m => m === 'auto' || m === 'icons'
 )
 
-function onContextMenu(e: MouseEvent, ws: Workspace) {
+function onContextMenu(e: MouseEvent, ws: NavItem) {
   show(`ws:${ws.id}`, e.clientX, e.clientY)
 }
 
@@ -562,7 +476,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
         :class="railRight ? 'pr-[var(--nexow-chrome-inset)]' : 'pl-[var(--nexow-chrome-inset)]'"
       >
       <UPopover
-        v-for="ws in visibleWorkspaces"
+        v-for="ws in visibleItems"
         :key="ws.id"
         :open="editingId === ws.id"
         :content="{ side: railMenuSide, align: 'center', onOpenAutoFocus: selectRenameField }"
@@ -577,24 +491,24 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
             :disabled="editingId === ws.id || !(hideTitle || isTrimmed(ws))"
           >
             <button
-              :ref="teleport.zoneRef('workspace', ws.id)"
+              :ref="isLocked(ws) ? undefined : teleport.zoneRef(strip.kind, ws.id)"
               type="button"
               draggable="true"
               class="chrome-tab-rail shrink-0 cursor-grab text-xs font-semibold uppercase transition-colors active:cursor-grabbing"
               :class="[
                 hideTitle ? '' : 'chrome-tab-rail--labeled',
                 hideTitle || !hideIcon ? '' : 'pl-1.5',
-                ws.id === activeWorkspaceId ? 'chrome-tab-rail--active' : 'text-muted hover:text-default',
+                ws.id === activeId ? 'chrome-tab-rail--active' : 'text-muted hover:text-default',
                 draggingId === ws.id ? 'opacity-50' : '',
-                closingWorkspaceId === ws.id ? 'rail-square--closing' : '',
-                teleport.isOver('workspace', ws.id)
+                isClosing(ws.id) ? 'rail-square--closing' : '',
+                teleport.isOver(strip.kind, ws.id)
                   ? 'rail-square--drop-active'
-                  : teleportArmed && ws.id !== activeWorkspaceId
+                  : teleportArmed && ws.id !== activeId && !isLocked(ws)
                     ? 'rail-square--drop-armed'
                     : ''
               ]"
               :aria-label="displayName(ws)"
-              @click="setActiveWorkspace(ws.id)"
+              @click="setActive(ws.id)"
               @dblclick.stop="openEditor(ws)"
               @contextmenu.prevent.stop="onContextMenu($event, ws)"
               @dragstart="onDragStart(ws.id, $event)"
@@ -620,7 +534,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
                 v-if="editLogo"
                 type="button"
                 class="flex min-w-0 flex-1 items-center justify-center p-1"
-                :aria-label="$t('workspaces.clearLogo')"
+                :aria-label="$t(`${strip.ns}.clearLogo`)"
                 @click="clearLogo"
               >
                 <img :src="editLogo" alt="" class="size-full rounded-full object-cover">
@@ -629,7 +543,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
                 v-else
                 v-model="editIcon"
                 :maxlength="ICON_MAX_LENGTH"
-                :aria-label="$t('workspaces.iconLabel')"
+                :aria-label="$t(`${strip.ns}.iconLabel`)"
                 class="min-w-0 flex-1 bg-transparent text-center text-sm font-semibold uppercase outline-none"
                 @input="iconTouched = true"
               >
@@ -644,14 +558,14 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
                 <button
                   type="button"
                   class="flex w-4 shrink-0 items-center justify-center self-stretch text-muted transition-colors hover:bg-elevated hover:text-primary"
-                  :aria-label="$t('workspaces.pickEmoji')"
+                  :aria-label="$t(`${strip.ns}.pickEmoji`)"
                 >
                   <UIcon name="i-lucide-smile-plus" class="size-3" />
                 </button>
               </AccountMessagesEmojiPicker>
               <UiTabIconUpload
-                :label="t('workspaces.uploadImage')"
-                :failed-label="t('workspaces.uploadImageFailed')"
+                :label="t(`${strip.ns}.uploadImage`)"
+                :failed-label="t(`${strip.ns}.uploadImageFailed`)"
                 @pick="onPickIcon"
               />
             </div>
@@ -659,7 +573,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
               v-model="editName"
               data-rename-field
               size="sm"
-              :placeholder="$t('workspaces.namePlaceholder')"
+              :placeholder="$t(`${strip.ns}.namePlaceholder`)"
               @keydown.enter="commitEdit"
               @keydown.escape="cancelEdit"
             />
@@ -668,7 +582,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
               color="primary"
               size="sm"
               square
-              :aria-label="$t('workspaces.renameConfirm')"
+              :aria-label="$t(`${strip.ns}.renameConfirm`)"
               @click="commitEdit"
             />
           </div>
@@ -677,13 +591,13 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
 
       <!-- Add: sits right after the last workspace. Its ref doubles as the
            item-height probe for the vertical fit. -->
-      <UTooltip :text="$t('workspaces.add')" :content="{ side: railMenuSide }">
+      <UTooltip :text="t(strip.keys.add)" :content="{ side: railMenuSide }">
         <button
           ref="addBtnEl"
           type="button"
           class="flex h-8 w-full shrink-0 items-center justify-center border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
           :class="railRight ? 'rounded-r-[var(--nexow-chrome-radius)]' : 'rounded-l-[var(--nexow-chrome-radius)]'"
-          :aria-label="$t('workspaces.add')"
+          :aria-label="t(strip.keys.add)"
           @click="onAdd"
         >
           <UIcon name="i-lucide-plus" class="size-4" />
@@ -696,7 +610,7 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
 
       <!-- Footer: the "+N" overflow popover for the workspaces with no room. -->
       <div
-        v-if="overflowWorkspaces.length"
+        v-if="overflowItems.length"
         class="flex shrink-0 flex-col items-stretch gap-1.5 pb-1.5"
         :class="railRight ? 'pr-[var(--nexow-chrome-inset)]' : 'pl-[var(--nexow-chrome-inset)]'"
       >
@@ -706,29 +620,29 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
           :content="{ side: railMenuSide, align: 'start' }"
         >
           <UTooltip
-            :text="$t('workspaces.moreWorkspaces', { count: overflowWorkspaces.length })"
+            :text="t(strip.keys.more, { count: overflowItems.length })"
             :content="{ side: railMenuSide }"
           >
             <button
               type="button"
               class="flex h-8 w-full shrink-0 items-center justify-center border border-transparent text-[11px] font-semibold text-muted transition-colors hover:bg-elevated/60 hover:text-default"
               :class="[railRight ? 'rounded-r-[var(--nexow-chrome-radius)]' : 'rounded-l-[var(--nexow-chrome-radius)]', overflowOpen ? 'bg-elevated text-highlighted' : '']"
-              :aria-label="$t('workspaces.moreWorkspaces', { count: overflowWorkspaces.length })"
+              :aria-label="t(strip.keys.more, { count: overflowItems.length })"
             >
-              +{{ overflowWorkspaces.length }}
+              +{{ overflowItems.length }}
             </button>
           </UTooltip>
 
           <template #content>
             <div class="flex max-h-80 w-56 flex-col overflow-y-auto p-1">
               <button
-                v-for="ws in overflowWorkspaces"
+                v-for="ws in overflowItems"
                 :key="ws.id"
                 type="button"
                 class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
                 :class="[
-                  ws.id === activeWorkspaceId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated',
-                  closingWorkspaceId === ws.id ? 'rail-square--closing' : ''
+                  ws.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated',
+                  isClosing(ws.id) ? 'rail-square--closing' : ''
                 ]"
                 @click="activateOverflow(ws)"
               >
@@ -754,17 +668,8 @@ watch(railVisible, (v) => reportShown(v), { immediate: true })
       @close="closeRailMenu"
     />
 
-    <!-- Confirm before closing a workspace. -->
-    <UiConfirmModal
-      :open="!!pendingRemove"
-      :title="$t('workspaces.closeTitle')"
-      :description="pendingRemove
-        ? $t('workspaces.closeDescription', { name: pendingRemove.name })
-        : ''"
-      :confirm-label="$t('workspaces.closeConfirm')"
-      @update:open="(v) => { if (!v) pendingRemove = null }"
-      @confirm="confirmRemove"
-    />
+    <!-- Close confirmation (+ the screen dialogs when the rail carries screens). -->
+    <HeaderNavStripDialogs :strip="strip" />
   </aside>
 
   <!-- Left-edge trigger: in auto-hide mode, reveals the rail when the cursor

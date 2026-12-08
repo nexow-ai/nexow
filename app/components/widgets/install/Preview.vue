@@ -29,7 +29,7 @@ const shortLabel = computed(() => props.name.trim() || t('widget.install.default
         <span v-for="(tint, i) in NEIGHBOURS.slice(0, 3)" :key="i" class="aspect-square rounded-xl opacity-70" :style="{ background: tint }" />
         <div class="flex min-w-0 flex-col items-center gap-1">
           <img v-if="icon" :src="icon" alt="" class="install-pop aspect-square w-full rounded-xl object-cover shadow-md">
-          <span v-else class="aspect-square w-full animate-pulse rounded-xl bg-white/20" />
+          <span v-else class="nexow-skeleton aspect-square w-full animate-pulse rounded-xl bg-white/20" />
           <span class="w-[150%] truncate text-center text-[9px] leading-tight font-medium text-white drop-shadow">{{ shortLabel }}</span>
         </div>
         <span v-for="(tint, i) in NEIGHBOURS.slice(3)" :key="`b${i}`" class="aspect-square rounded-xl opacity-70" :style="{ background: tint }" />
@@ -49,7 +49,7 @@ const shortLabel = computed(() => props.name.trim() || t('widget.install.default
         <span class="size-9 rounded-lg bg-white/25" />
         <div class="relative">
           <img v-if="icon" :src="icon" alt="" class="install-pop size-12 rounded-xl object-cover shadow-lg">
-          <span v-else class="block size-12 animate-pulse rounded-xl bg-white/25" />
+          <span v-else class="nexow-skeleton block size-12 animate-pulse rounded-xl bg-white/25" />
           <span class="absolute -top-6 left-1/2 max-w-40 -translate-x-1/2 truncate rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] whitespace-nowrap text-white">{{ shortLabel }}</span>
         </div>
         <span class="size-9 rounded-lg bg-white/25" />

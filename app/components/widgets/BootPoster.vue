@@ -1,14 +1,14 @@
 <script setup lang="ts">
 // What a widget box shows before the widget itself: its own last rendered still,
-// with the theme's loader on top of it.
+// under a skeleton sheen that pulses or holds still with Themes → Loader.
 //
 // One component for two moments that must look identical, or the handoff between them
 // would blink — the window where View.vue is still reading the widget's code (no
 // runtime yet), and the window where Runtime.vue has one but its sandbox has not
 // painted. Same ground, same image, same loader, same place.
 //
-// With no still it is exactly what the boot overlay has always been: `bg-default` and
-// the loader, so a widget that has never been captured behaves as it does today.
+// With no still it is a plain skeleton block, so a widget that has never been
+// captured loads like every other placeholder in the app.
 //
 // THE STILL IS DIMMED, and harder in dark mode, for two reasons. It has to read as a
 // picture of the widget rather than as the widget — nothing here is live, and a user
@@ -52,13 +52,16 @@ const spoken = computed(() => props.label ?? t('widget.booting'))
         class="widget-poster__img size-full object-cover object-top"
         :class="dark ? 'widget-poster__img--dark' : ''"
       >
-      <div class="widget-poster__veil absolute inset-0" />
     </div>
-    <!-- The mark is decoration; the announcement below is the accessible one, because
-         a live region reads its TEXT and the mark has none. -->
-    <div class="absolute inset-0 grid place-items-center" aria-hidden="true">
-      <ThemesActiveLoader :size="26" :label="spoken" />
-    </div>
+    <!-- The sheen doubles as the veil that makes a still read as a picture. A plain div,
+         not USkeleton: that one is role="alert", and a canvas full of booting widgets
+         must not announce each one — the status below is the accessible one. -->
+    <div
+      data-widget-skeleton
+      class="nexow-skeleton absolute inset-0 animate-pulse"
+      :class="props.poster ? 'bg-elevated/40' : 'bg-elevated'"
+      aria-hidden="true"
+    />
     <span v-if="!props.decorative" class="sr-only" role="status" aria-live="polite">{{ spoken }}</span>
   </div>
 </template>
@@ -72,26 +75,5 @@ const spoken = computed(() => props.label ?? t('widget.booting'))
 .widget-poster__img--dark {
   opacity: 0.4;
   filter: saturate(0.8) brightness(0.72);
-}
-
-/* The loader has to stay legible over an arbitrary render — a white chart, a dark
-   map, a photo — so the heavy tint is a small puck directly BEHIND the mark, where
-   the contrast actually has to hold. A single wide gradient cannot do this job: its
-   strong end lands in the corners, which is where nothing is drawn. The flat wash on
-   top of it is what makes the whole thing read as a still rather than as the widget.
-   Tinted toward the theme's own background so the cover belongs to whatever theme is
-   active, rather than to black or white. */
-.widget-poster__veil {
-  background:
-    radial-gradient(
-      circle 52px at 50% 50%,
-      color-mix(in oklch, var(--ui-bg) 62%, transparent) 0%,
-      color-mix(in oklch, var(--ui-bg) 34%, transparent) 60%,
-      transparent 100%
-    ),
-    linear-gradient(
-      color-mix(in oklch, var(--ui-bg) 24%, transparent),
-      color-mix(in oklch, var(--ui-bg) 24%, transparent)
-    );
 }
 </style>

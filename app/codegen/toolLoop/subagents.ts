@@ -401,6 +401,9 @@ export async function runPlannedTeam(loop: LoopRun, plan: TurnPlan): Promise<voi
 
   loop.messages.push({ role: 'user', content: teamHandoff(state) })
   loop.teamState = null
+  // The plan's contract is this widget's design, and the team already wrote to it: holding
+  // the builder to set_design now refused every seam fix it made, then took them again.
+  loop.designRecorded = true
   armVerifier(loop)
   opts.slice?.onCheckpoint?.(checkpoint(loop, 0))
 }

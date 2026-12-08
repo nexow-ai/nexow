@@ -10,6 +10,10 @@ const props = withDefaults(defineProps<{
   sizeClass: undefined
 })
 
+// An Elite brand logo replaces the mark everywhere it's drawn (gated in effectivePrefs).
+const { effectivePrefs } = useAppearance()
+const brandLogo = computed(() => effectivePrefs.value.brandLogo)
+
 const sizeClass = computed(() => {
   if (props.sizeClass) return props.sizeClass
   switch (props.size) {
@@ -47,19 +51,22 @@ const maskDark: Record<string, string> = {
 
 <template>
   <span class="inline-flex shrink-0 items-center justify-center leading-none">
-    <span
-      class="inline-block bg-black dark:hidden"
-      :class="sizeClass"
-      :style="maskLight"
-      aria-hidden="true"
-    />
-    <!-- No text node between the pair: in an inline-flex it becomes a gap and
-         shoves the dark-mode mark (the second span) to the right. -->
-    <span
-      class="hidden bg-white dark:inline-block"
-      :class="sizeClass"
-      :style="maskDark"
-      aria-hidden="true"
-    />
+    <img v-if="brandLogo" :src="brandLogo" alt="" aria-hidden="true" class="object-contain" :class="sizeClass">
+    <template v-else>
+      <span
+        class="inline-block bg-black dark:hidden"
+        :class="sizeClass"
+        :style="maskLight"
+        aria-hidden="true"
+      />
+      <!-- No text node between the pair: in an inline-flex it becomes a gap and
+           shoves the dark-mode mark (the second span) to the right. -->
+      <span
+        class="hidden bg-white dark:inline-block"
+        :class="sizeClass"
+        :style="maskDark"
+        aria-hidden="true"
+      />
+    </template>
   </span>
 </template>

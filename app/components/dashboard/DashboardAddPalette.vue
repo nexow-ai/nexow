@@ -13,16 +13,17 @@ import { pickRandom, SCENE_COLORS } from '~/utils/dashboard/chartScenes'
 
 const PALETTE_INSERTS = BOARD_INSERT_MENU.filter((i) => !i.menuOnly)
 
-/** A blank widget whose chat opens immediately — the shape chips insert a board
- *  element instead, and "Add a widget" lands on the welcome hero. */
-export type PaletteStarter = 'camera' | 'website' | 'app' | 'spreadsheet' | 'document'
+/** A blank widget whose chat opens immediately (camera), its URL form (website) or a
+ *  File widget (spreadsheet/document on a blank file, pdf/audio on a picked one) — the
+ *  shape chips insert a board element instead, and "Add a widget" lands on the welcome hero. */
+export type PaletteStarter = 'camera' | 'website' | 'spreadsheet' | 'document' | 'pdf' | 'audio'
 
 const STARTERS: { kind: PaletteStarter; icon: string }[] = [
   { kind: 'camera', icon: 'i-lucide-camera' },
   { kind: 'website', icon: 'i-lucide-globe' },
-  { kind: 'app', icon: 'i-lucide-app-window' },
   { kind: 'spreadsheet', icon: 'i-lucide-table' },
-  { kind: 'document', icon: 'i-lucide-file-text' }
+  { kind: 'document', icon: 'i-lucide-file-text' },
+  { kind: 'pdf', icon: 'i-lucide-file-type' }
 ]
 
 withDefaults(defineProps<{
@@ -111,16 +112,26 @@ onBeforeUnmount(() => { if (introTimer) clearTimeout(introTimer) })
           :label="t(`widget.paletteStarter.${kind}`)"
           @click="$emit('start', kind)"
         />
-        <UButton
-          v-for="{ kind, icon } in PALETTE_INSERTS"
-          :key="kind"
-          :icon="icon"
-          size="sm"
-          color="neutral"
-          variant="soft"
-          :label="t(`widget.board.${kind}`)"
-          @click="$emit('insert', kind)"
-        />
+        <template v-for="{ kind, icon } in PALETTE_INSERTS" :key="kind">
+          <UButton
+            :icon="icon"
+            size="sm"
+            color="neutral"
+            variant="soft"
+            :label="t(`widget.board.${kind}`)"
+            @click="$emit('insert', kind)"
+          />
+          <!-- Audio sits with the media chips but lands as a File widget (an MP3 player). -->
+          <UButton
+            v-if="kind === 'video'"
+            icon="i-lucide-music"
+            size="sm"
+            color="neutral"
+            variant="soft"
+            :label="t('widget.paletteStarter.audio')"
+            @click="$emit('start', 'audio')"
+          />
+        </template>
         <UButton
           icon="i-lucide-wand-sparkles"
           size="sm"

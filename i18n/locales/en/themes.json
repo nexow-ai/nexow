@@ -73,7 +73,7 @@
       "app": "App",
       "widgetsLabel": "Widgets",
       "layoutTitle": "Layout",
-      "layoutHint": "Where the header and the workspace bar sit. Phones use the mobile rows; the workspace bar is desktop only.",
+      "layoutHint": "Where the header and the workspace bar sit, and which of them carries the workspaces. Phones use the mobile rows; the workspace bar and the swap are desktop only.",
       "layout": {
         "headerDesktop": "Header · desktop",
         "headerMobile": "Header · mobile",
@@ -85,7 +85,10 @@
         "ltr": "Logo left",
         "rtl": "Logo right",
         "left": "Left",
-        "right": "Right"
+        "right": "Right",
+        "headerTabs": "Header tabs",
+        "screens": "Screens",
+        "workspaces": "Workspaces"
       },
       "densityTitle": "Density",
       "density": {
@@ -97,8 +100,13 @@
       "logo": {
         "full": "Full",
         "short": "Icon",
-        "none": "None",
-        "account": "Account"
+        "none": "None"
+      },
+      "skeletonMotionTitle": "Loading placeholders",
+      "skeletonMotionHint": "Skeletons shown while panels, widgets and lists load.",
+      "skeletonMotion": {
+        "animated": "Animated",
+        "static": "Static"
       },
       "splashLoaderTitle": "Loader",
       "splashLoaderHint": "Shown while the app loads on first visit. Style and colors take effect on the next reload.",
@@ -219,8 +227,16 @@
         "hint": "How your public profile and your posts in the community feed render when this theme is your profile theme.",
         "heading": "Headings"
       },
-      "logoHint": "Account shows your profile picture in the corner — click it to switch accounts.",
-      "logoLockedHint": "Your profile picture as the corner button, with one-click account switching, is a Lite feature.",
+      "brandLogo": {
+        "title": "Your logo",
+        "hint": "Replaces the Nexow logo across the app: header, icons, loading screen and browser tab.",
+        "upload": "Upload",
+        "replace": "Replace",
+        "remove": "Remove logo",
+        "unsupported": "Use a PNG, JPG, WebP, GIF or SVG image.",
+        "tooLarge": "The logo must be 1 MB or smaller.",
+        "failed": "Couldn't upload the logo"
+      },
       "tier": {
         "free": "Free",
         "supporter": "Lite",

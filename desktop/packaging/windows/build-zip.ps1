@@ -26,6 +26,13 @@ if (-not (Test-Path $Deploy)) { throw "windeployqt not found next to qmake ($QtB
 
 $Dist = Join-Path $Out "Nexow"
 $Zip = Join-Path $Out "Nexow-windows-x64.zip"
+# A Nexow running from the folder locks its DLLs, and clearing the folder would fail
+# halfway with "access denied".
+$Running = @(Get-Process -ErrorAction SilentlyContinue |
+  Where-Object { $_.Path -and $_.Path.StartsWith("$Dist\", [System.StringComparison]::OrdinalIgnoreCase) })
+if ($Running) {
+  throw "Nexow is running from $Dist ($(($Running | Select-Object -ExpandProperty ProcessName -Unique) -join ', ')). Close it and package again."
+}
 # Clear both first: a failed run must not leave an older zip or a half-deployed folder
 # that looks like a good build.
 foreach ($Old in @($Dist, $Zip)) { if (Test-Path $Old) { Remove-Item $Old -Recurse -Force } }

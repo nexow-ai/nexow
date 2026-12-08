@@ -62,7 +62,10 @@ useKwamiWakeWord()
 const { overlayActive, openPanelsWidth, isPhone } = usePanelBehavior()
 // Theme layout: the header may sit on the bottom edge and the rail on the right.
 // The data attributes let main.css turn the tabs over to match.
-const { headerBottom, railRight } = useChromeLayout()
+const { headerBottom, railRight, workspacesInHeader } = useChromeLayout()
+// With the workspaces in the header (and the screens in the rail) each list slides
+// along its own bar: workspaces sideways here, screens up and down in WorkspacePane.
+const railKind = computed(() => (workspacesInHeader.value ? 'screen' : 'workspace'))
 const route = useRoute()
 const { closeCommunity } = useCommunity()
 
@@ -112,7 +115,7 @@ watch(
            auto-hide mode. On phones the rail is dropped entirely — workspaces are
            reached from the header logo's popover instead (see HeaderBar). -->
       <div class="relative flex min-h-0 flex-1" :class="railRight ? 'flex-row-reverse' : undefined">
-        <WorkspaceRail v-if="!isPhone" />
+        <WorkspaceRail v-if="!isPhone" :key="railKind" :kind="railKind" />
 
         <!-- data-tour: the onboarding spotlight anchors here (app/onboarding/script.ts).
              `overflow-clip`, deliberately, not `overflow-hidden`: the track inside is
@@ -127,18 +130,18 @@ watch(
                revision so account switches remount widget runtimes without reload. -->
           <div
             :key="workspaceSession"
-            class="flex h-full w-full flex-col transition-transform duration-500 ease-out"
-            :style="{
-              height: `${wsCount * 100}%`,
-              transform: `translateY(-${activeWorkspaceIndex * (100 / wsCount)}%)`
-            }"
+            class="flex h-full w-full transition-transform duration-500 ease-out"
+            :class="workspacesInHeader ? 'flex-row' : 'flex-col'"
+            :style="workspacesInHeader
+              ? { width: `${wsCount * 100}%`, transform: `translateX(-${activeWorkspaceIndex * (100 / wsCount)}%)` }
+              : { height: `${wsCount * 100}%`, transform: `translateY(-${activeWorkspaceIndex * (100 / wsCount)}%)` }"
           >
             <section
               v-for="(ws, i) in workspaces"
               :key="ws.id"
-              class="w-full shrink-0"
-              :class="workspaceDormant(i) ? 'screen-dormant' : undefined"
-              :style="{ height: `${100 / wsCount}%` }"
+              class="shrink-0"
+              :class="[workspacesInHeader ? 'h-full' : 'w-full', workspaceDormant(i) ? 'screen-dormant' : undefined]"
+              :style="workspacesInHeader ? { width: `${100 / wsCount}%` } : { height: `${100 / wsCount}%` }"
             >
               <WorkspacePane :workspace="ws" :active="ws.id === activeWorkspaceId" />
             </section>

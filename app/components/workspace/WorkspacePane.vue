@@ -19,6 +19,9 @@ const { activeScreenIdFor } = useDashboards()
 const activeScreenId = computed(() => activeScreenIdFor(props.workspace.id))
 
 const count = computed(() => props.workspace.dashboards.length)
+// Screens slide along whichever bar lists them: sideways under the header tabs, or
+// up and down when the theme moves them to the rail (useChromeLayout).
+const { workspacesInHeader: vertical } = useChromeLayout()
 const activeIndex = computed(() =>
   Math.max(0, props.workspace.dashboards.findIndex((d) => d.id === activeScreenId.value))
 )
@@ -185,11 +188,11 @@ function rendered(id: string): boolean {
 
 <template>
   <div
-    class="flex h-full transition-transform duration-500 ease-out"
-    :style="{
-      width: `${count * 100}%`,
-      transform: `translateX(-${activeIndex * (100 / count)}%)`
-    }"
+    class="flex transition-transform duration-500 ease-out"
+    :class="vertical ? 'w-full flex-col' : 'h-full'"
+    :style="vertical
+      ? { height: `${count * 100}%`, transform: `translateY(-${activeIndex * (100 / count)}%)` }
+      : { width: `${count * 100}%`, transform: `translateX(-${activeIndex * (100 / count)}%)` }"
   >
     <!-- `relative` is the canvas's containing block. The canvas is taken out of
          flow (`absolute inset-0`) so turning scroll on — which swaps the canvas
@@ -198,9 +201,9 @@ function rendered(id: string): boolean {
     <section
       v-for="(d, i) in workspace.dashboards"
       :key="d.id"
-      class="relative h-full min-h-0 shrink-0"
-      :class="dormant(d.id, i) ? 'screen-dormant' : undefined"
-      :style="{ width: `${100 / count}%` }"
+      class="relative min-h-0 shrink-0"
+      :class="[vertical ? 'w-full' : 'h-full', dormant(d.id, i) ? 'screen-dormant' : undefined]"
+      :style="vertical ? { height: `${100 / count}%` } : { width: `${100 / count}%` }"
     >
       <!-- `active` marks the visible screen; the canvas ANDs it with the pane's
            provided workspace-active flag to gate its widgets' live runtimes. -->

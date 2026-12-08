@@ -109,7 +109,7 @@ Planning rules:
 - Plan SMALL files: every .js file stays under ${MODULE_MAX_LINES} lines (aim for ~${MODULE_TARGET_LINES}), one concern each. Give an agent with a large part a FOLDER it owns (a path ending in "/", e.g. "game/world/") so it can split its work across several small files, and name in the contract only the files other modules import.
 - Exactly one agent owns index.js. It imports the other modules exactly as the contract states and mounts them, written against the contract while the others work.
 - The contract is the only thing the agents share, so it must settle every cross-module question: each module's file, exported names, signatures, the shapes of the data passed between them, DOM containers, events.
-- Add a backend only if the request needs the server: data shared across users or devices, something that runs while nobody has the widget open, or a public HTTP API. Then one agent owns app.json and backend/ (backend/index.js and any backend/ modules), and the contract states each route's name, input and output, and each collection's fields. The frontend calls routes with ctx.backend.call(name, input) and reads rows with ctx.db.query(collection, { where, sort, limit }); only the backend writes rows.
+- Add a backend only if the request needs the server: data shared across users or devices, something that runs while nobody has the widget open, or a public HTTP API. Then one agent owns app.json and backend/ (backend/index.js and any backend/ modules), and the contract states each route's name, input and output, and each collection's fields. The frontend calls routes with ctx.backend.call(name, input) and reads rows with ctx.db.query(collection, { where, sort, limit }), which returns { rows: [{ id, data }] }; the backend's ctx.db.find/get return flat rows ({ id, ...fields }), so the contract states which side reads which shape. Only the backend writes rows.
 - Never assign README.md or docs/: the builder writes those afterwards.
 - Plan exactly what was asked. Do not add features.`
 
@@ -185,6 +185,9 @@ export function plannerBillingUsage(usage: TokenUsage, billingModel: string): To
 /** What the builder reads once a planned team has finished, or was cut off. Plain user text
  *  rather than a synthesized tool call: nothing in the conversation claims the model made a
  *  call it never made. Byte-stable once written, since it lands in the checkpoint's tail. */
+/** The first words of the team's handoff: a resumed turn reads them as the design already settled. */
+export const TEAM_HANDOFF_HEAD = '[Build system, not the user] A planning step split this new widget into agents'
+
 export function teamHandoff(state: TeamState): string {
   const reports = state.plan.agents.map((agent, i) => {
     const lane = `${state.team}~${i + 1}`
@@ -193,7 +196,7 @@ export function teamHandoff(state: TeamState): string {
     return report ? `${head}\n${report}` : `${head}\nThis agent did not finish. Its files may be missing or partial: check them with read_file, then finish them yourself or re-delegate them with run_agents.`
   })
   return [
-    '[Build system, not the user] A planning step split this new widget into agents, which have already run in parallel. Do not rewrite their finished modules.',
+    `${TEAM_HANDOFF_HEAD}, which have already run in parallel. Do not rewrite their finished modules.`,
     '',
     `PLAN: ${state.plan.title}`,
     '',

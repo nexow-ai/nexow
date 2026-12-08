@@ -506,6 +506,40 @@ describe('runWidgetToolLoop output-cap guard', () => {
     expect(executeTool).not.toHaveBeenCalled()
   })
 
+  it('hands one cut-off file back to the model with a real budget, runs the calls before it, and goes on', async () => {
+    // One oversized write_file used to end the whole slice; the next slice wrote it again.
+    const big = { ...chatBase, maxTokens: 64_000 }
+    const { client, streamArgs } = fakeClient([
+      {
+        text: [''],
+        content: [
+          { type: 'tool_use', id: 'r1', name: 'read_file', input: { path: 'index.js' } },
+          { type: 'tool_use', id: 'w1', name: 'write_file', input: { path: 'lib/huge.js', content: 'export function a(){ const x = ' } }
+        ],
+        stopReason: 'max_tokens'
+      },
+      { text: ['Split it.'], content: [{ type: 'text', text: 'Split it.' }] }
+    ])
+    const executeTool = vi.fn(async () => 'ok')
+    const ends: { name: string, ok: boolean, result: string }[] = []
+    const out = await runWidgetToolLoop({ ...big, client, history, executeTool, onDelta: () => {}, onToolEnd: (e) => ends.push(e) })
+
+    expect(out).toBe('Split it.')
+    expect(executeTool.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['read_file'])
+    expect(ends.find((e) => e.name === 'write_file')).toMatchObject({ ok: false })
+    const resent = JSON.stringify(streamArgs[1]!.messages)
+    expect(resent).toContain('cut off and NOT run')
+    expect(resent).not.toContain('const x =') // the fragment does not ride along
+  })
+
+  it('stops on a second cut-off in the same turn', async () => {
+    const cutTurn = { text: [''], content: [{ type: 'tool_use', id: 'w', name: 'write_file', input: { path: 'a.js', content: 'x' } }], stopReason: 'max_tokens' }
+    const { client } = fakeClient([cutTurn, { ...cutTurn, content: [{ ...cutTurn.content[0]!, id: 'w2' }] }])
+    await expect(
+      runWidgetToolLoop({ ...chatBase, maxTokens: 64_000, client, history, executeTool: async () => 'ok', onDelta: () => {} })
+    ).rejects.toMatchObject({ name: 'CodegenOutputTruncatedError' })
+  })
+
   it('refuses a one-shot turn cut off by max_tokens, where the prose IS the module', async () => {
     const { client } = fakeClient([
       { text: ['export async function render(ctx){ const x = '], stopReason: 'max_tokens' }

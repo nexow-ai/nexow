@@ -127,10 +127,7 @@ onMounted(() => {
     <div class="w-full max-w-md space-y-5">
       <p class="text-sm font-semibold text-muted">Nexow</p>
 
-      <div v-if="loading" role="status" class="flex items-center gap-3 text-muted">
-        <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin" />
-        <span>{{ t('account.oauthConsent.loading') }}</span>
-      </div>
+      <UiLoadingSkeleton v-if="loading" :rows="4" />
 
       <section v-else-if="!authorizationId || failed" class="space-y-3">
         <UIcon name="i-lucide-circle-alert" class="size-8 text-error" />

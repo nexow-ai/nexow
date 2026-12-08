@@ -1,3 +1,5 @@
+import { assetExtensions } from '~/widgets/assets'
+
 type FileLike = Pick<File, 'name' | 'type'>
 type ClipboardFileItem = Pick<DataTransferItem, 'kind' | 'type' | 'getAsFile'>
 type ListLike<T> = ArrayLike<T> | Iterable<T>
@@ -22,7 +24,7 @@ export const DASHBOARD_VIDEO_MIME_EXT: Record<string, string> = {
 
 const DASHBOARD_IMAGE_EXTS = new Set([...Object.values(DASHBOARD_IMAGE_MIME_EXT), 'jpeg'])
 const DASHBOARD_VIDEO_EXTS = new Set([...Object.values(DASHBOARD_VIDEO_MIME_EXT), 'mov', 'm4v'])
-const DASHBOARD_AUDIO_EXTS = new Set(['mp3'])
+const DASHBOARD_AUDIO_EXTS = new Set(assetExtensions(['audio']))
 const DASHBOARD_WORD_EXTS = new Set(['doc', 'docx'])
 const DASHBOARD_EXCEL_EXTS = new Set(['xls', 'xlsx'])
 
@@ -40,12 +42,14 @@ export type DashboardMediaKind = 'image' | 'video' | 'audio' | 'pdf' | 'word' | 
 
 export const DASHBOARD_IMAGE_ACCEPT = Object.keys(DASHBOARD_IMAGE_MIME_EXT).join(',')
 export const DASHBOARD_VIDEO_ACCEPT = Object.keys(DASHBOARD_VIDEO_MIME_EXT).join(',')
-/** File-picker filter for the empty-widget media tile: image, video, PDF, Word, Excel, MP3. */
+/** File-picker filter for audio: every audio format a widget holds (~/widgets/assets). */
+export const DASHBOARD_AUDIO_ACCEPT = [...DASHBOARD_AUDIO_EXTS].map((e) => `.${e}`).join(',')
+/** File-picker filter for the empty-widget media tile: image, video, PDF, Word, Excel, audio. */
 export const DASHBOARD_MEDIA_ACCEPT = [
   DASHBOARD_IMAGE_ACCEPT,
   DASHBOARD_VIDEO_ACCEPT,
+  DASHBOARD_AUDIO_ACCEPT,
   'audio/mpeg',
-  '.mp3',
   'application/pdf',
   '.pdf',
   '.doc',
@@ -98,7 +102,7 @@ export function dashboardMediaFileExtension(file: FileLike): string {
   return 'bin'
 }
 
-/** Image, video, MP3, PDF, Word, or Excel — or null when this tile should refuse the file. */
+/** Image, video, audio, PDF, Word, or Excel — or null when this tile should refuse the file. */
 export function dashboardMediaKind(file: FileLike): DashboardMediaKind | null {
   if (isDashboardImageFile(file)) return 'image'
   if (isDashboardVideoFile(file)) return 'video'

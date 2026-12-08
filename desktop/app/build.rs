@@ -23,7 +23,12 @@ fn main() {
     .qt_module("WebEngineCore")
     .qt_module("WebEngineQuick")
     .qt_module("WebChannel")
-    .files(["src/shell.rs", "src/widget_host.rs", "src/webengine.rs"])
+    .files([
+        "src/auth.rs",
+        "src/shell.rs",
+        "src/widget_host.rs",
+        "src/webengine.rs",
+    ])
     .include_dir("cpp")
     .cpp_files(["cpp/webengine_init.cpp", "cpp/relay_scheme.cpp"])
     .build();

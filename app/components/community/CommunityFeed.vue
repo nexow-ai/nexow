@@ -107,7 +107,7 @@ function onRowClick(event: MouseEvent, post: CommunityFeedItem) {
         <div
           v-for="n in 3"
           :key="n"
-          class="feed-ghost rounded-2xl border border-default bg-elevated/20 p-3.5"
+          class="feed-ghost nexow-skeleton rounded-2xl border border-default bg-elevated/20 p-3.5"
           :style="{ animationDelay: `${(n - 1) * 140}ms` }"
         >
           <div class="flex items-center gap-2.5">
@@ -177,7 +177,7 @@ function onRowClick(event: MouseEvent, post: CommunityFeedItem) {
           <slot v-if="index === Math.min(interstitialAfter, items.length) - 1" name="interstitial" />
         </template>
         <div ref="sentinel" class="h-px" />
-        <div v-if="loadingMore" class="feed-ghost rounded-2xl border border-default bg-elevated/20 p-3.5" aria-busy="true">
+        <div v-if="loadingMore" class="feed-ghost nexow-skeleton rounded-2xl border border-default bg-elevated/20 p-3.5" aria-busy="true">
           <div class="flex items-center gap-2.5">
             <USkeleton class="size-9 rounded-full" />
             <div class="flex flex-1 flex-col gap-1.5">

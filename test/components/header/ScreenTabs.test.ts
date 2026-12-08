@@ -224,6 +224,26 @@ describe('ScreenTabs', () => {
     expect(wrapper.text()).toContain('Screen 3')
   })
 
+  // Themes → Layout → Header tabs: workspaces. Same strip, the other list.
+  it('carries the workspaces when the theme swaps them into the header', async () => {
+    const { workspaces, activeWorkspaceId, addWorkspace, removeWorkspace, setActiveWorkspace } = useDashboards()
+    const first = activeWorkspaceId.value
+    const extra = addWorkspace()
+    setActiveWorkspace(first)
+
+    const wrapper = await mountSuspended(ScreenTabs, { props: { kind: 'workspace' } })
+    const tabs = wrapper.findAll('div[draggable="true"]')
+    expect(tabs.length).toBe(workspaces.value.length)
+    expect(wrapper.text()).toContain(extra.name)
+    expect(wrapper.find('button[aria-label="Add workspace"]').exists()).toBe(true)
+
+    await tabs[workspaces.value.findIndex((w) => w.id === extra.id)]!.find('div.cursor-pointer').trigger('click')
+    expect(activeWorkspaceId.value).toBe(extra.id)
+
+    setActiveWorkspace(first)
+    removeWorkspace(extra.id)
+  })
+
   it('clicking the add (+) button adds a screen', async () => {
     const { dashboards } = useDashboards()
     const before = dashboards.value.length

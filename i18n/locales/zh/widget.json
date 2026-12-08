@@ -268,12 +268,15 @@
     "paletteStarter": {
       "camera": "相机",
       "website": "网站",
-      "app": "应用",
-      "spreadsheet": "插入电子表格",
+      "spreadsheet": "电子表格",
+      "sheetName": "电子表格",
+      "document": "文档",
+      "pdf": "PDF",
+      "audio": "音频",
+      "docName": "文档",
       "prompt": {
         "camera": "分享我的相机",
         "website": "插入网站",
-        "app": "构建应用",
         "spreadsheet": "插入电子表格"
       }
     },
@@ -518,11 +521,11 @@
     "emptyHeroCreate": "创建我自己的小组件",
     "emptyHeroPhoto": "添加照片",
     "emptyHeroMedia": "添加媒体",
-    "emptyHeroMediaUnsupported": "请使用图片、视频、PDF、Word、Excel 或 MP3 文件。",
+    "emptyHeroMediaUnsupported": "请使用图片、视频、音频、PDF、Word、Excel、PowerPoint 或文本文件。",
     "emptyHeroMediaOpen": "打开",
     "emptyHeroMediaKind": {
       "video": "视频",
-      "audio": "MP3",
+      "audio": "音频",
       "pdf": "PDF",
       "word": "Word",
       "excel": "Excel"
@@ -894,9 +897,14 @@
         "unreachable": "无法访问",
         "needsUsername": "请在你的账户中设置用户名以获取公开 URL。",
         "missingSecrets": "请在“后端”标签页中添加 {names}，它才能正常工作。",
-        "heldJobs": "等待你的确认：定时任务 {names}。它使用 AI，并会在无人看管时消耗你的积分。",
+        "heldJobs": "等待你的确认：定时任务 {names}。它使用 AI，并会在无人看管时消耗你的积分。在你点击“批准”之前它不会运行；小组件的其余部分已经可以使用。",
         "heldRoutes": "等待你的确认：{names} 通过你已连接的账户读取数据，因此在你开放之前仅限所有者使用。",
         "heldEndpoints": "等待你的确认：{names} 通过你已连接的账户读取数据，因此在你开放之前仅限所有者使用。",
+        "fixRunsPrompt": "后端运行时出错，请修复：\n{errors}",
+        "runFails": {
+          "route": "路由 {name} 调用失败（最近 {total} 次中有 {failed} 次）：",
+          "job": "定时任务 {name} 运行失败（最近 {total} 次中有 {failed} 次）："
+        },
         "backend": {
           "live": "后端已上线",
           "deploying": "正在部署后端…",

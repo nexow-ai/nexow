@@ -28,7 +28,7 @@
 import type { Avatar, AvatarBlobPreset, BlobSkinType } from 'kwami'
 import {
   applyBlobConfigDiff, applyBlobOrientation, blobConfigFromPreset, blobLook, fittedBlobScale, stagePixelRatio,
-  orientationFromRadians, BLOB_ACTIONS, BLOB_CAMERA, BLOB_CURSORS, BLOB_LIMITS, INTERACTION_LIMITS,
+  orientationFromRadians, turnByDrag, BLOB_ACTIONS, DRAG_CLICK_SLOP_PX, BLOB_CAMERA, BLOB_CURSORS, BLOB_LIMITS, INTERACTION_LIMITS,
   type BlobAction, type BlobClickBinding, type KwamiBlobConfig, type KwamiInteraction, type Limit, type Vec3
 } from '~/kwami/blobConfig'
 import { PALETTE_ICONS, PALETTE_IDS, paletteSwatch, rollPalette, type PaletteId } from '~/kwami/palettes'
@@ -36,7 +36,7 @@ import { SKIN_FILTERS, orderSkins, presetIcon, skinFamily, skinSwatch, type Skin
 import { startSoftwareBlob } from '~/kwami/softwareBlob'
 import { displacementCap, throttleDisplacement } from '~/kwami/displacementThrottle'
 import { isKwamiRenderer, sceneBackgroundConfig, KWAMI_RENDERERS, type KwamiRendererId } from '~/kwami/avatarConfig'
-import { applyLookDiff, blackHoleLookFromPreset, defaultLook, eyeLookFromPreset, type Look, type LookRendererId } from '~/kwami/looks'
+import { applyLookDiff, blackHolePose, blackHoleLookFromPreset, defaultLook, eyeLookFromPreset, type Look, type LookRendererId } from '~/kwami/looks'
 import { avatarStateFor } from '~/kwami/voice/voiceMachine'
 import { bandLevels } from '~/kwami/voice/bandLevels'
 import { jarvisCommandsFor, jarvisHeard, type JarvisCommand } from '~/kwami/voice/jarvisFeed'
@@ -54,7 +54,7 @@ const split = computed(() => props.expanded || wide.value)
 
 const { t } = useI18n({ useScope: 'global' })
 const { blobConfig, setBlob, patchBlob, resetBlob } = useKwamiPanel()
-const { avatarConfig, renderer, setRenderer, setLook } = useKwamiAvatar()
+const { avatarConfig, renderer, setRenderer, setLook, patchLook } = useKwamiAvatar()
 const voice = useKwamiVoice()
 /** What the column under (or beside) the stage shows: the settings, or the live tree of the
  *  conversation. A device-local choice, like the panel's other chrome prefs. */
@@ -69,12 +69,6 @@ const PANEL_OPEN_MS = 280
 
 /** A Detail drag would otherwise rebuild the mesh (~150ms) on every tick of the slider. */
 const RESOLUTION_SETTLE_MS = 200
-
-/** The library's own drag factor (BlobXyz.enableClickInteraction), times the user's sensitivity. */
-const DRAG_RADIANS_PER_PX = 0.01
-
-/** Past this much pointer travel a press is a drag, and its trailing click must not poke. */
-const DRAG_CLICK_SLOP_PX = 4
 
 /** What the hover highlight adds to the rim glow (the shaders read glow / 2.5). */
 const HOVER_GLOW = 1.5
@@ -386,6 +380,9 @@ function pushLook() {
   const look = avatarConfig.value.looks[id]
   applyLookDiff(id, target, appliedLook, look)
   appliedLook = look
+  // Its pose has no setter (see ~/kwami/looks): turn the group to it here.
+  const group = turnable()
+  if (id === 'black-hole' && group) applyBlobOrientation(group, blackHolePose(look))
 }
 
 watch(() => avatarConfig.value.looks, pushLook, { deep: true })
@@ -692,6 +689,7 @@ watch(() => blobConfig.value.interaction, bindClicks, { deep: true })
 // mousedown never reaches the canvas — the stage swallows it in the capture phase —
 // and this pointer-events drag does the turning instead: it honours the drag toggle
 // and sensitivity, works with touch and pens, and keeps the pose you leave it at.
+// The black hole has no drag of its own, so it gets the same one (always on).
 
 interface DragState { id: number, x: number, y: number, travel: number }
 let drag: DragState | null = null
@@ -706,8 +704,19 @@ function onStageMouseDown(e: MouseEvent) {
   if (e.button === 0 && renderPath.value === 'gl' && liveRenderer.value === 'blob-xyz') e.stopPropagation()
 }
 
+/** What a drag turns: the blob's mesh, or the black hole's group. */
+function turnable() {
+  if (liveRenderer.value === 'black-hole') return avatar.value?.getBlackHole()?.getGroup() ?? null
+  return blob()?.getMesh() ?? null
+}
+
+/** The blob's drag settings; the black hole has none of its own. */
+function dragSettings() {
+  return liveRenderer.value === 'blob-xyz' ? blobConfig.value.interaction.drag : { enabled: true, sensitivity: 1 }
+}
+
 function onPointerDown(e: PointerEvent) {
-  if (e.button !== 0 || !blob()) return
+  if (e.button !== 0 || !turnable()) return
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 }
   canvasEl.value?.setPointerCapture?.(e.pointerId)
 }
@@ -720,14 +729,11 @@ function onPointerMove(e: PointerEvent) {
     drag.x = e.clientX
     drag.y = e.clientY
     drag.travel += Math.abs(dx) + Math.abs(dy)
-    const { enabled, sensitivity } = blobConfig.value.interaction.drag
-    const mesh = blob()?.getMesh()
-    if (enabled && mesh && drag.travel > DRAG_CLICK_SLOP_PX) {
+    const { enabled, sensitivity } = dragSettings()
+    const target = turnable()
+    if (enabled && target && drag.travel > DRAG_CLICK_SLOP_PX) {
       dragging.value = true
-      const k = DRAG_RADIANS_PER_PX * sensitivity
-      mesh.rotation.y += dx * k
-      mesh.rotation.x += dy * k
-      mesh.rotation.z += (Math.abs(dx) > Math.abs(dy) ? dx : -dy) * k * 0.5
+      turnByDrag(target.rotation, dx, dy, sensitivity)
     }
     return
   }
@@ -744,11 +750,12 @@ function onPointerUp(e: PointerEvent) {
   // The click that ends a drag is not a poke.
   swallowClick = true
   setTimeout(() => { swallowClick = false }, 0)
-  const mesh = blob()?.getMesh()
-  if (mesh && blobConfig.value.interaction.drag.enabled) {
-    // The pose you turned it to is the pose it reopens at.
-    patchBlob({ orientation: orientationFromRadians(mesh.rotation) })
-  }
+  const target = turnable()
+  if (!target || !dragSettings().enabled) return
+  // The pose you turned it to is the pose it reopens at.
+  const pose = orientationFromRadians(target.rotation)
+  if (liveRenderer.value === 'black-hole') patchLook('black-hole', { orientX: pose.x, orientY: pose.y, orientZ: pose.z })
+  else patchBlob({ orientation: pose })
 }
 
 function onStageClick(e: MouseEvent) {
@@ -822,10 +829,10 @@ watch(() => blobConfig.value.interaction.hover.highlight, (on) => {
 
 const stageCursor = computed(() => {
   if (renderPath.value !== 'gl') return 'default'
-  const { hover, drag: d } = blobConfig.value.interaction
+  const { hover } = blobConfig.value.interaction
   if (dragging.value) return 'grabbing'
   if (overBlob.value && hover.enabled) return hover.cursor
-  return d.enabled ? 'grab' : 'default'
+  return dragSettings().enabled ? 'grab' : 'default'
 })
 
 // ---- stage -------------------------------------------------------------------
@@ -1078,10 +1085,7 @@ const L: Record<ScalarField | VectorField, Limit> = BLOB_LIMITS
         v-if="status !== 'ready'"
         class="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-muted"
       >
-        <span v-if="status === 'loading'" class="flex items-center gap-2">
-          <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-          {{ t('kwami.loading') }}
-        </span>
+        <USkeleton v-if="status === 'loading'" class="size-32 rounded-full" />
         <span v-else>{{ t('kwami.failed') }}</span>
       </div>
 

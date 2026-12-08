@@ -249,11 +249,12 @@ describe('LinksTabList', () => {
       expect(wrapper.text()).not.toContain('No bots yet')
       // …and it doesn't blame the search box the user never touched either.
       expect(wrapper.text()).not.toContain('Nothing matches that.')
-      expect(wrapper.text()).toContain('Looking…')
+      expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
 
       release!()
       await flushPromises()
       expect(wrapper.text()).toContain('No bots yet')
+      expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
     })
 
     // The counts are what make "do I even have any agents?" answerable without a click

@@ -83,6 +83,7 @@ export const BRIDGE_PROLOGUE_SRC = `<!doctype html><html><head><meta charset="ut
   :where(.nx-skeleton){border-radius:var(--nexow-radius);min-height:12px;background:linear-gradient(90deg,var(--nexow-surface) 25%,var(--nexow-surface-hover) 50%,var(--nexow-surface) 75%);background-size:200% 100%;animation:nx-shimmer 1.2s ease-in-out infinite}
   @keyframes nx-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
   @media (prefers-reduced-motion:reduce){:where(.nx-skeleton){animation:none}}
+  :root[data-nexow-skeleton=static] .nx-skeleton{animation:none}
 </style></head><body><div id="root"></div>
 <script>
 /* A CLASSIC script, deliberately — not type="module".

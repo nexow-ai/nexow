@@ -422,14 +422,14 @@ describe('WidgetRuntime', () => {
   })
 
   // A sandbox paints nothing until the widget's render() has run, so the wait is
-  // covered by the loader the user picked for the boot splash instead of an empty
+  // covered by a skeleton (Themes → Loader) instead of an empty
   // box — and it is the SANDBOX that says when to stop ('boot:done' → onBooted).
   describe('the boot loader', () => {
     const mount = () => mountSuspended(WidgetRuntime, {
       props: { code: 'export function render(){}', widgetId: 'w1' }
     })
     const loader = (w: Awaited<ReturnType<typeof mount>>) =>
-      w.findComponent({ name: 'ThemesActiveLoader' })
+      w.find('[data-widget-skeleton]')
 
     it('appears once the wait is long enough to be worth showing, then leaves on boot', async () => {
       vi.useFakeTimers()
@@ -470,7 +470,7 @@ describe('WidgetRuntime', () => {
 
   // A widget box is blank from the moment the canvas mounts until its sandbox has
   // parsed a document, imported a module graph and run render(). With a stored preview
-  // the box stands the widget's own last render in for it — under the same theme loader
+  // the box stands the widget's own last render in for it — under the same skeleton
   // — and hands over when the widget actually has something to show.
   describe('the boot poster', () => {
     const POSTER = 'data:image/jpeg;base64,AAAA'
@@ -492,7 +492,7 @@ describe('WidgetRuntime', () => {
     })
     const still = (w: Awaited<ReturnType<typeof mount>>) => w.find('[data-widget-poster] img')
     const loader = (w: Awaited<ReturnType<typeof mount>>) =>
-      w.findComponent({ name: 'ThemesActiveLoader' })
+      w.find('[data-widget-skeleton]')
     const bootedOpts = async () => {
       const { useWidgetBridge } = await import('~/composables/widgets/useWidgetBridge')
       return vi.mocked(useWidgetBridge).mock.calls.at(-1)![0]

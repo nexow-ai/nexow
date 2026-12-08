@@ -82,8 +82,7 @@
       "logo": {
         "full": "Voll",
         "short": "Icon",
-        "none": "Keins",
-        "account": "Konto"
+        "none": "Keins"
       },
       "splashLoaderTitle": "Ladeanimation",
       "splashLoaderHint": "Wird beim ersten Besuch angezeigt, während die App lädt. Stil und Farben gelten ab dem nächsten Neuladen.",
@@ -204,8 +203,16 @@
         "hint": "Wie dein öffentliches Profil und deine Beiträge im Community-Feed dargestellt werden, wenn dieses Design dein Profildesign ist.",
         "heading": "Überschriften"
       },
-      "logoHint": "Konto zeigt dein Profilbild in der Ecke – klicke darauf, um das Konto zu wechseln.",
-      "logoLockedHint": "Dein Profilbild als Eckschaltfläche mit Kontowechsel per Klick ist eine Lite-Funktion.",
+      "brandLogo": {
+        "title": "Dein Logo",
+        "hint": "Ersetzt das Nexow-Logo in der ganzen App: Kopfzeile, Symbole, Ladebildschirm und Browser-Tab.",
+        "upload": "Hochladen",
+        "replace": "Ersetzen",
+        "remove": "Logo entfernen",
+        "unsupported": "Verwende ein PNG-, JPG-, WebP-, GIF- oder SVG-Bild.",
+        "tooLarge": "Das Logo darf höchstens 1 MB groß sein.",
+        "failed": "Das Logo konnte nicht hochgeladen werden"
+      },
       "tier": {
         "free": "Free",
         "supporter": "Lite",

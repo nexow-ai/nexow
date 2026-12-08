@@ -12,10 +12,12 @@ export function useChromeLayout() {
   const headerBottom = computed(() => effectivePrefs.value.headerPosition[device.value] === 'bottom')
   const headerRtl = computed(() => effectivePrefs.value.headerDirection[device.value] === 'rtl')
   const railRight = computed(() => !isPhone.value && effectivePrefs.value.railSide === 'right')
+  /** The header carries the workspaces and the rail the screens (desktop only). */
+  const workspacesInHeader = computed(() => !isPhone.value && effectivePrefs.value.headerTabs === 'workspaces')
 
   /** The side a popover opens on when its trigger lives in the header / the rail. */
   const headerMenuSide = computed(() => (headerBottom.value ? 'top' as const : 'bottom' as const))
   const railMenuSide = computed(() => (railRight.value ? 'left' as const : 'right' as const))
 
-  return { headerBottom, headerRtl, railRight, headerMenuSide, railMenuSide }
+  return { headerBottom, headerRtl, railRight, workspacesInHeader, headerMenuSide, railMenuSide }
 }

@@ -299,22 +299,27 @@ export function useAuth() {
     return {}
   }
 
-  /** Upload a profile image to its bucket and point the profile field at it. */
-  async function uploadImage(file: File, bucket: ImageBucket): Promise<{ url?: string; error?: string }> {
+  /** Store an image in the user's own folder of a public bucket; returns its public URL. */
+  async function storeImage(file: File, bucket: ImageBucket, kind: string): Promise<{ url?: string; error?: string }> {
     const id = userId.value
     if (!id) return { error: 'Not signed in' }
     const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'
-    const kind = bucket === 'avatars' ? 'avatar' : 'banner'
     const path = `${id}/${kind}-${Date.now()}.${ext}`
     const { error: upErr } = await client.storage
       .from(bucket)
       .upload(path, file, { upsert: true, cacheControl: '3600', contentType: file.type || undefined })
     if (upErr) return { error: msg(upErr, 'Could not upload image') }
-    const { data } = client.storage.from(bucket).getPublicUrl(path)
+    return { url: client.storage.from(bucket).getPublicUrl(path).data.publicUrl }
+  }
+
+  /** Upload a profile image to its bucket and point the profile field at it. */
+  async function uploadImage(file: File, bucket: ImageBucket): Promise<{ url?: string; error?: string }> {
+    const stored = await storeImage(file, bucket, bucket === 'avatars' ? 'avatar' : 'banner')
+    if (!stored.url) return stored
     const field = bucket === 'avatars' ? 'avatar_url' : 'banner_url'
-    const res = await updateProfile({ [field]: data.publicUrl })
+    const res = await updateProfile({ [field]: stored.url })
     if (res.error) return { error: res.error }
-    return { url: data.publicUrl }
+    return stored
   }
 
   return {
@@ -346,6 +351,7 @@ export function useAuth() {
     // profile
     loadProfile,
     updateProfile,
-    uploadImage
+    uploadImage,
+    storeImage
   }
 }

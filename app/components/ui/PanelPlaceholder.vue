@@ -45,35 +45,23 @@ const open = computed(() => isPanelOpen(props.panelId))
           @click="setPanelOpen(panelId, false)"
         />
       </header>
-      <div class="flex min-h-0 flex-1 items-center justify-center">
-        <!-- Only for a SLOW load (cold dev server, bad network): a panel whose code is
-             in hand replaces this frame right after its 200ms slide, before the
-             spinner would fade in, so a normal open never flashes it. -->
-        <UIcon
-          name="i-lucide-loader-circle"
-          class="panel-placeholder-spinner size-5 text-dimmed"
-          :aria-label="$t('common.loading')"
-        />
+      <!-- Only for a SLOW load (cold dev server, bad network): a panel whose code is
+           in hand replaces this frame right after its 200ms slide, before the
+           skeleton would fade in, so a normal open never flashes it. -->
+      <div class="panel-placeholder-body min-h-0 flex-1 pt-3">
+        <UiLoadingSkeleton :rows="4" />
       </div>
     </div>
   </aside>
 </template>
 
 <style scoped>
-.panel-placeholder-spinner {
+.panel-placeholder-body {
   opacity: 0;
-  animation:
-    panel-placeholder-in 200ms ease-out 400ms forwards,
-    spin 1s linear infinite;
+  animation: panel-placeholder-in 200ms ease-out 400ms forwards;
 }
 
 @keyframes panel-placeholder-in {
   to { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .panel-placeholder-spinner {
-    animation: panel-placeholder-in 0ms linear 400ms forwards;
-  }
 }
 </style>

@@ -17,28 +17,21 @@ const pagesOpen = ref(false)
 const { compact, brandMode, registerHeaderEl, reportChromeEls, lock, unlock } = useHeaderResponsive()
 
 // On phones the workspace rail is hidden, so the brand logo doubles as the
-// workspace switcher: tapping it opens a popover listing the workspaces. That
-// stays true in `account` brand mode — the rail has no other entry point on a
-// phone, and the account panel is one tap away on the right.
+// workspace switcher: tapping it opens a popover listing the workspaces — the rail
+// has no other entry point on a phone.
 const { isPhone } = usePanelBehavior()
 const workspacesOpen = ref(false)
 
-// `account` brand mode (Supporter/Sponsor): the corner shows your avatar and
-// opens the on-device account switcher. brandMode is already entitlement-gated
-// upstream, so reaching 'account' here means the plan allows it — we only still
-// need a signed-in user to have an avatar to show.
 const auth = useAuth()
 const accounts = useAccounts()
-const accountBrand = computed(() => brandMode.value === 'account' && auth.isAuthenticated.value)
 // Hover switcher used to live on the header Account panel button; it now
-// opens from the brand (wordmark / mark / avatar) when other accounts are
-// parked on this device. Account-avatar mode still click-opens even alone.
+// opens from the brand (wordmark / mark) when other accounts are parked on
+// this device.
 const showAccountHover = computed(() =>
   auth.isAuthenticated.value && accounts.hasOtherAccounts.value && brandMode.value !== 'none'
 )
 const accountSwitchOpen = ref(false)
 watch(accountSwitchOpen, (open) => { open ? lock() : unlock() })
-const accountAvatarUrl = computed(() => auth.profile.value?.avatar_url ?? undefined)
 const accountName = computed(() =>
   auth.profile.value?.display_name
   || (auth.profile.value?.username ? `@${auth.profile.value.username}` : null)
@@ -69,7 +62,7 @@ const { inRail: panelButtonsInRail } = usePanelButtonsPlacement()
 // chrome square when the rail is hidden or floating over the canvas.
 // Only when the brand sits over the rail, though: a mirrored header or a right-hand
 // rail (theme layout) can put the two on opposite edges.
-const { headerBottom, headerRtl, railRight, headerMenuSide } = useChromeLayout()
+const { headerBottom, headerRtl, railRight, headerMenuSide, workspacesInHeader } = useChromeLayout()
 const brandColumnW = computed(() =>
   railOpen.value && !railAutoHide.value && headerRtl.value === railRight.value ? `${railWidth.value}px` : undefined
 )
@@ -248,21 +241,7 @@ async function confirmClear() {
             :class="workspacesOpen ? 'bg-elevated' : ''"
             :aria-label="t('workspaces.switch')"
           >
-            <UColorModeImage
-              v-if="brandMode === 'full'"
-              light="/logo-black.png"
-              dark="/logo-white.png"
-              alt="Nexow"
-              class="h-5 w-auto"
-              @load="reportChromeEls({})"
-            />
-            <UAvatar
-              v-else-if="accountBrand"
-              :src="accountAvatarUrl"
-              :alt="accountName"
-              size="2xs"
-            />
-            <UiNexowMarkIcon v-else size="md" />
+            <HeaderBrandMark :full="brandMode === 'full'" @load="reportChromeEls({})" />
           </button>
 
           <template #content>
@@ -270,14 +249,14 @@ async function confirmClear() {
           </template>
         </UPopover>
 
-        <!-- Brand account switcher: avatar mode click-opens; hover-opens when
-             other accounts live on this device (moved off the Account panel
-             button). Signed out / logo hidden / unentitled falls through. -->
+        <!-- Brand account switcher: hover-opens when other accounts live on this
+             device (moved off the Account panel button). Signed out / logo hidden
+             falls through. -->
         <UPopover
-          v-else-if="accountBrand || showAccountHover"
+          v-else-if="showAccountHover"
           v-model:open="accountSwitchOpen"
-          :mode="showAccountHover ? 'hover' : 'click'"
-          :enable-touch="showAccountHover"
+          mode="hover"
+          enable-touch
           :open-delay="200"
           :close-delay="200"
           :content="{ side: headerMenuSide, align: 'start', sideOffset: 2, collisionPadding: 0 }"
@@ -288,21 +267,7 @@ async function confirmClear() {
             :class="accountSwitchOpen ? 'bg-elevated' : ''"
             :aria-label="t('account.switcher.openSwitcher', { name: accountName })"
           >
-            <UAvatar
-              v-if="accountBrand"
-              :src="accountAvatarUrl"
-              :alt="accountName"
-              size="2xs"
-            />
-            <UColorModeImage
-              v-else-if="brandMode === 'full'"
-              light="/logo-black.png"
-              dark="/logo-white.png"
-              alt="Nexow"
-              class="h-5 w-auto"
-              @load="reportChromeEls({})"
-            />
-            <UiNexowMarkIcon v-else size="md" />
+            <HeaderBrandMark :full="brandMode === 'full'" @load="reportChromeEls({})" />
           </button>
 
           <template #content>
@@ -312,27 +277,18 @@ async function confirmClear() {
           </template>
         </UPopover>
 
-        <template v-else>
-          <UColorModeImage
-            v-if="brandMode === 'full'"
-            light="/logo-black.png"
-            dark="/logo-white.png"
-            alt="Nexow"
-            class="h-5 w-auto"
-            @load="reportChromeEls({})"
-          />
-          <UiNexowMarkIcon
-            v-else-if="brandMode === 'short' || brandMode === 'account'"
-            size="md"
-          />
-        </template>
+        <HeaderBrandMark v-else-if="brandMode !== 'none'" :full="brandMode === 'full'" @load="reportChromeEls({})" />
       </div>
 
       <!-- 2. Screen tabs — `self-stretch` runs the tab row the full height of the
            bar, so the active tab's foot lands on the accent rule and the rule can
            break around it rather than box it. -->
       <div data-tour="screen-tabs" class="flex min-w-0 flex-1 items-stretch self-stretch">
-        <HeaderScreenTabs />
+        <!-- Keyed: the strip picks its list once, at setup (useNavStrip). -->
+        <HeaderScreenTabs
+          :key="workspacesInHeader ? 'workspace' : 'screen'"
+          :kind="workspacesInHeader ? 'workspace' : 'screen'"
+        />
       </div>
 
       <UTooltip v-if="buttonVisible('search')" :text="t('header.findWidget')" :kbds="['meta', 'K']">

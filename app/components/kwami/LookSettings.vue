@@ -39,6 +39,7 @@ const SECTION_ICONS: Record<string, string> = {
 const sections = computed(() => {
   const out: { id: string, fields: LookField[] }[] = []
   for (const f of LOOK_FIELDS[props.renderer]) {
+    if (f.section === 'pose') continue
     let s = out.find((x) => x.id === f.section)
     if (!s) out.push((s = { id: f.section, fields: [] }))
     s.fields.push(f)

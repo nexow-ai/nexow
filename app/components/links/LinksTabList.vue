@@ -851,14 +851,7 @@ function needsSetup(link: Link): boolean {
         <p v-else-if="emptyKindKey" class="px-1 py-4 text-center text-[11px] leading-snug text-dimmed">
           {{ t(emptyKindKey) }}
         </p>
-        <p
-          v-else-if="!hasMatches && loadingKind"
-          class="flex items-center justify-center gap-1.5 px-1 py-4 text-[11px] text-dimmed"
-          role="status"
-        >
-          <UIcon name="i-lucide-loader-circle" class="size-3 animate-spin" />
-          {{ t('links.loadingSources') }}
-        </p>
+        <UiLoadingSkeleton v-else-if="!hasMatches && loadingKind" :rows="2" class="py-4" />
         <p v-else-if="!hasMatches" class="px-1 py-3 text-center text-[11px] text-dimmed">
           {{ t('links.noMatches') }}
         </p>

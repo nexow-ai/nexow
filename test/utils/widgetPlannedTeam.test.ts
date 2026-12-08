@@ -131,6 +131,50 @@ describe('the front door', () => {
     expect(written.every((w) => typeof w.agent === 'string')).toBe(true)
   })
 
+  it('takes the plan\'s contract as the design: the builder fixes seams after the team without set_design', async () => {
+    // The builder used to be refused every edit after the team, call set_design, then send
+    // the same edits again: one paid round for nothing.
+    const edit = { type: 'tool_use', id: 'e1', name: 'edit_file', input: { path: 'index.js', old_string: 'a', new_string: 'b' } }
+    const { client } = routed({
+      planner: plannerWithPlan,
+      builder: [{ content: [edit] }, { text: ['Done.'] }],
+      agents: { 'lib/chart.js': [{ content: [write('lib/chart.js')] }, { text: ['chart report'] }], 'index.js': [{ content: [write('index.js')] }, { text: ['shell report'] }] }
+    })
+    const refused: string[] = []
+    const edited: unknown[] = []
+    await runWidgetToolLoop(opts(client, {
+      requireDesign: true,
+      executeTool: async (name, input) => { if (name === 'edit_file') edited.push(input.path); return 'ok' },
+      onToolEnd: (e) => { if (!e.ok) refused.push(`${e.name}: ${e.result}`) }
+    }))
+
+    expect(refused).toEqual([])
+    expect(edited).toEqual(['index.js'])
+  })
+
+  it('keeps the design settled when a slice resumes after the team', async () => {
+    let cp: LoopCheckpoint | null = null
+    const first = routed({
+      planner: plannerWithPlan,
+      agents: { 'lib/chart.js': [{ content: [write('lib/chart.js')] }, { text: ['r'] }], 'index.js': [{ content: [write('index.js')] }, { text: ['r'] }] }
+    })
+    await expect(runWidgetToolLoop(opts(first.client, {
+      requireDesign: true,
+      slice: { shouldYield: () => true, onCheckpoint: (c) => { cp = c } }
+    }))).rejects.toBeInstanceOf(LoopYield)
+    expect(cp).not.toBeNull()
+
+    const edit = { type: 'tool_use', id: 'e1', name: 'edit_file', input: { path: 'index.js', old_string: 'a', new_string: 'b' } }
+    const second = routed({ builder: [{ content: [edit] }, { text: ['Done.'] }] })
+    const refused: string[] = []
+    await runWidgetToolLoop(opts(second.client, {
+      requireDesign: true,
+      slice: { resume: cp! },
+      onToolEnd: (e) => { if (!e.ok) refused.push(`${e.name}: ${e.result}`) }
+    }))
+    expect(refused).toEqual([])
+  })
+
   it('never mixes the acknowledgement into the builder\'s reply', async () => {
     const { client } = routed({ planner: { text: ['On it.'], content: [{ type: 'text', text: 'On it.' }] }, builder: [{ text: ['The answer.'] }] })
     const deltas: string[] = []

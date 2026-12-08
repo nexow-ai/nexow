@@ -152,7 +152,7 @@ export type StoreMethod = 'delete' | 'get' | 'list' | 'put'
 
 export type PersistenceMethod = 'flush' | 'status'
 
-export type FilesMethod = 'add' | 'download' | 'dropTarget' | 'list' | 'open' | 'read' | 'remove' | 'save' | 'url'
+export type FilesMethod = 'add' | 'content' | 'download' | 'dropTarget' | 'list' | 'open' | 'read' | 'remove' | 'save' | 'url'
 
 export type GlanceMethod = 'clear' | 'set'
 

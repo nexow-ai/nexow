@@ -150,22 +150,27 @@ describe('chrome layout sanitize', () => {
     expect(d.headerPosition).toEqual({ desktop: 'top', mobile: 'bottom' })
     expect(d.headerDirection).toEqual({ desktop: 'ltr', mobile: 'ltr' })
     expect(d.railSide).toBe('left')
+    expect(d.headerTabs).toBe('screens')
   })
   it('keeps recognised values per device and clamps the rest field by field', () => {
     const p = sanitizePrefs({
       headerPosition: { desktop: 'bottom', mobile: 'sideways' },
       headerDirection: { desktop: 'rtl', mobile: 'toString' },
-      railSide: 'right'
+      railSide: 'right',
+      headerTabs: 'workspaces'
     })
     expect(p.headerPosition).toEqual({ desktop: 'bottom', mobile: 'bottom' })
+    expect(p.headerTabs).toBe('workspaces')
+    expect(sanitizePrefs({ headerTabs: 'both' }).headerTabs).toBe('screens')
     expect(p.headerDirection).toEqual({ desktop: 'rtl', mobile: 'ltr' })
     expect(p.railSide).toBe('right')
     expect(sanitizePrefs({ headerPosition: 'bottom', railSide: 'up' }).headerPosition).toEqual({ desktop: 'top', mobile: 'bottom' })
   })
   it('travels with a theme: canonicalLook keeps it, and it emits no CSS', () => {
-    const p = { ...defaultAppearance(), headerPosition: { desktop: 'bottom', mobile: 'top' }, railSide: 'right' } as AppearancePrefs
+    const p = { ...defaultAppearance(), headerPosition: { desktop: 'bottom', mobile: 'top' }, railSide: 'right', headerTabs: 'workspaces' } as AppearancePrefs
     expect(canonicalLook(p).headerPosition).toEqual({ desktop: 'bottom', mobile: 'top' })
     expect(canonicalLook(p).railSide).toBe('right')
+    expect(canonicalLook(p).headerTabs).toBe('workspaces')
     expect(buildAppearanceCss(p, 'light')).toBe(buildAppearanceCss(defaultAppearance(), 'light'))
   })
 })
@@ -315,6 +320,15 @@ describe('buildAppearanceCss — structural knobs', () => {
 
     // `default` / `off` are the component's own classes — no rule at all.
     expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('.widget-shell')
+  })
+
+  it('stills every skeleton only when Loader → skeletons is Static', () => {
+    const still = buildAppearanceCss({ ...defaultAppearance(), skeletonMotion: 'static' }, 'light')
+    expect(still).toContain('html:root .nexow-skeleton,html:root .nexow-skeleton::before,html:root .nexow-skeleton::after{animation:none!important;}')
+
+    // Animated (default) leaves the components' own pulse alone; junk falls back to it.
+    expect(buildAppearanceCss(defaultAppearance(), 'light')).not.toContain('.nexow-skeleton')
+    expect(sanitizePrefs({ skeletonMotion: 'wobble' }).skeletonMotion).toBe('animated')
   })
 
   it('strokes the panel edge in the accent only when the toggle is on', () => {

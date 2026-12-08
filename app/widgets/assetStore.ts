@@ -211,7 +211,7 @@ export async function putAsset(
   const ext = (opts.ext ?? assetExtOf({ name: opts.name, type: file.type }))?.toLowerCase() ?? null
   const type = ext ? ASSET_TYPES[ext] : undefined
   if (!ext || !type) {
-    throw new AssetStoreError('unsupported', `A widget can't hold ${opts.name}. It holds images, video, MP3, PDF, Word and Excel files.`)
+    throw new AssetStoreError('unsupported', `A widget can't hold ${opts.name}. It holds images, video, audio, PDF, Word, Excel, PowerPoint and text files.`)
   }
   if (file.size > MAX_ASSET_BYTES) {
     throw new AssetStoreError('too-large', `${opts.name} is ${formatAssetSize(file.size)} — the limit is ${formatAssetSize(MAX_ASSET_BYTES)} per file.`)

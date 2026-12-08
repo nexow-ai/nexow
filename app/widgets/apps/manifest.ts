@@ -302,6 +302,12 @@ function isIn<T extends readonly string[]>(list: T, v: unknown): v is T[number] 
 }
 
 /** Validate a `Record<name, spec>` block: shape, count, name grammar, then each value. */
+/** The nearest valid name to a rejected one, so the message says what to write instead. */
+function suggestName(key: string): string {
+  const s = key.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+|[-_]+$/g, '').slice(0, 48)
+  return s || 'my-route'
+}
+
 function checkNamedMap(
   value: unknown,
   at: string,
@@ -319,7 +325,7 @@ function checkNamedMap(
   for (const key of keys) {
     const here = `${at}.${key}`
     if (!opts.nameRe.test(key) || key.length > MAX_NAME_LEN) {
-      issues.push({ at: here, message: `'${key}' is not a valid ${opts.what} name` })
+      issues.push({ at: here, message: `'${key}' is not a valid ${opts.what} name: use lowercase letters, digits and dashes${opts.nameRe === NAME_RE ? ' or underscores' : ''}, starting and ending with a letter or digit (e.g. '${suggestName(key)}')` })
       continue
     }
     const spec = value[key]

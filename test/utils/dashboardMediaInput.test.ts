@@ -44,6 +44,8 @@ describe('dashboard media input helpers', () => {
     expect(dashboardMediaKind(new File(['x'], 'photo.png', { type: 'image/png' }))).toBe('image')
     expect(dashboardMediaKind(new File(['x'], 'clip.mp4', { type: 'video/mp4' }))).toBe('video')
     expect(dashboardMediaKind(new File(['x'], 'song.mp3', { type: '' }))).toBe('audio')
+    expect(dashboardMediaKind(new File(['x'], 'take.wav', { type: 'audio/wav' }))).toBe('audio')
+    expect(dashboardMediaFileExtension(new File(['x'], 'take.flac', { type: '' }))).toBe('flac')
     expect(dashboardMediaKind(new File(['x'], 'brief.pdf', { type: 'application/pdf' }))).toBe('pdf')
     expect(dashboardMediaKind(new File(['x'], 'memo.docx', { type: '' }))).toBe('word')
     expect(dashboardMediaKind(new File(['x'], 'sheet.xlsx', { type: '' }))).toBe('excel')

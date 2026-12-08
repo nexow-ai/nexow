@@ -26,6 +26,7 @@ import {
   sanitizeBlobConfig,
   sanitizeInteraction,
   stagePixelRatio,
+  turnByDrag,
   type BlobSetters,
   type KwamiBlobConfig
 } from '~/kwami/blobConfig'
@@ -314,6 +315,18 @@ describe('orientationFromRadians', () => {
   })
 })
 
+describe('turnByDrag', () => {
+  it('turns like the library mouse drag, scaled by sensitivity', () => {
+    const r = { x: 0, y: 0, z: 0 }
+    turnByDrag(r, 10, 0, 2)
+    expect(r.y).toBeCloseTo(0.2)
+    expect(r.z).toBeCloseTo(0.1)
+    turnByDrag(r, 0, 10, 1)
+    expect(r.x).toBeCloseTo(0.1)
+    expect(r.z).toBeCloseTo(0.05)
+  })
+})
+
 describe('the rev-3 default move', () => {
   // The rev-2 default look — kwami-app's flat radial color wheel, no glow — as a
   // record written before rev existed.
@@ -391,7 +404,7 @@ describe('applyBlobConfigDiff', () => {
     const { blob, calls } = spyBlob()
     applyBlobConfigDiff(blob, null, base())
     expect(calls[0]).toBe('setSkin:plasma')
-    expect(calls).toContain('setTouchStrength:1')
+    expect(calls).toContain('setTouchStrength:2.5') // strength 1 × the touch gain
     expect(calls).toContain('setCursorFollowEnabled:false')
   })
 
@@ -429,7 +442,7 @@ describe('applyBlobConfigDiff', () => {
       interaction: { ...prev.interaction, touch: { strength: 2, duration: 500, maxPoints: 3 }, cursorFollow: { enabled: true, sensitivity: 1 } }
     })
     applyBlobConfigDiff(blob, prev, next)
-    expect(calls).toEqual(['setTouchStrength:2', 'setTouchDuration:500', 'setMaxTouchPoints:3', 'setCursorFollowEnabled:true'])
+    expect(calls).toEqual(['setTouchStrength:5', 'setTouchDuration:500', 'setMaxTouchPoints:3', 'setCursorFollowEnabled:true'])
     expect(audioEffects.breathing).toBe(0.1)
   })
 })

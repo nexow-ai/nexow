@@ -73,7 +73,7 @@
       "app": "Aplicación",
       "widgetsLabel": "Widgets",
       "layoutTitle": "Disposición",
-      "layoutHint": "Dónde se colocan la cabecera y la barra de espacios de trabajo. Los móviles usan las filas de móvil; la barra de espacios es solo de escritorio.",
+      "layoutHint": "Dónde se colocan la cabecera y la barra de espacios de trabajo, y cuál de las dos lleva los espacios. Los móviles usan las filas de móvil; la barra de espacios y el intercambio son solo de escritorio.",
       "layout": {
         "headerDesktop": "Cabecera · escritorio",
         "headerMobile": "Cabecera · móvil",
@@ -85,7 +85,10 @@
         "ltr": "Logo a la izquierda",
         "rtl": "Logo a la derecha",
         "left": "Izquierda",
-        "right": "Derecha"
+        "right": "Derecha",
+        "headerTabs": "Pestañas de la cabecera",
+        "screens": "Pantallas",
+        "workspaces": "Espacios"
       },
       "densityTitle": "Densidad",
       "density": {
@@ -97,8 +100,13 @@
       "logo": {
         "full": "Completo",
         "short": "Icono",
-        "none": "Ninguno",
-        "account": "Cuenta"
+        "none": "Ninguno"
+      },
+      "skeletonMotionTitle": "Marcadores de carga",
+      "skeletonMotionHint": "Esqueletos que se muestran mientras cargan paneles, widgets y listas.",
+      "skeletonMotion": {
+        "animated": "Animados",
+        "static": "Estáticos"
       },
       "splashLoaderTitle": "Cargador",
       "splashLoaderHint": "Se muestra mientras la app carga en la primera visita. El estilo y los colores surten efecto en la próxima recarga.",
@@ -219,8 +227,16 @@
         "hint": "Cómo se muestran tu perfil público y tus publicaciones en la comunidad cuando este tema es tu tema de perfil.",
         "heading": "Títulos"
       },
-      "logoHint": "Cuenta muestra tu foto de perfil en la esquina: haz clic para cambiar de cuenta.",
-      "logoLockedHint": "Tu foto de perfil como botón de la esquina, con cambio de cuenta en un clic, es una función de Lite.",
+      "brandLogo": {
+        "title": "Tu logotipo",
+        "hint": "Sustituye el logotipo de Nexow en toda la app: cabecera, iconos, pantalla de carga y pestaña del navegador.",
+        "upload": "Subir",
+        "replace": "Cambiar",
+        "remove": "Quitar logotipo",
+        "unsupported": "Usa una imagen PNG, JPG, WebP, GIF o SVG.",
+        "tooLarge": "El logotipo debe pesar 1 MB o menos.",
+        "failed": "No se pudo subir el logotipo"
+      },
       "tier": {
         "free": "Gratis",
         "supporter": "Lite",

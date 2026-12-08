@@ -82,8 +82,7 @@
       "logo": {
         "full": "完整",
         "short": "图标",
-        "none": "无",
-        "account": "账户"
+        "none": "无"
       },
       "splashLoaderTitle": "加载动画",
       "splashLoaderHint": "首次访问、应用加载时显示。样式和颜色在下次重新加载时生效。",
@@ -204,8 +203,16 @@
         "hint": "当此主题作为你的个人资料主题时，你的公开个人资料和社区动态中的帖子的呈现方式。",
         "heading": "标题"
       },
-      "logoHint": "“账户”会在角落显示你的头像——点击即可切换账户。",
-      "logoLockedHint": "将你的头像作为角落按钮并支持一键切换账户，是 Lite 的功能。",
+      "brandLogo": {
+        "title": "你的标志",
+        "hint": "在整个应用中替换 Nexow 标志：页眉、图标、加载画面和浏览器标签页。",
+        "upload": "上传",
+        "replace": "更换",
+        "remove": "移除标志",
+        "unsupported": "请使用 PNG、JPG、WebP、GIF 或 SVG 图片。",
+        "tooLarge": "标志不能超过 1 MB。",
+        "failed": "无法上传标志"
+      },
       "tier": {
         "free": "免费版",
         "supporter": "Lite",

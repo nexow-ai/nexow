@@ -60,6 +60,8 @@ export interface CanvasMenuDeps {
   toggleAllowXScroll: Dashboards['toggleAllowXScroll']
   toggleAllowYScroll: Dashboards['toggleAllowYScroll']
   onInsertBoardKind: (kind: BoardElementKind) => void
+  /** PDF / Audio: pick a file and drop it in a File widget (see canvasBoardInsert). */
+  startFromPalette: (kind: 'pdf' | 'audio') => void
   openHiggsfield: () => void
   boardTools: BoardTools
 }
@@ -107,6 +109,7 @@ export function createCanvasMenuItems({
   toggleAllowXScroll,
   toggleAllowYScroll,
   onInsertBoardKind,
+  startFromPalette,
   openHiggsfield,
   boardTools
 }: CanvasMenuDeps) {
@@ -124,11 +127,20 @@ export function createCanvasMenuItems({
         icon: 'i-lucide-shapes',
         disabled: locked.value,
         children: [
-          ...BOARD_INSERT_MENU.map(({ kind, icon }) => ({
-            label: t(`widget.board.${kind}`),
-            icon,
-            onSelect: () => onInsertBoardKind(kind)
-          })),
+          ...BOARD_INSERT_MENU.flatMap(({ kind, icon }) => [
+            {
+              label: t(`widget.board.${kind}`),
+              icon,
+              onSelect: () => onInsertBoardKind(kind)
+            },
+            // Audio and PDF sit with the media but land as File widgets.
+            ...(kind === 'video'
+              ? [
+                  { label: t('widget.paletteStarter.audio'), icon: 'i-lucide-music', onSelect: () => startFromPalette('audio') },
+                  { label: t('widget.paletteStarter.pdf'), icon: 'i-lucide-file-type', onSelect: () => startFromPalette('pdf') }
+                ]
+              : [])
+          ]),
           {
             label: t('widget.board.generateMenu'),
             icon: 'i-lucide-wand-sparkles',

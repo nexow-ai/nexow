@@ -468,7 +468,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
         <div
           v-for="i in ghostCount"
           :key="i"
-          class="ghost relative aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated/50 ring-1 ring-default"
+          class="ghost nexow-skeleton relative aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated/50 ring-1 ring-default"
           :style="{ '--i': i - 1 }"
           aria-hidden="true"
         >

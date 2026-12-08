@@ -410,10 +410,7 @@ defineExpose({ exportFile })
 
 <template>
   <div ref="root" class="flex h-full min-h-0 w-full flex-col bg-default">
-    <div v-if="state === 'loading'" class="flex flex-1 items-center justify-center gap-2 text-xs text-muted">
-      <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-      {{ t('files.sheet.loading') }}
-    </div>
+    <USkeleton v-if="state === 'loading'" class="flex-1 rounded-none" />
     <div v-else-if="state === 'error' || !book" class="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
       <UIcon name="i-lucide-sheet" class="size-6 text-muted" />
       <p class="text-xs text-muted">{{ t('files.sheet.openError') }}</p>

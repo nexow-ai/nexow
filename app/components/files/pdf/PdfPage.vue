@@ -158,9 +158,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="relative overflow-hidden bg-white shadow-sm ring-1 ring-black/10" :style="{ width: `${t.width}px`, height: `${t.height}px` }">
     <div ref="canvasBox" class="absolute inset-0" />
-    <div v-if="near && !painted" class="absolute inset-0 flex items-center justify-center">
-      <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-neutral-400" />
-    </div>
+    <USkeleton v-if="near && !painted" class="absolute inset-0 rounded-none bg-neutral-200" />
     <div
       ref="textBox"
       class="nx-pdf-text"

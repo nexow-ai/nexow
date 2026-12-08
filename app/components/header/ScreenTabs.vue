@@ -3,8 +3,8 @@ import { bootSplashUp, whenBootWidgetsSettled } from '~/widgets/bootGate'
 import { whenFontsReady } from '~/utils/fontsReady'
 import type { ContextMenuItem } from '@nuxt/ui'
 import type { Dashboard } from '~/composables/widgets/useDashboards'
-import { TAB_STACK_MAX, TAB_STACK_MAX_COMPACT, stackShape } from '~/collab/tabAvatars'
-import { collabRosterSizes } from '~/composables/collab/useCollabSession'
+import { TAB_STACK_MAX, TAB_STACK_MAX_COMPACT } from '~/collab/tabAvatars'
+import { useNavStrip, type NavItem, type NavKind } from '~/composables/ui-chrome/useNavStrip'
 import {
   trimTabName,
   useScreenTabLabels,
@@ -14,24 +14,27 @@ import { tabIconImage } from '~/utils/ui/tabIconImage'
 import { selectRenameField } from '~/composables/ui-chrome/useInlineRename'
 import { useScreenPictures } from '~/composables/library/useScreenPictures'
 
+// The header strip carries the active workspace's screens, or — with Themes →
+// Layout → Header tabs set to workspaces — the workspaces themselves (useNavStrip).
+// The layout below is the header's either way; the screen-only badges (globe,
+// roster, quick close, hover preview) simply never show for a workspace.
+const props = withDefaults(defineProps<{ kind?: NavKind }>(), { kind: 'screen' })
+const strip = useNavStrip(props.kind)
 const {
-  dashboards,
-  activeWorkspace,
-  activeWorkspaceIndex,
+  items,
   activeId,
   setActive,
-  addDashboard,
-  updateDashboard,
-  moveDashboard,
-  toggleLock,
-  beginGesture,
-  endGesture
-} = useDashboards()
+  locked: isLocked,
+  canFastClose,
+  requestRemove,
+  isClosing,
+  isShared,
+  collabSession
+} = strip
+const { beginGesture, endGesture } = useDashboards()
 
 const { kbdsFor } = useShortcutConfig()
 const { t } = useI18n({ useScope: 'global' })
-const shareHost = useShareHost()
-const { copyCanvasLink } = useCanvasLink()
 
 // Drop targets for the canvas "drag a widget onto another screen" gesture. The
 // tabs only register themselves and paint the highlight; the box's drag engine
@@ -59,7 +62,7 @@ const {
 const screenTabLabels = useScreenTabLabels()
 const { mode: tabLabelMode, trim: trimTabNames } = screenTabLabels
 
-const visibleDashboards = computed(() => {
+const visibleItems = computed(() => {
   const visible = new Set(tabLayout.value.visibleIds)
   const known = new Set([...tabLayout.value.visibleIds, ...tabLayout.value.overflowIds])
   // While the layout is frozen by an interaction lock, a just-added screen can be
@@ -67,13 +70,13 @@ const visibleDashboards = computed(() => {
   // reflows on unlock (which guarantees the active tab visible).
   // Pin the tab being renamed so its popover anchor stays in the strip even if
   // a reflow (e.g. resize while the menu was open) pushed it into overflow.
-  return dashboards.value.filter(
+  return items.value.filter(
     d => visible.has(d.id) || !known.has(d.id) || d.id === editingId.value
   )
 })
-const overflowDashboards = computed(() => {
+const overflowItems = computed(() => {
   const set = new Set(tabLayout.value.overflowIds)
-  return dashboards.value.filter(d => set.has(d.id) && d.id !== editingId.value)
+  return items.value.filter(d => set.has(d.id) && d.id !== editingId.value)
 })
 
 // Drag-to-reorder screen tabs. Reordering happens live as the dragged tab
@@ -92,7 +95,7 @@ function onDragStart(id: string, e: DragEvent) {
 
 function onDragEnter(id: string) {
   if (draggingId.value && draggingId.value !== id) {
-    moveDashboard(draggingId.value, id)
+    strip.move(draggingId.value, id)
   }
 }
 
@@ -119,17 +122,17 @@ function initial(name: string): string {
   return name.trim().charAt(0).toUpperCase() || '?'
 }
 
-function letter(d: Dashboard): string {
+function letter(d: NavItem): string {
   return d.icon || initial(d.name)
 }
 
 /** Tab letter / tooltip while editing reflect the in-progress draft. */
-function displayLetter(d: Dashboard): string {
+function displayLetter(d: NavItem): string {
   if (editingId.value !== d.id) return letter(d)
   return editIcon.value || initial(editName.value)
 }
 
-function displayName(d: Dashboard): string {
+function displayName(d: NavItem): string {
   if (editingId.value !== d.id) return d.name
   const draft = editName.value.trim()
   return draft || d.name
@@ -160,8 +163,8 @@ watch(editName, (n) => {
   if (!iconTouched.value) editIcon.value = initial(n)
 })
 
-function openEditor(d: Dashboard) {
-  if (d.locked) return
+function openEditor(d: NavItem) {
+  if (isLocked(d)) return
   setActive(d.id)
   closeTabMenu()
   editingId.value = d.id
@@ -174,7 +177,7 @@ function openEditor(d: Dashboard) {
 function commitEdit() {
   const id = editingId.value
   if (!id) return
-  updateDashboard(id, {
+  strip.update(id, {
     name: editName.value.trim() || undefined,
     icon: iconTouched.value ? editIcon.value : undefined
   })
@@ -191,70 +194,20 @@ function cancelEdit() {
 }
 
 /** The whole name — what tooltips, aria labels and the overflow list say. */
-function fullLabel(d: Dashboard): string {
+function fullLabel(d: NavItem): string {
   return displayName(d)
 }
 
 /** What the tab prints: the draft while editing, the saved name otherwise, cut
  *  to the chosen length when the strip is set to shorten long names. */
-function tabLabel(d: Dashboard): string {
+function tabLabel(d: NavItem): string {
   return trimTabName(displayName(d), trimTabNames.value)
 }
 
 /** A cut name is only half the title, so it needs the tooltip the full one doesn't. */
-function isTrimmed(d: Dashboard): boolean {
+function isTrimmed(d: NavItem): boolean {
   return tabLabel(d) !== fullLabel(d)
 }
-
-// Non-empty screens are saved to the Library before they close. Empty screens
-// skip the entry, and can close immediately without a confirmation.
-const pendingRemove = ref<Dashboard | null>(null)
-const { closeScreen, isScreenClosing } = useScreenClose()
-
-function isEmptyScreen(d: Dashboard): boolean {
-  return !d.widgets.length && !(d.boardElements?.length)
-}
-
-/** Inline X after the name — empty screens only, and only when close is allowed. */
-function canFastClose(d: Dashboard): boolean {
-  if (!isEmptyScreen(d)) return false
-  if (dashboards.value.length <= 1) return false
-  // A screen someone else shared with us is not ours to close.
-  if (d.collabId && !d.collabOwned) return false
-  return true
-}
-
-function requestRemove(d: Dashboard) {
-  if (!isEmptyScreen(d)) pendingRemove.value = d
-  else void closeScreen(d)
-}
-
-async function confirmRemove() {
-  const dashboard = pendingRemove.value
-  pendingRemove.value = null
-  if (dashboard) await closeScreen(dashboard)
-}
-
-// Public-profile links (shared_screens): "Manage" only once a copy exists.
-// New shares always open THE share dialog (ShareAssetModal) — marketplace +
-// community — the same one widgets and workspaces use. A competing
-// "Share publicly…" create door opened a different modal and made screen share
-// look unlike every other kind.
-const sharing = useSharedScreens()
-onMounted(() => { void sharing.loadOwn() })
-const shareTarget = ref<Dashboard | null>(null)
-
-const isShared = (id: string) => !!sharing.shareFor(id)
-
-// Live collaboration (screen_collab_sessions) — a different thing from the
-// public snapshot above, and the menu keeps them apart by name: "Collaborate
-// live…" invites named contacts onto an editable canvas; "Manage public link…"
-// publishes a frozen copy to anyone with the URL.
-const collab = useScreenCollab()
-const collabTarget = ref<Dashboard | null>(null)
-const collabSession = (id: string) => collab.sessionForScreen(id)
-const collabWorkspace = useCollabWorkspace()
-onMounted(() => { void collab.refresh() })
 
 // Roomy header → two faces and a "+N"; compact or phone → a "👥3" chip. The
 // ladder follows the header's own, so a tab never grows by more than ~48px just
@@ -288,96 +241,10 @@ const hideTitle = computed(() => {
 // be an empty box.
 const hideIcon = computed(() => tabLabelMode.value === 'titles')
 
-// Right-click menu for a screen tab — same shape as the workspace rail:
-// rename / copy link / Publish / remove (+ manage public link when one exists).
-function tabMenu(d: Dashboard): ContextMenuItem[][] {
-  // A screen someone else shared with us is not ours to rename, publish or
-  // close. The two things a guest CAN do with it are leaving, and keeping a copy
-  // of what they helped build.
-  if (d.collabId && !d.collabOwned) {
-    return [[
-      {
-        label: t('collab.guest.keepCopy'),
-        icon: 'i-lucide-copy-plus',
-        disabled: !d.widgets.length,
-        onSelect: () => { void collabWorkspace.saveCopy(d.collabId!) }
-      },
-      {
-        label: t('collab.guest.leave'),
-        icon: 'i-lucide-log-out',
-        color: 'error',
-        onSelect: () => { void collabWorkspace.close(d.collabId!) }
-      }
-    ], [tabLabelsItem.value]]
-  }
-
-  const publiclyShared = !!sharing.shareFor(d.id)
-  return [
-    [
-      {
-        label: d.locked ? t('screens.unlock') : t('screens.lock'),
-        icon: d.locked ? 'i-lucide-lock-open' : 'i-lucide-lock',
-        kbds: kbdsFor('toggle-lock'),
-        onSelect: () => toggleLock(d.id)
-      },
-      {
-        // Deliberately NOT disabled for a free account: the dialog it opens
-        // shows the feature and routes to the plans, and a disabled item
-        // answers nothing. Only a locked screen blocks it — going live on a
-        // screen nobody may edit is a contradiction.
-        label: collabSession(d.id)
-          ? t('collab.manageCount', { count: collabSession(d.id)?.memberCount ?? 0 })
-          : t('collab.action'),
-        icon: 'i-lucide-users',
-        disabled: d.locked && !collabSession(d.id),
-        onSelect: () => { collabTarget.value = d }
-      },
-      ...(publiclyShared
-        ? [{
-            label: t('screens.share.manage'),
-            icon: 'i-lucide-globe',
-            onSelect: () => { shareTarget.value = d }
-          }]
-        : [])
-    ],
-    [
-      {
-        label: t('screens.rename'),
-        icon: 'i-lucide-pencil',
-        disabled: d.locked,
-        onSelect: () => openEditor(d)
-      },
-      {
-        // `/?x=<this tab>&y=<workspace>` — the link the address bar already
-        // carries, surfaced where the screen is.
-        label: t('common.copyLink'),
-        icon: 'i-lucide-link-2',
-        onSelect: () => {
-          void copyCanvasLink(
-            activeWorkspaceIndex.value + 1,
-            dashboards.value.findIndex((s) => s.id === d.id) + 1
-          )
-        }
-      },
-      {
-        // Same ShareAssetModal widgets and workspaces open — marketplace shelf
-        // and/or community feed — from the tab the screen lives on.
-        label: t('common.publish'),
-        icon: 'i-lucide-share-2',
-        disabled: !d.widgets.length,
-        onSelect: () => { void shareHost.shareLiveScreen(d) }
-      },
-      {
-        label: t('screens.close', { name: d.name }),
-        icon: 'i-lucide-x',
-        color: 'error',
-        // The last remaining screen can't be removed.
-        disabled: dashboards.value.length <= 1,
-        onSelect: () => requestRemove(d)
-      }
-    ],
-    [tabLabelsItem.value]
-  ]
+// Right-click menu: the item's own actions (useNavStrip), then the strip-wide
+// tab-labels flyout.
+function tabMenu(d: NavItem): ContextMenuItem[][] {
+  return [...strip.menu(d, openEditor), [tabLabelsItem.value]]
 }
 
 // How every tab in the strip renders itself — a flyout of exclusive choices,
@@ -403,11 +270,11 @@ const tabMenuOpen = computed(() => openTabId.value !== null)
 const tabMenuItems = computed<ContextMenuItem[][]>(() => {
   const id = openTabId.value
   if (!id) return []
-  const d = dashboards.value.find((x) => x.id === id)
+  const d = items.value.find((x) => x.id === id)
   return d ? tabMenu(d) : []
 })
 
-function onTabContextMenu(e: MouseEvent, d: Dashboard) {
+function onTabContextMenu(e: MouseEvent, d: NavItem) {
   showTabMenu(`tab:${d.id}`, e.clientX, e.clientY)
 }
 
@@ -415,13 +282,13 @@ function onTabContextMenu(e: MouseEvent, d: Dashboard) {
 // close a screen — so on a phone the whole screen menu was unreachable. A long
 // press opens the same one (see useLongPress); the tab's own tap and the
 // drag-to-reorder both still win, since either moves or ends the press.
-const pressedTab = ref<Dashboard | null>(null)
+const pressedTab = ref<NavItem | null>(null)
 const tabLongPress = useLongPress((x, y) => {
   const d = pressedTab.value
   if (d) showTabMenu(`tab:${d.id}`, x, y)
 })
 
-function onTabPointerDown(e: PointerEvent, d: Dashboard) {
+function onTabPointerDown(e: PointerEvent, d: NavItem) {
   pressedTab.value = d
   tabLongPress.start(e)
 }
@@ -442,8 +309,8 @@ const previewId = ref<string | null>(null)
 const previewSuppressed = computed(() =>
   !!draggingId.value || teleportArmed.value || tabMenuOpen.value || !!editingId.value || overflowOpen.value
 )
-function previewable(d: Dashboard): boolean {
-  return d.id !== activeId.value && !previewSuppressed.value && !!pictureForScreen(d.id)
+function previewable(d: NavItem): boolean {
+  return strip.kind === 'screen' && d.id !== activeId.value && !previewSuppressed.value && !!pictureForScreen(d.id)
 }
 function onPreview(id: string, open: boolean) {
   if (open) previewId.value = id
@@ -451,7 +318,7 @@ function onPreview(id: string, open: boolean) {
 }
 watch(previewSuppressed, (suppressed) => { if (suppressed) previewId.value = null })
 
-function activateOverflow(d: Dashboard) {
+function activateOverflow(d: NavItem) {
   setActive(d.id)
   overflowOpen.value = false
 }
@@ -540,29 +407,17 @@ onMounted(() => {
 // whole duration of a gesture that has nothing to do with the tab strip. (The same
 // reasoning the collab roster below already applies to presence churn.)
 const tabShape = computed(() =>
-  dashboards.value
-    .map(d => `${d.id}\u0000${d.name}\u0000${d.icon ?? ''}\u0000${d.locked ? 1 : 0}\u0000${isEmptyScreen(d) ? 1 : 0}`)
+  items.value
+    .map(d => `${d.id}\u0000${d.name}\u0000${d.icon ?? ''}\u0000${isLocked(d) ? 1 : 0}\u0000${canFastClose(d) ? 1 : 0}`)
     .join('\u0001')
 )
 watch(tabShape, () => nextTick(measureTabs))
-// A (un)share adds/removes the globe, which changes a tab's natural width.
-watch(sharing.shares, () => nextTick(measureTabs))
+// A (un)share adds/removes the globe and a join/leave resizes the avatar stack,
+// both of which change a tab's natural width.
+watch(strip.badgeShape, () => nextTick(measureTabs))
 // The name-only mode drops the letter from the mirror too, and shortening cuts
 // its text, so the natural widths the fit runs on have to be taken again.
 watch([tabLabelMode, trimTabNames], () => nextTick(measureTabs))
-// A join or a leave changes the avatar stack's width. Deliberately watching the
-// COARSE signature (screen:count) and not the rosters: presence churns at cursor
-// cadence, and re-measuring every tab behind every peer's mouse movement would
-// run N getBoundingClientRect() calls per frame.
-const collabStackShape = computed(() => {
-  const sizes = collabRosterSizes().value
-  return stackShape(
-    collab.liveOwned.value
-      .filter((s) => s.dashboardId)
-      .map((s) => ({ screenId: s.dashboardId!, count: sizes[s.id] ?? 0 }))
-  )
-})
-watch(collabStackShape, () => nextTick(measureTabs))
 watch([editName, editIcon], () => {
   if (editingId.value) nextTick(measureTabs)
 })
@@ -579,7 +434,7 @@ onBeforeUnmount(() => {
     class="relative flex min-w-0 flex-1 gap-1 self-stretch overflow-visible transition-[opacity] duration-200 ease-out"
     :class="[headerBottom ? 'items-start' : 'items-end', headerRtl ? 'flex-row-reverse' : '']"
   >
-    <template v-for="d in visibleDashboards" :key="d.id">
+    <template v-for="d in visibleItems" :key="d.id">
       <UPopover
         v-if="editingId === d.id"
         :open="true"
@@ -620,7 +475,7 @@ onBeforeUnmount(() => {
                 v-if="editLogo"
                 type="button"
                 class="flex min-w-0 flex-1 items-center justify-center p-1"
-                :aria-label="t('screens.clearLogo')"
+                :aria-label="t(`${strip.ns}.clearLogo`)"
                 @click="clearLogo"
               >
                 <img :src="editLogo" alt="" class="size-full rounded-full object-cover">
@@ -629,7 +484,7 @@ onBeforeUnmount(() => {
                 v-else
                 v-model="editIcon"
                 :maxlength="ICON_MAX_LENGTH"
-                :aria-label="t('screens.iconLabel')"
+                :aria-label="t(`${strip.ns}.iconLabel`)"
                 class="min-w-0 flex-1 bg-transparent text-center text-sm font-semibold uppercase outline-none"
                 @input="iconTouched = true"
               >
@@ -644,14 +499,14 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   class="flex w-4 shrink-0 items-center justify-center self-stretch text-muted transition-colors hover:bg-elevated hover:text-primary"
-                  :aria-label="t('screens.pickEmoji')"
+                  :aria-label="t(`${strip.ns}.pickEmoji`)"
                 >
                   <UIcon name="i-lucide-smile-plus" class="size-3" />
                 </button>
               </AccountMessagesEmojiPicker>
               <UiTabIconUpload
-                :label="t('screens.uploadImage')"
-                :failed-label="t('screens.uploadImageFailed')"
+                :label="t(`${strip.ns}.uploadImage`)"
+                :failed-label="t(`${strip.ns}.uploadImageFailed`)"
                 @pick="onPickIcon"
               />
             </div>
@@ -659,7 +514,7 @@ onBeforeUnmount(() => {
               v-model="editName"
               data-rename-field
               size="sm"
-              :placeholder="t('screens.namePlaceholder')"
+              :placeholder="t(`${strip.ns}.namePlaceholder`)"
               @keydown.enter="commitEdit"
               @keydown.escape="cancelEdit"
             />
@@ -668,7 +523,7 @@ onBeforeUnmount(() => {
               color="primary"
               size="sm"
               square
-              :aria-label="t('screens.renameConfirm')"
+              :aria-label="t(`${strip.ns}.renameConfirm`)"
               @click="commitEdit"
             />
           </div>
@@ -677,17 +532,17 @@ onBeforeUnmount(() => {
 
       <div
         v-else
-        :ref="d.locked ? undefined : teleport.zoneRef('screen', d.id)"
+        :ref="isLocked(d) ? undefined : teleport.zoneRef(strip.kind, d.id)"
         draggable="true"
         class="no-callout chrome-tab-screen min-w-0 shrink select-none text-sm transition-colors"
         :class="[
           hideTitle ? 'px-1.5' : 'px-2.5',
           d.id === activeId ? 'chrome-tab-screen--active' : 'text-muted hover:text-default',
           draggingId === d.id ? 'opacity-50' : '',
-          isScreenClosing(d.id) ? 'screen-tab--closing' : '',
-          teleport.isOver('screen', d.id)
+          isClosing(d.id) ? 'screen-tab--closing' : '',
+          teleport.isOver(strip.kind, d.id)
             ? 'screen-tab--drop-active'
-            : teleportArmed && d.id !== activeId && !d.locked
+            : teleportArmed && d.id !== activeId && !isLocked(d)
               ? 'screen-tab--drop-armed'
               : '',
           'cursor-grab active:cursor-grabbing'
@@ -716,7 +571,7 @@ onBeforeUnmount(() => {
             class="flex min-w-0 cursor-pointer items-center gap-1"
             :aria-label="hideTitle || isTrimmed(d) ? fullLabel(d) : undefined"
             @click="setActive(d.id)"
-            @dblclick.stop="!d.locked && openEditor(d)"
+            @dblclick.stop="openEditor(d)"
           >
             <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
               <UIcon
@@ -763,11 +618,11 @@ onBeforeUnmount(() => {
               <div class="flex items-center gap-2 border-t border-default px-2 py-1.5">
                 <span class="min-w-0 truncate text-xs font-medium text-highlighted">{{ d.name }}</span>
                 <span class="ml-auto shrink-0 text-[10px] text-dimmed">
-                  {{ t('library.screens.widgetCount', { n: d.widgets.length }, d.widgets.length) }}
+                  {{ t('library.screens.widgetCount', { n: (d as Dashboard).widgets.length }, (d as Dashboard).widgets.length) }}
                 </span>
               </div>
               <p
-                v-if="isScreenOutdated(d)"
+                v-if="isScreenOutdated(d as Dashboard)"
                 class="flex items-center gap-1.5 px-2 pb-1.5 text-[10px] text-warning"
                 data-testid="screen-tab-preview-outdated"
               >
@@ -786,7 +641,7 @@ onBeforeUnmount(() => {
       v-model:open="overflowOpen"
       :content="{ side: headerMenuSide, align: 'start' }"
     >
-      <UTooltip :text="t('screens.moreScreens', { count: overflowDashboards.length })" :disabled="overflowOpen">
+      <UTooltip :text="t(strip.keys.more, { count: overflowItems.length })" :disabled="overflowOpen">
         <button
           ref="overflowChipEl"
           type="button"
@@ -795,9 +650,9 @@ onBeforeUnmount(() => {
             overflowOpen ? 'bg-elevated text-highlighted' : 'text-muted hover:text-default',
             teleportArmed && !overflowOpen ? 'screen-tab--drop-armed' : ''
           ]"
-          :aria-label="t('screens.moreScreens', { count: overflowDashboards.length })"
+          :aria-label="t(strip.keys.more, { count: overflowItems.length })"
         >
-          {{ overflowDashboards.length }}
+          {{ overflowItems.length }}
           <UIcon
             name="i-lucide-chevron-down"
             class="size-3.5 transition-transform duration-150"
@@ -809,16 +664,16 @@ onBeforeUnmount(() => {
       <template #content>
         <div ref="overflowListEl" class="flex max-h-80 w-56 flex-col gap-0.5 overflow-y-auto p-1">
           <div
-            v-for="d in overflowDashboards"
+            v-for="d in overflowItems"
             :key="d.id"
-            :ref="d.locked ? undefined : teleport.zoneRef('screen', d.id)"
+            :ref="isLocked(d) ? undefined : teleport.zoneRef(strip.kind, d.id)"
             class="no-callout flex select-none items-center gap-1 rounded-md px-1.5 py-1 text-sm transition-colors"
             :class="[
               d.id === activeId ? 'bg-elevated text-highlighted' : 'text-default hover:bg-elevated',
-              isScreenClosing(d.id) ? 'screen-tab--closing' : '',
-              teleport.isOver('screen', d.id)
+              isClosing(d.id) ? 'screen-tab--closing' : '',
+              teleport.isOver(strip.kind, d.id)
                 ? 'screen-tab--drop-active'
-                : teleportArmed && d.id !== activeId && !d.locked
+                : teleportArmed && d.id !== activeId && !isLocked(d)
                   ? 'screen-tab--drop-armed'
                   : ''
             ]"
@@ -830,7 +685,7 @@ onBeforeUnmount(() => {
               class="flex min-w-0 flex-1 items-center gap-2 text-left"
               @click="activateOverflow(d)"
             >
-              <UIcon v-if="d.locked" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
+              <UIcon v-if="isLocked(d)" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" />
               <UTooltip v-if="isShared(d.id)" :text="t('screens.share.liveBadge')">
                 <UIcon
                   name="i-lucide-globe"
@@ -873,12 +728,12 @@ onBeforeUnmount(() => {
       @close="closeTabMenu"
     />
 
-    <UTooltip :text="$t('screens.addScreen')" :kbds="kbdsFor('add-screen')">
+    <UTooltip :text="t(strip.keys.add)" :kbds="strip.kind === 'screen' ? kbdsFor('add-screen') : undefined">
       <button
         type="button"
         class="chrome-tab-screen flex w-6 shrink-0 items-center justify-center border border-dashed border-default text-muted transition-colors hover:bg-elevated hover:text-default"
-        :aria-label="$t('screens.addScreen')"
-        @click="addDashboard()"
+        :aria-label="t(strip.keys.add)"
+        @click="strip.add()"
       >
         <UIcon name="i-lucide-plus" class="size-3.5" />
       </button>
@@ -894,7 +749,7 @@ onBeforeUnmount(() => {
       class="pointer-events-none invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap"
     >
       <div
-        v-for="d in dashboards"
+        v-for="d in items"
         :key="d.id"
         :data-id="d.id"
         class="flex shrink-0 items-center px-2.5 text-sm"
@@ -933,7 +788,7 @@ onBeforeUnmount(() => {
       class="pointer-events-none invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap"
     >
       <div
-        v-for="d in dashboards"
+        v-for="d in items"
         :key="`c-${d.id}`"
         :data-id="d.id"
         class="flex shrink-0 items-center px-1.5 text-sm"
@@ -957,37 +812,8 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Confirm before closing a screen that still holds content. -->
-    <UiConfirmModal
-      :open="!!pendingRemove"
-      :title="$t('screens.closeTitle')"
-      :description="pendingRemove
-        ? $t('screens.closeDescription', { name: pendingRemove.name, count: pendingRemove.widgets.length })
-        : ''"
-      :confirm-label="$t('screens.closeConfirm')"
-      @update:open="(v) => { if (!v) pendingRemove = null }"
-      @confirm="confirmRemove"
-    />
-
-    <!-- Manage an existing public-profile copy only. New shares go through
-         MarketplaceShareHost → ShareAssetModal (marketplace + community). -->
-    <ShareScreenModal
-      v-if="shareTarget"
-      :open="!!shareTarget"
-      :dashboard="shareTarget"
-      @update:open="(v: boolean) => { if (!v) shareTarget = null }"
-    />
-
-    <!-- Live collaboration: named contacts on an editable canvas. The sibling of
-         the dialog above, and the reason both menu items spell out what kind of
-         sharing they mean. -->
-    <CollabInviteModal
-      v-if="collabTarget"
-      :open="!!collabTarget"
-      :dashboard="collabTarget"
-      :workspace-id="activeWorkspace.id"
-      @update:open="(v: boolean) => { if (!v) collabTarget = null }"
-    />
+    <!-- Close confirmation, public-link manager, live-collab invite. -->
+    <HeaderNavStripDialogs :strip="strip" />
   </nav>
 </template>
 
