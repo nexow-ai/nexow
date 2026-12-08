@@ -277,15 +277,15 @@
     "paletteStarter": {
       "camera": "Camera",
       "website": "Website",
-      "app": "App",
-      "spreadsheet": "Insert Spreadsheet",
+      "spreadsheet": "Spreadsheet",
       "sheetName": "Spreadsheet",
-      "document": "Insert Document",
+      "document": "Document",
+      "pdf": "PDF",
+      "audio": "Audio",
       "docName": "Document",
       "prompt": {
         "camera": "Share my camera",
         "website": "Insert a website",
-        "app": "Build an app",
         "spreadsheet": "Insert a spreadsheet"
       }
     },
@@ -549,11 +549,11 @@
     "emptyHeroCreate": "Create my own widget",
     "emptyHeroPhoto": "Add a photo",
     "emptyHeroMedia": "Add media",
-    "emptyHeroMediaUnsupported": "Use an image, video, PDF, Word, Excel, or MP3 file.",
+    "emptyHeroMediaUnsupported": "Use an image, video, audio, PDF, Word, Excel, PowerPoint or text file.",
     "emptyHeroMediaOpen": "Open",
     "emptyHeroMediaKind": {
       "video": "Video",
-      "audio": "MP3",
+      "audio": "Audio",
       "pdf": "PDF",
       "word": "Word",
       "excel": "Excel"

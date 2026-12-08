@@ -48,7 +48,9 @@ const ASSET_ICONS: Record<AssetKind, string> = {
   audio: 'i-lucide-music',
   pdf: 'i-lucide-file-text',
   word: 'i-lucide-file-type',
-  excel: 'i-lucide-sheet'
+  excel: 'i-lucide-sheet',
+  text: 'i-lucide-notepad-text',
+  slides: 'i-lucide-presentation'
 }
 
 function iconFor(path: string): string {

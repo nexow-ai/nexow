@@ -67,7 +67,9 @@ const kindIcon = computed(() => ({
   audio: 'i-lucide-music',
   pdf: 'i-lucide-file-text',
   word: 'i-lucide-file-type',
-  excel: 'i-lucide-sheet'
+  excel: 'i-lucide-sheet',
+  text: 'i-lucide-notepad-text',
+  slides: 'i-lucide-presentation'
 }[props.pointer.kind]))
 
 // The bytes a format asks for, fetched once per pointer.
@@ -270,12 +272,13 @@ defineExpose({ save, discard, editing })
           :pointer="pointer" :url="url" :load-bytes="loadBytes" :editing="editing" :compact="compact"
           @dirty="dirty = $event" @error="formatError = $event"
         />
-        <div v-else-if="pointer.kind === 'audio'" class="flex h-full items-center justify-center p-4">
-          <div class="flex w-full max-w-md flex-col gap-3">
-            <p class="truncate text-sm font-medium">{{ pointer.name }}</p>
-            <audio :src="url ?? undefined" controls class="w-full" />
-          </div>
-        </div>
+        <LazyFilesAudioFile
+          v-else-if="pointer.kind === 'audio'"
+          :ref="(el: unknown) => (format = el as FileFormatExpose | null)"
+          :key="pointer.sha256"
+          :pointer="pointer" :url="url" :load-bytes="loadBytes" :editing="editing" :compact="compact"
+          @dirty="dirty = $event" @error="formatError = $event"
+        />
         <LazyFilesPdfFile
           v-else-if="pointer.kind === 'pdf'"
           :ref="(el: unknown) => (format = el as FileFormatExpose | null)"
@@ -290,8 +293,29 @@ defineExpose({ save, discard, editing })
           :pointer="pointer" :url="url" :load-bytes="loadBytes" :editing="editing" :compact="compact"
           @dirty="dirty = $event" @error="formatError = $event"
         />
+        <LazyFilesDocFile
+          v-else-if="pointer.kind === 'word'"
+          :ref="(el: unknown) => (format = el as FileFormatExpose | null)"
+          :key="pointer.sha256"
+          :pointer="pointer" :url="url" :load-bytes="loadBytes" :editing="editing" :compact="compact"
+          @dirty="dirty = $event" @error="formatError = $event"
+        />
+        <LazyFilesSlidesFile
+          v-else-if="pointer.kind === 'slides'"
+          :ref="(el: unknown) => (format = el as FileFormatExpose | null)"
+          :key="pointer.sha256"
+          :pointer="pointer" :url="url" :load-bytes="loadBytes" :editing="editing" :compact="compact"
+          @dirty="dirty = $event" @error="formatError = $event"
+        />
         <LazyFilesSheetFile
           v-else-if="pointer.kind === 'excel'"
+          :ref="(el: unknown) => (format = el as FileFormatExpose | null)"
+          :key="pointer.sha256"
+          :pointer="pointer" :url="url" :load-bytes="loadBytes" :editing="editing" :compact="compact"
+          @dirty="dirty = $event" @error="formatError = $event"
+        />
+        <LazyFilesTextFile
+          v-else-if="pointer.kind === 'text'"
           :ref="(el: unknown) => (format = el as FileFormatExpose | null)"
           :key="pointer.sha256"
           :pointer="pointer" :url="url" :load-bytes="loadBytes" :editing="editing" :compact="compact"

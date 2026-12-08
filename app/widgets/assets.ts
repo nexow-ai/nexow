@@ -48,7 +48,7 @@ export const MAX_ASSET_BYTES = 50 * 1024 * 1024
 /** Files per widget. Counted inside MAX_FILES, leaving room for the code. */
 export const MAX_ASSETS = 24
 
-export type AssetKind = 'image' | 'video' | 'audio' | 'pdf' | 'word' | 'excel'
+export type AssetKind = 'image' | 'video' | 'audio' | 'pdf' | 'word' | 'excel' | 'text' | 'slides'
 
 interface AssetType {
   kind: AssetKind
@@ -77,12 +77,21 @@ export const ASSET_TYPES: Readonly<Record<string, AssetType>> = {
   mov: { kind: 'video', mime: 'video/quicktime' },
   ogv: { kind: 'video', mime: 'video/ogg' },
   mp3: { kind: 'audio', mime: 'audio/mpeg' },
+  wav: { kind: 'audio', mime: 'audio/wav' },
+  m4a: { kind: 'audio', mime: 'audio/mp4' },
+  aac: { kind: 'audio', mime: 'audio/aac' },
+  ogg: { kind: 'audio', mime: 'audio/ogg' },
+  flac: { kind: 'audio', mime: 'audio/flac' },
   pdf: { kind: 'pdf', mime: 'application/pdf' },
   doc: { kind: 'word', mime: 'application/msword' },
   docx: { kind: 'word', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
   xls: { kind: 'excel', mime: 'application/vnd.ms-excel' },
   xlsx: { kind: 'excel', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-  csv: { kind: 'excel', mime: 'text/csv' }
+  csv: { kind: 'excel', mime: 'text/csv' },
+  pptx: { kind: 'slides', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
+  md: { kind: 'text', mime: 'text/markdown' },
+  txt: { kind: 'text', mime: 'text/plain' },
+  json: { kind: 'text', mime: 'application/json' }
 }
 
 /** File-picker filter covering every asset format (extensions plus their MIME types). */

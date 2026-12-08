@@ -268,12 +268,15 @@
     "paletteStarter": {
       "camera": "Kamera",
       "website": "Website",
-      "app": "App",
-      "spreadsheet": "Tabelle einfügen",
+      "spreadsheet": "Tabelle",
+      "sheetName": "Tabelle",
+      "document": "Dokument",
+      "pdf": "PDF",
+      "audio": "Audio",
+      "docName": "Dokument",
       "prompt": {
         "camera": "Meine Kamera teilen",
         "website": "Eine Website einfügen",
-        "app": "Eine App bauen",
         "spreadsheet": "Eine Tabelle einfügen"
       }
     },
@@ -518,11 +521,11 @@
     "emptyHeroCreate": "Eigenes Widget erstellen",
     "emptyHeroPhoto": "Foto hinzufügen",
     "emptyHeroMedia": "Medien hinzufügen",
-    "emptyHeroMediaUnsupported": "Verwende eine Bild-, Video-, PDF-, Word-, Excel- oder MP3-Datei.",
+    "emptyHeroMediaUnsupported": "Verwende eine Bild-, Video-, Audio-, PDF-, Word-, Excel-, PowerPoint- oder Textdatei.",
     "emptyHeroMediaOpen": "Öffnen",
     "emptyHeroMediaKind": {
       "video": "Video",
-      "audio": "MP3",
+      "audio": "Audio",
       "pdf": "PDF",
       "word": "Word",
       "excel": "Excel"

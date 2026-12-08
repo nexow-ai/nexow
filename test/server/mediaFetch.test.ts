@@ -26,6 +26,8 @@ describe('sniffMediaExt', () => {
     expect(sniffMediaExt(asc('ftypqt  ', 4))).toBe('mov')
     expect(sniffMediaExt(asc('ftypavif', 4))).toBe('avif')
     expect(sniffMediaExt(asc('ID3\u0004'))).toBe('mp3')
+    expect(sniffMediaExt(asc('WAVE', 8, asc('RIFF')))).toBe('wav')
+    expect(sniffMediaExt(asc('fLaC'))).toBe('flac')
   })
 
   it('refuses documents, scripts, SVG, zips and short input whatever they are called', () => {

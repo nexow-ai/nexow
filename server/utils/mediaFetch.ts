@@ -40,6 +40,8 @@ export function sniffMediaExt(b: Uint8Array): string | null {
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg'
   if (ascii(b, 0, 'GIF8')) return 'gif'
   if (ascii(b, 0, 'RIFF') && ascii(b, 8, 'WEBP')) return 'webp'
+  if (ascii(b, 0, 'RIFF') && ascii(b, 8, 'WAVE')) return 'wav'
+  if (ascii(b, 0, 'fLaC')) return 'flac'
   if (ascii(b, 0, 'BM') && b.length > 26) return 'bmp'
   if (ascii(b, 0, '%PDF-')) return 'pdf'
   if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'webm'
@@ -109,7 +111,7 @@ export async function fetchMedia(rawUrl: string, opts: { maxBytes?: number } = {
     const bytes = await readCapped(res, opts.maxBytes ?? MEDIA_FETCH_MAX_BYTES)
     const ext = sniffMediaExt(bytes)
     const type = ext ? ASSET_TYPES[ext] : undefined
-    if (!ext || !type) throw new OpenHttpError('That URL is not an image, video or PDF a widget can hold', 415)
+    if (!ext || !type) throw new OpenHttpError('That URL is not an image, video, audio or PDF a widget can hold', 415)
     return { bytes, ext, mime: type.mime, kind: type.kind, name: mediaFileName(url, res.headers.get('content-disposition'), ext) }
   } catch (err) {
     if (err instanceof OpenHttpError) throw err

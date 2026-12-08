@@ -277,15 +277,15 @@
     "paletteStarter": {
       "camera": "Cámara",
       "website": "Sitio web",
-      "app": "App",
-      "spreadsheet": "Insertar hoja de cálculo",
+      "spreadsheet": "Hoja de cálculo",
       "sheetName": "Hoja de cálculo",
-      "document": "Insertar documento",
+      "document": "Documento",
+      "pdf": "PDF",
+      "audio": "Audio",
       "docName": "Documento",
       "prompt": {
         "camera": "Compartir mi cámara",
         "website": "Insertar un sitio web",
-        "app": "Crear una app",
         "spreadsheet": "Insertar una hoja de cálculo"
       }
     },
@@ -549,11 +549,11 @@
     "emptyHeroCreate": "Crear mi propio widget",
     "emptyHeroPhoto": "Añadir una foto",
     "emptyHeroMedia": "Añadir multimedia",
-    "emptyHeroMediaUnsupported": "Usa una imagen, un vídeo, un PDF, Word, Excel o un MP3.",
+    "emptyHeroMediaUnsupported": "Usa una imagen, un vídeo, un audio, un PDF, Word, Excel, PowerPoint o un texto.",
     "emptyHeroMediaOpen": "Abrir",
     "emptyHeroMediaKind": {
       "video": "Vídeo",
-      "audio": "MP3",
+      "audio": "Audio",
       "pdf": "PDF",
       "word": "Word",
       "excel": "Excel"

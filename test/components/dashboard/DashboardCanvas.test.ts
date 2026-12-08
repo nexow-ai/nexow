@@ -118,9 +118,9 @@ describe('DashboardCanvas', () => {
       .findAll('button')
       .find((b) => b.text().includes('Add a widget'))
     expect(addBtn).toBeTruthy()
-    // Same insert-element set as the canvas context menu, plus the three
-    // starters that open a chat instead of dropping a shape.
-    for (const label of ['Camera', 'Website', 'App', 'Insert Spreadsheet', 'Image', 'Video', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
+    // Same insert-element set as the canvas context menu, plus the starters
+    // that open a chat or a File widget instead of dropping a shape.
+    for (const label of ['Camera', 'Website', 'Spreadsheet', 'Document', 'PDF', 'Image', 'Video', 'Audio', 'Text', 'Sticky note', 'Rectangle', 'Ellipse', 'Line', 'Arrow']) {
       expect(wrapper.text()).toContain(label)
     }
     // Empty screens stay quiet — no rolled ambient chart behind the palette.

@@ -268,12 +268,15 @@
     "paletteStarter": {
       "camera": "Câmera",
       "website": "Site",
-      "app": "App",
-      "spreadsheet": "Inserir planilha",
+      "spreadsheet": "Planilha",
+      "sheetName": "Planilha",
+      "document": "Documento",
+      "pdf": "PDF",
+      "audio": "Áudio",
+      "docName": "Documento",
       "prompt": {
         "camera": "Compartilhar minha câmera",
         "website": "Inserir um site",
-        "app": "Criar um app",
         "spreadsheet": "Inserir uma planilha"
       }
     },
@@ -518,11 +521,11 @@
     "emptyHeroCreate": "Criar meu próprio widget",
     "emptyHeroPhoto": "Adicionar uma foto",
     "emptyHeroMedia": "Adicionar mídia",
-    "emptyHeroMediaUnsupported": "Use um arquivo de imagem, vídeo, PDF, Word, Excel ou MP3.",
+    "emptyHeroMediaUnsupported": "Use um arquivo de imagem, vídeo, áudio, PDF, Word, Excel, PowerPoint ou texto.",
     "emptyHeroMediaOpen": "Abrir",
     "emptyHeroMediaKind": {
       "video": "Vídeo",
-      "audio": "MP3",
+      "audio": "Áudio",
       "pdf": "PDF",
       "word": "Word",
       "excel": "Excel"

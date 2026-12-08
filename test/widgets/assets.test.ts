@@ -25,6 +25,7 @@ import { linkWidgetFiles, linkableFiles } from '~/widgets/moduleGraph'
 import { frameKey } from '~/widgets/sandbox'
 import { createRepoDraft } from '~/codegen/repoDraft'
 import { fileWidgetCode, readFileWidget } from '~/utils/dashboard/fileWidget'
+import { scanBusTopics } from '~/widgets/busTopics'
 
 const SHA = 'a'.repeat(64)
 const SHA2 = 'b'.repeat(64)
@@ -78,7 +79,9 @@ describe('kinds', () => {
     expect(assetKindOf({ name: 'a.XLSX' })).toBe('excel')
     expect(assetKindOf({ name: 'a.csv', type: 'application/vnd.ms-excel' })).toBe('excel')
     expect(assetKindOf({ name: 'clip', type: 'video/mp4' })).toBe('video')
-    expect(assetKindOf({ name: 'notes.txt', type: 'text/plain' })).toBeNull()
+    expect(assetKindOf({ name: 'notes.txt', type: 'text/plain' })).toBe('text')
+    expect(assetKindOf({ name: 'deck.pptx' })).toBe('slides')
+    expect(assetKindOf({ name: 'archive.zip', type: 'application/zip' })).toBeNull()
   })
 
   it('stores a canonical MIME type per extension', () => {
@@ -229,6 +232,14 @@ describe('the File widget starter', () => {
     expect(readFileWidget(code)).toEqual({ path: 'assets/report.pdf' })
     expect(readFileWidget(`${code}\n// edited`)).toBeNull()
     expect(readFileWidget('export function render(ctx){ ctx.embed.file("assets/report.pdf") }')).toBeNull()
+  })
+
+  it('is wireable, and the pre-wiring one-liner still reads as a File widget', () => {
+    const code = fileWidgetCode({ path: 'assets/report.pdf' })
+    expect(scanBusTopics(code).emits).toEqual(['file'])
+    const legacy = code.replace(/ {2}\/\/ Wires:[\s\S]*?ctx\.files\.onChange\(share\);\n/, '')
+    expect(legacy).not.toContain('ctx.emit')
+    expect(readFileWidget(legacy)).toEqual({ path: 'assets/report.pdf' })
   })
 })
 

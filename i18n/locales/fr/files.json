@@ -6,7 +6,9 @@
       "audio": "Audio",
       "pdf": "PDF",
       "word": "Word",
-      "excel": "Tableur"
+      "excel": "Tableur",
+      "text": "Texte",
+      "slides": "Diapositives"
     },
     "toolbar": {
       "edit": "Modifier",
@@ -31,7 +33,7 @@
     "saveError": "Impossible d'enregistrer {name}",
     "discardConfirm": "Abandonner vos modifications de {name} ?",
     "error": {
-      "unsupported": "Un widget ne peut pas contenir ce fichier. Il accepte les images, vidéos, MP3, PDF, fichiers Word et Excel.",
+      "unsupported": "Un widget ne peut pas contenir ce fichier. Il accepte les images, vidéos, audio, PDF, fichiers Word, Excel, PowerPoint et texte.",
       "tooLarge": "{name} dépasse la limite de {limit}.",
       "signedOut": "Connectez-vous pour ajouter des fichiers à un widget.",
       "bucketMissing": "Le stockage de fichiers n'est pas encore disponible. Réessayez après la prochaine mise à jour.",
@@ -46,7 +48,7 @@
       "open": "Ouvrir"
     },
     "drop": {
-      "unsupported": "Déposez une image, une vidéo, un MP3, un PDF, un fichier Word ou Excel sur le tableau de bord",
+      "unsupported": "Déposez une image, une vidéo, un audio, un PDF, un fichier Word, Excel, PowerPoint ou texte sur le tableau de bord",
       "signIn": "Connectez-vous pour ajouter des fichiers au tableau de bord",
       "error": "Impossible d'ajouter un ou plusieurs fichiers"
     },
@@ -288,6 +290,25 @@
       "ready": "{name} est prêt",
       "readyBody": "Votre widget a préparé un fichier à enregistrer sur cet appareil.",
       "save": "Enregistrer"
+    },
+    "audio": {
+      "loadFailed": "Cet audio ne peut pas être lu dans ce navigateur. Téléchargez-le pour l’écouter.",
+      "cannotTrim": "Cet audio ne peut pas être coupé dans ce navigateur.",
+      "convertFailed": "L’audio coupé n’a pas pu être créé.",
+      "converting": "Traitement de l’audio… {percent} %"
+    },
+    "text": {
+      "loadFailed": "Ce fichier n’a pas pu être lu comme du texte.",
+      "invalidJson": "Ce n’est pas du JSON valide — corrigez-le avant d’enregistrer."
+    },
+    "slides": {
+      "loadFailed": "Cette présentation n’a pas pu être ouverte.",
+      "empty": "Cette présentation n’a aucune diapositive.",
+      "slide": "Diapositive {n}"
+    },
+    "doc": {
+      "loadFailed": "Ce document Word n’a pas pu être lu.",
+      "textOnly": "Document Word 97–2003 — aperçu du texte. Enregistrez-le en .docx pour le modifier ici."
     }
   }
 }

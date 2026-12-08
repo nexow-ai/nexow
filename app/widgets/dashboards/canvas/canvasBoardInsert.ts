@@ -5,7 +5,7 @@ import { ref, type Ref } from 'vue'
 import type { Dashboard, Group, Widget, useDashboards } from '~/composables/widgets/useDashboards'
 import type { PaletteStarter } from '~/components/dashboard/DashboardAddPalette.vue'
 import { isBoardMediaKind, type BoardElementKind } from '~/utils/dashboard/boardElement'
-import { DASHBOARD_IMAGE_ACCEPT, DASHBOARD_VIDEO_ACCEPT, isDashboardImageFile, isDashboardVideoFile } from '~/utils/dashboard/mediaInput'
+import { DASHBOARD_AUDIO_ACCEPT, DASHBOARD_IMAGE_ACCEPT, DASHBOARD_VIDEO_ACCEPT, isDashboardImageFile, isDashboardVideoFile } from '~/utils/dashboard/mediaInput'
 import { notify } from '~/utils/notify'
 import { openEmbedFormFor } from '~/utils/dashboard/embedWidget'
 import { AssetStoreError, putAsset } from '~/widgets/assetStore'
@@ -19,6 +19,11 @@ import type { useAuthModal } from '~/composables/account/useAuthModal'
 import type { useDashboardImageUpload } from '~/composables/widgets/useDashboardImageUpload'
 
 type Dashboards = ReturnType<typeof useDashboards>
+
+// Palette starters that land as a File widget rather than a chat.
+type FileStarter = 'spreadsheet' | 'document' | 'pdf' | 'audio'
+const FILE_EXT: Record<FileStarter, string> = { spreadsheet: 'xlsx', document: 'docx', pdf: 'pdf', audio: 'mp3' }
+const PICK_ACCEPT = { pdf: 'application/pdf,.pdf', audio: DASHBOARD_AUDIO_ACCEPT }
 
 export interface CanvasBoardInsertDeps {
   dashboard: () => Dashboard
@@ -75,11 +80,11 @@ export function createCanvasBoardInsert({
     autoEditBoardId.value = isBoardMediaKind(kind) ? null : id
   }
 
-  function pickBoardMediaFile(kind: 'image' | 'video'): Promise<File | null> {
+  function pickFile(accept: string): Promise<File | null> {
     return new Promise((resolve) => {
       const input = document.createElement('input')
       input.type = 'file'
-      input.accept = kind === 'image' ? DASHBOARD_IMAGE_ACCEPT : DASHBOARD_VIDEO_ACCEPT
+      input.accept = accept
       input.onchange = () => resolve(input.files?.[0] ?? null)
       // Cancel leaves the dialog with no change event in some browsers — clear
       // after the next tick so a dismissed picker doesn't hang forever.
@@ -97,7 +102,7 @@ export function createCanvasBoardInsert({
       }
       return
     }
-    const file = await pickBoardMediaFile(kind)
+    const file = await pickFile(kind === 'image' ? DASHBOARD_IMAGE_ACCEPT : DASHBOARD_VIDEO_ACCEPT)
     if (!file) return
     const ok = kind === 'image' ? isDashboardImageFile(file) : isDashboardVideoFile(file)
     if (!ok) {
@@ -175,16 +180,19 @@ export function createCanvasBoardInsert({
     onInsertBoardKind(kind, { above: occupied })
   }
 
-  // Camera / website / app skip the welcome hero: the new box opens on its chat,
-  // with a one-line draft the user can send or rewrite. The title stays the
+  // Camera / website skip the welcome hero: the new box opens on its chat (or URL
+  // form), with a one-line draft the user can send or rewrite. The title stays the
   // "Widget N" placeholder so the first message still names it.
-  // Spreadsheet and Document are the exception: they drop a File widget on a blank file, so the
-  // editor opens straight away instead of a chat draft.
-  async function insertBlankFile(kind: 'spreadsheet' | 'document') {
+  // Spreadsheet, Document, PDF and Audio are the exception: they drop a File widget on a
+  // blank file (or the PDF / audio file the user picks), so the viewer/editor opens straight away.
+  async function insertFileWidget(kind: FileStarter) {
     try {
-      const file = kind === 'spreadsheet'
-        ? await blankSheetFile(t('widget.paletteStarter.sheetName'))
-        : await blankDocFile(t('widget.paletteStarter.docName'))
+      const file = kind === 'pdf' || kind === 'audio'
+        ? await pickFile(PICK_ACCEPT[kind])
+        : kind === 'spreadsheet'
+          ? await blankSheetFile(t('widget.paletteStarter.sheetName'))
+          : await blankDocFile(t('widget.paletteStarter.docName'))
+      if (!file) return
       const pointer = await putAsset(file, { name: file.name })
       const ok = await addFileWidget({ tree: fileWidgetTree(pointer), size: fileWidgetSize(pointer.kind) }, dashboard().id)
       if (!ok) notify({ level: 'error', title: t('files.drop.error'), force: true })
@@ -194,12 +202,12 @@ export function createCanvasBoardInsert({
         notify({ level: 'info', title: t('files.drop.signIn'), force: true })
         return
       }
-      notify({ level: 'error', title: assetErrorMessage(err, t, kind === 'spreadsheet' ? 'xlsx' : 'docx'), force: true })
+      notify({ level: 'error', title: assetErrorMessage(err, t, FILE_EXT[kind]), force: true })
     }
   }
 
   function startFromPalette(kind: PaletteStarter) {
-    if (kind === 'spreadsheet' || kind === 'document') { void insertBlankFile(kind); return }
+    if (kind in FILE_EXT) { void insertFileWidget(kind as FileStarter); return }
     const id = addWidget(dashboard().id)
     if (!id) return
     // A website needs a URL, not a prompt: open the empty widget on its URL form

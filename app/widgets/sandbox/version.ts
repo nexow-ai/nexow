@@ -254,7 +254,9 @@ export function hash(s: string): string {
 // v53: the render audit counts text set under 11px (tinyText). No CSP change.
 // v54: ctx.theme.skeleton — Themes → Loader "Static" stills .nx-skeleton
 // (data-nexow-skeleton on the root). No CSP change.
-export const SANDBOX_VERSION = 'sandbox-v54'
+// v55: ctx.files.content(path) — the host parses a widget's file into JSON (sheet rows,
+// text), which the File widget emits on `file` for its wires. No CSP change.
+export const SANDBOX_VERSION = 'sandbox-v55'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are

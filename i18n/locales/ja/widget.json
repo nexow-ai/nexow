@@ -268,12 +268,15 @@
     "paletteStarter": {
       "camera": "カメラ",
       "website": "ウェブサイト",
-      "app": "アプリ",
-      "spreadsheet": "スプレッドシートを挿入",
+      "spreadsheet": "スプレッドシート",
+      "sheetName": "スプレッドシート",
+      "document": "ドキュメント",
+      "pdf": "PDF",
+      "audio": "音声",
+      "docName": "ドキュメント",
       "prompt": {
         "camera": "カメラを共有",
         "website": "ウェブサイトを挿入",
-        "app": "アプリを作成",
         "spreadsheet": "スプレッドシートを挿入"
       }
     },
@@ -518,11 +521,11 @@
     "emptyHeroCreate": "自分のウィジェットを作成",
     "emptyHeroPhoto": "写真を追加",
     "emptyHeroMedia": "メディアを追加",
-    "emptyHeroMediaUnsupported": "画像、動画、PDF、Word、Excel、MP3のファイルを使用してください。",
+    "emptyHeroMediaUnsupported": "画像、動画、音声、PDF、Word、Excel、PowerPoint、テキストのファイルを使用してください。",
     "emptyHeroMediaOpen": "開く",
     "emptyHeroMediaKind": {
       "video": "動画",
-      "audio": "MP3",
+      "audio": "音声",
       "pdf": "PDF",
       "word": "Word",
       "excel": "Excel"

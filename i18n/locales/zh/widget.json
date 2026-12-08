@@ -268,12 +268,15 @@
     "paletteStarter": {
       "camera": "相机",
       "website": "网站",
-      "app": "应用",
-      "spreadsheet": "插入电子表格",
+      "spreadsheet": "电子表格",
+      "sheetName": "电子表格",
+      "document": "文档",
+      "pdf": "PDF",
+      "audio": "音频",
+      "docName": "文档",
       "prompt": {
         "camera": "分享我的相机",
         "website": "插入网站",
-        "app": "构建应用",
         "spreadsheet": "插入电子表格"
       }
     },
@@ -518,11 +521,11 @@
     "emptyHeroCreate": "创建我自己的小组件",
     "emptyHeroPhoto": "添加照片",
     "emptyHeroMedia": "添加媒体",
-    "emptyHeroMediaUnsupported": "请使用图片、视频、PDF、Word、Excel 或 MP3 文件。",
+    "emptyHeroMediaUnsupported": "请使用图片、视频、音频、PDF、Word、Excel、PowerPoint 或文本文件。",
     "emptyHeroMediaOpen": "打开",
     "emptyHeroMediaKind": {
       "video": "视频",
-      "audio": "MP3",
+      "audio": "音频",
       "pdf": "PDF",
       "word": "Word",
       "excel": "Excel"

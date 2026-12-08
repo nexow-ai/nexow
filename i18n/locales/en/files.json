@@ -6,7 +6,9 @@
       "audio": "Audio",
       "pdf": "PDF",
       "word": "Word",
-      "excel": "Spreadsheet"
+      "excel": "Spreadsheet",
+      "text": "Text",
+      "slides": "Slides"
     },
     "toolbar": {
       "edit": "Edit",
@@ -31,7 +33,7 @@
     "saveError": "Could not save {name}",
     "discardConfirm": "Discard your changes to {name}?",
     "error": {
-      "unsupported": "A widget can't hold this file. It holds images, video, MP3, PDF, Word and Excel files.",
+      "unsupported": "A widget can't hold this file. It holds images, video, audio, PDF, Word, Excel, PowerPoint and text files.",
       "tooLarge": "{name} is larger than the {limit} limit.",
       "signedOut": "Sign in to add files to a widget.",
       "bucketMissing": "File storage is not available yet. Try again after the next update.",
@@ -46,7 +48,7 @@
       "open": "Open"
     },
     "drop": {
-      "unsupported": "Drop an image, video, MP3, PDF, Word or Excel file onto the dashboard",
+      "unsupported": "Drop an image, video, audio, PDF, Word, Excel, PowerPoint or text file onto the dashboard",
       "signIn": "Sign in to add files to the dashboard",
       "error": "Couldn't add one or more files"
     },
@@ -288,6 +290,25 @@
       "ready": "{name} is ready",
       "readyBody": "Your widget prepared a file to save on this device.",
       "save": "Save"
+    },
+    "audio": {
+      "loadFailed": "This audio can't be played in this browser. Download it to listen.",
+      "cannotTrim": "This audio can't be trimmed in this browser.",
+      "convertFailed": "The trimmed audio could not be created.",
+      "converting": "Processing the audio… {percent}%"
+    },
+    "text": {
+      "loadFailed": "This file could not be read as text.",
+      "invalidJson": "This isn't valid JSON — fix it before saving."
+    },
+    "slides": {
+      "loadFailed": "This deck could not be opened.",
+      "empty": "This deck has no slides.",
+      "slide": "Slide {n}"
+    },
+    "doc": {
+      "loadFailed": "This Word document could not be read.",
+      "textOnly": "Word 97–2003 document — text preview. Save it as .docx to edit it here."
     }
   }
 }

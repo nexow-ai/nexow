@@ -6,7 +6,9 @@
       "audio": "Áudio",
       "pdf": "PDF",
       "word": "Word",
-      "excel": "Planilha"
+      "excel": "Planilha",
+      "text": "Texto",
+      "slides": "Slides"
     },
     "toolbar": {
       "edit": "Editar",
@@ -31,7 +33,7 @@
     "saveError": "Não foi possível salvar {name}",
     "discardConfirm": "Descartar suas alterações em {name}?",
     "error": {
-      "unsupported": "Um widget não pode guardar este arquivo. Ele guarda imagens, vídeo, MP3, PDF, Word e Excel.",
+      "unsupported": "Um widget não pode guardar este arquivo. Ele guarda imagens, vídeo, áudio, PDF, Word, Excel, PowerPoint e texto.",
       "tooLarge": "{name} é maior que o limite de {limit}.",
       "signedOut": "Entre para adicionar arquivos a um widget.",
       "bucketMissing": "O armazenamento de arquivos ainda não está disponível. Tente de novo depois da próxima atualização.",
@@ -46,7 +48,7 @@
       "open": "Abrir"
     },
     "drop": {
-      "unsupported": "Solte uma imagem, vídeo, MP3, PDF, Word ou Excel no painel",
+      "unsupported": "Solte uma imagem, vídeo, áudio, PDF, Word, Excel, PowerPoint ou texto no painel",
       "signIn": "Entre para adicionar arquivos ao painel",
       "error": "Não foi possível adicionar um ou mais arquivos"
     },
@@ -288,6 +290,25 @@
       "ready": "{name} está pronto",
       "readyBody": "O seu widget preparou um ficheiro para guardar neste dispositivo.",
       "save": "Guardar"
+    },
+    "audio": {
+      "loadFailed": "Este áudio não pode ser reproduzido neste navegador. Baixe-o para ouvir.",
+      "cannotTrim": "Este áudio não pode ser cortado neste navegador.",
+      "convertFailed": "Não foi possível criar o áudio cortado.",
+      "converting": "Processando o áudio… {percent}%"
+    },
+    "text": {
+      "loadFailed": "Não foi possível ler este arquivo como texto.",
+      "invalidJson": "Isto não é um JSON válido — corrija antes de salvar."
+    },
+    "slides": {
+      "loadFailed": "Não foi possível abrir esta apresentação.",
+      "empty": "Esta apresentação não tem slides.",
+      "slide": "Slide {n}"
+    },
+    "doc": {
+      "loadFailed": "Não foi possível ler este documento do Word.",
+      "textOnly": "Documento do Word 97–2003 — prévia do texto. Salve como .docx para editá-lo aqui."
     }
   }
 }
