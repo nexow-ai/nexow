@@ -15,9 +15,14 @@
 //     question, Grafana's datasource query, Datadog log/metric search), with the
 //     JSON body passed as params.body — the Google pack's convention. Everything
 //     else is GET under the service's API prefix.
+// The warehouses ride the same route: Databricks SQL (workspace hosts only,
+// read-only SQL checked in ./readOnlySql) and the Redshift Data API (an
+// action allow-list, SigV4-signed in ./awsSigV4 with the user's IAM keys).
 
+import { signAwsV4 } from './awsSigV4'
 import { isRefusedDbHost } from './net/privateHost'
 import { proxyErrorResponse } from './proxyError'
+import { readOnlySqlRefusal } from './readOnlySql'
 
 export interface ServiceRestBody {
   apiKey?: string
@@ -45,6 +50,13 @@ export interface ServiceRestSpec {
   /** Extra read-only check on a POST body (e.g. refuse GraphQL mutations). */
   checkBody?: (path: string, body: Record<string, unknown>) => void
   headers: (apiKey: string, secret: string) => Record<string, string>
+  /** User base URL services: the host must end with one of these (the
+   *  vendor's own cloud domains), so the proxy only ever reaches that vendor. */
+  hostSuffixes?: string[]
+  /** AWS JSON-protocol APIs: the path is '/<Action>' from `actions`, sent as a
+   *  POST to '/' with X-Amz-Target and SigV4-signed with apiKey (access key id)
+   *  and secret (secret access key). */
+  aws?: { service: string; targetPrefix: string; actions: string[] }
 }
 
 const MAX_PARAMS = 40
@@ -89,6 +101,116 @@ const MAX_PARAM_LEN = 2000
 const MAX_BODY_LEN = 32_000
 
 const bearer = (k: string): Record<string, string> => (k ? { Authorization: `Bearer ${k}` } : {})
+
+/** Databricks workspace domains: AWS, Azure, GCP and the government clouds. */
+export const DATABRICKS_HOST_SUFFIXES = [
+  '.cloud.databricks.com',
+  '.azuredatabricks.net',
+  '.gcp.databricks.com',
+  '.cloud.databricks.us',
+  '.databricks.azure.us',
+  '.databricks.azure.cn'
+]
+
+/** Fields a Databricks SQL statement may carry. Results come back inline as
+ *  JSON arrays; EXTERNAL_LINKS and Arrow are not used. */
+const DATABRICKS_STATEMENT_FIELDS = [
+  'statement',
+  'warehouse_id',
+  'catalog',
+  'schema',
+  'parameters',
+  'row_limit',
+  'byte_limit',
+  'wait_timeout',
+  'on_wait_timeout',
+  'disposition',
+  'format'
+]
+
+export function assertDatabricksStatement(body: Record<string, unknown>): void {
+  for (const k of Object.keys(body)) {
+    if (!DATABRICKS_STATEMENT_FIELDS.includes(k)) throw new ServiceRestError(`Databricks statement field '${k}' is not allowed`)
+  }
+  const refusal = readOnlySqlRefusal(body.statement)
+  if (refusal) throw new ServiceRestError(`Databricks: ${refusal}`)
+  // The row cap is enforced here, not trusted to the client.
+  const rowLimit = body.row_limit
+  if (typeof rowLimit !== 'number' || !Number.isInteger(rowLimit) || rowLimit < 1 || rowLimit > 50_000) {
+    throw new ServiceRestError('Databricks row_limit must be an integer from 1 to 50000')
+  }
+  if (typeof body.warehouse_id !== 'string' || !/^[A-Za-z0-9]+$/.test(body.warehouse_id)) {
+    throw new ServiceRestError('Databricks needs the SQL warehouse ID (warehouse_id)')
+  }
+  if (body.disposition !== undefined && body.disposition !== 'INLINE') throw new ServiceRestError('Databricks results must be INLINE')
+  if (body.format !== undefined && body.format !== 'JSON_ARRAY') throw new ServiceRestError('Databricks results must be JSON_ARRAY')
+}
+
+/** Redshift Data API actions that only read. Execute is checked for SQL;
+ *  BatchExecuteStatement and CancelStatement are absent. */
+export const REDSHIFT_READ_ACTIONS = [
+  'ExecuteStatement',
+  'DescribeStatement',
+  'GetStatementResult',
+  'ListStatements',
+  'ListDatabases',
+  'ListSchemas',
+  'ListTables',
+  'DescribeTable'
+]
+
+const REDSHIFT_STATEMENT_FIELDS = [
+  'Sql',
+  'Database',
+  'ClusterIdentifier',
+  'WorkgroupName',
+  'DbUser',
+  'SecretArn',
+  'Parameters',
+  'StatementName',
+  'ResultFormat'
+]
+
+export function assertRedshiftStatement(body: Record<string, unknown>): void {
+  for (const k of Object.keys(body)) {
+    if (!REDSHIFT_STATEMENT_FIELDS.includes(k)) throw new ServiceRestError(`Redshift statement field '${k}' is not allowed`)
+  }
+  const refusal = readOnlySqlRefusal(body.Sql)
+  if (refusal) throw new ServiceRestError(`Redshift: ${refusal}`)
+  if (body.ResultFormat !== undefined && body.ResultFormat !== 'JSON') throw new ServiceRestError('Redshift results must be JSON')
+}
+
+/** Regions where the Redshift Data API is offered (first is the default). */
+export const REDSHIFT_REGIONS = [
+  'us-east-1',
+  'us-east-2',
+  'us-west-1',
+  'us-west-2',
+  'ca-central-1',
+  'sa-east-1',
+  'eu-west-1',
+  'eu-west-2',
+  'eu-west-3',
+  'eu-central-1',
+  'eu-central-2',
+  'eu-north-1',
+  'eu-south-1',
+  'eu-south-2',
+  'ap-south-1',
+  'ap-south-2',
+  'ap-northeast-1',
+  'ap-northeast-2',
+  'ap-northeast-3',
+  'ap-southeast-1',
+  'ap-southeast-2',
+  'ap-southeast-3',
+  'ap-southeast-4',
+  'ap-east-1',
+  'me-south-1',
+  'me-central-1',
+  'il-central-1',
+  'af-south-1'
+]
 
 export const SERVICE_REST: Record<string, ServiceRestSpec> = {
   grafana: {
@@ -200,6 +322,36 @@ export const SERVICE_REST: Record<string, ServiceRestSpec> = {
     keyRequired: true,
     headers: (k) => bearer(k)
   },
+  // Warehouses, read-only SQL (server/utils/readOnlySql.ts) plus catalog reads.
+  databricks: {
+    label: 'Databricks',
+    hostSuffixes: DATABRICKS_HOST_SUFFIXES,
+    getPrefixes: [
+      '/api/2.0/preview/scim/v2/Me',
+      '/api/2.0/sql/warehouses',
+      // Polling a statement and reading its result chunks (cancel is a POST).
+      '/api/2.0/sql/statements/',
+      '/api/2.1/unity-catalog/catalogs',
+      '/api/2.1/unity-catalog/schemas',
+      '/api/2.1/unity-catalog/tables'
+    ],
+    postRoutes: [/^\/api\/2\.0\/sql\/statements\/?$/],
+    keyRequired: true,
+    headers: (k) => bearer(k),
+    checkBody: (_path, body) => assertDatabricksStatement(body)
+  },
+  redshift: {
+    label: 'Amazon Redshift',
+    regions: Object.fromEntries(REDSHIFT_REGIONS.map((r) => [r, `https://redshift-data.${r}.amazonaws.com`])),
+    getPrefixes: [],
+    keyRequired: true,
+    secretRequired: true,
+    headers: () => ({}),
+    aws: { service: 'redshift-data', targetPrefix: 'RedshiftData', actions: REDSHIFT_READ_ACTIONS },
+    checkBody: (path, body) => {
+      if (path === '/ExecuteStatement') assertRedshiftStatement(body)
+    }
+  },
   amplitude: {
     label: 'Amplitude',
     regions: { us: 'https://amplitude.com', eu: 'https://analytics.eu.amplitude.com' },
@@ -244,6 +396,8 @@ export interface ResolvedServiceRequest {
   body?: unknown
   /** True for user-supplied hosts: redirects must not be followed. */
   userHost: boolean
+  /** AWS APIs: sign these headers + the (string) body with SigV4 before sending. */
+  awsSign?: { region: string; service: string; accessKeyId: string; secretAccessKey: string; signed: Record<string, string> }
 }
 
 /** Validate a proxy body against a service spec and build the upstream request.
@@ -261,6 +415,10 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
     base = spec.regions[region]!
   } else {
     base = normalizeInstanceUrl(body?.baseUrl, spec.label)
+    const host = new URL(base).hostname.toLowerCase()
+    if (spec.hostSuffixes && !spec.hostSuffixes.some((sfx) => host.endsWith(sfx))) {
+      throw new ServiceRestError(`Enter your ${spec.label} workspace URL (a host ending in ${spec.hostSuffixes[0]} or another ${spec.label} cloud domain)`)
+    }
   }
 
   const path = body?.path ?? ''
@@ -271,7 +429,11 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
   const params = { ...(body?.params ?? {}) }
   const rawBody = params.body
   delete params.body
-  const isPost = (spec.postRoutes ?? []).some((r) => r.test(path))
+  const awsAction = spec.aws ? path.slice(1) : ''
+  if (spec.aws && !spec.aws.actions.includes(awsAction)) {
+    throw new ServiceRestError(`${spec.label} action '${awsAction}' is not on the read-only allow-list`)
+  }
+  const isPost = !!spec.aws || (spec.postRoutes ?? []).some((r) => r.test(path))
   if (!isPost && !spec.getPrefixes.some((p) => (spec.exactPaths ? path === p : path.startsWith(p)))) {
     throw new ServiceRestError(`${spec.label} path '${path}' is not on the read-only allow-list`)
   }
@@ -304,6 +466,20 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
   }
 
   const query = qs.toString()
+  if (spec.aws) {
+    if (query) throw new ServiceRestError(`${spec.label} takes its arguments in params.body, not as query params`)
+    const region = new URL(base).hostname.split('.')[1]!
+    const signed = { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': `${spec.aws.targetPrefix}.${awsAction}` }
+    return {
+      url: `${base}/`,
+      method: 'POST',
+      // Only the signed headers are fixed here; UA/Accept ride along unsigned.
+      headers: { 'User-Agent': 'Nexow/1.0', Accept: 'application/json', ...signed },
+      body: JSON.stringify(parsedBody),
+      userHost: false,
+      awsSign: { region, service: spec.aws.service, accessKeyId: apiKey, secretAccessKey: secret, signed }
+    }
+  }
   return {
     url: `${base}${path}${query ? `?${query}` : ''}`,
     method: isPost ? 'POST' : 'GET',
@@ -323,12 +499,19 @@ export async function handleServiceRest(id: string, body: ServiceRestBody): Prom
     if (err instanceof ServiceRestError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
     throw err
   }
+  if (req.awsSign) {
+    const { signed, region, service, accessKeyId, secretAccessKey } = req.awsSign
+    const auth = await signAwsV4({ method: req.method, url: req.url, headers: signed, body: String(req.body), region, service, accessKeyId, secretAccessKey })
+    req = { ...req, headers: { ...req.headers, ...auth } }
+  }
   try {
     return await $fetch<unknown>(req.url, {
       method: req.method,
       headers: req.headers,
-      body: req.body as Record<string, unknown> | undefined,
+      body: req.body as Record<string, unknown> | string | undefined,
       timeout: 15_000,
+      // AWS answers application/x-amz-json-1.1, which ofetch would hand back as a Blob.
+      ...(req.awsSign ? { responseType: 'json' as const } : {}),
       redirect: req.userHost ? 'manual' : 'follow',
       // A manual redirect comes back as the 3xx itself (or status 0 where the
       // runtime makes it opaque); either way it is refused, never followed.
@@ -343,6 +526,11 @@ export async function handleServiceRest(id: string, body: ServiceRestBody): Prom
     const cause = (err as { cause?: unknown }).cause
     if (cause instanceof ServiceRestError) throw createError({ statusCode: cause.statusCode, statusMessage: cause.message })
     const status = (err as { statusCode?: number; status?: number }).statusCode ?? (err as { status?: number }).status
+    // AWS answers a bad access key with 400 UnrecognizedClientException.
+    const awsType = String((err as { data?: { __type?: unknown } }).data?.__type ?? '')
+    if (spec.aws && /UnrecognizedClient|InvalidSignature|IncompleteSignature|InvalidClientTokenId|ExpiredToken/.test(awsType)) {
+      throw createError({ statusCode: 401, statusMessage: credentialRefusal(spec.label, 401, (err as { data?: unknown }).data) })
+    }
     if (status === 401 || status === 403) {
       throw createError({ statusCode: status, statusMessage: credentialRefusal(spec.label, status, (err as { data?: unknown }).data) })
     }
@@ -365,7 +553,7 @@ export function credentialRefusal(label: string, status: number, data: unknown):
         .join('; ')
     : ''
   const fault = d.fault && typeof d.fault === 'object' ? (d.fault as Record<string, unknown>).faultstring : undefined
-  const reason = [d.detail, meta.details, nested.message, d.message, d.errorMessage, fault, list].find(
+  const reason = [d.detail, meta.details, nested.message, d.message, d.Message, d.errorMessage, fault, list].find(
     (v) => typeof v === 'string' && v.trim()
   )
   const base = status === 401 ? `${label} rejected the credentials (401)` : `${label} refused access (403): check the key's scopes`

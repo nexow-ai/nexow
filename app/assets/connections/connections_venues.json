@@ -6214,12 +6214,18 @@
       "instrument_types": [],
       "dbType": "sql",
       "notes": "Lakehouse platform for analytics and AI — read curated tables and feature datasets into research and dashboard widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "databricks/databricks-icon.svg",
       "bannerLogo": "databricks/databricks-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "warehouses/WAREHOUSES.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://docs.databricks.com/api/workspace/statementexecution",
+          "label": "Databricks SQL Statement Execution API"
+        },
         "website": {
           "url": "https://www.databricks.com/",
           "label": "Databricks"
@@ -6229,15 +6235,34 @@
         "fields": [
           {
             "key": "baseUrl",
-            "label": "Base URL",
+            "label": "Workspace URL",
             "type": "text",
             "placeholder": "https://dbc-xxxx.cloud.databricks.com"
           },
           {
             "key": "apiKey",
-            "label": "API token",
+            "label": "Access token",
             "type": "password",
-            "placeholder": "Paste your Databricks API token",
+            "placeholder": "dapi… (a token of a user or service principal that can only read)"
+          },
+          {
+            "key": "warehouseId",
+            "label": "SQL warehouse ID",
+            "type": "text",
+            "placeholder": "1234567890abcdef"
+          },
+          {
+            "key": "catalog",
+            "label": "Default catalog",
+            "type": "text",
+            "placeholder": "main",
+            "optional": true
+          },
+          {
+            "key": "schema",
+            "label": "Default schema",
+            "type": "text",
+            "placeholder": "default",
             "optional": true
           }
         ]
@@ -6252,18 +6277,25 @@
         "global"
       ],
       "connectivity": [
-        "sql"
+        "sql",
+        "rest"
       ],
       "asset_classes": [],
       "instrument_types": [],
       "dbType": "sql",
       "notes": "AWS cloud data warehouse — query analytics marts and operational aggregates for dashboard and reporting widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "logo": "redshift/redshift-icon.svg",
       "bannerLogo": "redshift/redshift-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "warehouses/WAREHOUSES.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html",
+          "label": "Amazon Redshift Data API"
+        },
         "website": {
           "url": "https://aws.amazon.com/redshift/",
           "label": "Amazon Redshift"
@@ -6272,16 +6304,136 @@
       "auth": {
         "fields": [
           {
-            "key": "host",
-            "label": "Host",
-            "type": "text",
-            "placeholder": "cluster.abc123.us-east-1.redshift.amazonaws.com"
+            "key": "region",
+            "label": "AWS region",
+            "type": "select",
+            "value": "us-east-1",
+            "options": [
+              {
+                "label": "us-east-1",
+                "value": "us-east-1"
+              },
+              {
+                "label": "us-east-2",
+                "value": "us-east-2"
+              },
+              {
+                "label": "us-west-1",
+                "value": "us-west-1"
+              },
+              {
+                "label": "us-west-2",
+                "value": "us-west-2"
+              },
+              {
+                "label": "ca-central-1",
+                "value": "ca-central-1"
+              },
+              {
+                "label": "sa-east-1",
+                "value": "sa-east-1"
+              },
+              {
+                "label": "eu-west-1",
+                "value": "eu-west-1"
+              },
+              {
+                "label": "eu-west-2",
+                "value": "eu-west-2"
+              },
+              {
+                "label": "eu-west-3",
+                "value": "eu-west-3"
+              },
+              {
+                "label": "eu-central-1",
+                "value": "eu-central-1"
+              },
+              {
+                "label": "eu-central-2",
+                "value": "eu-central-2"
+              },
+              {
+                "label": "eu-north-1",
+                "value": "eu-north-1"
+              },
+              {
+                "label": "eu-south-1",
+                "value": "eu-south-1"
+              },
+              {
+                "label": "eu-south-2",
+                "value": "eu-south-2"
+              },
+              {
+                "label": "ap-south-1",
+                "value": "ap-south-1"
+              },
+              {
+                "label": "ap-south-2",
+                "value": "ap-south-2"
+              },
+              {
+                "label": "ap-northeast-1",
+                "value": "ap-northeast-1"
+              },
+              {
+                "label": "ap-northeast-2",
+                "value": "ap-northeast-2"
+              },
+              {
+                "label": "ap-northeast-3",
+                "value": "ap-northeast-3"
+              },
+              {
+                "label": "ap-southeast-1",
+                "value": "ap-southeast-1"
+              },
+              {
+                "label": "ap-southeast-2",
+                "value": "ap-southeast-2"
+              },
+              {
+                "label": "ap-southeast-3",
+                "value": "ap-southeast-3"
+              },
+              {
+                "label": "ap-southeast-4",
+                "value": "ap-southeast-4"
+              },
+              {
+                "label": "ap-east-1",
+                "value": "ap-east-1"
+              },
+              {
+                "label": "me-south-1",
+                "value": "me-south-1"
+              },
+              {
+                "label": "me-central-1",
+                "value": "me-central-1"
+              },
+              {
+                "label": "il-central-1",
+                "value": "il-central-1"
+              },
+              {
+                "label": "af-south-1",
+                "value": "af-south-1"
+              }
+            ]
           },
           {
-            "key": "port",
-            "label": "Port",
-            "type": "text",
-            "value": "5439"
+            "key": "apiKey",
+            "label": "Access key ID",
+            "type": "password",
+            "placeholder": "AKIA… (IAM user with a read-only Data API policy)"
+          },
+          {
+            "key": "secret",
+            "label": "Secret access key",
+            "type": "password",
+            "placeholder": "Secret access key"
           },
           {
             "key": "database",
@@ -6290,14 +6442,32 @@
             "placeholder": "dev"
           },
           {
-            "key": "user",
-            "label": "User",
-            "type": "text"
+            "key": "workgroupName",
+            "label": "Serverless workgroup",
+            "type": "text",
+            "placeholder": "default-workgroup (Serverless)",
+            "optional": true
           },
           {
-            "key": "password",
-            "label": "Password",
-            "type": "password"
+            "key": "clusterIdentifier",
+            "label": "Cluster identifier",
+            "type": "text",
+            "placeholder": "my-cluster (provisioned)",
+            "optional": true
+          },
+          {
+            "key": "dbUser",
+            "label": "Database user",
+            "type": "text",
+            "placeholder": "Provisioned cluster: DB user for temporary credentials",
+            "optional": true
+          },
+          {
+            "key": "secretArn",
+            "label": "Secrets Manager ARN",
+            "type": "text",
+            "placeholder": "arn:aws:secretsmanager:… (instead of a database user)",
+            "optional": true
           }
         ]
       }

@@ -109,6 +109,7 @@ import { MONITORING_PROVIDERS } from '../monitoring'
 import { tradier } from '../tradier'
 import { etoro } from '../etoro'
 import { PRODUCTIVITY_PROVIDERS } from '../productivity'
+import { WAREHOUSE_PROVIDERS } from '../warehouses'
 import { dataGov } from '../data-gov'
 import { browserUse } from '../browser-use'
 import { steel } from '../steel'
@@ -239,6 +240,7 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   tradier,
   etoro,
   ...PRODUCTIVITY_PROVIDERS,
+  ...WAREHOUSE_PROVIDERS,
   data_gov: dataGov,
   public_apis: publicApis,
   browser_use: browserUse,
@@ -367,6 +369,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   tradier,
   etoro,
   ...Object.values(PRODUCTIVITY_PROVIDERS),
+  ...Object.values(WAREHOUSE_PROVIDERS),
   dataGov,
   publicApis,
   browserUse,
