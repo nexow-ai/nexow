@@ -8,7 +8,7 @@ import {
   HEADER_POSITIONS, HEADER_DIRECTIONS, RAIL_SIDES,
   GRADIENT_ACCENTS, SANS_FONTS, MONO_FONTS, LETTER_SPACINGS, ELEVATIONS, GLASS_LEVELS,
   CANVAS_PATTERNS, CANVAS_PATTERN_SCALES, CANVAS_VIGNETTES, AURORA_MOTIONS,
-  WIDGET_SURFACES, WIDGET_HOVERS, PANEL_GLASS, SPLASH_LOADERS
+  WIDGET_SURFACES, WIDGET_HOVERS, PANEL_GLASS, SPLASH_LOADERS, SKELETON_MOTIONS
 } from '~/composables/settings/useAppearance'
 import { MAX_THEMES } from '~/themes/contract'
 import { exportAppearance, importAppearance } from '~/utils/appearance/appearancePresets'
@@ -169,6 +169,7 @@ function countInvalid(raw: unknown): number {
   if (bad(parsed.widgetHover, WIDGET_HOVERS)) n++
   if (bad(parsed.panelGlass, PANEL_GLASS)) n++
   if (bad(parsed.splashLoader, SPLASH_LOADERS)) n++
+  if (bad(parsed.skeletonMotion, SKELETON_MOTIONS)) n++
   for (const k of ['light', 'dark'] as const) {
     const t = asObj(themes?.[k])
     if (!t) continue

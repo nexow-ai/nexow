@@ -4,6 +4,11 @@ export default defineAppConfig({
       primary: 'green',
       neutral: 'zinc'
     },
+    // Hook class for the Themes → Loader "skeletons" setting: useAppearance stills
+    // every `.nexow-skeleton` when the user picks Static (see emitStructuralRules).
+    skeleton: {
+      base: 'nexow-skeleton'
+    },
     // A genuine sub-`xs` button size for the tiny inline icon affordances (the
     // Appearance section resets, ColorPopover's clear button, the Shortcuts
     // reset). Nuxt UI's built-in size scale stops at `xs`; this merges a real

@@ -65,6 +65,6 @@ const label = computed(() => props.attachment.kind === 'video'
         >
       </a>
     </template>
-    <div v-else class="h-full w-full animate-pulse" role="img" :aria-label="label" />
+    <div v-else class="nexow-skeleton h-full w-full animate-pulse" role="img" :aria-label="label" />
   </div>
 </template>
