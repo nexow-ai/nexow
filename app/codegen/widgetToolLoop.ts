@@ -22,7 +22,7 @@
 
 import { hasRecordedWidgetDesign } from './widgetDesign'
 import { buildAgentLifetime, buildAgentRoundBudget, buildAgentWidth, researchAgentCap, teamModeNote } from './teamMode'
-import { runTurnPlanner, teamHandoff, type TurnPlan } from './turnPlanner'
+import { runTurnPlanner, teamHandoff, TEAM_HANDOFF_HEAD, type TurnPlan } from './turnPlanner'
 import { buildVerifierRepairPrompt } from './probe'
 import { MANIFEST_PATH } from '~/widgets/files'
 import { MAX_SPLIT_CALLS, oversizedModules, splitModulesPrompt } from './granularity'
@@ -158,7 +158,7 @@ export async function runWidgetToolLoop(opts: WidgetToolLoopOptions, internals?:
   // after this point the bindings above that change are read and written only as `loop.x`.
   const loop: LoopRun = {
     opts,
-    designRecorded: hasRecordedWidgetDesign(resume?.tail ?? []),
+    designRecorded: hasRecordedWidgetDesign(resume?.tail ?? []) || (resume?.tail ?? []).some((m) => typeof m.content === 'string' && m.content.startsWith(TEAM_HANDOFF_HEAD)),
     isChat,
     depth,
     teamMode,

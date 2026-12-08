@@ -185,6 +185,9 @@ export function plannerBillingUsage(usage: TokenUsage, billingModel: string): To
 /** What the builder reads once a planned team has finished, or was cut off. Plain user text
  *  rather than a synthesized tool call: nothing in the conversation claims the model made a
  *  call it never made. Byte-stable once written, since it lands in the checkpoint's tail. */
+/** The first words of the team's handoff: a resumed turn reads them as the design already settled. */
+export const TEAM_HANDOFF_HEAD = '[Build system, not the user] A planning step split this new widget into agents'
+
 export function teamHandoff(state: TeamState): string {
   const reports = state.plan.agents.map((agent, i) => {
     const lane = `${state.team}~${i + 1}`
@@ -193,7 +196,7 @@ export function teamHandoff(state: TeamState): string {
     return report ? `${head}\n${report}` : `${head}\nThis agent did not finish. Its files may be missing or partial: check them with read_file, then finish them yourself or re-delegate them with run_agents.`
   })
   return [
-    '[Build system, not the user] A planning step split this new widget into agents, which have already run in parallel. Do not rewrite their finished modules.',
+    `${TEAM_HANDOFF_HEAD}, which have already run in parallel. Do not rewrite their finished modules.`,
     '',
     `PLAN: ${state.plan.title}`,
     '',
