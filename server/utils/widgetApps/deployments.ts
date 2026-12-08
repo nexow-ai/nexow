@@ -112,6 +112,12 @@ export function appRpc(supabase: AnyClient, fn: string, args: Record<string, unk
 // ── read cache ───────────────────────────────────────────────────────────────
 
 const DEPLOYMENT_CACHE_MS = 30_000
+/** A row caught mid-transition (deploying, paused, failed) is trusted only briefly.
+ *  forgetDeployment clears the isolate that ran the deploy, not the others: one that
+ *  read the row while it was still deploying — the build's own dry run calls the
+ *  backend — kept answering the public route 404 for up to 30 s after it went live,
+ *  which is the first thing the builder's outcome card probes. */
+const TRANSITIONAL_CACHE_MS = 2_000
 const cache = new Map<string, { row: DeploymentRow; at: number }>()
 
 /** Forget a cached row (after a deploy/undeploy/pause so the next `_wa` call sees it). */
@@ -125,7 +131,8 @@ export function __resetDeploymentCache(): void {
 
 export async function loadDeployment(supabase: AnyClient, id: string, opts: { fresh?: boolean } = {}): Promise<DeploymentRow | null> {
   const hit = cache.get(id)
-  if (!opts.fresh && hit && Date.now() - hit.at < DEPLOYMENT_CACHE_MS) return hit.row
+  const ttl = hit?.row.status === 'active' ? DEPLOYMENT_CACHE_MS : TRANSITIONAL_CACHE_MS
+  if (!opts.fresh && hit && Date.now() - hit.at < ttl) return hit.row
   const { data, error } = await appTable<DeploymentRow>(supabase, 'widget_app_deployments')
     .select('*')
     .eq('id', id)
