@@ -122,6 +122,9 @@ export interface WidgetAppTargetInfo {
   target: 'canonical' | 'own'
   deploymentId: string | null
   live: boolean
+  /** The app's public routes live under this URL on the host's origin (append '/<route>'):
+   *  null with no deployment or no deployer username. Never location.origin, the sandbox's. */
+  publicUrl: string | null
 }
 
 /** One row of an app collection as ctx.db.query returns it. */

@@ -73,6 +73,25 @@ export function createBridgeApps(ctx: BridgeContext, deps: {
   }
   let appJoinConsentInflight: Promise<boolean> | null = null
 
+  // Where this app's public routes live, on the HOST's origin. The widget runs on a sandbox
+  // origin, so a share link it built itself pointed at the sandbox and answered nothing.
+  const publicUrls = new Map<string, Promise<string | null>>()
+  function appPublicUrl(t: AppTargetResolution): Promise<string | null> {
+    if (!t.deploymentId || !t.lineageId) return Promise.resolve(null)
+    const key = `${t.target}:${t.deploymentId}`
+    let p = publicUrls.get(key)
+    if (!p) {
+      p = postJson<{ path: string | null }>('/api/widgets/apps/public-url', { lineageId: t.lineageId, own: t.target === 'own' })
+        .then((r) => (typeof r?.path === 'string' && r.path.startsWith('/') ? `${window.location.origin}${r.path}` : null))
+        .catch(() => {
+          publicUrls.delete(key)
+          return null
+        })
+      publicUrls.set(key, p)
+    }
+    return p
+  }
+
   function resolveAppTarget(): Promise<AppTargetResolution> {
     if (appTargetPromise && (appTargetMissAt === 0 || Date.now() - appTargetMissAt < APP_TARGET_MISS_TTL_MS)) {
       return appTargetPromise
@@ -369,7 +388,7 @@ export function createBridgeApps(ctx: BridgeContext, deps: {
           }
           const t = await resolveAppTarget()
           if (method === 'target') {
-            const info: WidgetAppTargetInfo = { target: t.target, deploymentId: t.deploymentId, live: t.live }
+            const info: WidgetAppTargetInfo = { target: t.target, deploymentId: t.deploymentId, live: t.live, publicUrl: await appPublicUrl(t) }
             return { ok: true, result: info }
           }
           const empty: BridgeReply = { ok: true, result: method === 'members' ? [] : method === 'join' ? false : null }
