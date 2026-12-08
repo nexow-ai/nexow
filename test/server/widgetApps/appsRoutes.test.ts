@@ -72,6 +72,7 @@ beforeAll(async () => {
   routes.undeploy = (await import('~~/server/api/widgets/apps/undeploy.post')).default as Handler
   routes.call = (await import('~~/server/api/widgets/apps/call.post')).default as Handler
   routes.resolve = (await import('~~/server/api/widgets/apps/resolve.post')).default as Handler
+  routes.publicUrl = (await import('~~/server/api/widgets/apps/public-url.post')).default as Handler
   routes.me = (await import('~~/server/api/widgets/apps/me.post')).default as Handler
   routes.join = (await import('~~/server/api/widgets/apps/join.post')).default as Handler
   routes.members = (await import('~~/server/api/widgets/apps/members.post')).default as Handler
@@ -252,6 +253,23 @@ describe('deploy / undeploy / resolve / status', () => {
     expect((await call('resolve', { lineageId: 'lin-1' })).body).toEqual({ deploymentId: null, live: false })
     dep({ status: 'paused' })
     expect((await call('resolve', { lineageId: 'lin-1' })).body).toEqual({ deploymentId: 'dep-1', live: false })
+  })
+
+  it('public-url answers the host path of the deployed app, null without a deployment or a username', async () => {
+    expect((await call('publicUrl', { lineageId: 'lin-1' })).body).toEqual({ path: null })
+    dep()
+    expect((await call('publicUrl', { lineageId: 'lin-1' })).body).toEqual({ path: null })
+    rowsIn(db, 'profiles').push({ id: 'alice', username: 'alice' })
+    expect((await call('publicUrl', { lineageId: 'lin-1' })).body).toEqual({ path: '/alice/apps/quotes' })
+  })
+
+  it('public-url with own:true answers the caller’s own deployment, not the canonical one', async () => {
+    dep({ id: 'dep-1', deployer_id: 'bob', slug: 'quotes' })
+    dep({ id: 'dep-2', deployer_id: 'alice', slug: 'my-quotes' })
+    db.rpc.widget_app_canonical = () => 'dep-1'
+    rowsIn(db, 'profiles').push({ id: 'alice', username: 'alice' }, { id: 'bob', username: 'bob' })
+    expect((await call('publicUrl', { lineageId: 'lin-1' })).body).toEqual({ path: '/bob/apps/quotes' })
+    expect((await call('publicUrl', { lineageId: 'lin-1', own: true })).body).toEqual({ path: '/alice/apps/my-quotes' })
   })
 
   it('status returns the own row with jobs, runs, secret flags (no values) and the canonical summary', async () => {
