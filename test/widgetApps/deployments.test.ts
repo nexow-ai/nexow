@@ -2,8 +2,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
+  __resetDeploymentCache,
   deploymentLimits,
   invokeDeployment,
+  loadDeployment,
   runStatusOf,
   type DeploymentRow,
   type InvocationEnvelope
@@ -38,6 +40,45 @@ function fakeEngine(answer: (req: Request) => unknown): WidgetAppEngine & { call
     })
   }
 }
+
+describe('loadDeployment cache', () => {
+  function client(rows: DeploymentRow[]) {
+    const reads = { n: 0 }
+    const db = {
+      from: () => ({
+        select: () => ({
+          eq: (_c: string, id: string) => ({
+            maybeSingle: async () => {
+              reads.n++
+              return { data: rows.find((r) => r.id === id) ?? null, error: null }
+            }
+          })
+        })
+      })
+    }
+    return { db: db as unknown as SupabaseClient, reads }
+  }
+
+  it('keeps an active row for 30 s but re-reads a deploying one after 2 s, so a go-live is seen at once', async () => {
+    vi.useFakeTimers()
+    try {
+      __resetDeploymentCache()
+      const rows = [row({ status: 'deploying' })]
+      const { db, reads } = client(rows)
+      expect((await loadDeployment(db, 'dep-1'))?.status).toBe('deploying')
+      rows[0] = row({ status: 'active' })
+      expect((await loadDeployment(db, 'dep-1'))?.status).toBe('deploying')
+      vi.advanceTimersByTime(2_500)
+      expect((await loadDeployment(db, 'dep-1'))?.status).toBe('active')
+      rows[0] = row({ status: 'paused' })
+      vi.advanceTimersByTime(20_000)
+      expect((await loadDeployment(db, 'dep-1'))?.status).toBe('active')
+      expect(reads.n).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
 
 describe('deploymentLimits', () => {
   it('overlays the row snapshot on the plan registry per field', () => {

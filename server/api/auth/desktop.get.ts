@@ -1,5 +1,7 @@
-// GET /auth/desktop — where the system browser lands after a desktop-app sign-in.
+// GET /api/auth/desktop — where the system browser lands after a desktop-app sign-in.
 // Hands the provider's code to the app's loopback server; see server/utils/desktopAuth.ts.
+// Under /api/ on purpose: the PWA service worker serves its cached shell for any other
+// navigation (a client-side 404 here), and /api/ is in every installed worker's denylist.
 
 import { desktopAuthRedirect } from '../../utils/desktopAuth'
 

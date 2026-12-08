@@ -5,10 +5,10 @@
 //! `/auth/v1/authorize?provider=…`), Shell.qml stops that navigation and calls [`begin`]:
 //!
 //! 1. A one-shot server starts on 127.0.0.1, on a free port.
-//! 2. The authorize URL's `redirect_to` is pointed at the web app's `/auth/desktop` route
-//!    (server/routes/auth/desktop.get.ts), with that port, a random `state`, and the path
+//! 2. The authorize URL's `redirect_to` is pointed at the web app's `/api/auth/desktop` route
+//!    (server/api/auth/desktop.get.ts), with that port, a random `state`, and the path
 //!    the page wanted to return to. Shell.qml opens the result in the system browser.
-//! 3. The user signs in there. Supabase redirects to `/auth/desktop?…&code=…`, which
+//! 3. The user signs in there. Supabase redirects to `/api/auth/desktop?…&code=…`, which
 //!    redirects to `http://127.0.0.1:<port>/callback?state=…&next=…&code=…`.
 //! 4. The server checks `state`, tells the browser it can close the tab, and [`finished`]
 //!    hands Shell.qml `<origin><next>?code=…` to load. supabase-js in this window finishes
@@ -68,7 +68,10 @@ pub mod qobject {
 /// How long a sign-in waits for the browser to come back.
 const WAIT: Duration = Duration::from_secs(10 * 60);
 /// The web app route that hands the browser's result to the loopback server.
-const RETURN_PATH: &str = "/auth/desktop";
+/// Under /api/: the web app's service worker answers every other navigation with its
+/// cached shell (a client-side 404 here), and /api/ is excluded in every worker already
+/// installed, so browsers that visited Nexow before reach the server too.
+const RETURN_PATH: &str = "/api/auth/desktop";
 
 #[derive(Default)]
 pub struct DesktopAuthRust {
@@ -388,7 +391,7 @@ mod tests {
         assert_eq!(base, "https://abc.supabase.co/auth/v1/authorize");
         assert_eq!(
             query_value(query, "redirect_to").as_deref(),
-            Some("https://x.nexow.ai/auth/desktop?port=53682&state=s1&next=%2Fcommunity")
+            Some("https://x.nexow.ai/api/auth/desktop?port=53682&state=s1&next=%2Fcommunity")
         );
         // Everything else the page asked for is kept, PKCE challenge included.
         assert_eq!(query_value(query, "provider").as_deref(), Some("google"));
