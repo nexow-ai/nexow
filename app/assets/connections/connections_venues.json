@@ -6530,20 +6530,25 @@
         "global"
       ],
       "connectivity": [
-        "rest",
-        "sdk"
+        "rest"
       ],
       "asset_classes": [],
       "instrument_types": [],
       "dbType": "sql",
-      "notes": "Google Cloud BI platform — connect Looker explores and Looks so agents and widgets reuse governed business metrics.",
-      "status": "coming_soon",
+      "notes": "Business intelligence on Google Cloud — read Looks, dashboards, folders and LookML models, and run saved or inline queries into widgets with your instance’s API client ID and secret (read-only).",
+      "status": "available",
       "beta": true,
       "logo": "looker/looker-icon.svg",
       "bannerLogo": "looker/looker-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "finance_extras/FINANCE_EXTRAS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://cloud.google.com/looker/docs/api-intro",
+          "label": "Looker API"
+        },
         "website": {
           "url": "https://cloud.google.com/looker",
           "label": "Looker"
@@ -6553,16 +6558,21 @@
         "fields": [
           {
             "key": "baseUrl",
-            "label": "Base URL",
+            "label": "Instance URL",
             "type": "text",
-            "placeholder": "https://myorg.cloud.looker.com"
+            "placeholder": "https://yourcompany.cloud.looker.com"
           },
           {
             "key": "apiKey",
-            "label": "API token",
+            "label": "API client ID",
             "type": "password",
-            "placeholder": "Paste your Looker API token",
-            "optional": true
+            "placeholder": "Client ID of an API key (Admin › Users › Edit Keys)"
+          },
+          {
+            "key": "secret",
+            "label": "API client secret",
+            "type": "password",
+            "placeholder": "Client secret of the same API key"
           }
         ]
       }
@@ -7085,7 +7095,7 @@
     },
     {
       "id": "revolut",
-      "name": "Revolut",
+      "name": "Revolut Business",
       "venue_type": "payments",
       "region": [
         "EU",
@@ -7098,26 +7108,66 @@
       ],
       "asset_classes": [],
       "instrument_types": [],
-      "notes": "Digital banking and multi-currency cards — track account balances, cards, and FX activity in live widgets.",
-      "status": "coming_soon",
+      "notes": "Revolut Business accounts — balances, transactions, counterparties, expenses, cards and FX rates through your own Business API certificate (read-only: nothing can be paid or exchanged).",
+      "status": "available",
       "beta": true,
       "logo": "revolut/revolut-icon.svg",
       "bannerLogo": "revolut/revolut-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "finance_extras/FINANCE_EXTRAS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://developer.revolut.com/docs/business/business-api",
+          "label": "Revolut Business API"
+        },
         "website": {
-          "url": "https://www.revolut.com/",
-          "label": "Revolut"
+          "url": "https://www.revolut.com/business/",
+          "label": "Revolut Business"
         }
       },
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Environment",
+            "type": "select",
+            "value": "live",
+            "options": [
+              {
+                "label": "Production",
+                "value": "live"
+              },
+              {
+                "label": "Sandbox",
+                "value": "sandbox"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Client ID",
             "type": "password",
-            "placeholder": "Paste your Revolut API key"
+            "placeholder": "Client ID shown after uploading your certificate"
+          },
+          {
+            "key": "secret",
+            "label": "Private key (PEM)",
+            "type": "password",
+            "placeholder": "-----BEGIN PRIVATE KEY----- … of the certificate you uploaded"
+          },
+          {
+            "key": "refreshToken",
+            "label": "Refresh token",
+            "type": "password",
+            "placeholder": "oa_prod_… from the one-time consent (POST /auth/token)"
+          },
+          {
+            "key": "issuer",
+            "label": "JWT issuer",
+            "type": "text",
+            "placeholder": "Domain of the certificate’s OAuth redirect URI, e.g. example.com"
           }
         ]
       },
@@ -7217,14 +7267,20 @@
         "etp",
         "bond"
       ],
-      "notes": "Full-service broker and wealth platform — bring brokerage balances, positions, and activity into finance dashboards.",
-      "status": "coming_soon",
+      "notes": "Fidelity Investments brokerage accounts — holdings, cost basis, P/L and balances, read through a Fidelity Item of your own Plaid app (Fidelity has no public API). Read-only.",
+      "status": "available",
       "beta": true,
       "logo": "fidelity/fidelity-icon.svg",
       "bannerLogo": "fidelity/fidelity-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "finance_extras/FINANCE_EXTRAS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://plaid.com/docs/investments/",
+          "label": "Plaid Investments"
+        },
         "website": {
           "url": "https://www.fidelity.com/",
           "label": "Fidelity"
@@ -7233,20 +7289,42 @@
       "auth": {
         "fields": [
           {
+            "key": "region",
+            "label": "Environment",
+            "type": "select",
+            "value": "production",
+            "options": [
+              {
+                "label": "Production",
+                "value": "production"
+              },
+              {
+                "label": "Sandbox",
+                "value": "sandbox"
+              }
+            ]
+          },
+          {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Client ID",
             "type": "password",
-            "placeholder": "Paste your Fidelity API key"
+            "placeholder": "Your Plaid client_id"
           },
           {
             "key": "secret",
-            "label": "API secret",
+            "label": "Secret",
             "type": "password",
-            "placeholder": "Paste your Fidelity API secret"
+            "placeholder": "Secret for the chosen environment"
+          },
+          {
+            "key": "accessToken",
+            "label": "Fidelity Item access token",
+            "type": "password",
+            "placeholder": "access-production-… of the Item your Plaid app linked to Fidelity"
           }
         ]
       },
-      "trading": true
+      "trading": false
     },
     {
       "id": "etoro",
@@ -7383,7 +7461,7 @@
     },
     {
       "id": "bloomberg",
-      "name": "Bloomberg",
+      "name": "Bloomberg Data License",
       "venue_type": "data_provider",
       "region": [
         "global"
@@ -7407,26 +7485,38 @@
         "bond",
         "etp"
       ],
-      "notes": "Terminal-grade market data and news — stream prices, curves, and headlines into research and trading dashboards.",
-      "status": "coming_soon",
+      "notes": "Bloomberg Data License REST API (BEAP) — browse your Data License catalogs, datasets and delivered responses with the client ID and secret of your credential file (read-only; needs a Data License subscription).",
+      "status": "available",
       "beta": true,
       "logo": "bloomberg/bloomberg-icon.svg",
       "bannerLogo": "bloomberg/bloomberg-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "finance_extras/FINANCE_EXTRAS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://developer.bloomberg.com/",
+          "label": "Bloomberg developer portal"
+        },
         "website": {
-          "url": "https://www.bloomberg.com/professional/",
-          "label": "Bloomberg"
+          "url": "https://www.bloomberg.com/professional/product/data-license/",
+          "label": "Bloomberg Data License"
         }
       },
       "auth": {
         "fields": [
           {
             "key": "apiKey",
-            "label": "API key",
+            "label": "Client ID",
             "type": "password",
-            "placeholder": "Paste your Bloomberg API key"
+            "placeholder": "client_id from your Data License credential file"
+          },
+          {
+            "key": "secret",
+            "label": "Client secret",
+            "type": "password",
+            "placeholder": "client_secret (hex) from the same file"
           }
         ]
       },
@@ -7441,8 +7531,7 @@
         "global"
       ],
       "connectivity": [
-        "rest",
-        "websocket"
+        "rest"
       ],
       "asset_classes": [
         "equities",
@@ -7457,28 +7546,27 @@
         "cfd",
         "etp"
       ],
-      "notes": "Charts and market community data — pull symbols, watchlists, and alert context into Nexow research widgets.",
-      "status": "coming_soon",
+      "notes": "TradingView’s official embeddable widgets — live charts, ticker tapes, screeners, heatmaps, economic calendar and news shown inside widgets, keyless and free (TradingView-branded; no data API).",
+      "status": "available",
       "beta": true,
       "logo": "tradingview/tradingview-icon.svg",
       "bannerLogo": "tradingview/tradingview-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "finance_extras/FINANCE_EXTRAS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://www.tradingview.com/widget-docs/",
+          "label": "TradingView widgets"
+        },
         "website": {
           "url": "https://www.tradingview.com/",
           "label": "TradingView"
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your TradingView API key"
-          }
-        ]
+        "fields": []
       },
       "trading": false,
       "news": true
@@ -7503,14 +7591,20 @@
         "etp",
         "bond"
       ],
-      "notes": "Investment research and fund ratings — pull equity/fund analytics, star ratings, and market commentary into research widgets.",
-      "status": "coming_soon",
+      "notes": "Morningstar API platform — fund, equity and portfolio data your Morningstar licence covers, read with your API user name and password (read-only).",
+      "status": "available",
       "beta": true,
       "logo": "morningstar/morningstar-icon.svg",
       "bannerLogo": "morningstar/morningstar-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "finance_extras/FINANCE_EXTRAS.md"
+      ],
       "links": {
+        "officialDocs": {
+          "url": "https://developer.morningstar.com/",
+          "label": "Morningstar developer portal"
+        },
         "website": {
           "url": "https://www.morningstar.com/",
           "label": "Morningstar"
@@ -7520,9 +7614,15 @@
         "fields": [
           {
             "key": "apiKey",
-            "label": "API key",
+            "label": "API user name",
             "type": "password",
-            "placeholder": "Paste your Morningstar API key"
+            "placeholder": "User name of your Morningstar API account"
+          },
+          {
+            "key": "secret",
+            "label": "API password",
+            "type": "password",
+            "placeholder": "Password of the same account"
           }
         ]
       },
@@ -7999,10 +8099,15 @@
         "global"
       ],
       "connectivity": [
+        "on_chain",
         "rest"
       ],
-      "asset_classes": [],
-      "instrument_types": [],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot"
+      ],
       "chains": [
         "ethereum",
         "starknet"
@@ -8011,13 +8116,15 @@
         "extension",
         "mobile"
       ],
-      "notes": "Smart wallet for Ethereum and Starknet — track Argent accounts for balances and activity without custodial keys.",
-      "status": "coming_soon",
+      "notes": "Smart wallet for Starknet and Ethereum — watch an Argent account for ETH, STRK, stablecoin and BTC balances on Starknet (or an Ethereum address), priced in USD. Watch-only, keyless.",
+      "status": "available",
       "beta": true,
       "logo": "argent/argent-icon.svg",
       "bannerLogo": "argent/argent-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "watch_wallets/WATCH_WALLETS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.argent.xyz/",
@@ -8027,10 +8134,10 @@
       "auth": {
         "fields": [
           {
-            "key": "walletAddress",
+            "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "0x… — public address, tracked watch-only"
+            "placeholder": "0x… — Starknet or Ethereum public address, tracked watch-only"
           }
         ]
       }
@@ -8044,10 +8151,15 @@
         "global"
       ],
       "connectivity": [
+        "on_chain",
         "rest"
       ],
-      "asset_classes": [],
-      "instrument_types": [],
+      "asset_classes": [
+        "crypto"
+      ],
+      "instrument_types": [
+        "spot"
+      ],
       "chains": [
         "cosmos",
         "ethereum"
@@ -8056,13 +8168,15 @@
         "extension",
         "mobile"
       ],
-      "notes": "Cosmos ecosystem wallet — watch Keplr addresses across Cosmos chains for balances and staking-related activity.",
-      "status": "coming_soon",
+      "notes": "Cosmos ecosystem wallet — watch a Keplr address for spendable balances, known IBC tokens and staked amounts on Cosmos Hub, Osmosis, Celestia, dYdX, Injective and more (or an Ethereum address), priced in USD. Watch-only, keyless.",
+      "status": "available",
       "beta": true,
       "logo": "keplr/keplr-icon.svg",
       "bannerLogo": "keplr/keplr-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "watch_wallets/WATCH_WALLETS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.keplr.app/",
@@ -8072,10 +8186,26 @@
       "auth": {
         "fields": [
           {
-            "key": "walletAddress",
+            "key": "apiKey",
             "label": "Wallet address",
             "type": "text",
-            "placeholder": "cosmos1… — public address, tracked watch-only"
+            "placeholder": "cosmos1…, osmo1…, celestia1… or 0x… — public address, tracked watch-only"
+          },
+          {
+            "key": "cosmosChain",
+            "label": "Cosmos chains",
+            "type": "select",
+            "value": "own",
+            "options": [
+              {
+                "label": "The address's own chain",
+                "value": "own"
+              },
+              {
+                "label": "All Cosmos chains (same key)",
+                "value": "all"
+              }
+            ]
           }
         ]
       }
@@ -8327,12 +8457,14 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Global news wire — stream international headlines, markets coverage, and breaking stories into research and briefing widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "beta": true,
       "logo": "reuters/reuters-icon.svg",
       "bannerLogo": "reuters/reuters-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.reuters.com/",
@@ -8340,14 +8472,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Reuters API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8365,12 +8490,14 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "US-based wire service — pull AP headlines and worldwide desk coverage for news dashboards and agent briefings.",
-      "status": "coming_soon",
+      "status": "available",
       "beta": true,
       "logo": "ap_news/ap_news-icon.svg",
       "bannerLogo": "ap_news/ap_news-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://apnews.com/",
@@ -8378,14 +8505,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Associated Press API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8403,12 +8523,14 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Agence France-Presse wire — bring French and international newswire headlines into agent research workflows.",
-      "status": "coming_soon",
+      "status": "available",
       "beta": true,
       "logo": "afp/afp-icon.svg",
       "bannerLogo": "afp/afp-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.afp.com/",
@@ -8416,14 +8538,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your AFP API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8474,12 +8589,14 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Global cable and digital news network — surface top stories and topic feeds on ops and research canvases.",
-      "status": "coming_soon",
+      "status": "available",
       "beta": true,
       "logo": "cnn/cnn-icon.svg",
       "bannerLogo": "cnn/cnn-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.cnn.com/",
@@ -8487,14 +8604,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your CNN API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -8609,12 +8719,14 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Japan's public broadcaster international service — surface Asia-Pacific headlines and Japan desk coverage.",
-      "status": "coming_soon",
+      "status": "available",
       "beta": true,
       "logo": "nhk/nhk-icon.svg",
       "bannerLogo": "nhk/nhk-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www3.nhk.or.jp/nhkworld/",
@@ -8622,14 +8734,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your NHK World API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -9031,12 +9136,14 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "El Mercurio's Chilean digital portal — follow Santiago politics, markets, and Southern Cone headlines.",
-      "status": "coming_soon",
+      "status": "available",
       "beta": true,
       "logo": "emol/emol-icon.svg",
       "bannerLogo": "emol/emol-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.emol.com/",
@@ -9044,14 +9151,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Emol API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -9068,12 +9168,14 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "South Africa's largest digital news site — stream national politics, business, and African desk coverage.",
-      "status": "coming_soon",
+      "status": "available",
       "beta": true,
       "logo": "news24/news24-icon.svg",
       "bannerLogo": "news24/news24-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://www.news24.com/",
@@ -9081,14 +9183,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your News24 API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -9105,12 +9200,14 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "South African investigative weekly — surface in-depth politics, society, and continental analysis.",
-      "status": "coming_soon",
+      "status": "available",
       "beta": true,
       "logo": "mail_guardian/mail_guardian-icon.svg",
       "bannerLogo": "mail_guardian/mail_guardian-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://mg.co.za/",
@@ -9118,14 +9215,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Mail & Guardian API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -9206,12 +9296,14 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Kenya's flagship Nation Media daily — track East Africa politics, business, and regional breaking news.",
-      "status": "coming_soon",
+      "status": "available",
       "beta": true,
       "logo": "daily_nation/daily_nation-icon.svg",
       "bannerLogo": "daily_nation/daily_nation-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://nation.africa/",
@@ -9219,14 +9311,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Daily Nation API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
@@ -9243,12 +9328,14 @@
       "asset_classes": [],
       "instrument_types": [],
       "notes": "Egypt's historic newspaper — bring Cairo politics, Middle East, and North Africa coverage into multilingual widgets.",
-      "status": "coming_soon",
+      "status": "available",
       "beta": true,
       "logo": "al_ahram/al_ahram-icon.svg",
       "bannerLogo": "al_ahram/al_ahram-banner.webp",
       "logoFit": "cover",
-      "docs": [],
+      "docs": [
+        "news_rss/NEWS_RSS.md"
+      ],
       "links": {
         "website": {
           "url": "https://english.ahram.org.eg/",
@@ -9256,14 +9343,7 @@
         }
       },
       "auth": {
-        "fields": [
-          {
-            "key": "apiKey",
-            "label": "API key",
-            "type": "password",
-            "placeholder": "Paste your Al-Ahram API key"
-          }
-        ]
+        "fields": []
       }
     },
     {
