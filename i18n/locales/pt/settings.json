@@ -239,6 +239,9 @@
         "title": "Nexow na web",
         "hint": "Perfis oficiais. Cada um abre em uma nova aba."
       },
+      "about": {
+        "beta": "Beta"
+      },
       "report": {
         "title": "Feedback",
         "hint": "Encontrou um bug ou algo parece estranho? Avise e vamos dar uma olhada.",

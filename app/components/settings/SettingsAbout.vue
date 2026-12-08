@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // About / footer for the General tab: the live app version (read from
 // runtimeConfig.public.appVersion, which Nuxt sources from package.json), a
-// "Testnet" badge, and a shortcut to the shared "Report a bug" modal.
+// "Beta" badge, and a shortcut to the shared "Report a bug" modal.
 const { public: { appVersion } } = useRuntimeConfig()
 const { show: showReportBug } = useReportBugModal()
 </script>
@@ -22,11 +22,11 @@ const { show: showReportBug } = useReportBugModal()
       />
     </div>
 
-    <!-- Version + Testnet footer -->
+    <!-- Version + Beta footer -->
     <div class="mt-3 flex items-center justify-between border-t border-default px-1 pt-2">
       <div class="flex items-center gap-1.5">
         <span class="text-xs text-dimmed">Nexow</span>
-        <UBadge :label="$t('header.network.testnet')" color="warning" variant="subtle" size="xs" class="uppercase" />
+        <UBadge :label="$t('settings.general.about.beta')" color="primary" variant="subtle" size="xs" />
         <span class="font-mono text-[11px] text-dimmed pt-0.5">v{{ appVersion }}</span>
       </div>
     </div>

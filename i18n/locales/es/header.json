@@ -232,14 +232,7 @@
     },
     "findWidget": "Buscar un widget",
     "pages": "Páginas",
-    "pageSignIn": "Inicia sesión para usar {name}.",
-    "network": {
-      "title": "Red",
-      "switch": "Cambiar de red",
-      "testnet": "Testnet",
-      "mainnet": "Mainnet",
-      "comingSoon": "Próximamente"
-    }
+    "pageSignIn": "Inicia sesión para usar {name}."
   },
   "screenshot": {
     "toast": {

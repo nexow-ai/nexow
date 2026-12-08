@@ -291,8 +291,6 @@ async function confirmClear() {
         />
       </div>
 
-      <HeaderNetworkChip />
-
       <UTooltip v-if="buttonVisible('search')" :text="t('header.findWidget')" :kbds="['meta', 'K']">
         <UButton icon="i-lucide-search" color="neutral" variant="ghost" size="sm" class="shrink-0" :aria-label="t('header.findWidget')" @click="finderOpen = true" />
       </UTooltip>

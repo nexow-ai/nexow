@@ -367,7 +367,7 @@ const selectedLocale = computed({
     <!-- Official community profiles -->
     <SettingsSocials />
 
-    <!-- Report a bug + version / Testnet -->
+    <!-- Report a bug + version / Beta -->
     <SettingsAbout />
 
     <!-- Danger zone: delete the account for real (signed-in accounts only) -->

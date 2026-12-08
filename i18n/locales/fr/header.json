@@ -228,14 +228,7 @@
       }
     },
     "pages": "Pages",
-    "pageSignIn": "Connectez-vous pour utiliser {name}.",
-    "network": {
-      "title": "Réseau",
-      "switch": "Changer de réseau",
-      "testnet": "Testnet",
-      "mainnet": "Mainnet",
-      "comingSoon": "Bientôt"
-    }
+    "pageSignIn": "Connectez-vous pour utiliser {name}."
   },
   "screenshot": {
     "toast": {

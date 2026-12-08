@@ -228,14 +228,7 @@
       }
     },
     "pages": "ページ",
-    "pageSignIn": "{name}を使うにはサインインしてください。",
-    "network": {
-      "title": "ネットワーク",
-      "switch": "ネットワークを切り替え",
-      "testnet": "Testnet",
-      "mainnet": "Mainnet",
-      "comingSoon": "近日公開"
-    }
+    "pageSignIn": "{name}を使うにはサインインしてください。"
   },
   "screenshot": {
     "toast": {
