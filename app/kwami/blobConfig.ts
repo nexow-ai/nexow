@@ -148,6 +148,11 @@ export const INTERACTION_LIMITS = {
   followSensitivity: { min: 0.1, max: 2.5, step: 0.05 }
 } satisfies Record<string, Limit>
 
+/** What a poke's strength is multiplied by on its way to the library. Its dent caps
+ *  its depth (-0.7) and at strength 1 only reaches that at the very point clicked,
+ *  so a click barely dimpled the blob; more strength widens the squish instead. */
+const TOUCH_GAIN = 2.5
+
 /** kwami-app's defaults (stores/avatar.blob-xyz.ts getDefaultClickEvents /
  *  getDefaultCursorTouch), with the double right-click — kwami-app's renderer
  *  switch — given the thinking swirl instead. */
@@ -465,7 +470,7 @@ export function applyBlobConfig(blob: BlobSetters, config: KwamiBlobConfig): voi
 }
 
 function applyBlobTouch(blob: BlobSetters, i: KwamiInteraction): void {
-  blob.setTouchStrength(i.touch.strength)
+  blob.setTouchStrength(i.touch.strength * TOUCH_GAIN)
   blob.setTouchDuration(i.touch.duration)
   blob.setMaxTouchPoints(i.touch.maxPoints)
   blob.setCursorFollowSensitivity(i.cursorFollow.sensitivity)
@@ -503,7 +508,7 @@ export function applyBlobConfigDiff(blob: BlobSetters, prev: KwamiBlobConfig | n
   if (next.breathing !== prev.breathing) blob.audioEffects.breathing = next.breathing
   const a = next.interaction
   const b = prev.interaction
-  if (a.touch.strength !== b.touch.strength) blob.setTouchStrength(a.touch.strength)
+  if (a.touch.strength !== b.touch.strength) blob.setTouchStrength(a.touch.strength * TOUCH_GAIN)
   if (a.touch.duration !== b.touch.duration) blob.setTouchDuration(a.touch.duration)
   if (a.touch.maxPoints !== b.touch.maxPoints) blob.setMaxTouchPoints(a.touch.maxPoints)
   if (a.cursorFollow.sensitivity !== b.cursorFollow.sensitivity) blob.setCursorFollowSensitivity(a.cursorFollow.sensitivity)

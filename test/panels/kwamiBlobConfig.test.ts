@@ -391,7 +391,7 @@ describe('applyBlobConfigDiff', () => {
     const { blob, calls } = spyBlob()
     applyBlobConfigDiff(blob, null, base())
     expect(calls[0]).toBe('setSkin:plasma')
-    expect(calls).toContain('setTouchStrength:1')
+    expect(calls).toContain('setTouchStrength:2.5') // strength 1 × the touch gain
     expect(calls).toContain('setCursorFollowEnabled:false')
   })
 
@@ -429,7 +429,7 @@ describe('applyBlobConfigDiff', () => {
       interaction: { ...prev.interaction, touch: { strength: 2, duration: 500, maxPoints: 3 }, cursorFollow: { enabled: true, sensitivity: 1 } }
     })
     applyBlobConfigDiff(blob, prev, next)
-    expect(calls).toEqual(['setTouchStrength:2', 'setTouchDuration:500', 'setMaxTouchPoints:3', 'setCursorFollowEnabled:true'])
+    expect(calls).toEqual(['setTouchStrength:5', 'setTouchDuration:500', 'setMaxTouchPoints:3', 'setCursorFollowEnabled:true'])
     expect(audioEffects.breathing).toBe(0.1)
   })
 })
