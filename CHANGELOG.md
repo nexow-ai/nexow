@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.97.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.97.1-dev.3...v0.97.1-dev.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* **widgets:** give ctx.app.target the app's public URL on the host ([83ce857](https://github.com/nexow-ai/nexow/commit/83ce857a064a5900233263c7dc9ad28c62c3841f))
+
+
+### Performance Improvements
+
+* **pwa:** keep the build registry out of the first-visit bundle ([597074f](https://github.com/nexow-ai/nexow/commit/597074f4888e1984e73030f2aceefe4b578fff14))
+
 ## [0.97.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.97.1-dev.2...v0.97.1-dev.3) (2026-12-08)
 
 
