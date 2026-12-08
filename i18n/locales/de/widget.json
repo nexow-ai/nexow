@@ -897,6 +897,11 @@
         "heldJobs": "Wartet auf dein OK: geplanter Job {names}. Er nutzt KI und verbraucht deine Credits, während niemand zuschaut. Er läuft erst, wenn du auf Genehmigen tippst; der Rest des Widgets funktioniert schon.",
         "heldRoutes": "Wartet auf dein OK: {names} liest über deine verbundenen Konten und ist daher nur für dich als Besitzer sichtbar, bis du es öffnest.",
         "heldEndpoints": "Wartet auf dein OK: {names} liest über deine verbundenen Konten und ist daher nur für dich als Besitzer sichtbar, bis du es öffnest.",
+        "fixRunsPrompt": "Das Backend schlägt beim Ausführen fehl. Bitte behebe es:\n{errors}",
+        "runFails": {
+          "route": "Route {name} schlägt beim Aufruf fehl ({failed} der letzten {total} Läufe):",
+          "job": "Geplanter Job {name} schlägt beim Ausführen fehl ({failed} der letzten {total} Läufe):"
+        },
         "backend": {
           "live": "Backend live",
           "deploying": "Backend wird bereitgestellt …",

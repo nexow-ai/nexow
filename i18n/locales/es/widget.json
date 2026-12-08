@@ -940,6 +940,11 @@
         "heldJobs": "Pendiente de tu aprobación: la tarea programada {names}. Usa IA y gastará tus créditos sin que nadie la supervise. No se ejecutará hasta que pulses Aprobar; el resto del widget ya funciona.",
         "heldRoutes": "Pendiente de tu aprobación: {names} lee a través de tus cuentas conectadas, así que solo tú puedes usarla hasta que la abras.",
         "heldEndpoints": "Pendiente de tu aprobación: {names} lee a través de tus cuentas conectadas, así que solo tú puedes usarla hasta que la abras.",
+        "fixRunsPrompt": "El backend falla al ejecutarse. Arréglalo, por favor:\n{errors}",
+        "runFails": {
+          "route": "La ruta {name} falla al llamarla ({failed} de sus últimas {total} ejecuciones):",
+          "job": "La tarea programada {name} falla al ejecutarse ({failed} de sus últimas {total} ejecuciones):"
+        },
         "backend": {
           "live": "Backend activo",
           "deploying": "Desplegando el backend…",

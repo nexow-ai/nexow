@@ -628,8 +628,8 @@ function mentionedFilesSection(files: readonly WidgetFile[], mentioned: readonly
 export function knownIssuesSummary(issues: string[]): string {
   const list = issues.map((i) => `- ${i}`).join('\n')
   return (
-    'The widget currently running has these problems, detected by a static check of its code '
-    + 'and by errors its sandbox reported at runtime:\n'
+    'The widget currently running has these problems, detected by a static check of its code, '
+    + 'by errors its sandbox reported at runtime and by its backend\'s recent runs:\n'
     + `${list}\n`
     + 'If the user\'s message is about something being broken, or if you are about to rewrite '
     + 'this code anyway, FIX these as part of your change. Do not mention them if they are '

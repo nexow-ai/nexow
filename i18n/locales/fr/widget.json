@@ -897,6 +897,11 @@
         "heldJobs": "En attente de votre accord : tâche planifiée {names}. Elle utilise l'IA et dépensera vos crédits sans que personne ne regarde. Elle ne s'exécutera pas tant que vous n'aurez pas appuyé sur Approuver ; le reste du widget fonctionne déjà.",
         "heldRoutes": "En attente de votre accord : {names} lit via vos comptes connectés ; il est donc réservé au propriétaire jusqu'à ce que vous l'ouvriez.",
         "heldEndpoints": "En attente de votre accord : {names} lit via vos comptes connectés ; il est donc réservé au propriétaire jusqu'à ce que vous l'ouvriez.",
+        "fixRunsPrompt": "Le backend échoue à l'exécution. Corrige-le, s'il te plaît :\n{errors}",
+        "runFails": {
+          "route": "La route {name} échoue à l'appel ({failed} de ses {total} dernières exécutions) :",
+          "job": "La tâche planifiée {name} échoue à l'exécution ({failed} de ses {total} dernières exécutions) :"
+        },
         "backend": {
           "live": "Backend en ligne",
           "deploying": "Déploiement du backend…",
