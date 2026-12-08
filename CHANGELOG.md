@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.96.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.96.1-dev.1...v0.96.1-dev.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **codegen:** builder prompts stop claiming unverified or undeployed backends ([57baaa2](https://github.com/nexow-ai/nexow/commit/57baaa246b9ee3d2bcfdcf0804b31e15c333cb3e))
+* **codegen:** hand a cut-off tool call back once instead of failing the turn ([5efc9b2](https://github.com/nexow-ai/nexow/commit/5efc9b2da65b21ccff4aae332f9ad96656e77bcd))
+* **codegen:** state the backend's flat row shape next to the frontend's ([e1ec379](https://github.com/nexow-ai/nexow/commit/e1ec3799ec05e7522266b555f23964af7d3b4731))
+* **codegen:** take the planned team's contract as the widget design ([098fc95](https://github.com/nexow-ai/nexow/commit/098fc95127a38d67f32fb1caf54480e52f8e6b41))
+* **pwa:** hold a waiting update while a widget build streams in the tab ([97431f2](https://github.com/nexow-ai/nexow/commit/97431f238642aefb34afccb5f810713c5152af58))
+* **widgets:** say how to start a scheduled job held for approval ([ea44ba9](https://github.com/nexow-ai/nexow/commit/ea44ba93ba5e707a6f3c42cef42bb689fa65b796))
+
+
+### Features
+
+* **themes:** add a static/animated setting for loading skeletons ([e57bc01](https://github.com/nexow-ai/nexow/commit/e57bc01627d8af76234e41fab5bcc5c5d25227f7))
+* **widgets:** honour the skeleton setting inside the widget sandbox ([703460b](https://github.com/nexow-ai/nexow/commit/703460b6aea6c75c4a17aaa693d91fad40d7ff76))
+* **widgets:** surface a backend's runtime failures to the builder and the owner ([7a97500](https://github.com/nexow-ai/nexow/commit/7a97500725f38fddbc9c6eba2e2afd0b2a72c8c6))
+
 ## [0.96.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.96.0...v0.96.1-dev.1) (2026-12-08)
 
 
