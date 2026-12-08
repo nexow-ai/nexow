@@ -894,7 +894,7 @@
         "unreachable": "injoignable",
         "needsUsername": "Définissez un nom d'utilisateur dans votre Compte pour obtenir une URL publique.",
         "missingSecrets": "Ajoutez {names} dans l'onglet Backend pour qu'il fonctionne.",
-        "heldJobs": "En attente de votre accord : tâche planifiée {names}. Elle utilise l'IA et dépensera vos crédits sans que personne ne regarde.",
+        "heldJobs": "En attente de votre accord : tâche planifiée {names}. Elle utilise l'IA et dépensera vos crédits sans que personne ne regarde. Elle ne s'exécutera pas tant que vous n'aurez pas appuyé sur Approuver ; le reste du widget fonctionne déjà.",
         "heldRoutes": "En attente de votre accord : {names} lit via vos comptes connectés ; il est donc réservé au propriétaire jusqu'à ce que vous l'ouvriez.",
         "heldEndpoints": "En attente de votre accord : {names} lit via vos comptes connectés ; il est donc réservé au propriétaire jusqu'à ce que vous l'ouvriez.",
         "backend": {

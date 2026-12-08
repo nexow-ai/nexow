@@ -894,7 +894,7 @@
         "unreachable": "inacessível",
         "needsUsername": "Defina um nome de usuário na sua Conta para ter uma URL pública.",
         "missingSecrets": "Adicione {names} na aba Backend para funcionar.",
-        "heldJobs": "Aguardando seu OK: tarefa agendada {names}. Ela usa IA e gastará seus créditos sem ninguém olhando.",
+        "heldJobs": "Aguardando seu OK: tarefa agendada {names}. Ela usa IA e gastará seus créditos sem ninguém olhando. Ela só roda depois que você tocar em Aprovar; o resto do widget já funciona.",
         "heldRoutes": "Aguardando seu OK: {names} lê pelas suas contas conectadas, então é só do dono até você liberar.",
         "heldEndpoints": "Aguardando seu OK: {names} lê pelas suas contas conectadas, então é só do dono até você liberar.",
         "backend": {

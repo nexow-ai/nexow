@@ -937,7 +937,7 @@
         "unreachable": "sin respuesta",
         "needsUsername": "Elige un nombre de usuario en tu Cuenta para tener una URL pública.",
         "missingSecrets": "Añade {names} en la pestaña Backend para que funcione.",
-        "heldJobs": "Pendiente de tu aprobación: la tarea programada {names}. Usa IA y gastará tus créditos sin que nadie la supervise.",
+        "heldJobs": "Pendiente de tu aprobación: la tarea programada {names}. Usa IA y gastará tus créditos sin que nadie la supervise. No se ejecutará hasta que pulses Aprobar; el resto del widget ya funciona.",
         "heldRoutes": "Pendiente de tu aprobación: {names} lee a través de tus cuentas conectadas, así que solo tú puedes usarla hasta que la abras.",
         "heldEndpoints": "Pendiente de tu aprobación: {names} lee a través de tus cuentas conectadas, así que solo tú puedes usarla hasta que la abras.",
         "backend": {
