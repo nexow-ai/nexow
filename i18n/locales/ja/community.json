@@ -13,9 +13,6 @@
       "openingProfile": "プロフィールを開いています...",
       "openingPost": "投稿を開いています...",
       "openingCommunity": "コミュニティを開いています...",
-      "openFullCommunity": "コミュニティ全体を開く",
-      "openFeedDiscover": "フィード表示を開く",
-      "openElsewhere": "新しいタブで開く",
       "openInCommunity": "コミュニティで開く"
     },
     "profilePeek": {
@@ -1408,7 +1405,9 @@
     "publicPage": {
       "dashboard": "ダッシュボード",
       "title": "コミュニティ",
-      "description": "Nexow コミュニティが作って共有しているものを見つけましょう。"
+      "description": "Nexow コミュニティが作って共有しているものを見つけましょう。",
+      "openApp": "Nexow を開く",
+      "sections": "コミュニティの表示"
     },
     "feedDiscover": {
       "title": "フィード発見",
@@ -1465,11 +1464,6 @@
       "window": "過去3日間",
       "tagsLabel": "トレンドのハッシュタグ",
       "people": "フォローのおすすめ"
-    },
-    "sections": {
-      "label": "コミュニティの表示",
-      "explore": "探索",
-      "feed": "フィード"
     },
     "join": {
       "title": "コミュニティに参加",

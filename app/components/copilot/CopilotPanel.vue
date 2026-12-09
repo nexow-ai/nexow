@@ -8,15 +8,13 @@ import { KWAMI_ICON } from '~/composables/ui-chrome/useKwamiPanel'
 const { copilotOpen, copilotTab } = useCopilotPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
-// A page of the app shell (/copilot) instead of a side panel — see usePanelPage.
-const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
-// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+// Wide — maximized, or dragged wide (usePanelWide): the tabs become a list down the left.
 const { el: panelColumn, wide: panelWide } = usePanelWide()
 /** On screen: open as a side panel, or always as a page. */
-const copilotOpenShown = computed(() => pagePanel || copilotOpen.value)
+const copilotOpenShown = computed(() => copilotOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
-const expanded = computed(() => !pagePanel && copilotOpen.value && isPanelExpanded('copilot'))
+const expanded = computed(() => copilotOpen.value && isPanelExpanded('copilot'))
 const panelInfo = usePanelInfoMenu('copilot')
 // anyStreaming (not just the visible thread) so the pulse stays lit while a
 // backgrounded conversation is still building.
@@ -37,22 +35,22 @@ const tabItems = computed(() => [
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-transparent' : [
+    :class="[
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       copilotOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="pagePanel ? undefined : { width: copilotOpen ? widthFor('copilot') + 'px' : '0px' }"
+    :style="{ width: copilotOpen ? widthFor('copilot') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable && !expanded && !pagePanel" :panel-id="'copilot'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'copilot'" />
     <UiPanelInfoMenu :panel-id="'copilot'" />
     <div
       class="flex min-h-0 flex-col overflow-hidden"
       ref="panelColumn"
-      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide, 'panel-wide--nav': panelWide && !pagePanel }]"
-      :style="expanded || pagePanel ? undefined : { width: widthFor('copilot') + 'px' }"
+      :class="[expanded ? 'chrome-panel-expanded' : 'h-full', { 'panel-wide': panelWide, 'panel-wide--nav': panelWide }]"
+      :style="expanded ? undefined : { width: widthFor('copilot') + 'px' }"
     >
       <header class="chrome-panel-header">
         <UiPanelTitle :icon="COPILOT_ICON" :title="$t('copilot.title')" panel-id="copilot">
@@ -78,7 +76,6 @@ const tabItems = computed(() => [
           <McpConnectButton />
           <UiPanelExpandButton :panel-id="'copilot'" />
           <UButton
-            v-if="!pagePanel"
             icon="i-lucide-x"
             color="neutral"
             variant="ghost"
@@ -90,9 +87,9 @@ const tabItems = computed(() => [
         </div>
       </header>
 
-      <UiPanelTabs v-model="copilotTab" :items="tabItems" :vertical="panelWide && !pagePanel" />
+      <UiPanelTabs v-model="copilotTab" :items="tabItems" :vertical="panelWide" />
 
-      <div class="relative min-h-0 flex-1 overflow-hidden" :class="pagePanel && copilotTab !== 'chat' && copilotTab !== 'kwami' ? 'panel-page-body' : ''">
+      <div class="relative min-h-0 flex-1 overflow-hidden">
         <Transition name="copilot-tab" mode="out-in">
           <div :key="copilotTab" class="h-full min-h-0 overflow-hidden">
             <CopilotChatTab v-if="copilotTab === 'chat'" />

@@ -13,9 +13,6 @@
       "openingProfile": "正在打开主页...",
       "openingPost": "正在打开帖子...",
       "openingCommunity": "正在打开社区...",
-      "openFullCommunity": "打开完整社区",
-      "openFeedDiscover": "打开动态视图",
-      "openElsewhere": "在新标签页中打开",
       "openInCommunity": "在社区中打开"
     },
     "profilePeek": {
@@ -1408,7 +1405,9 @@
     "publicPage": {
       "dashboard": "仪表盘",
       "title": "社区",
-      "description": "探索 Nexow 社区正在构建和分享的内容。"
+      "description": "探索 Nexow 社区正在构建和分享的内容。",
+      "openApp": "打开 Nexow",
+      "sections": "社区视图"
     },
     "feedDiscover": {
       "title": "动态发现",
@@ -1465,11 +1464,6 @@
       "window": "近 3 天",
       "tagsLabel": "热门话题标签",
       "people": "推荐关注"
-    },
-    "sections": {
-      "label": "社区视图",
-      "explore": "探索",
-      "feed": "动态"
     },
     "join": {
       "title": "加入社区",

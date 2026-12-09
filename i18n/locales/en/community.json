@@ -13,9 +13,6 @@
       "openingProfile": "Opening profile...",
       "openingPost": "Opening post...",
       "openingCommunity": "Opening Community...",
-      "openFullCommunity": "Open full community",
-      "openFeedDiscover": "Open feed view",
-      "openElsewhere": "Open in a new tab",
       "openInCommunity": "Open in Community"
     },
     "profilePeek": {
@@ -1432,7 +1429,9 @@
     "publicPage": {
       "dashboard": "Dashboard",
       "title": "Community",
-      "description": "Discover what the Nexow community is building and sharing."
+      "description": "Discover what the Nexow community is building and sharing.",
+      "openApp": "Open Nexow",
+      "sections": "Community views"
     },
     "feedDiscover": {
       "title": "Feed Discover",
@@ -1517,11 +1516,6 @@
       "openMedia": "Open media",
       "opening": "Opening…",
       "unavailable": "This content is no longer available to you."
-    },
-    "sections": {
-      "label": "Community views",
-      "explore": "Explore",
-      "feed": "Feed"
     },
     "join": {
       "title": "Join the community",
