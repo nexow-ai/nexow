@@ -32,7 +32,7 @@ permissions:
   contents: write # tag, push the release commit, create the GitHub Release
   issues: write
   pull-requests: write
-  actions: write # dispatch Deploy after a main release (release commits do not trigger Deploy)
+  actions: write # dispatch Deploy after a main release, and CI on dev's release commit
 
 concurrency:
   group: release-${{ github.ref }}
@@ -113,6 +113,38 @@ jobs:
         run: npx semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The release commit becomes the head of the open dev → stg PR, and the
+      # pull_request run GitHub creates for it (actor github-actions[bot]) waits for
+      # an approval and fails without running a job. Dispatch the stg-depth CI on
+      # it instead, so the promotion PR's head is always tested — it is the commit
+      # stg deploys and Sync stg to main clones onto production.
+      - name: Check the promotion PR's new head
+        if: github.ref_name == 'dev'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git fetch origin dev
+          head="$(git rev-parse origin/dev)"
+          if ! git log -1 --format=%B "$head" | grep -q '\[release-commit\]'; then
+            echo "dev head is not a release commit — the PR's own run covers it"
+            exit 0
+          fi
+          # The PR's head follows the push a few seconds later.
+          pr=""
+          for _ in 1 2 3 4 5 6; do
+            pr="$(gh pr list --base stg --head dev --state open --json number,headRefOid \
+              --jq "map(select(.headRefOid == \"${head}\")) | .[0].number // empty")"
+            [ -n "$pr" ] && break
+            sleep 5
+          done
+          if [ -z "$pr" ]; then
+            echo "No open dev → stg PR on ${head} — nothing to check"
+            exit 0
+          fi
+          echo "Dispatching CI for #${pr} at ${head}"
+          gh workflow run CI --ref dev -f base=stg -f pr="$pr"
 
       # Deploy skips a [release-commit] head (and a GITHUB_TOKEN push triggers no
       # workflow), so dispatch it explicitly for production. sync-dev-with-main
