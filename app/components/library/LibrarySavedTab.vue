@@ -734,40 +734,14 @@ function createWidget() {
             <!-- Top-left: the star (always shown once set, so favorites read at a
                  glance) and the history, which holds every version of the card. -->
             <template #lead>
-              <div v-if="!selecting" class="flex items-center gap-1">
-                <button
-                  type="button"
-                  class="card-chip"
-                  :class="card.entry.favorite ? 'card-chip--on' : 'card-chip--reveal'"
-                  :aria-pressed="!!card.entry.favorite"
-                  :aria-label="card.entry.favorite ? $t('library.org.unfavorite') : $t('library.org.favorite')"
-                  data-testid="card-favorite"
-                  @click.stop="setFavorite(card.entry.id, !card.entry.favorite)"
-                >
-                  <!-- Inline so a set star can be FILLED (the icon set ships outlines only). -->
-                  <svg viewBox="0 0 24 24" class="size-3.5" aria-hidden="true">
-                    <path
-                      :fill="card.entry.favorite ? 'currentColor' : 'none'"
-                      stroke="currentColor"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"
-                    />
-                  </svg>
-                </button>
-                <button
-                  v-if="hasHistory(card)"
-                  type="button"
-                  class="card-chip"
-                  :aria-label="$t('library.org.history')"
-                  data-testid="card-history"
-                  @click.stop="historyKey = card.key"
-                >
-                  <UIcon name="i-lucide-history" class="size-3.5" />
-                  <span v-if="card.olderCopies.length" class="card-chip__count">+{{ card.olderCopies.length }}</span>
-                </button>
-              </div>
+              <LibraryCardChips
+                v-if="!selecting"
+                :favorite="!!card.entry.favorite"
+                :has-history="hasHistory(card)"
+                :older-copies="card.olderCopies.length"
+                @toggle-favorite="setFavorite(card.entry.id, !card.entry.favorite)"
+                @open-history="historyKey = card.key"
+              />
             </template>
 
             <!-- An embed widget wears the site's own mark and opens the site
@@ -975,52 +949,3 @@ function createWidget() {
     @publish="onPublish"
   />
 </template>
-
-<style scoped>
-/* The card's top-left chips: the star and the history. A wash so they survive sitting
-   on a captured banner, and still read as quiet controls on the card. */
-.card-chip {
-  display: inline-flex;
-  height: 1.25rem;
-  min-width: 1.25rem;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 0.15rem;
-  border-radius: 9999px;
-  padding: 0 0.25rem;
-  background: color-mix(in oklch, var(--ui-bg) 72%, transparent);
-  color: var(--ui-text-muted);
-  cursor: pointer;
-  transition: color 0.12s, background 0.12s, opacity 0.12s;
-}
-
-.card-chip:hover {
-  background: var(--ui-bg-accented);
-  color: var(--ui-text-highlighted);
-}
-
-/* A set star is always visible — favorites read at a glance. An unset one shows on
-   hover (and always on touch, where there is no hover). */
-.card-chip--on {
-  color: rgb(251 191 36);
-}
-.card-chip--reveal {
-  opacity: 0;
-}
-.group:hover .card-chip--reveal,
-.card-chip--reveal:focus-visible {
-  opacity: 1;
-}
-@media (pointer: coarse) {
-  .card-chip--reveal {
-    opacity: 1;
-  }
-}
-
-.card-chip__count {
-  font-size: 9.5px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-</style>
