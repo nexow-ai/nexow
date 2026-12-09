@@ -3,7 +3,8 @@
 The Nexow desktop app is the Nexow web app (`x.nexow.ai`) in its own native window, built with
 Qt 6 and Rust. It keeps you signed in between launches, grants the microphone, camera, screen
 capture and notifications to Nexow only, opens outside links in your browser, and saves downloads
-to your Downloads folder. The source is in `desktop/`.
+to your Downloads folder. It runs as one window per user: opening it again brings that window to
+the front. The source is in `desktop/`.
 
 Settings → This device offers it to desktop visitors (Download for macOS / Windows / Linux) and
 hides the offer inside the app itself.

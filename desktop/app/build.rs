@@ -26,11 +26,16 @@ fn main() {
     .files([
         "src/auth.rs",
         "src/shell.rs",
+        "src/single_instance.rs",
         "src/widget_host.rs",
         "src/webengine.rs",
     ])
     .include_dir("cpp")
-    .cpp_files(["cpp/webengine_init.cpp", "cpp/relay_scheme.cpp"])
+    .cpp_files([
+        "cpp/webengine_init.cpp",
+        "cpp/relay_scheme.cpp",
+        "cpp/single_instance.cpp",
+    ])
     .build();
     println!("cargo:rerun-if-changed=cpp");
 }

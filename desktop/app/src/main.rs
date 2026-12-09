@@ -31,6 +31,7 @@
 
 mod auth;
 mod shell;
+mod single_instance;
 mod webengine;
 mod widget_host;
 
@@ -57,7 +58,9 @@ fn main() {
         )
         .init();
 
-    let qml = match parse_args() {
+    let mode = parse_args();
+    let shell_mode = matches!(mode, Mode::Shell(_));
+    let qml = match mode {
         Mode::Shell(url) => {
             tracing::info!("opening {url}");
             shell::set_url(url);
@@ -91,6 +94,12 @@ fn main() {
         app.as_mut().set_application_name(&QString::from("Nexow"));
         app.as_mut()
             .set_application_version(&QString::from(env!("CARGO_PKG_VERSION")));
+    }
+    // The app window is one per user: launched again, it comes to the front. (Widget-host
+    // runs are development tools and may run side by side.)
+    if shell_mode && !single_instance::claim() {
+        tracing::info!("Nexow is already open; brought its window to the front");
+        return;
     }
     webengine::serve_relay_page(widget_host::RELAY_HTML);
     let mut engine = QQmlApplicationEngine::new();
