@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "Deine Kacheln sind verstreut",
+      "action": "Anordnen",
+      "dismiss": "Nicht jetzt"
+    },
     "pc": {
       "shareRefused": "PCs können nicht geteilt oder veröffentlicht werden.",
       "pickerTitle": "PC starten",

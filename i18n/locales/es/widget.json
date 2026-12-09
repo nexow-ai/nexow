@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "Tus mosaicos están dispersos",
+      "action": "Organizar",
+      "dismiss": "Ahora no"
+    },
     "pc": {
       "shareRefused": "Los PC no se pueden compartir ni publicar.",
       "pickerTitle": "Lanzar un PC",

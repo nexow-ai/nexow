@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "Your tiles are scattered",
+      "action": "Arrange",
+      "dismiss": "Not now"
+    },
     "pc": {
       "shareRefused": "PCs can’t be shared or published.",
       "pickerTitle": "Launch a PC",

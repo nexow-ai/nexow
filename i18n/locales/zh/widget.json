@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "你的磁贴有些分散",
+      "action": "整理",
+      "dismiss": "暂不"
+    },
     "pc": {
       "shareRefused": "PC 无法分享或发布。",
       "pickerTitle": "启动 PC",

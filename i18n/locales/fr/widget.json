@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "Vos tuiles sont éparpillées",
+      "action": "Organiser",
+      "dismiss": "Pas maintenant"
+    },
     "pc": {
       "shareRefused": "Les PC ne peuvent être ni partagés ni publiés.",
       "pickerTitle": "Lancer un PC",

@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "Seus blocos estão espalhados",
+      "action": "Organizar",
+      "dismiss": "Agora não"
+    },
     "pc": {
       "shareRefused": "PCs não podem ser compartilhados nem publicados.",
       "pickerTitle": "Iniciar um PC",
