@@ -77,3 +77,22 @@ describe('reboundLibraryEntry', () => {
     expect(next).not.toHaveProperty('dataSession')
   })
 })
+
+describe('deleting a closed widget from the library', () => {
+  it('takes its retained source record with it, so orphan recovery cannot bring it back', async () => {
+    const { addVersion, getWidgetRecord } = await import('~/widgets/db')
+    const { useWidgetLibrary } = await import('~/composables/library/useWidgetLibrary')
+    const sourceId = 'closed-source-delete'
+    await addVersion(sourceId, { prompt: 'Draft', code: 'export async function render(ctx) {}' })
+    const lib = useWidgetLibrary()
+    await lib.archiveWidget({ id: sourceId, title: 'Closed' })
+    await lib.loadLibrary()
+    const entry = lib.library.value.find((e) => e.sourceWidgetId === sourceId)!
+    expect(await getWidgetRecord(sourceId)).toBeDefined()
+    await lib.removeFromLibrary(entry.id, { dropClosedSource: true })
+    expect(await getWidgetRecord(sourceId)).toBeUndefined()
+    await lib.recoverOrphans([])
+    await lib.loadLibrary()
+    expect(lib.library.value.some((e) => e.sourceWidgetId === sourceId)).toBe(false)
+  })
+})

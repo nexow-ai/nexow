@@ -787,7 +787,7 @@ describe('LibrarySavedTab', () => {
       await pickDelete(wrapper as never)
       confirmModal(wrapper, 'Delete saved widget?').vm.$emit('confirm')
 
-      expect(store.removeFromLibrary).toHaveBeenCalledWith('e1')
+      expect(store.removeFromLibrary).toHaveBeenCalledWith('e1', { dropClosedSource: true })
     })
   })
 
@@ -869,8 +869,8 @@ describe('LibrarySavedTab', () => {
       confirmModal(wrapper, 'Delete selected widgets').vm.$emit('confirm')
       await vi.waitFor(() => expect(store.removeFromLibrary).toHaveBeenCalledTimes(2))
 
-      expect(store.removeFromLibrary).toHaveBeenCalledWith('a')
-      expect(store.removeFromLibrary).toHaveBeenCalledWith('b')
+      expect(store.removeFromLibrary).toHaveBeenCalledWith('a', { dropClosedSource: true })
+      expect(store.removeFromLibrary).toHaveBeenCalledWith('b', { dropClosedSource: true })
       await vi.waitFor(() => expect(wrapper.text()).not.toContain('selected'))
     })
 

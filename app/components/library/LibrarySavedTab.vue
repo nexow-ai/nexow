@@ -363,7 +363,10 @@ const bulkFolderItems = computed(() => [
 ].filter((group) => group.length))
 
 async function confirmBulkDelete() {
-  for (const id of selected.value) await removeFromLibrary(id)
+  for (const id of selected.value) {
+    const entry = library.value.find((e) => e.id === id)
+    await removeFromLibrary(id, { dropClosedSource: !!entry && !placementOf(entry) })
+  }
   selected.value = new Set()
   selecting.value = false
 }
@@ -379,7 +382,7 @@ const emptyViewMessage = computed(() => {
 // Single-entry delete (kept from the pre-revamp row action).
 const pendingDelete = ref<LibraryEntry | null>(null)
 async function confirmDelete() {
-  if (pendingDelete.value) await removeFromLibrary(pendingDelete.value.id)
+  if (pendingDelete.value) await removeFromLibrary(pendingDelete.value.id, { dropClosedSource: !placementOf(pendingDelete.value) })
 }
 
 // --- Publish to marketplace --------------------------------------------------
