@@ -15,7 +15,8 @@
       "openingCommunity": "Ouverture de la Communauté...",
       "openFullCommunity": "Ouvrir la communauté complète",
       "openFeedDiscover": "Ouvrir la vue fil",
-      "openElsewhere": "Ouvrir dans un nouvel onglet"
+      "openElsewhere": "Ouvrir dans un nouvel onglet",
+      "openInCommunity": "Ouvrir dans Communauté"
     },
     "profilePeek": {
       "back": "Retour",
@@ -32,7 +33,10 @@
       "following": "Abonnements",
       "friends": "Amis",
       "marketplace": "Marketplace",
-      "messages": "Messages"
+      "messages": "Messages",
+      "home": "Accueil",
+      "explore": "Explorer",
+      "notifications": "Notifications"
     },
     "you": {
       "signedOutTitle": "Votre coin de la communauté",
@@ -487,7 +491,10 @@
       "empty": "Aucune personne ni publication ne correspond à votre recherche.",
       "emptyPosts": "Aucune publication ne correspond à votre recherche.",
       "people": "Personnes",
-      "posts": "Publications"
+      "posts": "Publications",
+      "open": "Rechercher",
+      "openHint": "Rechercher dans la communauté",
+      "close": "Fermer la recherche"
     },
     "filters": {
       "mosaic": "Mosaïque",
@@ -854,7 +861,8 @@
           "active": "Actifs",
           "live": "En direct",
           "new": "Nouveaux"
-        }
+        },
+        "browseShort": "Parcourir"
       },
       "create": {
         "title": "Nouveau salon",
@@ -1483,6 +1491,34 @@
     "profilePhotos": {
       "viewAvatar": "Voir la photo de profil",
       "viewBanner": "Voir la photo de couverture"
+    },
+    "create": {
+      "label": "Créer",
+      "post": "Nouvelle publication",
+      "room": "Nouveau salon"
+    },
+    "governance": {
+      "title": "Gouvernance",
+      "body": "Votez pour ce que Nexow construit ensuite. Votre réputation est votre vote.",
+      "open": "Ouvrir le DAO",
+      "back": "Retour à la communauté"
+    },
+    "display": {
+      "view": "Vue"
+    },
+    "context": {
+      "title": "En ce moment",
+      "you": "Votre progression",
+      "seeReputation": "Voir votre réputation"
+    },
+    "activity": {
+      "empty": "Rien de nouveau pour l’instant. Les j’aime, commentaires et demandes arriveront ici.",
+      "tabs": {
+        "activity": "Activité",
+        "requests": "Demandes",
+        "notices": "Avis",
+        "saved": "Enregistrés"
+      }
     }
   }
 }

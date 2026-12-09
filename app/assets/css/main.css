@@ -729,8 +729,12 @@ html.dark .shiki span,
   padding-inline: 0.75rem;
 }
 
-/* Tab rows sit on the rule like header screen tabs sit on the accent. */
+/* Tab rows sit on the rule like header screen tabs sit on the accent. They are a
+   panel's navigation, so they stand a little taller than the chrome's own bar: a
+   tab is never under 32px high to aim at, whatever the density. */
 .chrome-panel-subheader:has(.chrome-tab-sub-shell) {
+  --nexow-tab-row-size: max(var(--nexow-chrome-bar-size), 2rem);
+  height: var(--nexow-tab-row-size);
   align-items: flex-end;
   overflow: visible;
 }
@@ -921,7 +925,7 @@ html.dark .shiki span,
   position: relative;
   display: flex;
   overflow: visible;
-  height: calc(var(--nexow-chrome-bar-size) - var(--nexow-chrome-inset));
+  height: calc(var(--nexow-tab-row-size, var(--nexow-chrome-bar-size)) - var(--nexow-chrome-inset));
   margin-bottom: calc(-1 * var(--nexow-chrome-inset));
   min-width: 0;
   border-radius: var(--nexow-chrome-tab-radius) var(--nexow-chrome-tab-radius) 0 0;
@@ -1709,6 +1713,52 @@ button.phone-badge:hover {
   .panel-page-column--sidenav > .panel-page-sidenav {
     padding-bottom: calc(var(--nexow-chrome-bar-size) + 0.75rem);
   }
+}
+
+/* A WIDE SIDE PANEL — maximized, or dragged wide (.panel-wide--nav, set by the panel
+ * beside .panel-wide whenever it is not a page): its tabs stop being a row and become
+ * a named list down the left (UiPanelTabs `vertical` → .panel-tabs-list), the same
+ * grammar in every panel. The title bar keeps the full width; everything else the
+ * panel stacks (a search, a sub-header, the body) keeps its own order in the right
+ * column, the body taking what is left.
+ *
+ * A strip the panel shows above its tabs when narrow (Connectors' connected shelf,
+ * Account's switcher) leads the list instead — UiPanelTabs' `leading` slot. */
+.panel-wide.panel-wide--nav {
+  --panel-nav-w: 14rem;
+  display: grid;
+  grid-template-columns: var(--panel-nav-w) minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+}
+
+@media (min-width: 1536px) {
+  .panel-wide.panel-wide--nav {
+    --panel-nav-w: 16rem;
+  }
+}
+
+.panel-wide.panel-wide--nav > * {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.panel-wide.panel-wide--nav > .chrome-panel-header {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.panel-wide.panel-wide--nav > .panel-tabs-list {
+  grid-column: 1;
+  grid-row: 2 / -1;
+  min-height: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--ui-border);
+}
+
+.panel-wide.panel-wide--nav > .panel-page-main,
+.panel-wide.panel-wide--nav > :last-child:not(.panel-tabs-list) {
+  grid-row: -2 / -1;
+  min-height: 0;
 }
 
 /* The /copilot chat spans the page but reads at a chat's measure: the inline

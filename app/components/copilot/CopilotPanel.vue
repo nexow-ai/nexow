@@ -51,7 +51,7 @@ const tabItems = computed(() => [
     <div
       class="flex min-h-0 flex-col overflow-hidden"
       ref="panelColumn"
-      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide, 'panel-wide--nav': panelWide && !pagePanel }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('copilot') + 'px' }"
     >
       <header class="chrome-panel-header">
@@ -90,7 +90,7 @@ const tabItems = computed(() => [
         </div>
       </header>
 
-      <UiPanelTabs v-model="copilotTab" :items="tabItems" />
+      <UiPanelTabs v-model="copilotTab" :items="tabItems" :vertical="panelWide && !pagePanel" />
 
       <div class="relative min-h-0 flex-1 overflow-hidden" :class="pagePanel && copilotTab !== 'chat' && copilotTab !== 'kwami' ? 'panel-page-body' : ''">
         <Transition name="copilot-tab" mode="out-in">

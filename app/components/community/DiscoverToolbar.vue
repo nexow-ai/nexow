@@ -1,30 +1,40 @@
 <script setup lang="ts">
-// Discover's control row:
+// The feed's control row. Every control says what it is — no bare icons, no
+// truncated value:
 //
-//   [ ▦ ▶ ]  [ 🌐 Everyone ▾ ]  #filters          [ ✎ New post ]
-//    view     scope (signed-in)  host slot          compose (signed-in)
+//   [ Everyone | Friends | Following ]   [ Mosaic | Reels ]  #filters  [ Phone | Desktop ]
+//    scope (signed-in)                     view               host slot  tile shape
 //
-// Two views — the Mosaic of phone-shaped cards and the TikTok-style reels. What the feed
-// is narrowed TO (Only widgets, a hashtag, a category picked in Search) is the filter rail
-// under this row. A host can move controls into the row through the `filters` slot,
-// which sits right after the scope. The community panel puts the Only widgets switch
-// there. The slot gets `compact` when the row is narrower than COMPACT_BELOW, so its
-// controls can drop their labels.
+// The row wraps: in a narrow side panel the scope takes the first line and the view
+// controls the second; on a wide sheet it is one line. The scope row is a fill
+// control, so when even three names do not fit it keeps the selected one and moves
+// the rest into its labelled More menu (UiSegmentedControl).
+//
+// What the feed is narrowed TO (a hashtag, a category picked in Search) is the filter
+// rail under this row. A host adds controls through the `filters` slot (the community
+// panel puts the Only widgets switch there).
+//
+// Writing a post is NOT here: the host has one Create action (the panel's header).
+// A host with no such action (the public page) asks for the button with `compose`.
 import type { FeedScope, FeedView } from '~/composables/community/useCommunityFeed'
+import { SHAPE_CHOICE_MIN_PX, type PostShape } from '~/composables/community/useCommunityPostShape'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   view: FeedView
   scope: FeedScope
   /** Scope + compose need an account. */
   authed?: boolean
-  /** Hide the view switcher (a page that is always one view). */
+  /** Hide the view switcher (a host that is always one view). */
   hideViews?: boolean
-  /** Hide the New post button (a host without a compose dialog). */
-  hideCompose?: boolean
+  /** Show the New post button (a host without a Create action of its own). */
+  compose?: boolean
+  /** Show the tile shape (phone / desktop) with the view controls. */
+  showShape?: boolean
 }>(), {
   authed: false,
   hideViews: false,
-  hideCompose: false
+  compose: false,
+  showShape: false
 })
 
 const emit = defineEmits<{
@@ -35,31 +45,18 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'global' })
 
-const VIEWS = [
-  { value: 'explore', icon: 'i-lucide-layout-dashboard', labelKey: 'community.filters.mosaic' },
-  { value: 'reels', icon: 'i-lucide-smartphone', labelKey: 'community.filters.reels' }
-] as const satisfies readonly { value: FeedView, icon: string, labelKey: string }[]
+const viewItems = computed(() => [
+  { value: 'explore', icon: 'i-lucide-layout-dashboard', label: t('community.filters.mosaic') },
+  { value: 'reels', icon: 'i-lucide-smartphone', label: t('community.filters.reels') }
+])
 
-const SCOPES = [
-  { value: 'discover', icon: 'i-lucide-globe', labelKey: 'community.feed.scopeEveryone' },
-  { value: 'friends', icon: 'i-lucide-users', labelKey: 'community.tabs.friends' },
-  { value: 'following', icon: 'i-lucide-orbit', labelKey: 'community.tabs.following' }
-] as const satisfies readonly { value: FeedScope, icon: string, labelKey: string }[]
+const scopeItems = computed(() => [
+  { value: 'discover', icon: 'i-lucide-globe', label: t('community.feed.scopeEveryone') },
+  { value: 'friends', icon: 'i-lucide-users', label: t('community.tabs.friends') },
+  { value: 'following', icon: 'i-lucide-orbit', label: t('community.tabs.following') }
+])
 
-const activeScope = computed(() => SCOPES.find((s) => s.value === props.scope) ?? SCOPES[0])
-
-const scopeItems = computed(() => [SCOPES.map((s) => ({
-  label: t(s.labelKey),
-  icon: s.icon,
-  type: 'checkbox' as const,
-  checked: props.scope === s.value,
-  onSelect: () => emit('update:scope', s.value)
-}))])
-
-const viewIndex = computed(() => Math.max(0, VIEWS.findIndex((v) => v.value === props.view)))
-
-// Below this width (px) the row can't hold the slot's labels next to everything else.
-const COMPACT_BELOW = 448
+// The row's own width: what an unchosen tile shape defaults on, as the grid's does.
 const root = ref<HTMLElement | null>(null)
 const width = ref(0)
 let resizeObserver: ResizeObserver | null = null
@@ -72,81 +69,78 @@ onMounted(() => {
   resizeObserver.observe(root.value)
 })
 onBeforeUnmount(() => resizeObserver?.disconnect())
-// 0 = not measured yet (or a hidden panel): keep the full labels rather than guess.
-const compact = computed(() => width.value > 0 && width.value < COMPACT_BELOW)
+
+const { shape, setShape } = useCommunityPostShape(width)
+/** Room for the tile shape beside the view controls. A narrow side panel holds two
+ *  columns of phone-shaped tiles either way, so the choice is not offered there. */
+const roomy = computed(() => width.value >= SHAPE_CHOICE_MIN_PX)
+const shapeItems = computed(() => [
+  { value: 'phone', icon: 'i-lucide-smartphone', label: t('community.feed.shape.phone') },
+  { value: 'desktop', icon: 'i-lucide-monitor', label: t('community.feed.shape.desktop') }
+])
 </script>
 
 <template>
-  <div ref="root" class="discover-toolbar @container/discover flex shrink-0 items-center gap-1.5 px-3 py-2">
+  <div ref="root" class="discover-toolbar flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
     <div
-      v-if="!hideViews"
-      class="view-switch relative inline-flex shrink-0 items-center rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default"
-      role="group"
-      :aria-label="t('community.filters.views')"
+      v-if="authed"
+      class="min-w-0 max-w-md flex-1 basis-56 rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default"
+      :aria-label="t('community.feed.scopeLabel')"
+      data-testid="discover-scope"
     >
-      <!-- The sliding thumb under the active view. -->
-      <span
-        class="view-switch__thumb pointer-events-none absolute left-0.5 top-0.5 size-7 rounded-full bg-default shadow-sm ring-1 ring-default"
-        :style="{ transform: `translateX(${viewIndex * 100}%)` }"
-        aria-hidden="true"
+      <UiSegmentedControl
+        fill
+        pill
+        :model-value="scope"
+        :items="scopeItems"
+        @update:model-value="emit('update:scope', $event as FeedScope)"
       />
-      <UTooltip v-for="item in VIEWS" :key="item.value" :text="t(item.labelKey)">
-        <button
-          type="button"
-          class="relative z-[1] flex size-7 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          :class="item.value === view ? 'text-primary' : 'text-muted hover:text-highlighted'"
-          :aria-label="t(item.labelKey)"
-          :aria-pressed="item.value === view"
-          :data-testid="`discover-view-${item.value}`"
-          @click="emit('update:view', item.value)"
-        >
-          <UIcon :name="item.icon" class="size-4" />
-        </button>
-      </UTooltip>
     </div>
 
-    <UDropdownMenu v-if="authed" :items="scopeItems" :content="{ align: 'start' }">
-      <button
-        type="button"
-        class="flex h-8 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-highlighted ring-1 ring-inset ring-default transition-colors hover:bg-elevated/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-        :aria-label="t('community.feed.scopeLabel')"
+    <div v-if="!hideViews || $slots.filters" class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+      <div
+        v-if="!hideViews"
+        class="rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default"
+        :aria-label="t('community.filters.views')"
+        data-testid="discover-views"
       >
-        <UIcon :name="activeScope.icon" class="size-3.5 shrink-0 text-primary" />
-        <span class="truncate">{{ t(activeScope.labelKey) }}</span>
-        <UIcon name="i-lucide-chevron-down" class="size-3 shrink-0 text-dimmed" />
-      </button>
-    </UDropdownMenu>
+        <UiSegmentedControl
+          pill
+          :model-value="view"
+          :items="viewItems"
+          @update:model-value="emit('update:view', $event as FeedView)"
+        />
+      </div>
 
-    <slot name="filters" :compact="compact" />
+      <slot name="filters" :compact="false" />
 
-    <div class="flex-1" />
+      <div
+        v-if="showShape && roomy && !hideViews && view === 'explore'"
+        class="rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default"
+        :aria-label="t('community.feed.shape.label')"
+        data-testid="discover-shape"
+      >
+        <UiSegmentedControl
+          pill
+          :model-value="shape"
+          :items="shapeItems"
+          @update:model-value="setShape($event as PostShape)"
+        />
+      </div>
+    </div>
 
     <slot name="trailing" />
 
     <UButton
-      v-if="authed && !hideCompose"
+      v-if="authed && compose"
       icon="i-lucide-pen-line"
+      :label="t('community.toolbar.newPost')"
       color="primary"
       variant="soft"
       size="sm"
-      class="shrink-0 rounded-full"
-      :aria-label="t('community.toolbar.newPost')"
+      class="ml-auto shrink-0 rounded-full"
       data-testid="discover-new-post"
       @click="emit('compose')"
-    >
-      <span class="hidden @xs/discover:inline">{{ t('community.toolbar.newPost') }}</span>
-    </UButton>
+    />
   </div>
 </template>
-
-<style scoped>
-.view-switch__thumb {
-  transition: transform 260ms cubic-bezier(0.34, 1.3, 0.64, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .view-switch__thumb {
-    transition: none;
-  }
-}
-</style>

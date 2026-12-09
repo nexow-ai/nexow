@@ -172,7 +172,8 @@
         "copilot-reasoning-deep": "Reasoning: tief",
         "canvas-zoom-in": "Canvas vergrößern",
         "canvas-zoom-out": "Canvas verkleinern",
-        "canvas-zoom-reset": "Canvas-Zoom zurücksetzen"
+        "canvas-zoom-reset": "Canvas-Zoom zurücksetzen",
+        "toggle-panel-full": "Offenes Panel maximieren / wiederherstellen"
       },
       "fixed": {
         "toggle-fullscreen": "Vollbild",

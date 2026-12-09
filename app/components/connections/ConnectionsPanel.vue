@@ -53,7 +53,7 @@ watch(connectionsSearch, (q) => {
     <div
       class="flex flex-col"
       ref="panelColumn"
-      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide, 'panel-wide--nav': panelWide && !pagePanel }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('connectors') + 'px' }"
     >
       <header class="chrome-panel-header">
@@ -75,7 +75,7 @@ watch(connectionsSearch, (q) => {
 
       <!-- Connected venues across every tab, as logo squares — the same disclosure
            the Account panel keeps its on-device accounts under. Hidden while empty. -->
-      <ConnectionsConnectedShelf class="panel-page-aside" />
+      <ConnectionsConnectedShelf v-if="!(panelWide && !pagePanel)" class="panel-page-aside" />
 
       <div :class="pagePanel ? 'px-[var(--page-inset)] pb-1 pt-3' : 'px-2 pb-1 pt-2'">
         <UInput
@@ -103,7 +103,12 @@ watch(connectionsSearch, (q) => {
 
       <!-- Not flush: the search box sits between these tabs and the title bar, so
            the row keeps a rule of its own rather than hanging off the chrome's. -->
-      <UiPanelTabs v-model="connectionsTab" :items="tabItems" :flush="false" />
+      <UiPanelTabs v-model="connectionsTab" :items="tabItems" :vertical="panelWide && !pagePanel" :flush="false">
+        <!-- Wide, the tabs are a list down the left and the shelf leads it. -->
+        <template v-if="panelWide && !pagePanel" #leading>
+          <ConnectionsConnectedShelf class="-mx-3 -mt-3 mb-2 border-b border-default" />
+        </template>
+      </UiPanelTabs>
 
       <div class="panel-page-main relative min-h-0 flex-1 overflow-hidden">
         <div

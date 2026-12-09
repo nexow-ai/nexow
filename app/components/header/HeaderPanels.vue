@@ -346,6 +346,7 @@ onBeforeUnmount(() => {
               <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="shrink-0" />
               <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
               <span class="flex-1 truncate">{{ p.label }}</span>
+              <span v-if="p.badge" class="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-inverted">{{ p.badge }}</span>
               <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
                 <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
               </span>
@@ -391,7 +392,7 @@ onBeforeUnmount(() => {
               size="xs"
               square
               :class="vertical ? 'w-full !px-0' : ''"
-              :aria-label="p.label"
+              :aria-label="p.badge ? `${p.label} (${p.badge})` : p.label"
               @click="onPanelClick(p)"
             >
               <template v-if="p.avatar != null" #leading>
@@ -402,13 +403,14 @@ onBeforeUnmount(() => {
               v-else
               type="button"
               class="panel-labeled-button"
-              :aria-label="p.label"
+              :aria-label="p.badge ? `${p.label} (${p.badge})` : p.label"
               @click="onPanelClick(p)"
             >
               <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="panel-avatar shrink-0" />
               <UIcon v-else :name="p.icon" class="size-3 shrink-0" />
               <span class="panel-button-label">{{ p.label }}</span>
             </button>
+            <span v-if="p.badge" class="panel-badge" :data-panel-badge="p.id" aria-hidden="true">{{ p.badge }}</span>
           </div>
         </UTooltip>
       </template>
@@ -453,6 +455,7 @@ onBeforeUnmount(() => {
               <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="shrink-0" />
               <UIcon v-else :name="p.icon" class="size-4 shrink-0" />
               <span class="flex-1 truncate">{{ p.label }}</span>
+              <span v-if="p.badge" class="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold tabular-nums text-inverted">{{ p.badge }}</span>
               <span v-if="p.kbds.length" class="flex shrink-0 items-center gap-0.5">
                 <UKbd v-for="(key, ki) in p.kbds" :key="ki" :value="key" size="sm" />
               </span>
@@ -484,6 +487,36 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* What is waiting behind a toggle (unread messages, notifications): a count on its
+   top-right corner, so it reads from the canvas without opening the panel. It lets
+   clicks through to the toggle under it. */
+.panel-badge {
+  position: absolute;
+  top: 1px;
+  right: -1px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0.875rem;
+  height: 0.875rem;
+  padding-inline: 0.1875rem;
+  border-radius: 9999px;
+  background: var(--ui-primary);
+  color: var(--ui-bg);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* A named toggle wears the count on its ICON's corner, so the name stays whole. */
+.chrome-tab-panel--labeled .panel-badge {
+  right: auto;
+  left: 0.55rem;
+}
+
 /* Pulse the Library toggle when a widget's thumbnail lands in it (ghost fly or a
    re-generated preview while the panel is closed), so the update is noticeable.
    The radius comes from the tab it pulses on, so the halo follows its shape. */

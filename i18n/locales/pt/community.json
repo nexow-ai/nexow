@@ -15,7 +15,8 @@
       "openingCommunity": "Abrindo Comunidade...",
       "openFullCommunity": "Abrir comunidade completa",
       "openFeedDiscover": "Abrir visualização do feed",
-      "openElsewhere": "Abrir em uma nova aba"
+      "openElsewhere": "Abrir em uma nova aba",
+      "openInCommunity": "Abrir na Comunidade"
     },
     "profilePeek": {
       "back": "Voltar",
@@ -32,7 +33,10 @@
       "following": "Seguindo",
       "friends": "Amigos",
       "marketplace": "Marketplace",
-      "messages": "Mensagens"
+      "messages": "Mensagens",
+      "home": "Início",
+      "explore": "Explorar",
+      "notifications": "Notificações"
     },
     "you": {
       "signedOutTitle": "Seu cantinho da comunidade",
@@ -487,7 +491,10 @@
       "empty": "Nenhuma pessoa ou publicação corresponde à sua busca.",
       "emptyPosts": "Nenhuma publicação corresponde à sua busca.",
       "people": "Pessoas",
-      "posts": "Publicações"
+      "posts": "Publicações",
+      "open": "Pesquisar",
+      "openHint": "Pesquisar na comunidade",
+      "close": "Fechar pesquisa"
     },
     "filters": {
       "mosaic": "Mosaico",
@@ -852,7 +859,8 @@
           "active": "Ativas",
           "live": "Ao vivo",
           "new": "Novas"
-        }
+        },
+        "browseShort": "Explorar"
       },
       "create": {
         "title": "Nova sala",
@@ -1481,6 +1489,34 @@
     "profilePhotos": {
       "viewAvatar": "Ver foto de perfil",
       "viewBanner": "Ver foto de capa"
+    },
+    "create": {
+      "label": "Criar",
+      "post": "Nova publicação",
+      "room": "Nova sala"
+    },
+    "governance": {
+      "title": "Governança",
+      "body": "Vote no que a Nexow constrói a seguir. A sua reputação é o seu voto.",
+      "open": "Abrir a DAO",
+      "back": "Voltar à comunidade"
+    },
+    "display": {
+      "view": "Vista"
+    },
+    "context": {
+      "title": "A acontecer agora",
+      "you": "O seu progresso",
+      "seeReputation": "Ver a sua reputação"
+    },
+    "activity": {
+      "empty": "Nada de novo por enquanto. Gostos, comentários e pedidos aparecem aqui.",
+      "tabs": {
+        "activity": "Atividade",
+        "requests": "Pedidos",
+        "notices": "Avisos",
+        "saved": "Guardados"
+      }
     }
   }
 }

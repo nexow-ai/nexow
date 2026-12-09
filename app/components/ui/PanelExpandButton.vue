@@ -42,6 +42,7 @@ const pagePath = computed(() => panelPagePath(props.panelId))
         size="xs"
         square
         :aria-label="label"
+        data-panel-expand
         @click="togglePanelExpanded(panelId)"
       />
     </UTooltip>

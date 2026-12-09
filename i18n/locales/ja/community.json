@@ -15,7 +15,8 @@
       "openingCommunity": "コミュニティを開いています...",
       "openFullCommunity": "コミュニティ全体を開く",
       "openFeedDiscover": "フィード表示を開く",
-      "openElsewhere": "新しいタブで開く"
+      "openElsewhere": "新しいタブで開く",
+      "openInCommunity": "コミュニティで開く"
     },
     "profilePeek": {
       "back": "戻る",
@@ -32,7 +33,10 @@
       "following": "フォロー中",
       "friends": "フレンド",
       "marketplace": "マーケットプレイス",
-      "messages": "メッセージ"
+      "messages": "メッセージ",
+      "home": "ホーム",
+      "explore": "探す",
+      "notifications": "通知"
     },
     "you": {
       "signedOutTitle": "あなただけのコミュニティスペース",
@@ -487,7 +491,10 @@
       "empty": "検索に一致する人や投稿はありません。",
       "emptyPosts": "検索に一致する投稿はありません。",
       "people": "人",
-      "posts": "投稿"
+      "posts": "投稿",
+      "open": "検索",
+      "openHint": "コミュニティを検索",
+      "close": "検索を閉じる"
     },
     "filters": {
       "mosaic": "モザイク",
@@ -852,7 +859,8 @@
           "active": "アクティブ",
           "live": "ライブ中",
           "new": "新着"
-        }
+        },
+        "browseShort": "探す"
       },
       "create": {
         "title": "新しいルーム",
@@ -1481,6 +1489,34 @@
     "profilePhotos": {
       "viewAvatar": "プロフィール写真を見る",
       "viewBanner": "カバー写真を見る"
+    },
+    "create": {
+      "label": "作成",
+      "post": "新しい投稿",
+      "room": "新しいルーム"
+    },
+    "governance": {
+      "title": "ガバナンス",
+      "body": "Nexow が次に作るものに投票しましょう。あなたの評判があなたの票です。",
+      "open": "DAO を開く",
+      "back": "コミュニティに戻る"
+    },
+    "display": {
+      "view": "表示"
+    },
+    "context": {
+      "title": "いま起きていること",
+      "you": "あなたの進捗",
+      "seeReputation": "評判を見る"
+    },
+    "activity": {
+      "empty": "まだ新着はありません。いいね、コメント、リクエストはここに届きます。",
+      "tabs": {
+        "activity": "アクティビティ",
+        "requests": "リクエスト",
+        "notices": "お知らせ",
+        "saved": "保存済み"
+      }
     }
   }
 }

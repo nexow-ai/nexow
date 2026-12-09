@@ -1,31 +1,30 @@
 /** Tabs of the account side panel (AccountPanel). Profile is first — the same
  *  public self-surface the world sees, plus editing and board creation for the
- *  owner. Inbox is the DM hub, the same one the Community panel carries
- *  (AccountMessagesTab hub). Reputation is your points, level and badge wall (its Badges / History
- *  shelf lives in useReputationPanel, so any surface can point at one). Inbox
- *  groups the owner-only surfaces Profile used to carry (answerable
- *  notifications, connection requests, saved links) as subtabs. Contacts is the
- *  private address book of friends grouped by friend tags. Notices is durable
- *  platform-notice history (useNoticeHistory over app/account/noticeDb). Plans
- *  hosts Plans / Packs / Billing as subtabs.
+ *  owner. Reputation is your points, level and badge wall (its Badges / History
+ *  shelf lives in useReputationPanel, so any surface can point at one), and the door
+ *  to the DAO. Usage is credits spent; Plans hosts Plans / Packs / Billing as subtabs.
+ *
+ *  There is no Inbox here: messages and everything that reaches you live in ONE
+ *  place, the Community panel (Messages, Notifications). `?account=inbox` and the
+ *  other old names are rerouted there in useDeepLinks.
  *
  *  Reputation was a top-level panel for a while (2026-08-30 → 2026-11-01); it
  *  folded back in here to thin the header strip. Store, which left with it, now
  *  lives inside the Marketplace panel — its old deep links are rerouted in
  *  useDeepLinks. */
-export type AccountPanelTab = 'profile' | 'inbox' | 'reputation' | 'usage' | 'plans'
+export type AccountPanelTab = 'profile' | 'reputation' | 'usage' | 'plans'
 
 /** Inner sections of Account → Profile (boards add their own ids at runtime).
  *  'feed' is the legacy name of Posts — kept so older callers still land right. */
 export type ProfileSection = 'feed'
 
-/** Subtabs of Account → Inbox. */
+/** Sections of Community → Notifications ('inbox' is its Activity). */
 export type InboxSection = 'inbox' | 'requests' | 'saved' | 'notices'
 
 /** Subtabs of Account → Plans (subscription plans, credit packs, invoice history). */
 export type PlansSection = 'plans' | 'packs' | 'billing'
 
-const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'inbox', 'reputation', 'usage', 'plans']
+const ACCOUNT_TABS: readonly AccountPanelTab[] = ['profile', 'reputation', 'usage', 'plans']
 
 /** Legacy `tokenPacks` (`/?account=tokenPacks`) resolves to Plans (Packs subtab via
  *  openPlansSection — callers that only need the tab use this).
@@ -61,7 +60,7 @@ export function useAccount() {
     'nexow-account-profile-section-request',
     () => null
   )
-  // Same idea for Account → Inbox's subtabs.
+  // Same idea for Community → Notifications' sections.
   const inboxSectionRequest = useState<{ section: InboxSection, nonce: number } | null>(
     'nexow-account-inbox-section-request',
     () => null
@@ -84,10 +83,9 @@ export function useAccount() {
     profileSectionRequest.value = { section, nonce: Date.now() }
   }
 
-  /** Open Account → Inbox already on one of its subtabs. */
+  /** Open Community → Notifications already on one of its sections. */
   function openInboxSection(section: InboxSection) {
-    // Inbox lives in the Community panel now.
-    useCommunity().openCommunityTab('inbox')
+    useCommunity().openCommunityTab('notifications')
     inboxSectionRequest.value = { section, nonce: Date.now() }
   }
 

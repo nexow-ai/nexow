@@ -664,7 +664,12 @@
           "duration": "{m} Min. {s} Sek."
         },
         "kwamiPrivate": "nur für dich sichtbar"
-      }
+      },
+      "options": "Nachrichtenoptionen",
+      "optionsCalls": "Anrufliste",
+      "optionsBlocked": "Blockierte Personen",
+      "optionsCrt": "Terminal-Look",
+      "backToChats": "Zurück zu den Chats"
     },
     "signIn": "Anmelden",
     "signedInAs": "Angemeldet als",

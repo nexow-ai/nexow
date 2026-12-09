@@ -1126,7 +1126,19 @@
         },
         "slice": "Continuado en un nuevo proceso · parte {n}",
         "sliceResumed": "Reanudado tras una interrupción · parte {n}",
-        "sliceRetried": "Reintentado — continúa desde el trabajo guardado · parte {n}"
+        "sliceRetried": "Reintentado — continúa desde el trabajo guardado · parte {n}",
+        "work": {
+          "working": "Trabajando",
+          "done": "Trabajo hecho",
+          "files": "{count} archivo modificado | {count} archivos modificados",
+          "lines": "+{count} líneas",
+          "read": "{count} lectura | {count} lecturas",
+          "tested": "{count} prueba | {count} pruebas",
+          "searched": "{count} búsqueda | {count} búsquedas",
+          "steps": "{count} paso | {count} pasos",
+          "show": "Ver detalles",
+          "hide": "Ocultar detalles"
+        }
       },
       "viaCopilot": "Enviado por Copilot"
     },

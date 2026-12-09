@@ -32,10 +32,18 @@ import type { AppearanceTier } from '~/billing/entitlements'
 const { prefs, activeKey, activeTheme, toggleMode, resetSection, touched } = useAppearance()
 const { t } = useI18n({ useScope: 'global' })
 
-// ---- domain tabs -------------------------------------------------------------
+// ---- domain sections ---------------------------------------------------------
+// The seven domains are SECTIONS of the page, each under its own named heading, one
+// open at a time — not a row of tabs. Settings already has its tab row, and Themes
+// is one of its tabs: a second row here was a third level of navigation, drawn as
+// seven bare icons at panel width.
 type EditorTab = 'general' | 'canvas' | 'widgets' | 'panels' | 'loader' | 'modal' | 'profile'
-const tab = ref<EditorTab>('general')
-const tabItems = computed(() => [
+/** The open section, or null with every one folded. */
+const tab = ref<EditorTab | null>('general')
+function toggleSection(next: EditorTab) {
+  tab.value = tab.value === next ? null : next
+}
+const tabItems = computed<{ value: EditorTab, label: string, icon: string }[]>(() => [
   { value: 'general', label: t('themes.editor.tabs.general'), icon: 'i-lucide-sliders-horizontal' },
   { value: 'canvas', label: t('themes.editor.tabs.canvas'), icon: 'i-lucide-layout-dashboard' },
   { value: 'widgets', label: t('themes.editor.tabs.widgets'), icon: 'i-lucide-box' },
@@ -462,20 +470,12 @@ function customized(section: ResettableSection): boolean {
          component header) — every edit below lands here first. -->
     <ThemesPreviewStage />
 
-    <!-- Domain tabs — accent track; fill collapses unselected labels to icon+tooltip. -->
-    <div class="min-w-0 px-2 pt-2">
-      <div class="flex min-w-0 w-full max-w-full items-center rounded-full bg-elevated/40 p-0.5 leading-none ring-1 ring-inset ring-primary/50">
-        <UiSegmentedControl
-          fill
-          class="min-w-0 leading-none"
-          :model-value="tab"
-          :items="tabItems"
-          @update:model-value="tab = $event as EditorTab"
-        />
-      </div>
-    </div>
-
     <!-- ======================= General (base look) ======================= -->
+    <ThemesEditorSectionHeader
+      :item="tabItems[0]!"
+      :open="tab === tabItems[0]!.value"
+      @toggle="toggleSection(tabItems[0]!.value)"
+    />
     <div v-if="tab === 'general'" class="p-2">
       <!-- Accent -->
       <ThemesEditorSection :title="t('themes.editor.accent')" icon="i-lucide-droplet" :customized="customized('accent')" @reset="resetSection('accent')">
@@ -810,7 +810,12 @@ function customized(section: ResettableSection): boolean {
     </div>
 
     <!-- ======================= Canvas ======================= -->
-    <div v-else-if="tab === 'canvas'" class="p-2">
+    <ThemesEditorSectionHeader
+      :item="tabItems[1]!"
+      :open="tab === tabItems[1]!.value"
+      @toggle="toggleSection(tabItems[1]!.value)"
+    />
+    <div v-if="tab === 'canvas'" class="p-2">
       <!-- Backdrop pattern. Each tile previews with the real `.canvas-pattern--*`
            CSS at a small cell, so the picker can't drift from the canvas. -->
       <ThemesEditorSection
@@ -897,7 +902,12 @@ function customized(section: ResettableSection): boolean {
     </div>
 
     <!-- ======================= Widgets ======================= -->
-    <div v-else-if="tab === 'widgets'" class="p-2">
+    <ThemesEditorSectionHeader
+      :item="tabItems[2]!"
+      :open="tab === tabItems[2]!.value"
+      @toggle="toggleSection(tabItems[2]!.value)"
+    />
+    <div v-if="tab === 'widgets'" class="p-2">
       <ThemesEditorSection :title="t('themes.editor.internalWidgets')" icon="i-lucide-layout-grid" :customized="customized('widgets')" @reset="resetSection('widgets')">
         <ThemesColorRows :fields="widgetFields" :values="activeTheme.widgets" :fallback="(f) => widgetFallback(f.key as keyof ThemeDef['widgets'])" @set="(key, value) => setDomainColor('widgets', key, value)" />
         <div class="mt-1 flex items-center justify-between gap-2 px-1">
@@ -933,7 +943,12 @@ function customized(section: ResettableSection): boolean {
     </div>
 
     <!-- ======================= Panels ======================= -->
-    <div v-else-if="tab === 'panels'" class="p-2">
+    <ThemesEditorSectionHeader
+      :item="tabItems[3]!"
+      :open="tab === tabItems[3]!.value"
+      @toggle="toggleSection(tabItems[3]!.value)"
+    />
+    <div v-if="tab === 'panels'" class="p-2">
       <ThemesEditorSection :title="t('themes.editor.panels.title')" icon="i-lucide-panel-right" :customized="customized('panels')" @reset="resetSection('panels')">
         <ThemesColorRows :fields="panelFields" :values="activeTheme.panels" :fallback="modeFallback" @set="(key, value) => setDomainColor('panels', key, value)" />
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.panels.hint') }}</p>
@@ -1006,7 +1021,12 @@ function customized(section: ResettableSection): boolean {
     </div>
 
     <!-- ======================= Loader ======================= -->
-    <div v-else-if="tab === 'loader'" class="p-2">
+    <ThemesEditorSectionHeader
+      :item="tabItems[4]!"
+      :open="tab === tabItems[4]!.value"
+      @toggle="toggleSection(tabItems[4]!.value)"
+    />
+    <div v-if="tab === 'loader'" class="p-2">
       <ThemesEditorSection :title="t('themes.editor.splashLoaderTitle')" icon="i-lucide-loader-circle" :customized="customized('splashLoader')" @reset="resetSection('splashLoader')">
         <!-- Each tile runs a miniature of the real boot animation, in the theme's
              own progress color, so the pick is made by watching rather than reading. -->
@@ -1087,7 +1107,12 @@ function customized(section: ResettableSection): boolean {
     </div>
 
     <!-- ======================= Modal (+ toasts) ======================= -->
-    <div v-else-if="tab === 'modal'" class="p-2">
+    <ThemesEditorSectionHeader
+      :item="tabItems[5]!"
+      :open="tab === tabItems[5]!.value"
+      @toggle="toggleSection(tabItems[5]!.value)"
+    />
+    <div v-if="tab === 'modal'" class="p-2">
       <!-- Glass strength is free: it drives modals, toasts AND the dock, so it's
            the one control here that changes the app's texture rather than a colour. -->
       <ThemesEditorSection
@@ -1115,7 +1140,12 @@ function customized(section: ResettableSection): boolean {
     </div>
 
     <!-- ======================= Profile ======================= -->
-    <div v-else class="p-2">
+    <ThemesEditorSectionHeader
+      :item="tabItems[6]!"
+      :open="tab === tabItems[6]!.value"
+      @toggle="toggleSection(tabItems[6]!.value)"
+    />
+    <div v-if="tab === 'profile'" class="p-2">
       <ThemesEditorSection :title="t('themes.editor.profile.title')" icon="i-lucide-user-round" :customized="customized('profile')" @reset="resetSection('profile')">
         <ThemesColorRows :fields="profileFields" :values="activeTheme.profile" :fallback="modeFallback" @set="(key, value) => setDomainColor('profile', key, value)" />
         <p class="px-1 pt-1.5 text-xs text-dimmed">{{ t('themes.editor.profile.hint') }}</p>

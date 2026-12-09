@@ -15,7 +15,8 @@
       "openingCommunity": "Abriendo Comunidad...",
       "openFullCommunity": "Abrir comunidad completa",
       "openFeedDiscover": "Abrir vista de feed",
-      "openElsewhere": "Abrir en una pestaña nueva"
+      "openElsewhere": "Abrir en una pestaña nueva",
+      "openInCommunity": "Abrir en Comunidad"
     },
     "profilePeek": {
       "back": "Atrás",
@@ -32,7 +33,10 @@
       "following": "Siguiendo",
       "friends": "Amigos",
       "marketplace": "Mercado",
-      "messages": "Mensajes"
+      "messages": "Mensajes",
+      "home": "Inicio",
+      "explore": "Explorar",
+      "notifications": "Notificaciones"
     },
     "you": {
       "signedOutTitle": "Tu rincón de la comunidad",
@@ -497,7 +501,10 @@
       "browseWidgets": "Explorar widgets",
       "seeAll": "Ver todo",
       "noMatch": "Nada coincide con «{q}»",
-      "noMatchHint": "Prueba otra palabra, un nombre o un #tag."
+      "noMatchHint": "Prueba otra palabra, un nombre o un #tag.",
+      "open": "Buscar",
+      "openHint": "Buscar en la comunidad",
+      "close": "Cerrar búsqueda"
     },
     "filters": {
       "mosaic": "Mosaico",
@@ -876,7 +883,8 @@
           "active": "Activas",
           "live": "En directo",
           "new": "Nuevas"
-        }
+        },
+        "browseShort": "Explorar"
       },
       "create": {
         "title": "Nueva sala",
@@ -1533,6 +1541,34 @@
     "profilePhotos": {
       "viewAvatar": "Ver foto de perfil",
       "viewBanner": "Ver foto de portada"
+    },
+    "create": {
+      "label": "Crear",
+      "post": "Nueva publicación",
+      "room": "Nueva sala"
+    },
+    "governance": {
+      "title": "Gobernanza",
+      "body": "Vota lo próximo que construye Nexow. Tu reputación es tu voto.",
+      "open": "Abrir la DAO",
+      "back": "Volver a la comunidad"
+    },
+    "display": {
+      "view": "Vista"
+    },
+    "context": {
+      "title": "Ahora mismo",
+      "you": "Tu progreso",
+      "seeReputation": "Ver tu reputación"
+    },
+    "activity": {
+      "empty": "Nada nuevo todavía. Los me gusta, comentarios y solicitudes aparecerán aquí.",
+      "tabs": {
+        "activity": "Actividad",
+        "requests": "Solicitudes",
+        "notices": "Avisos",
+        "saved": "Guardados"
+      }
     }
   }
 }

@@ -172,7 +172,8 @@
         "copilot-reasoning-deep": "推論: 深い",
         "canvas-zoom-in": "キャンバスを拡大",
         "canvas-zoom-out": "キャンバスを縮小",
-        "canvas-zoom-reset": "キャンバスのズームをリセット"
+        "canvas-zoom-reset": "キャンバスのズームをリセット",
+        "toggle-panel-full": "開いているパネルを最大化 / 元に戻す"
       },
       "fixed": {
         "toggle-fullscreen": "全画面",

@@ -97,11 +97,12 @@ describe('CommunityReactionTray', () => {
 describe('CommunityDiscoverToolbar', () => {
   const base = { view: 'explore' as const, scope: 'discover' as const }
 
-  it('switches between the two views from one row of icon buttons', async () => {
+  it('switches between the two views, each one named', async () => {
     const wrapper = await mountSuspended(DiscoverToolbar, { props: { ...base } })
-    const views = wrapper.findAll('[role="group"] button')
+    const views = wrapper.findAll('[data-testid="discover-views"] button')
     expect(views.map((b) => b.attributes('aria-label'))).toEqual(['Mosaic', 'Reels'])
-    const pressed = wrapper.findAll('[role="group"] button[aria-pressed="true"]')
+    expect(views.map((b) => b.text())).toEqual(['Mosaic', 'Reels'])
+    const pressed = wrapper.findAll('[data-testid="discover-views"] button[aria-pressed="true"]')
     expect(pressed).toHaveLength(1)
     expect(pressed[0]!.attributes('aria-label')).toBe('Mosaic')
 
@@ -109,14 +110,28 @@ describe('CommunityDiscoverToolbar', () => {
     expect(wrapper.emitted('update:view')).toEqual([['reels']])
   })
 
-  it('offers the scope and New post only to a signed-in viewer', async () => {
+  it('offers the scope, by name, only to a signed-in viewer', async () => {
     const anon = await mountSuspended(DiscoverToolbar, { props: { ...base } })
-    expect(anon.find('button[aria-label="Feed scope"]').exists()).toBe(false)
-    expect(anon.find('[data-testid="discover-new-post"]').exists()).toBe(false)
+    expect(anon.find('[data-testid="discover-scope"]').exists()).toBe(false)
     const authed = await mountSuspended(DiscoverToolbar, { props: { ...base, authed: true } })
-    expect(authed.find('button[aria-label="Feed scope"]').text()).toContain('Everyone')
-    await authed.find('[data-testid="discover-new-post"]').trigger('click')
-    expect(authed.emitted('compose')).toHaveLength(1)
+    const scopes = authed.findAll('[data-testid="discover-scope"] [data-seg-item]')
+    expect(scopes.map((b) => b.attributes('aria-label'))).toEqual(['Everyone', 'Friends', 'Following'])
+
+    await authed.find('button[aria-label="Following"]').trigger('click')
+    expect(authed.emitted('update:scope')).toEqual([['following']])
+  })
+
+  // Writing a post belongs to the host's one Create action; a host without one (the
+  // public page) asks for the button.
+  it('carries New post only when the host asks for it', async () => {
+    const plain = await mountSuspended(DiscoverToolbar, { props: { ...base, authed: true } })
+    expect(plain.find('[data-testid="discover-new-post"]').exists()).toBe(false)
+    const anon = await mountSuspended(DiscoverToolbar, { props: { ...base, compose: true } })
+    expect(anon.find('[data-testid="discover-new-post"]').exists()).toBe(false)
+    const asked = await mountSuspended(DiscoverToolbar, { props: { ...base, authed: true, compose: true } })
+    expect(asked.find('[data-testid="discover-new-post"]').text()).toContain('New post')
+    await asked.find('[data-testid="discover-new-post"]').trigger('click')
+    expect(asked.emitted('compose')).toHaveLength(1)
   })
 
   it('has no filter popover — the rail under it is the one filter', async () => {

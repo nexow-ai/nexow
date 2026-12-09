@@ -26,11 +26,18 @@ import { smokeIssueKey, type SmokeVerdict } from '~/widgets/smokeTest'
 import { notify } from '~/utils/notify'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import type { VersionPicture } from '~/marketplace/versionPicture'
+import {
+  libraryAgeStamp, libraryCards, savedVersionKeys,
+  type LibraryCard, type LibraryFolder, type LibraryView
+} from '~/widgets/libraryOrganisation'
 
 const { t } = useI18n({ useScope: 'global' })
 const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
 const widgetInstall = useWidgetInstall()
-const { library, loadLibrary, renameLibrary, removeFromLibrary } = useWidgetLibrary()
+const {
+  library, loadLibrary, renameLibrary, removeFromLibrary,
+  setFavorite, keepEntry, setInFolder, pinVersion, redundantCopies, cleanUpRedundantCopies
+} = useWidgetLibrary()
 const { pictureFor, thumbnailFor, isFresh, setThumbnail } = useWidgetThumbnails()
 const { startDrag, endLibraryDrag } = useWidgetDnD()
 // The category column is the first thing a narrow panel drops: the title is what
@@ -38,22 +45,22 @@ const { startDrag, endLibraryDrag } = useWidgetDnD()
 // Widgets are phone cards at every panel width (the 9:16 card of Discover and the Store).
 const { showMeta: showCategory, phoneGridClass } = useLibraryLayout()
 
-// --- Search + sort ----------------------------------------------------------
+// --- Search + sort + filter ---------------------------------------------------
 type LibrarySort = 'recent' | 'name' | 'versions'
 const query = ref('')
 const sort = usePersistedStringState<LibrarySort>('nexow-library-sort', 'recent')
 
-const sortItems = computed(() => [
-  { value: 'recent' as const, label: t('library.sortRecent') },
-  { value: 'name' as const, label: t('library.sortName') },
-  { value: 'versions' as const, label: t('library.sortVersions') }
-])
+const sortLabels = computed<Record<LibrarySort, string>>(() => ({
+  recent: t('library.sortRecent'),
+  name: t('library.sortName'),
+  versions: t('library.sortVersions')
+}))
 
 function normalize(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 }
 
-// Category chips: only categories actually present in the library (plus All).
+// Categories live in the filter menu: the chip row belongs to the owner's own folders.
 const category = ref<string | null>(null)
 const presentCategories = computed<string[]>(() => {
   const seen = new Set<string>()
@@ -64,23 +71,65 @@ const presentCategories = computed<string[]>(() => {
   return [...seen].sort()
 })
 
+const filterItems = computed(() => [
+  [{ type: 'label' as const, label: t('library.sortLabel') }],
+  (['recent', 'name', 'versions'] as const).map((value) => ({
+    label: sortLabels.value[value],
+    type: 'checkbox' as const,
+    checked: sort.value === value,
+    onSelect: () => { sort.value = value }
+  })),
+  ...(presentCategories.value.length
+    ? [
+        [{ type: 'label' as const, label: t('library.org.category') }],
+        [null, ...presentCategories.value].map((c) => ({
+          label: c ? t(`widget.categories.${c}`, c) : t('library.org.allCategories'),
+          type: 'checkbox' as const,
+          checked: category.value === c,
+          onSelect: () => { category.value = c }
+        }))
+      ]
+    : [])
+])
+
+// --- Mailboxes: all, favorites, saved versions, folders ------------------------
+const { folders, colorClass, createFolder } = useLibraryFolders()
+const view = usePersistedStringState<LibraryView>('nexow-library-view', 'all')
+// A folder deleted on another device leaves this one pointing at nothing.
+watchEffect(() => {
+  if (view.value.startsWith('folder:') && !folders.value.some((f) => `folder:${f.id}` === view.value)) view.value = 'all'
+})
+
+function inView(e: LibraryEntry): boolean {
+  if (view.value === 'favorites') return !!e.favorite
+  if (view.value === 'saved') return !!e.pinned
+  if (view.value.startsWith('folder:')) return !!e.folderIds?.includes(view.value.slice(7))
+  return true
+}
+
+const counts = computed(() => {
+  const perFolder: Record<string, number> = {}
+  let favorites = 0
+  let saved = 0
+  for (const e of library.value) {
+    if (e.favorite) favorites++
+    if (e.pinned) saved++
+    for (const f of e.folderIds ?? []) perFolder[f] = (perFolder[f] ?? 0) + 1
+  }
+  return { all: libraryCards(library.value).length, favorites, saved, folders: perFolder }
+})
+
 const entries = computed<LibraryEntry[]>(() => {
   const q = normalize(query.value.trim())
-  let filtered = q
-    ? library.value.filter((e) => {
-        const hay = normalize([e.title, e.meta?.description ?? '', ...(e.meta?.tags ?? [])].join(' '))
-        return hay.includes(q)
-      })
-    : [...library.value]
-  if (category.value) filtered = filtered.filter((e) => e.meta?.category === category.value)
-  switch (sort.value) {
-    case 'name':
-      return filtered.sort((a, b) => a.title.localeCompare(b.title))
-    case 'versions':
-      return filtered.sort((a, b) => b.versions.length - a.versions.length)
-    default:
-      return filtered.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+  let filtered = library.value.filter(inView)
+  if (q) {
+    filtered = filtered.filter((e) => {
+      const hay = normalize([e.title, e.meta?.description ?? '', ...(e.meta?.tags ?? [])].join(' '))
+      return hay.includes(q)
+    })
   }
+  if (category.value) filtered = filtered.filter((e) => e.meta?.category === category.value)
+  return filtered
 })
 
 /** A widget archived mid-conversation, before its first build: it carries the chat
@@ -102,54 +151,21 @@ function embedUrlOf(entry: LibraryEntry): string | null {
   return embedUrlFromCode(active?.code)
 }
 
-// --- Families ---------------------------------------------------------------
+// --- Cards --------------------------------------------------------------------
 //
-// This list AUTO-FILLS: every build snapshots the widget here, and snapshots only
-// dedupe on identical active code — so iterating on one widget leaves a trail of
-// entries with the same name, one per build. The panel showed them as unrelated
-// cards distinguished by a 9px "v2" in a corner, which reads as "you have two
-// weather widgets" rather than "this is the same widget, twice".
-//
-// `lineage.id` is what actually answers "is this the same widget": the identity a
-// widget is minted with and keeps across copies, archives, installs and redeploys
-// (see ~/widgets/lineage — a FORK deliberately gets a new one, and so is a
-// different family, correctly). Entries predating lineage, or created signed-out,
-// have none and stand alone under their own id rather than being lumped together.
-
-interface LibraryFamily {
-  key: string
-  /** The snapshot the card shows: the most recently edited of the family. */
-  head: LibraryEntry
-  /** Earlier snapshots of the same widget, newest first. */
-  rest: LibraryEntry[]
-}
-
-function familyKey(entry: LibraryEntry): string {
-  return entry.lineage?.id ?? `entry:${entry.id}`
-}
-
-const families = computed<LibraryFamily[]>(() => {
-  const byKey = new Map<string, LibraryEntry[]>()
-  for (const e of entries.value) {
-    const members = byKey.get(familyKey(e))
-    if (members) members.push(e)
-    else byKey.set(familyKey(e), [e])
-  }
-  const grouped = [...byKey].map(([key, members]) => {
-    // Newest first WITHIN a family regardless of the list's sort: "which of these is
-    // the current one" has one right answer, and it is not "whichever sorts first".
-    const sorted = [...members].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-    return { key, head: sorted[0]!, rest: sorted.slice(1) }
-  })
-  // Order the families by the same rule the flat list used, applied to the card the
-  // user actually sees.
+// One card per widget (see ~/widgets/libraryOrganisation). A live widget's card is
+// refreshed in place by every build, so its history lives INSIDE it (the History
+// dialog), not as a trail of look-alike cards. Older automatic copies, filed before
+// that, fold under the card unless the owner starred, filed or saved them.
+const cards = computed<LibraryCard[]>(() => {
+  const list = libraryCards(entries.value)
   switch (sort.value) {
     case 'name':
-      return grouped.sort((a, b) => a.head.title.localeCompare(b.head.title))
+      return list.sort((a, b) => a.entry.title.localeCompare(b.entry.title))
     case 'versions':
-      return grouped.sort((a, b) => b.head.versions.length - a.head.versions.length)
+      return list.sort((a, b) => b.entry.versions.length - a.entry.versions.length)
     default:
-      return grouped.sort((a, b) => (b.head.updatedAt ?? 0) - (a.head.updatedAt ?? 0))
+      return list.sort((a, b) => (b.entry.updatedAt ?? 0) - (a.entry.updatedAt ?? 0))
   }
 })
 
@@ -157,30 +173,51 @@ const families = computed<LibraryFamily[]>(() => {
  *  render: reading it means scanning the entry's code. */
 const embedUrls = computed(() => {
   const byEntryId = new Map<string, string>()
-  for (const { head } of families.value) {
-    const url = embedUrlOf(head)
-    if (url) byEntryId.set(head.id, url)
+  for (const { entry } of cards.value) {
+    const url = embedUrlOf(entry)
+    if (url) byEntryId.set(entry.id, url)
   }
   return byEntryId
 })
 
-/** Families whose earlier snapshots are on screen. Collapsed by default: the point
- *  is to shorten the list, and the older snapshots are a detail of one widget. */
-const expandedFamilies = ref(new Set<string>())
-
-function toggleFamily(key: string) {
-  const next = new Set(expandedFamilies.value)
-  if (!next.delete(key)) next.add(key)
-  expandedFamilies.value = next
+function folderNamesOf(entry: LibraryEntry): LibraryFolder[] {
+  if (!entry.folderIds?.length) return []
+  return folders.value.filter((f) => entry.folderIds!.includes(f.id))
 }
 
-/** Bare relative age — "5m", "2h", "3d", then a date past a week. */
-function ageStamp(then: number): string {
-  const mins = Math.floor((Date.now() - then) / 60000)
-  if (mins < 60) return `${mins}m`
-  if (mins < 1440) return `${Math.floor(mins / 60)}h`
-  if (mins < 10080) return `${Math.floor(mins / 1440)}d`
-  return new Date(then).toLocaleDateString()
+function folderMenu(entry: LibraryEntry) {
+  return [
+    folders.value.map((f) => ({
+      label: f.name,
+      icon: 'i-lucide-folder',
+      type: 'checkbox' as const,
+      checked: !!entry.folderIds?.includes(f.id),
+      onUpdateChecked: (checked: boolean) => { void setInFolder(entry.id, f.id, checked) },
+      onSelect: (e: Event) => e.preventDefault()
+    })),
+    [{ label: t('library.org.newFolder'), icon: 'i-lucide-folder-plus', onSelect: () => openNewFolderFor([entry.id]) }]
+  ].filter((group) => group.length)
+}
+
+// "Nueva carpeta…" from a card or the selection bar: create it and file the cards in it.
+const newFolderFor = ref<string[] | null>(null)
+const newFolderName = ref('')
+function openNewFolderFor(ids: string[]) {
+  newFolderFor.value = ids
+  newFolderName.value = ''
+}
+async function submitNewFolder() {
+  const ids = newFolderFor.value ?? []
+  const folder = createFolder(newFolderName.value)
+  newFolderFor.value = null
+  if (!folder) return
+  for (const id of ids) await setInFolder(id, folder.id, true)
+}
+
+async function onFolderDrop(folderId: string, entryId: string) {
+  await setInFolder(entryId, folderId, true)
+  const folder = folders.value.find((f) => f.id === folderId)
+  if (folder) notify({ level: 'success', title: t('library.org.addedToFolder', { name: folder.name }) })
 }
 
 /** The line's right-hand column. Bare ("6m"), because the column IS the sentence:
@@ -190,7 +227,7 @@ function editedStamp(entry: LibraryEntry): string {
   const then = entry.updatedAt ?? entry.createdAt
   if (!then) return ''
   const mins = Math.floor((Date.now() - then) / 60000)
-  return mins < 1 ? t('library.editedNowShort') : ageStamp(then)
+  return mins < 1 ? t('library.editedNowShort') : libraryAgeStamp(then)
 }
 
 /** Compact relative "edited …" stamp ("5m", "2h", "3d", then a date). */
@@ -199,10 +236,53 @@ function editedAgo(entry: LibraryEntry): string {
   if (!then) return ''
   const mins = Math.floor((Date.now() - then) / 60000)
   if (mins < 1) return t('library.editedNow')
-  return t('library.editedAgo', { time: ageStamp(then) })
+  return t('library.editedAgo', { time: libraryAgeStamp(then) })
 }
 
-// --- Selection mode + bulk delete ------------------------------------------
+// --- History ------------------------------------------------------------------
+const historyKey = ref<string | null>(null)
+const historyCard = computed(() => cards.value.find((c) => c.key === historyKey.value) ?? null)
+const historyOpen = computed({
+  get: () => !!historyCard.value,
+  set: (v: boolean) => { if (!v) historyKey.value = null }
+})
+const redundantIds = computed(() => new Set(redundantCopies.value.map((e) => e.id)))
+const savedKeys = computed(() => savedVersionKeys(library.value))
+
+function hasHistory(card: LibraryCard): boolean {
+  return card.entry.versions.length > 1 || card.olderCopies.length > 0
+}
+
+async function onPinVersion(versionId: string, n: number) {
+  const entry = historyCard.value?.entry
+  if (!entry) return
+  const title = t('library.org.savedVersionTitle', { title: entry.title, n })
+  const saved = await pinVersion(entry, versionId, title)
+  if (saved) notify({ level: 'success', title: t('library.org.versionSaved', { title }) })
+}
+
+async function onKeepCopy(copy: LibraryEntry) {
+  await keepEntry(copy.id)
+  notify({ level: 'success', title: t('library.org.copyKept') })
+}
+
+// --- Cleanup of old automatic copies ------------------------------------------
+const cleanupOpen = ref(false)
+const pendingRedundant = ref<LibraryEntry[] | null>(null)
+
+async function confirmCleanup() {
+  const n = await cleanUpRedundantCopies()
+  if (n) notify({ level: 'success', title: t('library.org.cleanupDone', { n }, n) })
+}
+
+async function confirmFamilyCleanup() {
+  const list = pendingRedundant.value ?? []
+  for (const e of list) await removeFromLibrary(e.id)
+  pendingRedundant.value = null
+  if (list.length) notify({ level: 'success', title: t('library.org.cleanupDone', { n: list.length }, list.length) })
+}
+
+// --- Selection mode + bulk actions --------------------------------------------
 const selecting = ref(false)
 const selected = ref(new Set<string>())
 const bulkDeleteOpen = ref(false)
@@ -218,21 +298,52 @@ function toggleSelected(id: string) {
   selected.value = next
 }
 
+const visibleEntries = computed(() => cards.value.map((c) => c.entry))
+
 const allVisibleSelected = computed(() =>
-  entries.value.length > 0 && entries.value.every((e) => selected.value.has(e.id))
+  visibleEntries.value.length > 0 && visibleEntries.value.every((e) => selected.value.has(e.id))
 )
 
 function toggleSelectAll() {
   selected.value = allVisibleSelected.value
     ? new Set()
-    : new Set(entries.value.map((e) => e.id))
+    : new Set(visibleEntries.value.map((e) => e.id))
 }
+
+const selectedAllFavorite = computed(() =>
+  selected.value.size > 0 && [...selected.value].every((id) => library.value.find((e) => e.id === id)?.favorite)
+)
+
+async function bulkFavorite() {
+  const favorite = !selectedAllFavorite.value
+  for (const id of selected.value) await setFavorite(id, favorite)
+}
+
+const bulkFolderItems = computed(() => [
+  folders.value.map((f) => ({
+    label: f.name,
+    icon: 'i-lucide-folder',
+    onSelect: async () => {
+      for (const id of selected.value) await setInFolder(id, f.id, true)
+      notify({ level: 'success', title: t('library.org.addedToFolder', { name: f.name }) })
+    }
+  })),
+  [{ label: t('library.org.newFolder'), icon: 'i-lucide-folder-plus', onSelect: () => openNewFolderFor([...selected.value]) }]
+].filter((group) => group.length))
 
 async function confirmBulkDelete() {
   for (const id of selected.value) await removeFromLibrary(id)
   selected.value = new Set()
   selecting.value = false
 }
+
+const emptyViewMessage = computed(() => {
+  if (query.value.trim() || category.value) return t('library.searchEmpty')
+  if (view.value === 'favorites') return t('library.org.emptyFavorites')
+  if (view.value === 'saved') return t('library.org.emptySaved')
+  if (view.value.startsWith('folder:')) return t('library.org.emptyFolder')
+  return t('library.searchEmpty')
+})
 
 // Single-entry delete (kept from the pre-revamp row action).
 const pendingDelete = ref<LibraryEntry | null>(null)
@@ -484,8 +595,8 @@ function createWidget() {
     @action="createWidget"
   />
   <div v-else class="flex h-full min-h-0 flex-col">
-    <!-- Toolbar: search, sort, selection mode. The list/grid switch is the
-         panel's width, not a button (see useLibraryLayout). -->
+    <!-- Toolbar: search, sort + category, selection mode. The list/grid switch is
+         the panel's width, not a button (see useLibraryLayout). -->
     <div class="flex shrink-0 items-center gap-1 pb-2 pt-1">
       <UInput
         v-model="query"
@@ -494,14 +605,18 @@ function createWidget() {
         class="min-w-0 flex-1"
         :placeholder="$t('library.searchPlaceholder')"
       />
-      <USelect
-        v-model="sort"
-        :items="sortItems"
-        value-key="value"
-        size="xs"
-        class="w-28 shrink-0"
-        :aria-label="$t('library.sortLabel')"
-      />
+      <UDropdownMenu :items="filterItems" size="xs" :content="{ align: 'end' }">
+        <UButton
+          icon="i-lucide-sliders-horizontal"
+          :label="sortLabels[sort]"
+          :color="category ? 'primary' : 'neutral'"
+          :variant="category ? 'soft' : 'ghost'"
+          size="xs"
+          class="shrink-0"
+          :aria-label="$t('library.org.filter')"
+          data-testid="library-filter"
+        />
+      </UDropdownMenu>
       <UTooltip :text="$t('library.selectMode')">
         <UButton
           icon="i-lucide-copy-check"
@@ -515,36 +630,33 @@ function createWidget() {
       </UTooltip>
     </div>
 
-    <!-- Category chips (only when the library actually has categorised entries) -->
-    <div v-if="presentCategories.length" class="flex shrink-0 flex-wrap items-center gap-1 pb-2">
-      <button
-        type="button"
-        class="h-6 shrink-0 rounded-full px-2.5 text-[11px] font-medium transition-colors"
-        :class="category === null
-          ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
-          : 'text-muted hover:bg-elevated/70 hover:text-highlighted'"
-        @click="category = null"
-      >
-        {{ $t('library.allCategories') }}
-      </button>
-      <button
-        v-for="c in presentCategories"
-        :key="c"
-        type="button"
-        class="h-6 shrink-0 rounded-full px-2.5 text-[11px] font-medium capitalize transition-colors"
-        :class="category === c
-          ? 'bg-elevated text-highlighted ring-1 ring-inset ring-accented'
-          : 'text-muted hover:bg-elevated/70 hover:text-highlighted'"
-        @click="category = category === c ? null : c"
-      >
-        {{ $t(`widget.categories.${c}`, c) }}
-      </button>
+    <!-- The owner's mailboxes: all, favorites, saved versions, their folders. -->
+    <LibraryFolderRail v-model:view="view" :counts="counts" @drop="onFolderDrop" />
+
+    <!-- Old automatic copies a newer card already holds: one tap to clear them. -->
+    <div
+      v-if="redundantCopies.length && view === 'all' && !selecting"
+      class="mb-2 flex shrink-0 items-center gap-2 rounded-md bg-warning/10 px-2 py-1.5"
+      data-testid="library-cleanup-banner"
+    >
+      <UIcon name="i-lucide-eraser" class="size-3.5 shrink-0 text-warning" />
+      <span class="min-w-0 flex-1 truncate text-xs text-muted">
+        {{ $t('library.org.cleanupBanner', { n: redundantCopies.length }, redundantCopies.length) }}
+      </span>
+      <UButton
+        :label="$t('library.org.cleanupAction')"
+        color="warning"
+        variant="soft"
+        size="3xs"
+        data-testid="library-cleanup"
+        @click="cleanupOpen = true"
+      />
     </div>
 
     <!-- Selection bar -->
     <div
       v-if="selecting"
-      class="mb-2 flex shrink-0 items-center gap-2 rounded-md bg-elevated/60 px-2 py-1.5"
+      class="mb-2 flex shrink-0 flex-wrap items-center gap-1.5 rounded-md bg-elevated/60 px-2 py-1.5"
     >
       <span class="min-w-0 flex-1 truncate text-xs text-muted">
         {{ $t('library.selectedCount', { n: selected.size }, selected.size) }}
@@ -556,6 +668,31 @@ function createWidget() {
         size="3xs"
         @click="toggleSelectAll"
       />
+      <UTooltip :text="selectedAllFavorite ? $t('library.org.unfavorite') : $t('library.org.favorite')">
+        <UButton
+          icon="i-lucide-star"
+          color="neutral"
+          variant="soft"
+          size="3xs"
+          square
+          :class="selectedAllFavorite ? 'text-amber-400' : ''"
+          :disabled="!selected.size"
+          :aria-label="selectedAllFavorite ? $t('library.org.unfavorite') : $t('library.org.favorite')"
+          data-testid="bulk-favorite"
+          @click="bulkFavorite"
+        />
+      </UTooltip>
+      <UDropdownMenu :items="bulkFolderItems" size="xs" :disabled="!selected.size">
+        <UButton
+          icon="i-lucide-folder-input"
+          :label="$t('library.org.folders')"
+          color="neutral"
+          variant="soft"
+          size="3xs"
+          :disabled="!selected.size"
+          data-testid="bulk-folder"
+        />
+      </UDropdownMenu>
       <UButton
         :label="$t('library.deleteSelected')"
         icon="i-lucide-trash-2"
@@ -567,75 +704,76 @@ function createWidget() {
       />
     </div>
 
-    <p v-if="!entries.length" class="px-2 py-6 text-center text-xs text-muted">
-      {{ $t('library.searchEmpty') }}
+    <p v-if="!cards.length" class="px-2 py-6 text-center text-xs text-muted" data-testid="library-empty-view">
+      {{ emptyViewMessage }}
     </p>
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <!-- Phone cards, as many columns as the panel's width fits (two at least).
-           Each family owns a wrapper so its expanded snapshots stay in THIS cell
-           of the grid rather than landing in the next one. -->
+      <!-- Phone cards, as many columns as the panel's width fits (two at least). -->
       <div :class="phoneGridClass" class="pb-2">
-        <div v-for="{ key, head: entry, rest } in families" :key="key">
+        <div v-for="card in cards" :key="card.key">
           <LibraryRow
-            :title="entry.title"
-            :subtitle="editedStamp(entry)"
-            :subtitle-hint="editedAgo(entry)"
+            :title="card.entry.title"
+            :subtitle="editedStamp(card.entry)"
+            :subtitle-hint="editedAgo(card.entry)"
             layout="phone"
             :draggable="!selecting"
             :editable="!selecting"
-            :icon="isDraft(entry) ? 'i-lucide-message-square-dashed' : widgetGlyph(entry.title) ?? 'i-lucide-layout-dashboard'"
-            :thumbnail="embedUrls.has(entry.id) ? undefined : pictureFor(entry.id)"
-            :version="entry.versions.length"
-            :badge="isDraft(entry) ? t('library.draftBadge') : undefined"
-            badge-class="text-warning"
-            :fresh="isFresh(entry.id)"
-            :selected="selecting && selected.has(entry.id)"
-            @rename="renameLibrary(entry.id, $event)"
-            @dragstart="startDrag($event, 'library', entry.id, entry.title)"
+            :icon="isDraft(card.entry) ? 'i-lucide-message-square-dashed' : widgetGlyph(card.entry.title) ?? 'i-lucide-layout-dashboard'"
+            :thumbnail="embedUrls.has(card.entry.id) ? undefined : pictureFor(card.entry.id)"
+            :version="card.entry.versions.length"
+            :badge="isDraft(card.entry) ? t('library.draftBadge') : card.entry.pinned ? t('library.org.pinnedBadge') : undefined"
+            :badge-class="isDraft(card.entry) ? 'text-warning' : 'text-primary'"
+            :fresh="isFresh(card.entry.id)"
+            :selected="selecting && selected.has(card.entry.id)"
+            @rename="renameLibrary(card.entry.id, $event)"
+            @dragstart="startDrag($event, 'library', card.entry.id, card.entry.title)"
             @dragend="endLibraryDrag"
-            @click="selecting && toggleSelected(entry.id)"
+            @click="selecting && toggleSelected(card.entry.id)"
           >
-            <!-- The disclosure. It is a chevron and nothing else: the line already
-                 carries a vN chip, and "3 versions" next to "v3" reads as two
-                 competing counts of the same thing. The count lives in its label,
-                 where a screen reader gets it and the eye is not taxed by it.
-                 Hidden while selecting, where a click on the line means "select". -->
+            <!-- Top-left: the star (always shown once set, so favorites read at a
+                 glance) and the history, which holds every version of the card. -->
             <template #lead>
-              <button
-                v-if="rest.length && !selecting"
-                type="button"
-                class="family-toggle"
-                :aria-expanded="expandedFamilies.has(key)"
-                :aria-label="$t('library.familyVersions', { n: rest.length + 1 }, rest.length + 1)"
-                @click.stop="toggleFamily(key)"
-              >
-                <UIcon
-                  :name="expandedFamilies.has(key) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-                  class="size-3.5"
-                />
-              </button>
+              <LibraryCardChips
+                v-if="!selecting"
+                :favorite="!!card.entry.favorite"
+                :has-history="hasHistory(card)"
+                :older-copies="card.olderCopies.length"
+                @toggle-favorite="setFavorite(card.entry.id, !card.entry.favorite)"
+                @open-history="historyKey = card.key"
+              />
             </template>
 
             <!-- An embed widget wears the site's own mark and opens the site
                  itself: its capture is a blank sandbox (see embedUrlOf). -->
-            <template v-if="embedUrls.has(entry.id)" #thumb>
-              <LibrarySiteIcon :url="embedUrls.get(entry.id)!" />
+            <template v-if="embedUrls.has(card.entry.id)" #thumb>
+              <LibrarySiteIcon :url="embedUrls.get(card.entry.id)!" />
             </template>
-            <template v-if="embedUrls.has(entry.id)" #preview>
-              <LibrarySitePreview :url="embedUrls.get(entry.id)!" :title="entry.title" />
+            <template v-if="embedUrls.has(card.entry.id)" #preview>
+              <LibrarySitePreview :url="embedUrls.get(card.entry.id)!" :title="card.entry.title" />
             </template>
 
-            <template v-if="showCategory && entry.meta?.category" #meta>
-              <span class="shrink-0 truncate text-[11px] capitalize text-dimmed">
-                {{ $t(`widget.categories.${entry.meta.category}`, entry.meta.category) }}
+            <template v-if="(showCategory && card.entry.meta?.category) || card.entry.folderIds?.length" #meta>
+              <span class="flex min-w-0 items-center gap-1.5 overflow-hidden text-[11px] text-white/65">
+                <span v-if="showCategory && card.entry.meta?.category" class="shrink-0 truncate capitalize">
+                  {{ $t(`widget.categories.${card.entry.meta.category}`, card.entry.meta.category) }}
+                </span>
+                <span
+                  v-for="folder in folderNamesOf(card.entry)"
+                  :key="folder.id"
+                  class="flex min-w-0 items-center gap-0.5 truncate"
+                  data-testid="card-folder"
+                >
+                  <UIcon name="i-lucide-folder" class="size-3 shrink-0" :class="colorClass(folder)" />
+                  <span class="truncate">{{ folder.name }}</span>
+                </span>
               </span>
             </template>
 
             <template #actions>
               <template v-if="selecting">
                 <span class="flex size-5 items-center justify-center rounded-full border border-default bg-default">
-                  <UIcon v-if="selected.has(entry.id)" name="i-lucide-check" class="size-3.5 text-primary" />
+                  <UIcon v-if="selected.has(card.entry.id)" name="i-lucide-check" class="size-3.5 text-primary" />
                 </span>
               </template>
               <template v-else>
@@ -650,10 +788,23 @@ function createWidget() {
                   square
                   class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                   :aria-label="$t('library.deleteSavedWidget')"
-                  @click.stop="pendingDelete = entry"
+                  @click.stop="pendingDelete = card.entry"
                 />
+                <UDropdownMenu :items="folderMenu(card.entry)" size="xs">
+                  <UButton
+                    icon="i-lucide-folder-input"
+                    color="neutral"
+                    variant="ghost"
+                    size="3xs"
+                    square
+                    class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                    :aria-label="$t('library.org.folders')"
+                    data-testid="card-folders"
+                    @click.stop
+                  />
+                </UDropdownMenu>
                 <UButton
-                  v-if="!isDraft(entry)"
+                  v-if="!isDraft(card.entry)"
                   icon="i-lucide-monitor-smartphone"
                   color="neutral"
                   variant="ghost"
@@ -661,11 +812,11 @@ function createWidget() {
                   square
                   class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                   :aria-label="t('widget.install.menu')"
-                  @click.stop="widgetInstall.start({ entry, title: entry.title })"
+                  @click.stop="widgetInstall.start({ entry: card.entry, title: card.entry.title })"
                 />
                 <!-- The two publish doors, as in the widget header: post it to the
                      community for free, or sell it on the Marketplace. -->
-                <template v-if="!isDraft(entry)">
+                <template v-if="!isDraft(card.entry)">
                   <UTooltip :text="t('widget.publishDoors.post')">
                     <UButton
                       :icon="COMMUNITY_ICON"
@@ -675,7 +826,7 @@ function createWidget() {
                       square
                       class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                       :aria-label="t('widget.publishDoors.post')"
-                      @click.stop="postEntry(entry)"
+                      @click.stop="postEntry(card.entry)"
                     />
                   </UTooltip>
                   <UTooltip :text="t('widget.publishDoors.sell')">
@@ -687,66 +838,70 @@ function createWidget() {
                       square
                       class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                       :aria-label="t('widget.publishDoors.sell')"
-                      @click.stop="openPublish(entry)"
+                      @click.stop="openPublish(card.entry)"
                     />
                   </UTooltip>
                 </template>
                 <UButton
-                  :icon="isDraft(entry) ? 'i-lucide-play' : 'i-lucide-plus'"
+                  :icon="isDraft(card.entry) ? 'i-lucide-play' : 'i-lucide-plus'"
                   color="neutral"
                   variant="soft"
                   size="3xs"
                   square
-                  :aria-label="isDraft(entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
-                  @click.stop="deployFromLibrary(entry)"
+                  :aria-label="isDraft(card.entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
+                  @click.stop="deployFromLibrary(card.entry)"
                 />
               </template>
             </template>
           </LibraryRow>
-
-          <!-- Earlier snapshots of this same widget, folded away by default: the
-               point is to shorten the list, and they are a detail of one widget.
-               Indented under their head rather than nested inside it, so an open
-               family reads as a branch of the list it belongs to. -->
-          <ul
-            v-if="rest.length && !selecting && expandedFamilies.has(key)"
-            class="mt-1 flex flex-col rounded-md border border-default px-2 py-1"
-          >
-            <li
-              v-for="member in [entry, ...rest]"
-              :key="member.id"
-              class="flex items-center gap-1.5 rounded-md py-0.5 pr-1 hover:bg-elevated/60"
-            >
-              <span class="family-version">v{{ member.versions.length }}</span>
-              <span class="min-w-0 flex-1 truncate text-[11px] text-dimmed">
-                {{ editedAgo(member) }}
-                <template v-if="member.id === entry.id"> · {{ $t('library.familyCurrent') }}</template>
-              </span>
-              <UButton
-                v-if="member.id !== entry.id"
-                icon="i-lucide-trash-2"
-                color="error"
-                variant="ghost"
-                size="3xs"
-                square
-                :aria-label="$t('library.deleteSavedWidget')"
-                @click.stop="pendingDelete = member"
-              />
-              <UButton
-                :icon="isDraft(member) ? 'i-lucide-play' : 'i-lucide-plus'"
-                color="neutral"
-                variant="ghost"
-                size="3xs"
-                square
-                :aria-label="isDraft(member) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
-                @click.stop="deployFromLibrary(member)"
-              />
-            </li>
-          </ul>
         </div>
       </div>
     </div>
   </div>
+
+  <LibraryHistoryModal
+    v-model:open="historyOpen"
+    :entry="historyCard?.entry ?? null"
+    :older-copies="historyCard?.olderCopies ?? []"
+    :redundant-ids="redundantIds"
+    :saved-keys="savedKeys"
+    @pin="onPinVersion"
+    @keep="onKeepCopy"
+    @deploy="deployFromLibrary"
+    @delete="(e: LibraryEntry) => { pendingDelete = e }"
+    @delete-redundant="(list: LibraryEntry[]) => { pendingRedundant = list }"
+  />
+
+  <UiConfirmModal
+    :open="cleanupOpen"
+    :title="$t('library.org.cleanupTitle')"
+    :description="$t('library.org.cleanupDesc', { n: redundantCopies.length }, redundantCopies.length)"
+    :confirm-label="$t('library.org.cleanupAction')"
+    @update:open="(v: boolean) => { if (!v) cleanupOpen = false }"
+    @confirm="confirmCleanup"
+  />
+
+  <UiConfirmModal
+    :open="!!pendingRedundant"
+    :title="$t('library.org.cleanupTitle')"
+    :description="$t('library.org.cleanupDesc', { n: pendingRedundant?.length ?? 0 }, pendingRedundant?.length ?? 0)"
+    :confirm-label="$t('library.org.cleanupAction')"
+    @update:open="(v: boolean) => { if (!v) pendingRedundant = null }"
+    @confirm="confirmFamilyCleanup"
+  />
+
+  <UiModal
+    :open="!!newFolderFor"
+    :title="$t('library.org.newFolder')"
+    @update:open="(v: boolean) => { if (!v) newFolderFor = null }"
+  >
+    <template #body>
+      <form class="flex items-center gap-2" @submit.prevent="submitNewFolder">
+        <UInput v-model="newFolderName" autofocus class="min-w-0 flex-1" maxlength="40" :placeholder="$t('library.org.folderName')" />
+        <UButton type="submit" :label="$t('library.org.create')" :disabled="!newFolderName.trim()" />
+      </form>
+    </template>
+  </UiModal>
 
   <UiConfirmModal
     :open="!!pendingDelete"
@@ -794,49 +949,3 @@ function createWidget() {
     @publish="onPublish"
   />
 </template>
-
-<style scoped>
-/* The disclosure that says these lines are one widget. It occupies the same 1rem
-   the spacer holds for chevron-less lines, so every thumbnail in the list sits on
-   one axis whether or not its widget has a history. */
-.family-toggle {
-  display: inline-flex;
-  height: 1rem;
-  width: 1rem;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.25rem;
-  /* A wash so the chevron survives sitting on a captured banner, and still
-     reads as a quiet control on the line. */
-  background: color-mix(in oklch, var(--ui-bg) 70%, transparent);
-  color: var(--ui-text-dimmed);
-  cursor: pointer;
-  transition: color 0.12s, background 0.12s;
-}
-
-.family-toggle:hover {
-  background: var(--ui-bg-accented);
-  color: var(--ui-text-highlighted);
-}
-
-/* The version each earlier snapshot is, as a chip rather than prose: the number is
-   the thing being compared down this list, so it gets a fixed width to line up.
-   Deliberately the same chip as the line's own vN — an expanded family is the same
-   column continued one level down. */
-.family-version {
-  display: inline-flex;
-  min-width: 1.6rem;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.25rem;
-  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
-  padding: 0 0.25rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9.5px;
-  font-weight: 650;
-  color: var(--ui-primary);
-}
-</style>
-

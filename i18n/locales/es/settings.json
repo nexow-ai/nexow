@@ -173,7 +173,8 @@
         "copilot-reasoning-deep": "Razonamiento: profundo",
         "canvas-zoom-in": "Acercar el lienzo",
         "canvas-zoom-out": "Alejar el lienzo",
-        "canvas-zoom-reset": "Restablecer el zoom del lienzo"
+        "canvas-zoom-reset": "Restablecer el zoom del lienzo",
+        "toggle-panel-full": "Maximizar / restaurar el panel abierto"
       },
       "fixed": {
         "toggle-fullscreen": "Pantalla completa",
