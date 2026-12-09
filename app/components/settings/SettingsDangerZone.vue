@@ -142,14 +142,17 @@ async function verifyCode() {
 </script>
 
 <template>
-  <section class="mb-3" data-testid="settings-danger-zone">
-    <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-error">{{ t('account.deletion.dangerTitle') }}</div>
-    <div class="flex items-start justify-between gap-2 rounded-md border border-error/30 px-2 py-2">
-      <p class="min-w-0 text-xs text-dimmed">{{ t('account.deletion.dangerHint') }}</p>
+  <section class="flex flex-col gap-2" data-testid="settings-danger-zone">
+    <h3 class="settings-heading !text-error">
+      <UIcon name="i-lucide-triangle-alert" class="size-4" />
+      {{ t('account.deletion.dangerTitle') }}
+    </h3>
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error/30 bg-error/5 px-4 py-3">
+      <p class="min-w-0 flex-1 basis-56 text-sm text-muted">{{ t('account.deletion.dangerHint') }}</p>
       <UButton
         :label="t('account.deletion.action')"
         icon="i-lucide-trash-2"
-        size="xs"
+        size="sm"
         color="error"
         variant="soft"
         class="shrink-0"

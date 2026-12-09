@@ -1597,6 +1597,14 @@
           "alerts": "Sicherheitsbenachrichtigungen",
           "locationGuard": "Standortschutz",
           "vaultStepUp": "Tresor-Step-up"
+        },
+        "title": "Sicherheitswert",
+        "cta": "Einrichten",
+        "extras": "Zusätzlicher Schutz — kostenpflichtige Pläne",
+        "state": {
+          "on": "An",
+          "off": "Aus",
+          "na": "Erst 2FA nötig"
         }
       },
       "ai": {
@@ -1617,7 +1625,10 @@
         "platformLimit": "Bei Nexow-Modellen läuft dein Prompt-Text auf dem Weg zum Modellanbieter über unseren Server. Wähle ein Modell mit deinem eigenen Schlüssel, wenn dir das wichtig ist.",
         "pinNudge": "Egal, wofür du dich entscheidest: Der Schlüssel ist nur so sicher wie der Browser, der ihn hält – aktiviere App Lock, um ihn hinter einer PIN zu versiegeln.",
         "manage": "Modellschlüssel in Konnektoren verwalten",
-        "manageStorage": "Speicher ändern (Privatmodus)"
+        "manageStorage": "Speicher ändern (Privatmodus)",
+        "summary": "Welche KI deine Prompts liest und wo dein Arbeitsbereich gespeichert wird.",
+        "axisAi": "KI-Verarbeitung",
+        "axisStorage": "Speicherung"
       },
       "alerts": {
         "title": "Sicherheitsbenachrichtigungen",
@@ -1664,7 +1675,8 @@
         "recovery_generated": "Neue Wiederherstellungscodes erzeugt",
         "password_changed": "Passwort geändert",
         "policy_changed": "Sicherheitseinstellungen geändert"
-      }
+      },
+      "howItWorks": "So funktioniert es"
     },
     "appLock": {
       "title": "App Lock",
@@ -1731,7 +1743,8 @@
         "step3": "Solange gesperrt, ist alles darunter Versiegelte nur Chiffretext – der Sperrbildschirm ist kein Vorhang über der App, er ist der fehlende Schlüssel."
       },
       "scope": "Er gilt nur für dieses Gerät. Dein Konto-Passwort und dein Zwei-Faktor-Code schützen die Cloud-Kopie; die PIN schützt den Browser, vor dem jemand sitzt.",
-      "throttle": "Falsche PINs werden mit einer wachsenden Wartezeit gebremst, die einen Reload übersteht, sodass das Tastenfeld nicht ausprobiert werden kann."
+      "throttle": "Falsche PINs werden mit einer wachsenden Wartezeit gebremst, die einen Reload übersteht, sodass das Tastenfeld nicht ausprobiert werden kann.",
+      "summary": "Eine 4-stellige PIN, die Nexow auf diesem Gerät sperrt und deine gespeicherten Schlüssel versiegelt."
     },
     "privacy": {
       "title": "Datenschutz",
@@ -1860,7 +1873,8 @@
         "whatTheyDo": "Jeder Code funktioniert nur einmal, und seine Verwendung entfernt die Zwei-Faktor-Authentifizierung von deinem Konto, statt dich anzumelden. Danach kannst du sie auf deinem neuen Gerät erneut einrichten.",
         "fileHeader": "Nexow-Wiederherstellungscodes – jeder funktioniert nur einmal. Die Verwendung eines Codes entfernt die Zwei-Faktor-Authentifizierung von deinem Konto.",
         "fileFooter": "Das Erzeugen eines neuen Satzes lässt jeden obigen Code ungültig werden."
-      }
+      },
+      "summary": "Ein Code aus deiner Authenticator-App bei jeder Anmeldung, zusätzlich zum Passwort."
     },
     "deletion": {
       "dangerTitle": "Gefahrenbereich",

@@ -146,7 +146,8 @@
         "network": "Connection type",
         "backgroundSync": "Background sync",
         "periodicSync": "Periodic background sync"
-      }
+      },
+      "summary": "{n} of {total} available in this browser"
     }
   }
 }

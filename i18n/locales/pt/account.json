@@ -1597,6 +1597,14 @@
           "alerts": "Alertas de segurança",
           "locationGuard": "Proteção de localização",
           "vaultStepUp": "Verificação extra do cofre"
+        },
+        "title": "Pontuação de segurança",
+        "cta": "Configurar",
+        "extras": "Proteção extra — planos pagos",
+        "state": {
+          "on": "Ativado",
+          "off": "Desativado",
+          "na": "Requer 2FA"
         }
       },
       "ai": {
@@ -1617,7 +1625,10 @@
         "platformLimit": "Com os modelos Nexow, o texto do seu prompt passa pelo nosso servidor a caminho do provedor do modelo. Se isso for importante para você, escolha um modelo com sua própria chave.",
         "pinNudge": "Seja qual for sua escolha, a chave é tão segura quanto o navegador que a guarda — ative o App Lock para selá-la com um PIN.",
         "manage": "Gerenciar chaves de modelos em Conectores",
-        "manageStorage": "Alterar armazenamento (Modo de privacidade)"
+        "manageStorage": "Alterar armazenamento (Modo de privacidade)",
+        "summary": "Qual IA lê seus prompts e onde seu espaço de trabalho fica armazenado.",
+        "axisAi": "Processamento de IA",
+        "axisStorage": "Armazenamento"
       },
       "alerts": {
         "title": "Alertas de segurança",
@@ -1664,7 +1675,8 @@
         "recovery_generated": "Novos códigos de recuperação gerados",
         "password_changed": "Senha alterada",
         "policy_changed": "Configurações de segurança alteradas"
-      }
+      },
+      "howItWorks": "Como funciona"
     },
     "appLock": {
       "title": "App Lock",
@@ -1731,7 +1743,8 @@
         "step3": "Enquanto bloqueado, tudo o que está selado sob ela é apenas texto cifrado — a tela de bloqueio não é uma cortina sobre o app, é a chave que falta."
       },
       "scope": "Vale só para este dispositivo. A senha da conta e o código de dois fatores protegem a cópia na nuvem; o PIN protege o navegador em frente ao qual alguém está sentado.",
-      "throttle": "PINs errados são limitados com um intervalo crescente que sobrevive a um recarregamento, então o teclado não pode ser forçado."
+      "throttle": "PINs errados são limitados com um intervalo crescente que sobrevive a um recarregamento, então o teclado não pode ser forçado.",
+      "summary": "Um PIN de 4 dígitos que bloqueia o Nexow neste dispositivo e sela suas chaves salvas."
     },
     "privacy": {
       "title": "Privacidade",
@@ -1860,7 +1873,8 @@
         "whatTheyDo": "Cada código funciona uma vez, e gastar um remove a autenticação de dois fatores da sua conta em vez de fazer seu login. Depois você pode configurá-la de novo no seu novo dispositivo.",
         "fileHeader": "Códigos de recuperação do Nexow — cada um funciona uma vez. Usar um código remove a autenticação de dois fatores da sua conta.",
         "fileFooter": "Gerar um novo conjunto faz todos os códigos acima deixarem de funcionar."
-      }
+      },
+      "summary": "Um código do seu app autenticador a cada login, além da senha."
     },
     "deletion": {
       "dangerTitle": "Zona de perigo",

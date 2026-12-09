@@ -1621,3 +1621,22 @@ button.phone-badge:hover {
 .copilot-wide-measure {
   padding-inline: max(0.75rem, calc((100% - 48rem) / 2));
 }
+
+/* Settings pages: a heading per group over one card of rows (SettingsOptionRow).
+   Shared by General, This device and the other settings tabs. */
+.settings-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ui-text-highlighted);
+}
+
+.settings-card {
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ui-border);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 30%, transparent);
+}
