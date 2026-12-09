@@ -23,6 +23,7 @@ const {
   moveWidgetToScreen
 } = useDashboards()
 const widgetInstall = useWidgetInstall()
+const { t } = useI18n({ useScope: 'global' })
 const { isPanelExpanded, collapsePanel } = usePanelExpand()
 // Save a card of what a widget shows now. Programs only; a widget whose kind isn't known
 // yet (not mounted — on another screen) gets the button and the save says if it's empty.
@@ -116,6 +117,23 @@ const fullscreenOwner = useState<string | null>('nexow-widget-fullscreen-owner',
 function onCardClick(event: MouseEvent, workspaceId: string, dashboardId: string, w: WidgetRow) {
   if ((event.target as HTMLElement | null)?.closest('[data-library-label]')) return
   openWidget(workspaceId, dashboardId, w)
+}
+
+/** The card's ⋯ menu: what used to be four bare icons squeezed beside Open. */
+function cardMenu(dashboardId: string, w: WidgetRow) {
+  return [[
+    ...(widgetInstall.isOffered(w.widgetId)
+      ? [{ label: t('widget.install.menu'), icon: 'i-lucide-monitor-smartphone', onSelect: () => widgetInstall.start({ widgetId: w.widgetId, title: w.title }) }]
+      : []),
+    ...(canSave(w.widgetId)
+      ? [{ label: t('library.saveFromCanvas.action'), icon: 'i-lucide-bookmark-plus', onSelect: () => { void saveToLibrary(w.widgetId, w.title) } }]
+      : []),
+    {
+      label: w.hidden ? t('library.showWidget') : t('library.hideWidget'),
+      icon: w.hidden ? 'i-lucide-eye' : 'i-lucide-eye-off',
+      onSelect: () => toggleWidgetHidden(dashboardId, w.widgetId)
+    }
+  ]]
 }
 
 function openWidget(workspaceId: string, dashboardId: string, w: WidgetRow) {
@@ -316,41 +334,6 @@ function headerDropClass(key: string): string {
                 <!-- Go to it is the card's main action (the whole card does it too);
                      install, save and hide come with the pointer. -->
                 <div class="flex w-full items-center gap-0.5">
-                  <UButton
-                    v-if="widgetInstall.isOffered(w.widgetId)"
-                    icon="i-lucide-monitor-smartphone"
-                    color="neutral"
-                    variant="ghost"
-                    size="xs"
-                    square
-                    class="lib-card-secondary"
-                    :aria-label="$t('widget.install.menu')"
-                    @click.stop="widgetInstall.start({ widgetId: w.widgetId, title: w.title })"
-                  />
-                  <UButton
-                    v-if="canSave(w.widgetId)"
-                    icon="i-lucide-bookmark-plus"
-                    color="neutral"
-                    variant="ghost"
-                    size="xs"
-                    square
-                    data-testid="save-canvas-widget"
-                    :loading="savingWidgetId === w.widgetId"
-                    class="lib-card-secondary"
-                    :aria-label="$t('library.saveFromCanvas.action')"
-                    :title="$t('library.saveFromCanvas.action')"
-                    @click.stop="saveToLibrary(w.widgetId, w.title)"
-                  />
-                  <UButton
-                    :icon="w.hidden ? 'i-lucide-eye-off' : 'i-lucide-eye'"
-                    color="neutral"
-                    variant="ghost"
-                    size="xs"
-                    square
-                    :class="w.hidden ? '' : 'lib-card-secondary'"
-                    :aria-label="w.hidden ? $t('library.showWidget') : $t('library.hideWidget')"
-                    @click.stop="toggleWidgetHidden(screen.dashboardId, w.widgetId)"
-                  />
                   <UTooltip :text="$t('library.locateWidget')">
                     <UButton
                       icon="i-lucide-locate-fixed"
@@ -358,18 +341,31 @@ function headerDropClass(key: string): string {
                       variant="ghost"
                       size="xs"
                       square
-                      class="ml-auto"
+                      class="lib-card-secondary"
                       :aria-label="$t('library.locateWidget')"
                       @click.stop="locate(ws.workspaceId, screen.dashboardId, w)"
                     />
                   </UTooltip>
+                  <UDropdownMenu :items="cardMenu(screen.dashboardId, w)" size="xs" :content="{ align: 'start' }">
+                    <UButton
+                      icon="i-lucide-ellipsis"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      square
+                      class="lib-card-secondary"
+                      :aria-label="$t('library.cardMore')"
+                      data-testid="on-canvas-more"
+                      @click.stop
+                    />
+                  </UDropdownMenu>
                   <UButton
                     icon="i-lucide-maximize-2"
                     :label="$t('library.open')"
                     color="primary"
                     variant="solid"
                     size="xs"
-                    class="rounded-full px-2.5"
+                    class="ml-auto rounded-full px-2.5"
                     :aria-label="$t('library.openWidget')"
                     data-testid="on-canvas-open"
                     @click.stop="openWidget(ws.workspaceId, screen.dashboardId, w)"
