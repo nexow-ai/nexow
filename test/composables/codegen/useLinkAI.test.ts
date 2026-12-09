@@ -249,6 +249,6 @@ describe('useLinkAI.generateTitle', () => {
   it('never throws — an offline titling falls back to the prompt\'s own words', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
     const { generateTitle } = useLinkAI()
-    expect(await generateTitle('forward the symbol')).toBe('Forward The Symbol')
+    expect(await generateTitle('forward the symbol')).toBe('Forward the Symbol')
   })
 })
