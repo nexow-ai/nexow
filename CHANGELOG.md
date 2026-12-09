@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.103.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.103.1-dev.1...v0.103.1-dev.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **community:** fit the public bar on a phone and keep its search fields in the reader's language ([32aba99](https://github.com/nexow-ai/nexow/commit/32aba99171859a73d8f780618bcc0f8b0efe63f0))
+* **community:** keep the panel's title clear of its actions at the narrowest width ([b177f6c](https://github.com/nexow-ai/nexow/commit/b177f6c7dff372a07f8286a8bc1e173ad93031f4))
+* **community:** lay the context column out for its own width ([655e6db](https://github.com/nexow-ai/nexow/commit/655e6dbbab7effcf0e30bd1d1aecb9dad0d65c40))
+
+
+### Features
+
+* **canvas:** select or deselect several widgets with a ⌘-click ([07de3c3](https://github.com/nexow-ai/nexow/commit/07de3c35eb6d94291de66a28ae68a0f226faea16))
+
 ## [0.103.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.103.0...v0.103.1-dev.1) (2026-12-09)
 
 
