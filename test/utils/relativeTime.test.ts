@@ -26,12 +26,22 @@ describe('formatRelativeTime', () => {
 
   it('falls back to a date past a week', () => {
     const out = formatRelativeTime(ago(9 * DAY), NOW, { now: 'now', locale: 'en-US' })
-    expect(out).toBe(new Date(NOW - 9 * DAY).toLocaleDateString('en-US'))
+    expect(out).toBe('Jul 20')
+  })
+
+  it('adds the year to a date from another year', () => {
+    expect(formatRelativeTime(ago(400 * DAY), NOW, { now: 'now', locale: 'en-US' })).toBe('Jun 24, 2025')
+  })
+
+  it('speaks the locale\'s units', () => {
+    expect(formatRelativeTime(ago(3 * DAY), NOW, { now: 'now', locale: 'fr' })).toBe('3j')
+    expect(formatRelativeTime(ago(3 * MIN), NOW, { now: 'now', locale: 'fr-CH' })).toBe('3min')
+    expect(formatRelativeTime(ago(5 * HOUR), NOW, { now: 'now', locale: 'xx' })).toBe('5h')
   })
 
   it("coarsest: 'hour' skips the days rung entirely", () => {
     const out = formatRelativeTime(ago(3 * DAY), NOW, { now: 'now', locale: 'en-US', coarsest: 'hour' })
-    expect(out).toBe(new Date(NOW - 3 * DAY).toLocaleDateString('en-US'))
+    expect(out).toBe('Jul 26')
   })
 
   it('accepts epoch millis as well as ISO strings', () => {
