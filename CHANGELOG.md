@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.102.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.102.1-dev.1...v0.102.1-dev.2) (2026-12-09)
+
+
+### Features
+
+* **desktop:** update the app by itself ([ab27e04](https://github.com/nexow-ai/nexow/commit/ab27e04345a7d7572c4f5c5e5ca884b6b017eb9a))
+
 ## [0.102.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.102.0...v0.102.1-dev.1) (2026-12-09)
 
 
