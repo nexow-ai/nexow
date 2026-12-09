@@ -242,22 +242,24 @@ const removeLabel = computed(() => {
     <UiPanelSubheader v-if="embedded" class="accounts-switcher-subheader !items-center">
       <button
         type="button"
-        class="flex h-4 w-full min-w-0 px-2 rounded-lg items-center justify-between gap-2 text-left transition-colors hover:bg-elevated/50"
+        class="flex h-6 w-full min-w-0 items-center justify-between gap-2 rounded-md px-1.5 text-left transition-colors hover:bg-elevated/50"
         :aria-expanded="expanded"
         :aria-label="expanded ? t('account.switcher.collapse') : t('account.switcher.expand')"
         @click="expanded = !expanded"
       >
-        <span class="flex min-w-0 items-center gap-1 px-2">
+        <!-- One line, ellipsised: in a narrow sidebar the title wrapped onto two
+             lines inside a 16px button and spilled over the bar's edges. -->
+        <span class="flex min-w-0 items-center gap-1.5">
           <UIcon
             name="i-lucide-chevron-down"
             class="size-3 shrink-0 text-dimmed transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
             :class="expanded ? 'rotate-0' : '-rotate-90'"
           />
-          <span class="text-[10px] font-semibold uppercase tracking-wide text-dimmed">
+          <span class="truncate whitespace-nowrap text-[10px] font-semibold uppercase tracking-wide text-dimmed">
             {{ t('account.switcher.title') }}
           </span>
         </span>
-        <span class="shrink-0 text-[10px] font-semibold tabular-nums text-dimmed">
+        <span class="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-elevated px-1 text-[10px] font-semibold tabular-nums text-muted">
           {{ accounts.length }}
         </span>
       </button>
