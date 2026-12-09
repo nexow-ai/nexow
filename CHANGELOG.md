@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.100.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.100.1-dev.5...v0.100.1-dev.6) (2026-12-09)
+
+
+### Bug Fixes
+
+* **desktop:** commit the bundled frontend page (dist/ is git-ignored) ([7235374](https://github.com/nexow-ai/nexow/commit/72353745a140a67ffb6a450de3fd90da53260308))
+
+
+### Features
+
+* **desktop:** rebuild the desktop app with Tauri 2 for Windows ([7c0ac29](https://github.com/nexow-ai/nexow/commit/7c0ac293ef803ce34c9929bccf91329f221c046b))
+
 ## [0.100.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.100.1-dev.4...v0.100.1-dev.5) (2026-12-09)
 
 ## [0.100.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.100.1-dev.3...v0.100.1-dev.4) (2026-12-09)
