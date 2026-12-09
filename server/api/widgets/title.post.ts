@@ -3,7 +3,7 @@
 // the task is trivial compared to codegen.
 
 import type Anthropic from '@anthropic-ai/sdk'
-import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseNameAndIcon } from '../../../app/codegen/titleContract'
+import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, TITLE_REQUEST_OPTIONS, parseNameAndIcon } from '../../../app/codegen/titleContract'
 import { usageFromMessage, zeroUsage } from '../../../app/codegen/usage'
 import { validateTitleBody } from '../../utils/requestGuards'
 import { openCreditGate, estimateTokens } from '../../utils/billing/credits'
@@ -58,6 +58,7 @@ export default defineEventHandler(async (event) => {
     message = await client.messages.create({
       model: TITLE_MODEL,
       max_tokens: gate.cappedMaxTokens,
+      ...TITLE_REQUEST_OPTIONS,
       // The icon is picked in the same call (~/widgets/iconChoice): line 1 is still the
       // title, so every caller that only wants a name reads it exactly as before.
       system: NAME_AND_ICON_SYSTEM_PROMPT,

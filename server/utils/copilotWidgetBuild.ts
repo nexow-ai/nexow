@@ -20,7 +20,7 @@ import { buildChatTurnParts, type GenProvider } from '~/codegen/widgetPrompt'
 import { replyWithOptions } from '~/codegen/widgetChatHelpers'
 import type { ChatTurn } from '~/codegen/widgetToolLoop'
 
-import { TITLE_MODEL, TITLE_SYSTEM_PROMPT, resolveWidgetTitle } from '~/codegen/titleContract'
+import { TITLE_MODEL, TITLE_REQUEST_OPTIONS, TITLE_SYSTEM_PROMPT, resolveWidgetTitle } from '~/codegen/titleContract'
 import { usageFromMessage, zeroUsage } from '~/codegen/usage'
 import { versionFiles } from '~/widgets/files'
 import { nextSlotGeometry, presetSlotGeometry, type SizePreset } from '~/utils/dashboard/layout'
@@ -78,6 +78,7 @@ export async function generateServerTitle(userId: string, prompt: string, signal
     const message = await client.messages.create({
       model: TITLE_MODEL,
       max_tokens: gate.cappedMaxTokens,
+      ...TITLE_REQUEST_OPTIONS,
       system: TITLE_SYSTEM_PROMPT,
       messages: [{ role: 'user', content: prompt.slice(0, 4000) }]
     },{signal})
