@@ -5,7 +5,12 @@ name: Sync stg to main
 # PRs, so this is a direct push (the only actor that may update `main` besides
 # the release bot).
 #
-# Full tests already ran on the `dev` → `stg` PR. Main does not run them again.
+# Full tests run on the `dev` → `stg` PR, and main does not run them again — so
+# this clones only once that PR's head has a green CI gate with the coverage
+# floor (the full suite). Nothing else enforces it: on this plan GitHub cannot
+# require checks, so a promotion PR can be merged while its suite is still
+# queued, or after its head never ran at all (#443 on 2026-12-09). The clone
+# waits for a run in progress and refuses a red or missing one.
 on:
   # Gated on stg: only a Deploy that SUCCEEDED on stg promotes, so a merge that
   # breaks the stg deploy (or is cancelled) never reaches production. Fix stg,
@@ -17,10 +22,16 @@ on:
     types: [completed]
     branches: [stg]
   workflow_dispatch:
+    inputs:
+      skip_ci_check:
+        description: Promote without a green suite on the dev → stg PR (emergency only)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   pull-requests: read
+  checks: read # the promotion PR's CI gate / Coverage floor
   actions: write # dispatch Deploy + Release; GITHUB_TOKEN pushes do not trigger them
 
 concurrency:
@@ -53,6 +64,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           # The commit the stg Deploy shipped, not whatever stg points at now.
           SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          SKIP_CI_CHECK: ${{ inputs.skip_ci_check || 'false' }}
         run: |
           set -euo pipefail
 
@@ -79,6 +91,73 @@ jobs:
           if [ "$matched" = "0" ]; then
             echo "Skipping main clone: this stg push is not a merged dev → stg PR (${subject})."
             exit 0
+          fi
+
+          # The suite must be green on the commit the promotion PR merged.
+          if [ "${SKIP_CI_CHECK}" = "true" ]; then
+            echo "::warning::Promoting without checking the dev → stg PR's suite (skip_ci_check)."
+          else
+            pr="$(printf '%s\n' "$subject" | sed -nE 's/^Merge pull request #([0-9]+) from .*/\1/p')"
+            if [ -z "$pr" ]; then
+              pr="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
+                --jq '[.[] | select(.merged_at != null) | select(.base.ref == "stg") | select(.head.ref == "dev")][0].number // empty')"
+            fi
+            head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr}" --jq '.head.sha')"
+            git fetch origin "$head"
+            # The suite may have run on the PR's head or, when that head is a
+            # release commit (version + changelog only), on the commit under it: the
+            # same code. Accept a green suite on any of those.
+            targets="$head"
+            commit="$head"
+            for _ in 1 2 3 4 5; do
+              git log -1 --format=%B "$commit" | grep -q '\[release-commit\]' || break
+              other="$(git diff --name-only "${commit}^" "$commit" | grep -Ev '^(CHANGELOG\.md|package\.json)$' || true)"
+              [ -z "$other" ] || break
+              commit="$(git rev-parse "${commit}^")"
+              targets="${targets} ${commit}"
+            done
+            echo "Promotion PR #${pr}; suite accepted on: ${targets}"
+            # The latest run of a check on a commit. Coverage floor only runs after
+            # the six test shards, so a green one means the suite ran.
+            check() {
+              gh api "repos/${GITHUB_REPOSITORY}/commits/$1/check-runs?check_name=$2&per_page=100" \
+                --jq '.check_runs | sort_by(.started_at) | last | if . == null then "missing" elif .status != "completed" then "pending" else .conclusion end'
+            }
+            start="$(date +%s)"
+            while :; do
+              green=false
+              pending=false
+              missing=true
+              report=""
+              for t in $targets; do
+                gate="$(check "$t" 'CI%20gate')"
+                coverage="$(check "$t" 'Coverage%20floor')"
+                report="${report} ${t:0:8}: gate=${gate} coverage=${coverage};"
+                if [ "$gate" = success ] && [ "$coverage" = success ]; then green=true; fi
+                if [ "$gate" = pending ] || [ "$coverage" = pending ]; then pending=true; fi
+                if [ "$gate" != missing ] || [ "$coverage" != missing ]; then missing=false; fi
+              done
+              elapsed=$(( $(date +%s) - start ))
+              echo "${report} (${elapsed}s)"
+              if [ "$green" = true ]; then
+                break
+              fi
+              # Pending: wait. Nothing at all yet: wait a few minutes for a run that
+              # has not registered its checks. Anything else is a red suite.
+              if { [ "$pending" = true ] || { [ "$missing" = true ] && [ "$elapsed" -lt 600 ]; }; } && [ "$elapsed" -lt 7200 ]; then
+                sleep 60
+                continue
+              fi
+              {
+                echo "### Promotion to main blocked"
+                echo ""
+                echo "The dev → stg PR #${pr} has no green suite on its head \`${head}\`:${report}"
+                echo ""
+                echo "Run the stg-depth CI on that commit (Actions → CI → Run workflow on \`dev\`, base \`stg\`, pr \`${pr}\`) or fix it, then dispatch **Sync stg to main**."
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::Not promoting: #${pr} has no green suite on ${head}:${report}"
+              exit 1
+            done
           fi
 
           git config user.name "github-actions[bot]"

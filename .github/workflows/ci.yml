@@ -11,16 +11,34 @@ name: CI
 #
 # Pushes to dev run nothing: the PR that produced them was already checked.
 # Pushes to stg/main only run the cheap "Reject direct pushes" guard.
+#
+# workflow_dispatch: the stg-depth run on the head of the open dev → stg PR when
+# that head is a release commit. Release pushes the commit with GITHUB_TOKEN, and
+# the pull_request run GitHub then creates for github-actions[bot] waits for an
+# approval nobody gives and fails with no job run. So the head of every promotion
+# PR went untested. release.yml dispatches this instead; its check runs land on
+# the same commit, so the PR shows them.
 on:
   push:
     branches: [main, stg]
   pull_request:
     branches: [main, stg, dev]
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Branch the checked commit is being promoted into
+        type: choice
+        options: [stg]
+        default: stg
+      pr:
+        description: Number of the promotion PR (for its red-gate comment)
+        type: string
+        required: true
 
 # A new push to a PR supersedes the run in progress: only the latest commit's
 # result matters. Branch pushes (the direct-push guard) are never cancelled.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || inputs.pr || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -84,23 +102,30 @@ jobs:
   # (desktop/ and its own workflow, built by desktop.yml) skips the web typecheck,
   # build, suite and migration check below. Fails safe: an API error, an empty
   # listing or the API's 3000-file cap all count as a web change.
+  # Also says which branch the checked commit is headed for (`base`) and which PR
+  # it belongs to (`pr`), from the pull_request event or the dispatch inputs: the
+  # jobs below key their depth on these, so a dispatched run checks exactly what a
+  # PR into the same branch would.
   changes:
     name: Detect web changes
     needs: [promotion]
     if: >
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
-      && github.event_name == 'pull_request'
-      && (github.base_ref == 'dev' || github.base_ref == 'stg' || github.base_ref == 'main')
+      && ((github.event_name == 'pull_request'
+            && (github.base_ref == 'dev' || github.base_ref == 'stg' || github.base_ref == 'main'))
+          || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     outputs:
       web: ${{ steps.diff.outputs.web }}
+      base: ${{ github.base_ref || inputs.base }}
+      pr: ${{ github.event.pull_request.number || inputs.pr }}
     steps:
       - name: List the PR's changed files
         id: diff
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
         run: |
           set -uo pipefail
           web=true
@@ -123,8 +148,7 @@ jobs:
     if: >
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
-      && github.event_name == 'pull_request'
-      && (github.base_ref == 'dev' || github.base_ref == 'stg')
+      && (needs.changes.outputs.base == 'dev' || needs.changes.outputs.base == 'stg')
       && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     env:
@@ -165,8 +189,7 @@ jobs:
     if: >
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
-      && github.event_name == 'pull_request'
-      && (github.base_ref == 'stg' || github.base_ref == 'main')
+      && (needs.changes.outputs.base == 'stg' || needs.changes.outputs.base == 'main')
       && needs.changes.outputs.web == 'true'
     # 4 vCPU / 16 GB GitHub-hosted runner (org runner `ubuntu-4core-16gb`, Team plan).
     # `nuxt build` peaks around 12.5 GB RSS; on the standard 8 GB runner it swapped and
@@ -228,8 +251,7 @@ jobs:
     if: >
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
-      && github.event_name == 'pull_request'
-      && (github.base_ref == 'stg' || github.base_ref == 'main')
+      && (needs.changes.outputs.base == 'stg' || needs.changes.outputs.base == 'main')
       && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     strategy:
@@ -309,8 +331,7 @@ jobs:
     if: >
       always()
       && (needs.promotion.result == 'success' || needs.promotion.result == 'skipped')
-      && github.event_name == 'pull_request'
-      && (github.base_ref == 'dev' || github.base_ref == 'stg')
+      && (needs.changes.outputs.base == 'dev' || needs.changes.outputs.base == 'stg')
       && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     env:
@@ -364,7 +385,7 @@ jobs:
       - name: Flag a red PR when branch protection is unavailable
         if: >
           always()
-          && github.event_name == 'pull_request'
+          && needs.changes.outputs.pr != ''
           && (needs.changes.result == 'failure'
               || needs.checks.result == 'failure'
               || needs.budget.result == 'failure'
@@ -374,6 +395,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
+            const issueNumber = Number('${{ needs.changes.outputs.pr }}')
             const marker = '<!-- nexow-ci-red-gate -->'
             const body = [
               marker,
@@ -384,7 +406,7 @@ jobs:
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              issue_number: context.issue.number,
+              issue_number: issueNumber,
               per_page: 100,
             })
             const existing = comments.find((c) => c.body && c.body.includes(marker))
@@ -399,7 +421,7 @@ jobs:
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                issue_number: context.issue.number,
+                issue_number: issueNumber,
                 body,
               })
             }
