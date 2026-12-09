@@ -23,6 +23,11 @@ const {
   moveWidgetToScreen
 } = useDashboards()
 const widgetInstall = useWidgetInstall()
+// Save a card of what a widget shows now. Programs only; a widget whose kind isn't known
+// yet (not mounted — on another screen) gets the button and the save says if it's empty.
+const { saveToLibrary, savingWidgetId } = useSaveCanvasWidget()
+const contentKinds = useWidgetContentKinds()
+const canSave = (widgetId: string) => (contentKinds.kindOf(widgetId) ?? 'code') === 'code'
 const { startDrag, endLibraryDrag, readDrop, mime } = useWidgetDnD()
 const { pictureFor, isFresh } = useWidgetThumbnails()
 // A widget showing a host-level embed has a BLANK sandbox — the site is painted
@@ -300,6 +305,20 @@ function headerDropClass(key: string): string {
                   class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                   :aria-label="$t('widget.install.menu')"
                   @click="widgetInstall.start({ widgetId: w.widgetId, title: w.title })"
+                />
+                <UButton
+                  v-if="canSave(w.widgetId)"
+                  icon="i-lucide-bookmark-plus"
+                  color="neutral"
+                  variant="ghost"
+                  size="3xs"
+                  square
+                  data-testid="save-canvas-widget"
+                  :loading="savingWidgetId === w.widgetId"
+                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                  :aria-label="$t('library.saveFromCanvas.action')"
+                  :title="$t('library.saveFromCanvas.action')"
+                  @click="saveToLibrary(w.widgetId, w.title)"
                 />
                 <UButton
                   icon="i-lucide-crosshair"

@@ -261,6 +261,37 @@ describe('useWidgetLibrary', () => {
     expect(input.resumeSource).toBeUndefined()
   })
 
+  // "Guardar en la biblioteca" from the canvas: the widget's current version as a saved card.
+  it('saves a canvas widget as a pinned copy of what it shows now', async () => {
+    db.records.live = { versions: [{ id: 'v1', code: 'ONE' }, { id: 'v2', code: 'TWO' }], activeVersionId: 'v2' }
+    const { saveCanvasWidget, library } = useWidgetLibrary()
+    const result = await saveCanvasWidget('live', 'Chart')
+
+    expect(result?.alreadySaved).toBe(false)
+    expect(result?.entry).toMatchObject({ title: 'Chart', activeVersionId: 'v2', pinned: true })
+    // The living card plus the saved copy, and only the copy is pinned.
+    expect(library.value.filter((e) => e.pinned)).toHaveLength(1)
+    expect(library.value.find((e) => e.sourceWidgetId === 'live' && !e.pinned)).toBeTruthy()
+  })
+
+  it('hands back the existing copy when that version is already saved', async () => {
+    db.records.live = { versions: [{ id: 'v1', code: 'ONE' }], activeVersionId: 'v1' }
+    const { saveCanvasWidget } = useWidgetLibrary()
+    const first = await saveCanvasWidget('live', 'Chart')
+    const second = await saveCanvasWidget('live', 'Chart')
+
+    expect(second).toEqual({ entry: expect.objectContaining({ id: first!.entry.id }), alreadySaved: true })
+    expect(db.entries.filter((e) => e.pinned)).toHaveLength(1)
+  })
+
+  it('saves nothing for a widget with no version yet', async () => {
+    db.records.empty = { versions: [], activeVersionId: null }
+    const { saveCanvasWidget } = useWidgetLibrary()
+
+    expect(await saveCanvasWidget('empty', 'Blank')).toBeNull()
+    expect(db.entries.some((e) => e.pinned)).toBe(false)
+  })
+
   it('stars and keeps entries without touching their history', async () => {
     db.entries = [{ id: 'x', title: 'X', versions: [], activeVersionId: null, updatedAt: 7 }]
     const { loadLibrary, setFavorite, keepEntry, library } = useWidgetLibrary()

@@ -43,6 +43,7 @@ import { commitOutboxJournal } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
 import { uid } from '~/sync/session'
 import { redundantLibraryCopies } from '~/widgets/libraryOrganisation'
+import { commitIdOf } from '~/widgets/commitId'
 
 // Registers the cross-tab library subscriber only once, however many components
 // use the composable (mirrors useLinks).
@@ -528,6 +529,37 @@ export function useWidgetLibrary() {
     return library.value.find((e) => e.id === saved.id) ?? saved
   }
 
+  /**
+   * "Guardar en la biblioteca" from the canvas: freeze what a widget on the canvas shows
+   * right now as a saved card, the same copy the history's "Guardar esta versión" makes.
+   *
+   * The living card is brought up to date first (a widget edited by hand, or never built
+   * through the prompt, may have none yet), then its current version is pinned. Saving a
+   * version that is already saved hands back that copy instead of piling up a duplicate.
+   * The picture is the widget's own, which is what the user is looking at. Returns null
+   * when the widget has nothing to save (no version yet).
+   */
+  async function saveCanvasWidget(
+    widgetId: string,
+    title: string
+  ): Promise<{ entry: LibraryEntry, alreadySaved: boolean } | null> {
+    const living = await saveWidgetToLibrary(widgetId, title)
+    const versionId = living?.activeVersionId
+    const version = versionId ? living.versions.find((v) => v.id === versionId) : undefined
+    if (!living || !versionId || !version) return null
+    const commit = commitIdOf(version)
+    const existing = library.value.find((e) => {
+      if (!e.pinned || (e.lineage?.id ?? '') !== (living.lineage?.id ?? '')) return false
+      const shown = e.versions.find((v) => v.id === e.activeVersionId)
+      return !!shown && commitIdOf(shown) === commit
+    })
+    if (existing) return { entry: existing, alreadySaved: true }
+    const pinned = await pinVersion(living, versionId, title)
+    if (!pinned) return null
+    await copyThumbnail(widgetId, pinned.id).catch(() => {})
+    return { entry: pinned, alreadySaved: false }
+  }
+
   /** Old automatic copies whose content a newer card of the same widget already holds. */
   const redundantCopies = computed(() => redundantLibraryCopies(library.value))
 
@@ -578,6 +610,7 @@ export function useWidgetLibrary() {
     setInFolder,
     forgetFolder,
     pinVersion,
+    saveCanvasWidget,
     redundantCopies,
     cleanUpRedundantCopies
   }
