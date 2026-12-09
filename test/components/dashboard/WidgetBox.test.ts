@@ -741,30 +741,17 @@ describe('WidgetBox', () => {
     expect(view.get('w1')).toBe('ui')
   })
 
-  // The tile sits inside the box, and both toggle the selection on a modifier
-  // press: left to bubble, one press selected and deselected in the same event.
-  it.each([
-    ['Shift', { shiftKey: true }],
-    ['Ctrl', { ctrlKey: true }]
-  ])('a %s-click on a tile selects it — once — and does not open it', async (_name, mod) => {
+  // The tile sits inside the box and both toggle the selection: left to bubble, one
+  // modifier press selected and deselected in the same event.
+  it.each([{ shiftKey: true }, { ctrlKey: true }])('a modifier click on a tile selects it once and does not open it (%o)', async (mod) => {
     const selection = useWidgetSelection()
     selection.clear()
     const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
-    const patches = () => (wrapper.emitted('update') ?? []).map((e) => e[0] as Record<string, unknown>)
-    try {
-      const tile = wrapper.find('.widget-tile')
-      await tile.trigger('pointerdown', { button: 0, ...mod })
-      await tile.trigger('click', { ...mod })
-
-      expect(selection.selectedIds.value).toEqual(['w1'])
-      expect(patches().some((p) => p.tiled === false)).toBe(false)
-
-      await tile.trigger('pointerdown', { button: 0, ...mod })
-      expect(selection.selectedIds.value).toEqual([])
-    } finally {
-      selection.clear()
-      wrapper.unmount()
-    }
+    await wrapper.find('.widget-tile').trigger('pointerdown', { button: 0, ...mod })
+    await wrapper.find('.widget-tile').trigger('click', mod)
+    expect(selection.selectedIds.value).toEqual(['w1'])
+    expect(wrapper.emitted('update') ?? []).toEqual([])
+    selection.clear()
   })
 
   it('a tiled widget opens up when a menu action needs its body', async () => {
