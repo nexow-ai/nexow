@@ -110,10 +110,8 @@ function closePage() {
   close()
 }
 
-// ---- "Try it": the widget, full window (CommunityWidgetTryStage) -----------------
-// Opened from the page's own button, it closes back to the page. Opened straight
-// from a community post (openMarketItem(id, { try: true })), the page never shows:
-// closing the stage closes the listing and lands back where the post was.
+// "Try it" (MarketplaceAssetTryStage): from the page's button it closes back to the page;
+// opened straight from a post ({ try: true }) the page never shows and closing leaves it.
 const tryOpen = ref(false)
 const tryFromPost = ref(false)
 const tryComments = ref(false)
@@ -146,11 +144,7 @@ watch(tryOpen, (isOpen) => {
   closePage()
 })
 
-function openTry() {
-  tryFromPost.value = false
-  tryComments.value = false
-  tryOpen.value = true
-}
+const openTry = () => { tryFromPost.value = tryComments.value = false; tryOpen.value = true }
 
 // The widget's docs — on a paid listing too: the docs are the pitch, only the code is locked
 // (the server sends a docs-only tree for a locked widget, ~/widgets/docsPublic).
@@ -868,77 +862,21 @@ onBeforeUnmount(() => {
     </div>
   </Teleport>
 
-  <CommunityWidgetTryStage
+  <MarketplaceAssetTryStage
     v-if="item && widgetPreview"
     v-model:open="tryOpen"
-    :title="item.title"
+    :item="item"
     :artifact="widgetPreview"
-    :preview-id="`${item.assetId}:try`"
     :author-name="authorName"
-    :author-avatar="item.authorAvatarUrl"
-    :post-id="item.postId ?? null"
-    :initial-tab="tryComments ? 'comments' : null"
+    :author-handle="authorHandle"
+    :venues="venues"
+    :busy="busy"
+    :single-target="isSingleTarget"
+    :initial-comments="tryComments"
     :dismissible="!gateOpen && !checkoutOpen && !targetOpen"
-  >
-    <template #actions>
-      <UButton
-        v-if="!isSingleTarget"
-        :label="t('community.artifact.add')"
-        icon="i-lucide-bookmark"
-        color="neutral"
-        variant="outline"
-        size="sm"
-        class="hidden sm:inline-flex"
-        :loading="busy"
-        :disabled="busy"
-        data-testid="try-save"
-        @click="onAction('library')"
-      />
-      <UButton
-        icon="i-lucide-plus"
-        :label="t('community.tryStage.addToScreen')"
-        color="primary"
-        size="sm"
-        :loading="busy"
-        :disabled="busy"
-        data-testid="try-add-to-screen"
-        @click="onAction(isSingleTarget ? 'library' : 'canvas')"
-      />
-    </template>
-    <template #details>
-      <div class="flex flex-col gap-3 p-4">
-        <div class="flex items-center gap-2.5">
-          <UAvatar :src="item.authorAvatarUrl ?? undefined" :alt="authorName" size="md" />
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-semibold text-highlighted">{{ authorName }}</p>
-            <p v-if="authorHandle" class="truncate text-xs text-muted">@{{ authorHandle }}</p>
-          </div>
-          <p class="flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-highlighted">
-            <UiSolanaMark v-if="item.priceUsdc > 0" :size="13" />
-            {{ item.priceUsdc > 0 ? formatUsdc(item.priceUsdc) : t('marketplace.free') }}
-          </p>
-        </div>
-        <p v-if="item.description" class="whitespace-pre-line text-sm leading-6 text-muted">{{ item.description }}</p>
-        <div v-if="venues.length" class="flex flex-wrap items-center gap-1.5">
-          <span class="text-xs text-dimmed">{{ t('marketplace.item.connects') }}</span>
-          <span
-            v-for="v in venues"
-            :key="v.id"
-            class="inline-flex items-center gap-1 rounded-full bg-elevated px-2 py-0.5 text-xs font-medium text-muted"
-          >{{ v.name }}</span>
-        </div>
-        <UButton
-          :label="t('community.tryStage.fullListing')"
-          icon="i-lucide-store"
-          color="neutral"
-          variant="link"
-          size="sm"
-          class="-ms-2 w-fit"
-          @click="tryFromPost = false; tryOpen = false"
-        />
-      </div>
-    </template>
-  </CommunityWidgetTryStage>
+    @action="onAction"
+    @full-listing="tryFromPost = false; tryOpen = false"
+  />
 
   <!-- Mounted unconditionally: a v-if on `item` re-created it whenever the listing
        refreshed, and each new instance loaded the tree again. -->
