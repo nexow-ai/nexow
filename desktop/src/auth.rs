@@ -1,69 +1,33 @@
-//! `DesktopAuth`: OAuth sign-in through the system browser.
+//! Provider sign-in (Google, GitHub...) through the system browser.
 //!
-//! Google refuses sign-in inside embedded browsers, and this window is one (Qt WebEngine),
+//! Google refuses sign-in inside embedded browsers, and this window is one (WebView2),
 //! whatever its user agent says. So when the page heads for a provider (Supabase's
-//! `/auth/v1/authorize?provider=…`), Shell.qml stops that navigation and calls [`begin`]:
+//! `/auth/v1/authorize?provider=…`), main.rs stops that navigation and calls
+//! [`SignIn::begin`]:
 //!
 //! 1. A one-shot server starts on 127.0.0.1, on a free port.
 //! 2. The authorize URL's `redirect_to` is pointed at the web app's `/api/auth/desktop` route
 //!    (server/api/auth/desktop.get.ts), with that port, a random `state`, and the path
-//!    the page wanted to return to. Shell.qml opens the result in the system browser.
+//!    the page wanted to return to. main.rs opens the result in the system browser.
 //! 3. The user signs in there. Supabase redirects to `/api/auth/desktop?…&code=…`, which
 //!    redirects to `http://127.0.0.1:<port>/callback?state=…&next=…&code=…`.
-//! 4. The server checks `state`, tells the browser it can close the tab, and [`finished`]
-//!    hands Shell.qml `<origin><next>?code=…` to load. supabase-js in this window finishes
-//!    the PKCE exchange with the verifier it stored before the page left.
+//! 4. The server checks `state`, tells the browser it can close the tab, and hands
+//!    main.rs `<origin><next>?code=…` to load. supabase-js in this window finishes the
+//!    PKCE exchange with the verifier it stored before the page left.
 //!
 //! The code is worthless without that verifier, which never leaves this window. A newer
 //! sign-in, or 10 minutes without one, retires the server.
-//!
-//! [`begin`]: qobject::DesktopAuth::begin
-//! [`finished`]: qobject::DesktopAuth::finished
 
-use core::pin::Pin;
-use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::QString;
 use std::{
     io::{ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     sync::{
-        Arc,
         atomic::{AtomicU64, Ordering},
+        Arc,
     },
     thread,
     time::{Duration, Instant},
 };
-
-#[cxx_qt::bridge]
-pub mod qobject {
-    unsafe extern "C++" {
-        include!("cxx-qt-lib/qstring.h");
-        type QString = cxx_qt_lib::QString;
-    }
-
-    extern "RustQt" {
-        /// Sign-in through the system browser (see the module docs).
-        #[qobject]
-        #[qml_element]
-        type DesktopAuth = super::DesktopAuthRust;
-
-        /// Takes over a provider sign-in the page navigated to. Returns the URL to open in
-        /// the system browser, or "" when `url` is not one (the page navigates as usual).
-        /// `origin` is the web app's (ShellConfig.origin).
-        #[qinvokable]
-        fn begin(self: Pin<&mut DesktopAuth>, url: &QString, origin: &QString) -> QString;
-
-        /// The sign-in came back: load `url` in the window to finish it.
-        #[qsignal]
-        fn finished(self: Pin<&mut DesktopAuth>, url: QString);
-
-        /// The provider refused or the user cancelled, with its message.
-        #[qsignal]
-        fn failed(self: Pin<&mut DesktopAuth>, message: QString);
-    }
-
-    impl cxx_qt::Threading for DesktopAuth {}
-}
 
 /// How long a sign-in waits for the browser to come back.
 const WAIT: Duration = Duration::from_secs(10 * 60);
@@ -73,61 +37,66 @@ const WAIT: Duration = Duration::from_secs(10 * 60);
 /// installed, so browsers that visited Nexow before reach the server too.
 const RETURN_PATH: &str = "/api/auth/desktop";
 
+/// How a sign-in ended.
+pub enum Outcome {
+    /// Load this URL in the window to finish signing in.
+    Finished(String),
+    /// The provider refused or the user cancelled, with its message.
+    Failed(String),
+}
+
+/// Sign-ins in flight; only the latest one is served.
 #[derive(Default)]
-pub struct DesktopAuthRust {
+pub struct SignIn {
     /// Bumped by each sign-in; a server whose sign-in is no longer the latest stops.
     generation: Arc<AtomicU64>,
 }
 
-impl qobject::DesktopAuth {
-    pub fn begin(self: Pin<&mut Self>, url: &QString, origin: &QString) -> QString {
-        let (url, origin) = (url.to_string(), origin.to_string());
-        if !is_authorize_url(&url) {
-            return QString::default();
+impl SignIn {
+    /// Takes over a provider sign-in the page navigated to. Returns the URL to open in the
+    /// system browser, or None when `url` is not one (the page navigates as usual).
+    /// `origin` is the web app's. `done` runs on a background thread when the browser
+    /// comes back (not at all on a timeout or when a newer sign-in takes over).
+    pub fn begin(
+        &self,
+        url: &str,
+        origin: &str,
+        done: impl FnOnce(Outcome) + Send + 'static,
+    ) -> Option<String> {
+        if !is_authorize_url(url) {
+            return None;
         }
         let listener = match TcpListener::bind(("127.0.0.1", 0)) {
             Ok(listener) => listener,
             Err(e) => {
-                tracing::warn!("sign-in: no loopback port ({e}); signing in inside the window");
-                return QString::default();
+                log::warn!("sign-in: no loopback port ({e}); signing in inside the window");
+                return None;
             }
         };
-        let port = match listener.local_addr() {
-            Ok(addr) => addr.port(),
-            Err(_) => return QString::default(),
-        };
-        let Some(state) = random_state() else {
-            return QString::default();
-        };
-        let Some((external, next)) = rewrite_authorize(&url, &origin, port, &state) else {
-            return QString::default();
-        };
+        let port = listener.local_addr().ok()?.port();
+        let state = random_state()?;
+        let (external, next) = rewrite_authorize(url, origin, port, &state)?;
 
-        let generation = self.rust().generation.clone();
+        let generation = self.generation.clone();
         let mine = generation.fetch_add(1, Ordering::SeqCst) + 1;
-        let qt_thread = self.qt_thread();
-        tracing::info!("sign-in: continuing in the system browser (port {port})");
+        let origin = origin.to_string();
+        log::info!("sign-in: continuing in the system browser (port {port})");
         thread::spawn(move || {
-            let outcome = wait_for_callback(listener, &state, || {
+            match wait_for_callback(listener, &state, || {
                 generation.load(Ordering::SeqCst) != mine
-            });
-            let queued = match outcome {
+            }) {
                 Some(Callback::Code(code)) => {
-                    tracing::info!("sign-in: the browser came back; finishing in the window");
-                    let url = return_url(&origin, &next, &code);
-                    qt_thread.queue(move |auth| auth.finished(QString::from(url.as_str())))
+                    log::info!("sign-in: the browser came back; finishing in the window");
+                    done(Outcome::Finished(return_url(&origin, &next, &code)));
                 }
                 Some(Callback::Error(message)) => {
-                    tracing::warn!("sign-in: the provider refused: {message}");
-                    qt_thread.queue(move |auth| auth.failed(QString::from(message.as_str())))
+                    log::warn!("sign-in: the provider refused: {message}");
+                    done(Outcome::Failed(message));
                 }
-                Some(Callback::Ignore) | None => return,
-            };
-            if queued.is_err() {
-                tracing::warn!("sign-in: the window is gone");
+                Some(Callback::Ignore) | None => {}
             }
         });
-        QString::from(external.as_str())
+        Some(external)
     }
 }
 
@@ -232,7 +201,7 @@ fn wait_for_callback(
         }
     }
     if !retired() {
-        tracing::info!("sign-in: the browser did not come back in time");
+        log::info!("sign-in: the browser did not come back in time");
     }
     None
 }
