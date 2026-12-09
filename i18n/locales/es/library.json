@@ -217,6 +217,13 @@
       "filter": "Ordenar y filtrar",
       "category": "Categoría",
       "allCategories": "Todas las categorías"
+    },
+    "saveFromCanvas": {
+      "action": "Guardar en la biblioteca",
+      "already": "Ya estaba guardada como «{title}»",
+      "nothing": "Este widget aún no tiene nada que guardar",
+      "failed": "No se pudo guardar el widget en la biblioteca",
+      "open": "Ver en la biblioteca"
     }
   }
 }

@@ -23,6 +23,8 @@ const { store } = vi.hoisted(() => ({
     drop: null as unknown,
     thumbnail: null as string | null,
     embeds: {} as Record<string, string>,
+    kinds: {} as Record<string, string>,
+    saveToLibrary: vi.fn(async () => true),
     setActiveWorkspace: vi.fn(),
     addWidget: vi.fn(),
     updateWidget: vi.fn(),
@@ -70,6 +72,15 @@ mockNuxtImport('useWidgetEmbeds', () => () => ({
   embedUrlFor: (id: string) => store.embeds[id]
 }))
 
+// What each widget holds (the runtime fills this in for mounted widgets).
+mockNuxtImport('useWidgetContentKinds', () => () => ({
+  kindOf: (id: string) => store.kinds[id]
+}))
+mockNuxtImport('useSaveCanvasWidget', () => () => ({
+  saveToLibrary: store.saveToLibrary,
+  savingWidgetId: ref<string | null>(null)
+}))
+
 const widget = (id: string, over: Record<string, unknown> = {}) =>
   ({ id, title: id.toUpperCase(), fx: 0, fy: 0, fw: 1, fh: 1, ...over })
 
@@ -93,6 +104,7 @@ beforeEach(() => {
   store.drop = { kind: 'open', id: 'w1' }
   store.thumbnail = null
   store.embeds = {}
+  store.kinds = {}
   vi.clearAllMocks()
 })
 
@@ -404,6 +416,31 @@ describe('LibraryOnCanvasTab', () => {
 
       await header.trigger('dragover', dragEvent(false))
       expect(header.classes()).not.toContain('bg-primary/10')
+    })
+  })
+
+  // A widget on the canvas can be kept as a saved card without opening the Library.
+  describe('saving to the library', () => {
+    const saveButton = (w: Awaited<ReturnType<typeof mount>>) => w.find('[data-testid="save-canvas-widget"]')
+
+    it('saves the widget with its title', async () => {
+      store.kinds = { w1: 'code' }
+      const wrapper = await mount()
+      await saveButton(wrapper).trigger('click')
+
+      expect(store.saveToLibrary).toHaveBeenCalledWith('w1', 'W1')
+    })
+
+    // A widget on another screen isn't mounted, so its kind is unknown: still offered.
+    it('offers it when the kind is not known yet', async () => {
+      const wrapper = await mount()
+      expect(saveButton(wrapper).exists()).toBe(true)
+    })
+
+    it('is not offered for a website, phone or other starter', async () => {
+      store.kinds = { w1: 'website' }
+      const wrapper = await mount()
+      expect(saveButton(wrapper).exists()).toBe(false)
     })
   })
 })

@@ -15,7 +15,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import type { VueWrapper } from '@vue/test-utils'
 import Header from '~/components/dashboard/DashboardWidgetBoxHeader.vue'
 import {
@@ -29,6 +29,14 @@ import { useWidgetContentKinds } from '~/composables/widgets/useWidgetContentKin
 import { __resetPersistedStateBindingsForTests } from '~/composables/ui-chrome/usePersistedState'
 
 const STORAGE_KEY = 'nexow-widget-header-hidden'
+
+// "Save to library" goes through the shared canvas-save composable; the save itself is
+// covered in useWidgetLibrary.test.ts.
+const { saveToLibrary } = vi.hoisted(() => ({ saveToLibrary: vi.fn(async () => true) }))
+mockNuxtImport('useSaveCanvasWidget', () => () => ({
+  saveToLibrary,
+  savingWidgetId: { value: null }
+}))
 
 let wrapper: VueWrapper | null = null
 /** Right-clicks that made it past the header — i.e. reached WidgetBox. */
@@ -286,6 +294,27 @@ describe('DashboardWidgetBoxHeader chrome menu', () => {
     expect(menuRow('Editor')).toBeUndefined()
     expect(menuRow('Code')).toBeUndefined()
     expect(menuRow('Chat')).toBeTruthy()
+  })
+
+  it('saves the widget to the library from the overflow menu', async () => {
+    const wrapper = await mount({ title: 'Markets' })
+    await wrapper.find('[aria-label="Widget actions"]').trigger('click')
+    await nextTick()
+
+    menuRow('Save to library')!.click()
+    await nextTick()
+
+    expect(saveToLibrary).toHaveBeenCalledWith('w1', 'Markets')
+  })
+
+  // A website, phone or photo starter has no versions to keep.
+  it('offers no library save for a starter that is not a program', async () => {
+    useWidgetContentKinds().set('w1', { kind: 'website', editor: 'embed' })
+    const wrapper = await mount()
+    await wrapper.find('[aria-label="Widget actions"]').trigger('click')
+    await nextTick()
+
+    expect(menuRow('Save to library')).toBeUndefined()
   })
 
   it('running an overflow row emits the same action as the icon', async () => {
