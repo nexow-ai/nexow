@@ -10,8 +10,9 @@
 // hosts and throw away scroll positions, editor drafts and streaming chats.
 //
 // A maximized panel is a PLACE, not a modal: it is where someone reads the
-// community or edits their settings for a while. So it is remembered on this device
-// (a reload lands back on the sheet) and it has an address — `?full=<panel>`, read
+// community or edits their settings for a while. So it is remembered for this window
+// (a reload lands back on the sheet; like the open panels it is per-window view
+// state, see windowScope.ts) and it has an address — `?full=<panel>`, read
 // and written by the deep-link engine (deeplink/params.ts) under the same "URL
 // sync" setting as every other key. Closing the panel restores it (PanelStack), so
 // reopening lands on the normal column.

@@ -26,8 +26,8 @@ const { landing: libraryLanding } = useWidgetFly()
 const { t } = useI18n({ useScope: 'global' })
 
 const { isVisible, toggle, orderedPanels, movePanel, isPinned, customOrder, resetOrder } = usePanels()
-// What each button says and does — shared with the app shell's navigation column
-// (ShellNav), so the two can never list different panels.
+// What each button says and does (usePanelButtons) — one source for every surface
+// that lists the panels.
 const { panels, allPanels } = usePanelButtons()
 type PanelDesc = PanelButton
 const { behaviorItems } = usePanelBehaviorMenuItems()
@@ -114,21 +114,14 @@ const panelsMenuItems = computed<ContextMenuItem[][]>(() => [
   ...((customPanelCatalog.removedPanels?.value ?? []).length ? [[...customPanelCatalog.removedPanels.value.filter(p => !customPanelCatalog.suggestionHidden(p.sourceWidgetId ?? p.widgetId)).map(p => ({ label: t('widget.toPanel.restorePanel', { title: p.title }), icon: p.icon, onSelect: () => customPanelCatalog.restorePanel(p.id) }))]] : []),
   ...((customPanelCatalog.hiddenSources?.value ?? []).length ? [[...customPanelCatalog.hiddenSources.value.map(id => ({ label: t('widget.toPanel.showSuggestion') + ' · ' + hiddenPanelTitle(id), icon: 'i-lucide-eye', onSelect: () => customPanelCatalog.showSuggestion(id) }))]] : []),
   [
-    // The header's own Search and Pages buttons hide from here too (same hidden
-    // map, ids that no panel uses). Labelled by the buttons' own names.
+    // The header's own Search button hides from here too (same hidden map, an id
+    // no panel uses). Labelled by the button's own name.
     {
       label: t('header.findWidget'),
       icon: 'i-lucide-search',
       type: 'checkbox' as const,
       checked: isVisible('search'),
       onSelect: () => toggle('search')
-    },
-    {
-      label: t('header.pages'),
-      icon: 'i-lucide-app-window',
-      type: 'checkbox' as const,
-      checked: isVisible('pages'),
-      onSelect: () => toggle('pages')
     },
     ...orderedPanels.value.map(a => ({
     label: a.label ?? t(`header.${a.labelKey}`),

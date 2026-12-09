@@ -13,9 +13,6 @@
       "openingProfile": "Abrindo perfil...",
       "openingPost": "Abrindo publicação...",
       "openingCommunity": "Abrindo Comunidade...",
-      "openFullCommunity": "Abrir comunidade completa",
-      "openFeedDiscover": "Abrir visualização do feed",
-      "openElsewhere": "Abrir em uma nova aba",
       "openInCommunity": "Abrir na Comunidade"
     },
     "profilePeek": {
@@ -492,6 +489,16 @@
       "emptyPosts": "Nenhuma publicação corresponde à sua busca.",
       "people": "Pessoas",
       "posts": "Publicações",
+      "all": "Tudo",
+      "widgets": "Widgets",
+      "recent": "Recentes",
+      "clearRecent": "Limpar",
+      "removeRecent": "Remover “{q}” das buscas recentes",
+      "trending": "Em alta",
+      "browseWidgets": "Explorar widgets",
+      "seeAll": "Ver tudo",
+      "noMatch": "Nada corresponde a “{q}”",
+      "noMatchHint": "Tente outra palavra, um nome ou uma #tag.",
       "open": "Pesquisar",
       "openHint": "Pesquisar na comunidade",
       "close": "Fechar pesquisa"
@@ -500,6 +507,11 @@
       "mosaic": "Mosaico",
       "reels": "Reels",
       "views": "Visualizações de Descobrir",
+      "label": "Filtrar o feed",
+      "onlyWidgets": "Só widgets",
+      "clearTag": "Parar de filtrar por #{tag}",
+      "emptyCategory": "Ainda não há widgets em {category}.",
+      "emptyWidgets": "Ainda não há widgets aqui.",
       "clearAll": "Limpar filtros"
     },
     "explore": {
@@ -508,7 +520,9 @@
       "backToGrid": "Voltar ao mosaico",
       "mute": "Silenciar",
       "unmute": "Reativar som",
-      "reelsEmpty": "Nada para reproduzir ainda — imagens, vídeos e widgets aparecem aqui."
+      "reelsEmpty": "Nada para reproduzir ainda — imagens, vídeos e widgets aparecem aqui.",
+      "previous": "Publicação anterior",
+      "next": "Próxima publicação"
     },
     "time": {
       "now": "agora"
@@ -583,7 +597,9 @@
       },
       "metaGenerating": "Completando os detalhes do widget…",
       "metaDescription": "O que este widget faz? (aparece na busca e no marketplace)",
-      "metaTags": "tags, separadas, por vírgula"
+      "metaTags": "tags, separadas, por vírgula",
+      "removeMedia": "Remover {name}",
+      "mediaCount": "{n} / {max}"
     },
     "sharePost": {
       "title": "Compartilhar na comunidade",
@@ -622,7 +638,9 @@
       "viewProfile": "Ver o perfil de {'@'}{name}",
       "messageAuthor": "Enviar mensagem para {'@'}{name}",
       "connectAuthor": "Pedir para se conectar com {'@'}{name}",
-      "connectPending": "Pedido de conexão pendente com {'@'}{name}"
+      "connectPending": "Pedido de conexão pendente com {'@'}{name}",
+      "showDocs": "Mostrar os docs",
+      "showWidget": "Mostrar o widget"
     },
     "actions": {
       "like": "Curtir",
@@ -647,6 +665,7 @@
       "edited": "editado",
       "empty": "Ainda não há comentários.",
       "showEarlier": "Ver comentários anteriores",
+      "title": "Comentários",
       "widget": {
         "run": "Executar",
         "stop": "Parar"
@@ -666,7 +685,9 @@
       "addMedia": "Adicionar fotos ou vídeos",
       "uploadingMedia": "A enviar ficheiros: {percent} %",
       "mediaUnavailable": "Não foi possível carregar este ficheiro.",
-      "retryMedia": "Recarregar ficheiros"
+      "retryMedia": "Recarregar ficheiros",
+      "newComments": "Novos comentários | {n} novo comentário | {n} novos comentários",
+      "incoming": "Um novo comentário está chegando"
     },
     "people": {
       "searchPlaceholder": "Busque pessoas por nome ou {'@'}usuario",
@@ -942,6 +963,17 @@
         "banned": "Você está banido desta sala.",
         "replyUnavailable": "Não é mais possível responder a essa mensagem."
       },
+      "card": {
+        "open": "Abrir {room}",
+        "kind": {
+          "main": "Main",
+          "public": "Pública",
+          "private": "Privada"
+        },
+        "unread": "Mensagens novas",
+        "changeCover": "Trocar a capa",
+        "coverFailed": "Não foi possível trocar a capa."
+      },
       "live": {
         "badge": "AO VIVO",
         "card": "Ao vivo agora — toque para assistir",
@@ -1039,17 +1071,6 @@
           "recordingLimit": "Limite de gravação atingido — a gravação parou, você continua ao vivo."
         },
         "discover": "Ao vivo agora"
-      },
-      "card": {
-        "open": "Abrir {room}",
-        "kind": {
-          "main": "Main",
-          "public": "Pública",
-          "private": "Privada"
-        },
-        "unread": "Mensagens novas",
-        "changeCover": "Trocar a capa",
-        "coverFailed": "Não foi possível trocar a capa."
       },
       "previews": {
         "image": "📷 Foto",
@@ -1408,7 +1429,9 @@
     "publicPage": {
       "dashboard": "Painel",
       "title": "Comunidade",
-      "description": "Descubra o que a comunidade do Nexow está construindo e compartilhando."
+      "description": "Descubra o que a comunidade do Nexow está construindo e compartilhando.",
+      "openApp": "Abrir a Nexow",
+      "sections": "Vistas da comunidade"
     },
     "feedDiscover": {
       "title": "Feed Descobrir",
@@ -1448,7 +1471,9 @@
       "trayLabel": "Reações rápidas",
       "summary": "Nenhuma reação | {n} reação | {n} reações"
     },
-    "toolbar": {},
+    "toolbar": {
+      "newPost": "Nova publicação"
+    },
     "pulse": {
       "label": "Ao vivo",
       "newPosts": "Novas publicações | {n} nova publicação | {n} novas publicações",
@@ -1466,10 +1491,31 @@
       "tagsLabel": "Hashtags em alta",
       "people": "Pessoas para seguir"
     },
-    "sections": {
-      "label": "Vistas da comunidade",
-      "explore": "Explorar",
-      "feed": "Feed"
+    "followCards": {
+      "title": "Perfis para seguir",
+      "hide": "Ocultar sugestões",
+      "show": "Mostrar sugestões",
+      "mutualFriends": "{count} amigos em comum",
+      "followedBy": "Seguido por {count} pessoas que você segue",
+      "open": "Abrir o perfil de {name}",
+      "official": "Conta oficial",
+      "followers": "seguidor | seguidores",
+      "recentWidgets": "Widgets recentes"
+    },
+    "profileContent": {
+      "photos": "Fotos",
+      "videos": "Vídeos",
+      "widgets": "Widgets",
+      "posts": "Publicações",
+      "publishedHint": "Publicações de widgets visíveis para você. As colaborações de dados privadas ficam em Widgets compartilhados, na sua caixa de entrada.",
+      "empty": "Ainda não há conteúdo nesta coleção.",
+      "failed": "Não foi possível carregar esta coleção.",
+      "retry": "Tentar de novo",
+      "loadMore": "Carregar mais",
+      "showPost": "Ver publicação e interações",
+      "openMedia": "Abrir mídia",
+      "opening": "Abrindo…",
+      "unavailable": "Este conteúdo não está mais disponível para você."
     },
     "join": {
       "title": "Junte-se à comunidade",

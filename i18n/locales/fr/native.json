@@ -10,6 +10,24 @@
       "stepsIos": "Dans Safari, appuyez sur le bouton Partager, puis choisissez « Sur l'écran d'accueil ».",
       "stepsMenu": "Pas d'installation en un geste dans ce navigateur — ouvrez son menu et cherchez « Installer l'application »."
     },
+    "apps": {
+      "mobileTitle": "Obtenir l'application Nexow",
+      "mobileHint": "L'application Nexow native pour votre téléphone, avec vos widgets directement sur l'écran d'accueil.",
+      "appStore": "Télécharger dans l'App Store",
+      "playStore": "Disponible sur Google Play",
+      "mobileSoonAppStore": "Bientôt sur l'App Store.",
+      "mobileSoonPlayStore": "Bientôt sur Google Play.",
+      "desktopTitle": "Nexow pour ordinateur",
+      "desktopHint": "Utilisez Nexow comme application native sur votre ordinateur.",
+      "download": "Télécharger pour {os}",
+      "downloadGeneric": "Télécharger",
+      "desktopSoon": "Pas encore disponible pour {os}.",
+      "os": {
+        "mac": "macOS",
+        "windows": "Windows",
+        "linux": "Linux"
+      }
+    },
     "notifications": {
       "title": "Notifications",
       "push": "Notifications push",

@@ -47,6 +47,19 @@
         "insufficientCredits": "Pas assez de crédits pour le premier mois et quelques minutes d'utilisation.",
         "insufficientCreditsDevice": "Pas assez de crédits pour quelques minutes d'utilisation.",
         "generic": "Impossible de créer le téléphone. Réessayez."
+      },
+      "instant": "Instantané",
+      "virtualNote": "Certaines applications refusent les codes de vérification envoyés à des numéros virtuels.",
+      "countriesErrorDevice": "Impossible de charger les numéros pour l'instant — l'appareil Android fonctionne sans numéro.",
+      "reason": {
+        "sold_out": "Épuisé",
+        "bundle_pending": "En attente d'approbation",
+        "bundle_required": "Bientôt disponible",
+        "no_price": "Indisponible"
+      },
+      "tags": {
+        "persistent": "Conserve vos applications",
+        "googlePlay": "Google Play"
       }
     },
     "locked": {
@@ -129,7 +142,13 @@
         "start_timeout": "L'appareil a mis trop de temps à démarrer.",
         "device_lost": "L'appareil a été perdu par le fournisseur.",
         "save_failed": "L'appareil n'a pas pu être enregistré.",
-        "generic": "Le téléphone a rencontré un problème."
+        "generic": "Le téléphone a rencontré un problème.",
+        "image_missing": "L'image de l'appareil a disparu. Réessayez pour la reconstruire.",
+        "recipe_missing": "La définition de l'appareil a disparu. Réessayez pour la reconstruire.",
+        "instance_missing": "L'appareil en cours d'exécution a disparu.",
+        "device_lost_before_online": "L'appareil n'a pas fini de démarrer. Rien n'a été perdu.",
+        "save_timeout": "L'enregistrement a pris trop de temps, l'appareil a donc été arrêté.",
+        "provider_capacity": "Le fournisseur d'appareils n'accepte pas de nouveaux appareils pour l'instant (son compte n'a plus de capacité disponible). L'équipe a été alertée — réessayez plus tard."
       },
       "copilotDriving": "Copilot utilise ce téléphone"
     },
@@ -176,14 +195,17 @@
       "deleteBody": "Libère le numéro et détruit l'appareil. Cette action est irréversible.",
       "deleteBodyDevice": "Détruit l'appareil et tout ce qu'il contient. Cette action est irréversible.",
       "deleteConfirm": "Supprimer le téléphone",
-      "deleteFailed": "Impossible de supprimer le téléphone."
+      "deleteFailed": "Impossible de supprimer le téléphone.",
+      "lastSaved": "Dernier enregistrement : {date}"
     },
     "menu": {
       "powerOn": "Allumer",
       "powerOff": "Éteindre",
       "copyNumber": "Copier le numéro",
       "fit": "Ajuster à la taille du téléphone",
-      "delete": "Supprimer le téléphone"
+      "delete": "Supprimer le téléphone",
+      "restart": "Redémarrer",
+      "retry": "Réessayer"
     },
     "close": {
       "title": "Fermer ce widget de téléphone ?",
@@ -191,7 +213,9 @@
       "bodyDevice": "L'appareil garde ses apps et ses données jusqu'à ce que vous le supprimiez. Vous pouvez le rouvrir depuis la Bibliothèque.",
       "keep": "Fermer le widget, garder le téléphone",
       "delete": "Supprimer le téléphone",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "removeWidget": "Retirer le widget",
+      "deleteForever": "Supprimer définitivement"
     },
     "privacy": {
       "blocked": "Supprimez vos téléphones avant d'activer le mode privé."
@@ -199,6 +223,97 @@
     "share": {
       "refused": "Les téléphones ne peuvent pas être partagés ni publiés."
     },
-    "powerFailed": "Impossible de changer l'état d'alimentation."
+    "powerFailed": "Impossible de changer l'état d'alimentation.",
+    "controls": {
+      "back": "Retour",
+      "home": "Accueil",
+      "recents": "Applications récentes",
+      "more": "Plus",
+      "inbox": "Messages",
+      "rotate": "Pivoter",
+      "volumeUp": "Augmenter le volume",
+      "volumeDown": "Baisser le volume",
+      "mute": "Couper le son",
+      "unmute": "Activer le son",
+      "screenshot": "Capture d'écran",
+      "paste": "Coller depuis le presse-papiers",
+      "type": "Saisir du texte…",
+      "upload": "Envoyer un fichier ou un APK…",
+      "fullscreen": "Plein écran",
+      "exitFullscreen": "Quitter le plein écran",
+      "restart": "Redémarrer (enregistrer et relancer)",
+      "powerOff": "Éteindre (enregistre)",
+      "lock": "Verrouiller / réveiller l'écran"
+    },
+    "screen": {
+      "retrying": "Un petit accroc — nouvelle tentative automatique…",
+      "startsWhenReady": "Il démarrera dès qu'il sera prêt.",
+      "setupHint": "Cela prend généralement quelques secondes.",
+      "startWhenReady": "Démarrer dès que prêt",
+      "pending": "Démarrage…",
+      "waitingSlot": {
+        "title": "En attente d'un appareil libre",
+        "body": "Tous les téléphones cloud sont occupés. Nexow réessaie chaque minute.",
+        "provider": "Le fournisseur d'appareils n'accepte pas de nouveaux appareils pour l'instant — ce n'est pas un simple pic d'affluence, un correctif est nécessaire de notre côté. Nexow continue d'essayer."
+      },
+      "cancel": "Annuler",
+      "booting": "Démarrage d'Android…",
+      "bootingHint": "Environ une minute en général.",
+      "saving": {
+        "title": "Enregistrement de votre téléphone…",
+        "body": "Les applications, les comptes et les fichiers sont conservés pour la prochaine fois.",
+        "idle": "Personne ne l'a utilisé pendant {minutes} minutes, il est donc enregistré puis éteint. Rien n'est perdu.",
+        "restartQueued": "Il redémarrera dès qu'il sera enregistré.",
+        "cancelRestart": "Ne pas redémarrer",
+        "restart": "Rallumer après l'enregistrement"
+      },
+      "off": {
+        "phone": "Téléphone",
+        "device": "Appareil Android",
+        "lastSaved": "Enregistré {when}",
+        "persists": "Les applications et les données sont conservées tant qu'il est éteint.",
+        "idle": "Éteint après {minutes} minutes d'inactivité — tout a été enregistré.",
+        "sessionCap": "Éteint à la limite de session — tout a été enregistré."
+      },
+      "provider": {
+        "title": "L'appareil s'est arrêté de façon inattendue",
+        "bootFailed": "Il n'a pas fini de démarrer. Rien n'a été perdu — allumez-le pour réessayer.",
+        "saveFailed": "Il n'a pas pu être enregistré. Les modifications depuis le dernier enregistrement peuvent être perdues."
+      },
+      "suspendedUntil": "Le numéro sera libéré le {date} si le loyer n'est pas payé.",
+      "delete": "Supprimer",
+      "details": "Détails",
+      "close": "Fermer",
+      "reconnecting": "Reconnexion…",
+      "streamErrorHint": "Le téléphone fonctionne toujours. La reconnexion ne le redémarre pas."
+    },
+    "actionErrors": {
+      "insufficient_credits": "Pas assez de crédits pour faire fonctionner le téléphone — rechargez d'abord.",
+      "online_limit": "Votre forfait fait fonctionner un seul téléphone à la fois. Éteignez d'abord l'autre.",
+      "no_slots": "Aucun appareil cloud n'est libre pour l'instant. Réessayez dans une minute.",
+      "plan_required": "Les téléphones nécessitent un forfait supérieur.",
+      "rent_unpaid": "Le loyer du numéro est impayé — rechargez pour le récupérer.",
+      "not_ready": "Le téléphone est occupé pour l'instant. Réessayez dans un instant.",
+      "not_found": "Ce téléphone n'existe plus."
+    },
+    "retryFailed": "Impossible de relancer le téléphone.",
+    "upload": {
+      "drop": "Déposer pour envoyer au téléphone",
+      "sending": "Envoi de {name}…",
+      "done": "{name} est sur le téléphone (les APK s'installent, les autres fichiers vont dans Téléchargements).",
+      "failed": "Impossible d'envoyer {name}."
+    },
+    "idle": {
+      "title": "Vous utilisez toujours ce téléphone ?",
+      "body": "Sinon, il s'enregistre et s'éteint dans environ {minutes} minutes pour ne pas vous facturer pour rien.",
+      "keep": "Continuer à l'utiliser"
+    },
+    "typing": {
+      "placeholder": "Texte à saisir dans le téléphone…",
+      "send": "Envoyer"
+    },
+    "inbox": {
+      "copyCode": "Copier le code {code}"
+    }
   }
 }

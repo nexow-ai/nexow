@@ -13,9 +13,6 @@
       "openingProfile": "プロフィールを開いています...",
       "openingPost": "投稿を開いています...",
       "openingCommunity": "コミュニティを開いています...",
-      "openFullCommunity": "コミュニティ全体を開く",
-      "openFeedDiscover": "フィード表示を開く",
-      "openElsewhere": "新しいタブで開く",
       "openInCommunity": "コミュニティで開く"
     },
     "profilePeek": {
@@ -492,6 +489,16 @@
       "emptyPosts": "検索に一致する投稿はありません。",
       "people": "人",
       "posts": "投稿",
+      "all": "すべて",
+      "widgets": "ウィジェット",
+      "recent": "最近",
+      "clearRecent": "クリア",
+      "removeRecent": "「{q}」を最近の検索から削除",
+      "trending": "トレンド",
+      "browseWidgets": "ウィジェットを探す",
+      "seeAll": "すべて表示",
+      "noMatch": "「{q}」に一致するものはありません",
+      "noMatchHint": "別の単語、名前、または#タグを試してください。",
       "open": "検索",
       "openHint": "コミュニティを検索",
       "close": "検索を閉じる"
@@ -500,6 +507,11 @@
       "mosaic": "モザイク",
       "reels": "リール",
       "views": "発見の表示方法",
+      "label": "フィードを絞り込む",
+      "onlyWidgets": "ウィジェットのみ",
+      "clearTag": "#{tag} での絞り込みを解除",
+      "emptyCategory": "{category}にはまだウィジェットがありません。",
+      "emptyWidgets": "ここにはまだウィジェットがありません。",
       "clearAll": "フィルターをクリア"
     },
     "explore": {
@@ -508,7 +520,9 @@
       "backToGrid": "モザイクに戻る",
       "mute": "ミュート",
       "unmute": "ミュート解除",
-      "reelsEmpty": "再生できるものはまだありません。画像、動画、ウィジェットがここに表示されます。"
+      "reelsEmpty": "再生できるものはまだありません。画像、動画、ウィジェットがここに表示されます。",
+      "previous": "前の投稿",
+      "next": "次の投稿"
     },
     "time": {
       "now": "たった今"
@@ -583,7 +597,9 @@
       },
       "metaGenerating": "ウィジェットの詳細を補完中…",
       "metaDescription": "このウィジェットは何をしますか？（検索とマーケットプレイスに表示されます）",
-      "metaTags": "タグ, カンマ, 区切り"
+      "metaTags": "タグ, カンマ, 区切り",
+      "removeMedia": "{name}を削除",
+      "mediaCount": "{n} / {max}"
     },
     "sharePost": {
       "title": "コミュニティに共有",
@@ -622,7 +638,9 @@
       "viewProfile": "{'@'}{name}のプロフィールを表示",
       "messageAuthor": "{'@'}{name}にメッセージを送る",
       "connectAuthor": "{'@'}{name}につながりをリクエスト",
-      "connectPending": "{'@'}{name}への接続リクエストは保留中です"
+      "connectPending": "{'@'}{name}への接続リクエストは保留中です",
+      "showDocs": "ドキュメントを表示",
+      "showWidget": "ウィジェットを表示"
     },
     "actions": {
       "like": "いいね",
@@ -647,6 +665,7 @@
       "edited": "編集済み",
       "empty": "コメントはまだありません。",
       "showEarlier": "以前のコメントを表示",
+      "title": "コメント",
       "widget": {
         "run": "実行",
         "stop": "停止"
@@ -666,7 +685,9 @@
       "addMedia": "写真や動画を追加",
       "uploadingMedia": "メディアをアップロード中：{percent}%",
       "mediaUnavailable": "メディアを読み込めませんでした。",
-      "retryMedia": "メディアを再読み込み"
+      "retryMedia": "メディアを再読み込み",
+      "newComments": "新しいコメント | {n}件の新しいコメント | {n}件の新しいコメント",
+      "incoming": "新しいコメントが届いています"
     },
     "people": {
       "searchPlaceholder": "名前または{'@'}ハンドルで人を検索",
@@ -942,6 +963,17 @@
         "banned": "このルームからBANされています。",
         "replyUnavailable": "そのメッセージにはもう返信できません。"
       },
+      "card": {
+        "open": "{room} を開く",
+        "kind": {
+          "main": "Main",
+          "public": "公開",
+          "private": "非公開"
+        },
+        "unread": "新着メッセージ",
+        "changeCover": "カバーを変更",
+        "coverFailed": "カバーを変更できませんでした。"
+      },
       "live": {
         "badge": "ライブ",
         "card": "ライブ配信中 — タップして視聴",
@@ -1039,17 +1071,6 @@
           "recordingLimit": "録画の上限に達したため録画を停止しました。配信は続いています。"
         },
         "discover": "ライブ配信中"
-      },
-      "card": {
-        "open": "{room} を開く",
-        "kind": {
-          "main": "Main",
-          "public": "公開",
-          "private": "非公開"
-        },
-        "unread": "新着メッセージ",
-        "changeCover": "カバーを変更",
-        "coverFailed": "カバーを変更できませんでした。"
       },
       "previews": {
         "image": "📷 写真",
@@ -1408,7 +1429,9 @@
     "publicPage": {
       "dashboard": "ダッシュボード",
       "title": "コミュニティ",
-      "description": "Nexow コミュニティが作って共有しているものを見つけましょう。"
+      "description": "Nexow コミュニティが作って共有しているものを見つけましょう。",
+      "openApp": "Nexow を開く",
+      "sections": "コミュニティの表示"
     },
     "feedDiscover": {
       "title": "フィード発見",
@@ -1448,7 +1471,9 @@
       "trayLabel": "クイックリアクション",
       "summary": "リアクションなし | {n}件のリアクション | {n}件のリアクション"
     },
-    "toolbar": {},
+    "toolbar": {
+      "newPost": "新しい投稿"
+    },
     "pulse": {
       "label": "ライブ",
       "newPosts": "新しい投稿 | 新しい投稿 {n}件 | 新しい投稿 {n}件",
@@ -1466,10 +1491,31 @@
       "tagsLabel": "トレンドのハッシュタグ",
       "people": "フォローのおすすめ"
     },
-    "sections": {
-      "label": "コミュニティの表示",
-      "explore": "探索",
-      "feed": "フィード"
+    "followCards": {
+      "title": "おすすめのプロフィール",
+      "hide": "おすすめを非表示",
+      "show": "おすすめを表示",
+      "mutualFriends": "共通のフレンド{count}人",
+      "followedBy": "あなたがフォロー中の{count}人がフォロー",
+      "open": "{name}のプロフィールを開く",
+      "official": "公式アカウント",
+      "followers": "フォロワー | フォロワー",
+      "recentWidgets": "最近のウィジェット"
+    },
+    "profileContent": {
+      "photos": "写真",
+      "videos": "動画",
+      "widgets": "ウィジェット",
+      "posts": "投稿",
+      "publishedHint": "あなたに表示される公開済みのウィジェット投稿です。非公開のデータコラボレーションは、受信トレイの「共有ウィジェット」に残ります。",
+      "empty": "このコレクションにはまだコンテンツがありません。",
+      "failed": "このコレクションを読み込めませんでした。",
+      "retry": "再試行",
+      "loadMore": "さらに読み込む",
+      "showPost": "投稿とやり取りを表示",
+      "openMedia": "メディアを開く",
+      "opening": "開いています…",
+      "unavailable": "このコンテンツは利用できなくなりました。"
     },
     "join": {
       "title": "コミュニティに参加",

@@ -191,8 +191,7 @@ watch(
   </div>
 
   <!-- The dialogs the canvas and its panels hand requests to (share, send
-       privately, install, a listing page, seller terms): one list, shared with the
-       panels' pages in the app shell. -->
+       privately, install, a listing page, seller terms). -->
   <ShellPanelHosts />
 
   <!-- Kwami's floating orb: the voice session's face while the Kwami tab isn't on

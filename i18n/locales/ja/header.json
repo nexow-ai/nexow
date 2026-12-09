@@ -20,6 +20,8 @@
     "panelButtons": {
       "empty": "パネル — 右クリックでボタンを表示",
       "showLabels": "ボタンのラベルを表示",
+      "moveToSidebar": "ボタンをサイドバーに移動",
+      "moveToHeader": "ボタンをヘッダーに移動",
       "resetOrder": "ボタンの順序をリセット"
     },
     "descriptions": {
@@ -161,6 +163,7 @@
         "offBody": "クラウド同期はまだ開始されていません。"
       },
       "retry": "今すぐ再試行",
+      "journalUnsafe": "このページを閉じると、最近の変更は保護されません。同期が完了するまで開いたままにするか、ブラウザのストレージを空けてください。",
       "local": {
         "title": "ローカルのみ",
         "badge": "ローカルのみ",
@@ -227,8 +230,7 @@
         "savedBody": "変更が同期されました。"
       }
     },
-    "pages": "ページ",
-    "pageSignIn": "{name}を使うにはサインインしてください。"
+    "findWidget": "ウィジェットを探す"
   },
   "screenshot": {
     "toast": {

@@ -47,6 +47,19 @@
         "insufficientCredits": "最初の1か月分と数分間の利用に必要なクレジットが足りません。",
         "insufficientCreditsDevice": "数分間の利用に必要なクレジットが足りません。",
         "generic": "電話を作成できませんでした。もう一度お試しください。"
+      },
+      "instant": "即時",
+      "virtualNote": "一部のアプリは、仮想番号宛ての認証コードを受け付けません。",
+      "countriesErrorDevice": "現在、番号を読み込めません — Androidデバイスは番号なしでも使えます。",
+      "reason": {
+        "sold_out": "売り切れ",
+        "bundle_pending": "承認待ち",
+        "bundle_required": "近日公開",
+        "no_price": "利用不可"
+      },
+      "tags": {
+        "persistent": "アプリを保持",
+        "googlePlay": "Google Play"
       }
     },
     "locked": {
@@ -129,7 +142,13 @@
         "start_timeout": "デバイスの起動に時間がかかりすぎました。",
         "device_lost": "プロバイダーによりデバイスが失われました。",
         "save_failed": "デバイスを保存できませんでした。",
-        "generic": "電話で問題が発生しました。"
+        "generic": "電話で問題が発生しました。",
+        "image_missing": "デバイスのイメージがなくなりました。再試行して再構築してください。",
+        "recipe_missing": "デバイスの定義がなくなりました。再試行して再構築してください。",
+        "instance_missing": "実行中のデバイスが見つからなくなりました。",
+        "device_lost_before_online": "デバイスの起動が完了しませんでした。何も失われていません。",
+        "save_timeout": "保存に時間がかかりすぎたため、デバイスを停止しました。",
+        "provider_capacity": "デバイスのプロバイダーが現在、新しいデバイスを受け付けていません（アカウントに空き容量がありません）。チームに通知済みです — 後でもう一度お試しください。"
       },
       "copilotDriving": "Copilot がこの電話を操作中"
     },
@@ -176,14 +195,17 @@
       "deleteBody": "番号を解放し、デバイスを破棄します。この操作は元に戻せません。",
       "deleteBodyDevice": "デバイスとその中のすべてを破棄します。この操作は元に戻せません。",
       "deleteConfirm": "電話を削除",
-      "deleteFailed": "電話を削除できませんでした。"
+      "deleteFailed": "電話を削除できませんでした。",
+      "lastSaved": "最終保存 {date}"
     },
     "menu": {
       "powerOn": "電源オン",
       "powerOff": "電源オフ",
       "copyNumber": "番号をコピー",
       "fit": "電話のサイズに合わせる",
-      "delete": "電話を削除"
+      "delete": "電話を削除",
+      "restart": "再起動",
+      "retry": "再試行"
     },
     "close": {
       "title": "この電話ウィジェットを閉じますか？",
@@ -191,7 +213,9 @@
       "bodyDevice": "削除するまで、デバイスはアプリとデータを保持します。ライブラリから元に戻せます。",
       "keep": "ウィジェットを閉じて電話は残す",
       "delete": "電話を削除",
-      "cancel": "キャンセル"
+      "cancel": "キャンセル",
+      "removeWidget": "ウィジェットを削除",
+      "deleteForever": "完全に削除"
     },
     "privacy": {
       "blocked": "プライバシーモードをオンにする前に、電話を削除してください。"
@@ -199,6 +223,97 @@
     "share": {
       "refused": "電話は共有も公開もできません。"
     },
-    "powerFailed": "電源の状態を変更できませんでした。"
+    "powerFailed": "電源の状態を変更できませんでした。",
+    "controls": {
+      "back": "戻る",
+      "home": "ホーム",
+      "recents": "最近のアプリ",
+      "more": "その他",
+      "inbox": "メッセージ",
+      "rotate": "回転",
+      "volumeUp": "音量を上げる",
+      "volumeDown": "音量を下げる",
+      "mute": "ミュート",
+      "unmute": "サウンドをオン",
+      "screenshot": "スクリーンショット",
+      "paste": "クリップボードから貼り付け",
+      "type": "テキストを入力…",
+      "upload": "ファイルまたはAPKを送信…",
+      "fullscreen": "フルスクリーン",
+      "exitFullscreen": "フルスクリーンを終了",
+      "restart": "再起動（保存して起動）",
+      "powerOff": "電源を切る（保存されます）",
+      "lock": "画面をロック / スリープ解除"
+    },
+    "screen": {
+      "retrying": "問題が発生しました — 自動的に再試行しています…",
+      "startsWhenReady": "準備ができ次第、起動します。",
+      "setupHint": "通常は数秒で完了します。",
+      "startWhenReady": "準備ができたら起動",
+      "pending": "起動中…",
+      "waitingSlot": {
+        "title": "空きデバイスを待っています",
+        "body": "クラウド電話はすべて使用中です。Nexowが1分ごとに再試行します。",
+        "provider": "デバイスのプロバイダーが現在、新しいデバイスを受け付けていません — 一時的な混雑ではなく、当社側での修正が必要です。Nexowは再試行を続けます。"
+      },
+      "cancel": "キャンセル",
+      "booting": "Androidを起動しています…",
+      "bootingHint": "通常は1分ほどかかります。",
+      "saving": {
+        "title": "電話を保存しています…",
+        "body": "アプリ、アカウント、ファイルは次回のために保持されます。",
+        "idle": "{minutes}分間使用されなかったため、保存して電源を切っています。何も失われません。",
+        "restartQueued": "保存が完了し次第、再び起動します。",
+        "cancelRestart": "再起動しない",
+        "restart": "保存後に再び電源を入れる"
+      },
+      "off": {
+        "phone": "電話",
+        "device": "Androidデバイス",
+        "lastSaved": "保存 {when}",
+        "persists": "電源が切れている間も、アプリとデータは保持されます。",
+        "idle": "{minutes}分間の無操作により電源を切りました — すべて保存済みです。",
+        "sessionCap": "セッションの上限に達したため電源を切りました — すべて保存済みです。"
+      },
+      "provider": {
+        "title": "デバイスが予期せず停止しました",
+        "bootFailed": "起動が完了しませんでした。何も失われていません — 電源を入れてもう一度お試しください。",
+        "saveFailed": "保存できませんでした。前回の保存以降の変更は失われている可能性があります。"
+      },
+      "suspendedUntil": "レンタル料が支払われない場合、番号は{date}に解放されます。",
+      "delete": "削除",
+      "details": "詳細",
+      "close": "閉じる",
+      "reconnecting": "再接続しています…",
+      "streamErrorHint": "電話は動作し続けています。再接続しても再起動はされません。"
+    },
+    "actionErrors": {
+      "insufficient_credits": "電話を動かすためのクレジットが足りません — 先にチャージしてください。",
+      "online_limit": "ご利用のプランでは、同時に動かせる電話は1台です。先にもう一方の電源を切ってください。",
+      "no_slots": "現在、空いているクラウドデバイスがありません。1分後にもう一度お試しください。",
+      "plan_required": "電話を使うには上位プランが必要です。",
+      "rent_unpaid": "番号のレンタル料が未払いです — チャージすると元に戻せます。",
+      "not_ready": "電話は現在ビジー状態です。しばらくしてからもう一度お試しください。",
+      "not_found": "この電話はもう存在しません。"
+    },
+    "retryFailed": "電話を再試行できませんでした。",
+    "upload": {
+      "drop": "ドロップして電話に送信",
+      "sending": "{name}を送信しています…",
+      "done": "{name}を電話に送信しました（APKはインストールされ、その他のファイルはDownloadsに入ります）。",
+      "failed": "{name}を送信できませんでした。"
+    },
+    "idle": {
+      "title": "この電話をまだ使っていますか？",
+      "body": "使っていない場合は、無駄な課金を防ぐため、約{minutes}分後に保存して電源を切ります。",
+      "keep": "使い続ける"
+    },
+    "typing": {
+      "placeholder": "電話に入力するテキスト…",
+      "send": "送信"
+    },
+    "inbox": {
+      "copyCode": "コード {code} をコピー"
+    }
   }
 }

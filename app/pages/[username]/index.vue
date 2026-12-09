@@ -167,11 +167,11 @@ const {
 // here, at the boundary, rather than in either of the two things being joined.
 const liveCursors = computed(() => remoteCursors.value.map((c) => ({ ...c, id: c.userId })))
 
-/** The shell's own chrome is not part of the profile: no reaction is dropped on the
- *  navigation or in an open panel, and their right-click menus stay theirs. */
+/** The page's own chrome is not part of the profile: no reaction is dropped on the
+ *  bar or beside the profile, and their right-click menus stay theirs. */
 function inShellChrome(event: Event): boolean {
   const el = event.target instanceof Element ? event.target : null
-  return !!el?.closest('[data-shell="nav"], .chrome-panel-stack')
+  return !!el?.closest('[data-public-bar], [data-public-aside], .chrome-panel-stack')
 }
 
 function openPeopleProfile(handle: string) {
@@ -297,8 +297,14 @@ useHead(() => ({
     @pointermove="onPagePointerMove"
     @contextmenu="onPageContextMenu"
   >
-    <!-- The page chrome — navigation, panels, the phone's bar — is the app shell's. -->
-    <ShellFrame :title="headerTitle" back="/community">
+    <!-- A public page: one bar (whose profile, the way back to the community, the
+         way into the app), the profile, and who to look at next. Signed in or not,
+         this stays a page — the live room below (cursors, reactions, who is here)
+         only exists on it. -->
+    <div class="flex h-dvh flex-col bg-default text-default">
+    <ShellPublicBar :title="headerTitle" :back="{ to: '/community', label: t('community.feedDiscover.back') }" />
+    <div class="flex min-h-0 flex-1">
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <!-- Medium widths have no context column: the people search rides the page. -->
       <div class="hidden shrink-0 border-b border-default bg-default/90 px-3 py-2 md:block xl:hidden">
         <div class="mx-auto w-full max-w-2xl">
@@ -321,8 +327,9 @@ useHead(() => ({
         </div>
       </div>
 
-      <template #aside>
-        <!-- Find someone else, and who to follow next. -->
+    </div>
+      <!-- Find someone else, and who to follow next. -->
+      <aside class="hidden shrink-0 flex-col border-l border-default xl:flex" data-public-aside>
         <div class="flex h-full w-80 flex-col gap-4 overflow-y-auto bg-default/60 py-4">
           <div class="px-3">
             <CommunityPeopleQuickSearch />
@@ -330,8 +337,9 @@ useHead(() => ({
           <CommunityJoinCard />
           <CommunityPeopleRail @open-profile="openPeopleProfile" />
         </div>
-      </template>
-    </ShellFrame>
+      </aside>
+    </div>
+    </div>
 
     <AccountProfileLiveReactions :events="floatingEvents" />
     <CollabLiveCursors :cursors="liveCursors" />

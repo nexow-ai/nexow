@@ -47,6 +47,19 @@
         "insufficientCredits": "积分不足以支付第一个月和几分钟的使用。",
         "insufficientCreditsDevice": "积分不足以支付几分钟的使用。",
         "generic": "无法创建手机。请重试。"
+      },
+      "instant": "即时",
+      "virtualNote": "部分应用会拒绝向虚拟号码发送验证码。",
+      "countriesErrorDevice": "暂时无法加载号码——Android 设备没有号码也能使用。",
+      "reason": {
+        "sold_out": "已售罄",
+        "bundle_pending": "等待审批",
+        "bundle_required": "即将推出",
+        "no_price": "不可用"
+      },
+      "tags": {
+        "persistent": "保留你的应用",
+        "googlePlay": "Google Play"
       }
     },
     "locked": {
@@ -129,7 +142,13 @@
         "start_timeout": "设备启动时间过长。",
         "device_lost": "设备已被提供商收回。",
         "save_failed": "无法保存设备。",
-        "generic": "手机遇到了问题。"
+        "generic": "手机遇到了问题。",
+        "image_missing": "设备镜像已丢失。重试以重新构建。",
+        "recipe_missing": "设备定义已丢失。重试以重新构建。",
+        "instance_missing": "运行中的设备不见了。",
+        "device_lost_before_online": "设备未能完成启动。没有丢失任何内容。",
+        "save_timeout": "保存耗时过长，设备已被停止。",
+        "provider_capacity": "设备提供商目前不接受新设备（其账户没有空余容量）。团队已收到提醒——请稍后重试。"
       },
       "copilotDriving": "Copilot 正在使用这部手机"
     },
@@ -176,14 +195,17 @@
       "deleteBody": "释放号码并销毁设备。此操作无法撤销。",
       "deleteBodyDevice": "销毁设备及其上的所有内容。此操作无法撤销。",
       "deleteConfirm": "删除手机",
-      "deleteFailed": "无法删除手机。"
+      "deleteFailed": "无法删除手机。",
+      "lastSaved": "上次保存于 {date}"
     },
     "menu": {
       "powerOn": "开机",
       "powerOff": "关机",
       "copyNumber": "复制号码",
       "fit": "适应手机尺寸",
-      "delete": "删除手机"
+      "delete": "删除手机",
+      "restart": "重启",
+      "retry": "重试"
     },
     "close": {
       "title": "关闭此手机小组件？",
@@ -191,7 +213,9 @@
       "bodyDevice": "在你删除之前，设备会保留其应用和数据。你可以从“库”中将其找回。",
       "keep": "关闭小组件，保留手机",
       "delete": "删除手机",
-      "cancel": "取消"
+      "cancel": "取消",
+      "removeWidget": "移除小组件",
+      "deleteForever": "永久删除"
     },
     "privacy": {
       "blocked": "开启隐私模式前，请先删除你的手机。"
@@ -199,6 +223,97 @@
     "share": {
       "refused": "手机无法分享或发布。"
     },
-    "powerFailed": "无法更改电源状态。"
+    "powerFailed": "无法更改电源状态。",
+    "controls": {
+      "back": "返回",
+      "home": "主屏幕",
+      "recents": "最近使用的应用",
+      "more": "更多",
+      "inbox": "消息",
+      "rotate": "旋转",
+      "volumeUp": "音量加",
+      "volumeDown": "音量减",
+      "mute": "静音",
+      "unmute": "开启声音",
+      "screenshot": "截图",
+      "paste": "从剪贴板粘贴",
+      "type": "输入文字…",
+      "upload": "发送文件或 APK…",
+      "fullscreen": "全屏",
+      "exitFullscreen": "退出全屏",
+      "restart": "重启（保存并启动）",
+      "powerOff": "关机（会保存）",
+      "lock": "锁定 / 唤醒屏幕"
+    },
+    "screen": {
+      "retrying": "遇到了一点问题——正在自动重试…",
+      "startsWhenReady": "准备好后会立即启动。",
+      "setupHint": "通常只需几秒钟。",
+      "startWhenReady": "准备好后启动",
+      "pending": "正在启动…",
+      "waitingSlot": {
+        "title": "正在等待空闲设备",
+        "body": "所有云手机都在使用中。Nexow 会每分钟重试一次。",
+        "provider": "设备提供商目前不接受新设备——这不是一时繁忙，而是需要我们这边修复。Nexow 会继续尝试。"
+      },
+      "cancel": "取消",
+      "booting": "正在启动 Android…",
+      "bootingHint": "通常约需一分钟。",
+      "saving": {
+        "title": "正在保存你的手机…",
+        "body": "应用、账户和文件都会保留，供下次使用。",
+        "idle": "已有 {minutes} 分钟无人使用，因此正在保存并关机。不会丢失任何内容。",
+        "restartQueued": "保存完成后会立即重新启动。",
+        "cancelRestart": "不要重启",
+        "restart": "保存后重新开机"
+      },
+      "off": {
+        "phone": "手机",
+        "device": "Android 设备",
+        "lastSaved": "保存于 {when}",
+        "persists": "关机期间应用和数据都会保留。",
+        "idle": "闲置 {minutes} 分钟后已关机——所有内容均已保存。",
+        "sessionCap": "已达到会话时长上限并关机——所有内容均已保存。"
+      },
+      "provider": {
+        "title": "设备意外停止",
+        "bootFailed": "设备未能完成启动。没有丢失任何内容——开机即可重试。",
+        "saveFailed": "无法保存。上次保存之后的更改可能已丢失。"
+      },
+      "suspendedUntil": "除非支付租金，否则该号码将于 {date} 释放。",
+      "delete": "删除",
+      "details": "详情",
+      "close": "关闭",
+      "reconnecting": "正在重新连接…",
+      "streamErrorHint": "手机仍在运行。重新连接不会重启它。"
+    },
+    "actionErrors": {
+      "insufficient_credits": "积分不足，无法运行手机——请先充值。",
+      "online_limit": "你的套餐同一时间只能运行一台手机。请先关闭另一台。",
+      "no_slots": "目前没有空闲的云设备。请一分钟后重试。",
+      "plan_required": "使用手机需要更高级的套餐。",
+      "rent_unpaid": "该号码的租金尚未支付——充值即可恢复。",
+      "not_ready": "手机当前正忙。请稍后重试。",
+      "not_found": "此手机已不存在。"
+    },
+    "retryFailed": "无法重试该手机。",
+    "upload": {
+      "drop": "松开以发送到手机",
+      "sending": "正在发送 {name}…",
+      "done": "{name} 已在手机上（APK 会被安装，其他文件存入 Downloads）。",
+      "failed": "无法发送 {name}。"
+    },
+    "idle": {
+      "title": "还在使用这台手机吗？",
+      "body": "如果没有，它将在约 {minutes} 分钟后保存并关机，以免白白扣费。",
+      "keep": "继续使用"
+    },
+    "typing": {
+      "placeholder": "要输入到手机中的文字…",
+      "send": "发送"
+    },
+    "inbox": {
+      "copyCode": "复制验证码 {code}"
+    }
   }
 }

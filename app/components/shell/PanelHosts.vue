@@ -1,10 +1,8 @@
 <template>
   <!-- The dialogs and overlays the panels hand their requests to. They are hoisted
        out of the panels (a panel is one of many surfaces that can ask, and a request
-       has to outlive the surface that made it), so whatever hosts panels — the
-       canvas (AppWorkspace) or a panel's page in the app shell (ShellPanelPage) —
-       mounts this once. One list, so the two cannot drift: a host added here works
-       on both.
+       has to outlive the surface that made it), so the canvas (AppWorkspace) mounts
+       this once.
 
        The share dialog for widgets, screens and workspaces. -->
   <MarketplaceShareHost />

@@ -403,6 +403,42 @@
       "widgetVersionHistory": {
         "title": "Restaure versões anteriores da geração",
         "description": "Cada geração bem-sucedida adiciona uma versão. Troque a ativa pelo editor do widget sem perder o histórico."
+      },
+      "turboBuilds": {
+        "title": "Construa mais rápido com o Turbo",
+        "description": "Mude o chat de um widget para Turbo e uma equipe de agentes o constrói em paralelo. Ele pede seu consentimento antes, pois gasta mais créditos."
+      },
+      "widgetAppTabs": {
+        "title": "Widgets são apps completos",
+        "description": "Abra um widget para encontrar as abas Docs, Código, Wires, Stats, Backend e Dados — um backend e armazenamento, não só uma imagem."
+      },
+      "insertWeb": {
+        "title": "Coloque qualquer site em uma tela",
+        "description": "Adicione um widget e escolha Site para incorporar uma página. Sites que recusam incorporação abrem automaticamente em um navegador na nuvem."
+      },
+      "screensLivePictures": {
+        "title": "As telas mostram imagens ao vivo",
+        "description": "Widgets → Telas mostra uma imagem atualizada de cada tela, sinaliza as que mudaram e exibe uma prévia da tela quando você passa o mouse sobre a aba."
+      },
+      "roomsLive": {
+        "title": "Entre ao vivo em uma sala",
+        "description": "Donos de salas podem entrar ao vivo pela Comunidade: compartilhar uma tela com a sala, receber reações e chat, e fixar uma tela para todos."
+      },
+      "kwamiVoice": {
+        "title": "Fale com o Nexow",
+        "description": "O Copilot tem uma aba Nexow: fale e ele conduz o app por você — abrir painéis, mover widgets, construir coisas — tudo por voz."
+      },
+      "appLock": {
+        "title": "Bloqueie o Nexow com um PIN",
+        "description": "Configurações → Segurança → App Lock pede um PIN após um período de inatividade. Protege apenas este dispositivo, e não há recuperação se você esquecê-lo."
+      },
+      "daoVote": {
+        "title": "Vote na DAO",
+        "description": "A aba DAO na Comunidade é onde os membros votam em propostas sobre o próprio Nexow. Entrar e votar levam um toque cada."
+      },
+      "phonesAndPcs": {
+        "title": "PCs e telefones na nuvem",
+        "description": "Em uma caixa de widget vazia, escolha Inserir PC ou Adicionar um telefone para ter um computador na nuvem ou um dispositivo Android. Ambos são medidos em créditos, e um telefone pode alugar um número real."
       }
     },
     "demos": {
@@ -621,7 +657,33 @@
         "strip": "Uma faixa de painéis vazia ainda tem menu — clique direito no espaço para trazer os botões de volta.",
         "toolbar": "O mesmo vale para a barra de ferramentas: clique direito nela para restaurar qualquer ação que você ocultou."
       },
-      "codegenPrivateKey": {}
+      "codegenPrivateKey": {
+        "setting": "Adicione sua própria chave de API em Conectores → IA e depois escolha um dos modelos dela no seletor de modelos do construtor. As construções passam a rodar neste navegador e a chave nunca sai dele."
+      },
+      "widgetAppTabs": {
+        "tabs": "Abra um widget e veja as abas: Docs, Código, Wires, Stats, Backend e Dados."
+      },
+      "insertWeb": {
+        "add": "Adicionar widget → Site incorpora uma página direto na sua tela."
+      },
+      "screensLivePictures": {
+        "screens": "Cada tela salva ganha uma imagem ao vivo aqui, para você diferenciá-las num relance."
+      },
+      "roomsLive": {
+        "rooms": "Abra uma sala na Comunidade — os donos encontram Entrar ao vivo ali."
+      },
+      "kwamiVoice": {
+        "talk": "O Nexow fica em uma aba do Copilot. Abra-a e é só falar."
+      },
+      "appLock": {
+        "lock": "O App Lock fica na aba Segurança."
+      },
+      "daoVote": {
+        "dao": "Abra a Comunidade e mude para a aba DAO."
+      },
+      "phonesAndPcs": {
+        "box": "Comece por uma caixa de widget vazia — as opções de PC e telefone estão logo ali."
+      }
     }
   }
 }

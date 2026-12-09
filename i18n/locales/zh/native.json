@@ -10,6 +10,24 @@
       "stepsIos": "在 Safari 中点按“分享”按钮，然后选择“添加到主屏幕”。",
       "stepsMenu": "此浏览器不支持一键安装——请打开它的菜单，查找“安装应用”。"
     },
+    "apps": {
+      "mobileTitle": "获取 Nexow 应用",
+      "mobileHint": "适用于手机的 Nexow 原生应用，你的小组件就在主屏幕上。",
+      "appStore": "在 App Store 下载",
+      "playStore": "在 Google Play 获取",
+      "mobileSoonAppStore": "即将登陆 App Store。",
+      "mobileSoonPlayStore": "即将登陆 Google Play。",
+      "desktopTitle": "Nexow 桌面版",
+      "desktopHint": "在电脑上以原生应用的方式运行 Nexow。",
+      "download": "下载 {os} 版",
+      "downloadGeneric": "下载",
+      "desktopSoon": "暂不支持 {os}。",
+      "os": {
+        "mac": "macOS",
+        "windows": "Windows",
+        "linux": "Linux"
+      }
+    },
     "notifications": {
       "title": "通知",
       "push": "推送通知",

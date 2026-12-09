@@ -166,6 +166,7 @@
         "copilot-toggle-widgets": "Widgets umschalten",
         "copilot-toggle-web": "Websuche umschalten",
         "copilot-toggle-trading": "Trading umschalten",
+        "copilot-toggle-app": "App-Steuerung umschalten",
         "copilot-toggle-crt": "CRT-Modus umschalten",
         "copilot-reasoning-fast": "Reasoning: schnell",
         "copilot-reasoning-balanced": "Reasoning: ausgewogen",
@@ -213,10 +214,20 @@
         "hint": "Wie lange die App zum Laden brauchte und wie flüssig sie lief, grobe Gerätedaten (wie „5–8 CPU-Kerne“) und ein bereinigter Hinweis, wenn etwas schiefgeht. Kein Konto, keine Adresse, keine Seiteninhalte. Wird im Privatsphäre-Modus nie gesendet.",
         "hintOff": "Nichts über Ladezeiten, Flüssigkeit oder Fehler verlässt deinen Browser."
       },
+      "ai": {
+        "title": "KI-Modelle",
+        "hint": "Die Modelle, mit denen jeder Chat, jedes Widget und der Copilot starten. Jeder kann über seine eigene Auswahl jederzeit zu einem anderen Modell wechseln.",
+        "text": "Text & Agenten",
+        "image": "Bilder",
+        "video": "Video",
+        "keysHint": "Füge unter Konnektoren → KI deine eigenen API-Schlüssel hinzu, um auch deren Modelle zu nutzen – sie laufen über dein Konto und verbrauchen keine Credits.",
+        "openConnectors": "Schlüssel hinzufügen"
+      },
       "backup": {
         "title": "Sichern & wiederherstellen",
         "hint": "Alles liegt in diesem Browser. Exportiere eine Sicherungsdatei, um eine Kopie zu behalten, auf einen anderen Rechner umzuziehen oder dich nach dem Löschen der Websitedaten zu erholen.",
         "includeSecrets": "Verbindungen & API-Schlüssel einschließen",
+        "includeSecretsWarn": "Die Zugangsdaten deiner Konnektoren (einschließlich Modell-API-Schlüssel) werden einbezogen, verschlüsselt mit einer Passphrase, die du unten wählst.",
         "passphrasePlaceholder": "Verschlüsselungs-Passphrase",
         "passphraseConfirmPlaceholder": "Passphrase bestätigen",
         "passphraseHint": "Du brauchst diese Passphrase, um die Sicherung wiederherzustellen. Sie wird nirgends gespeichert und kann nicht wiederhergestellt werden.",

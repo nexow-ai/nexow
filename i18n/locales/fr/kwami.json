@@ -109,6 +109,7 @@
     "stageLabel": "Nexow. Double-cliquez ou appuyez sur Parler pour vous exprimer ; Espace maintenu pour parler, Échap pour interrompre.",
     "avatar": "Avatar",
     "avatarDesc": "Quel Nexow vit ici",
+    "experimental": "Expérimental",
     "rendererNeedsUpdate": "Nécessite une version plus récente de la bibliothèque kwami",
     "hintTalk": "Double-clic pour parler",
     "renderers": {
@@ -371,7 +372,64 @@
         "transcribeFailed": "Impossible de comprendre",
         "speakFailed": "Nexow n'a pas pu parler",
         "unknown": "La connexion vocale a été interrompue"
-      }
+      },
+      "widgetConfirmOnScreen": "Un widget demande votre approbation à l'écran.",
+      "confirmed": "C'est fait.",
+      "cancelled": "Annulé.",
+      "sayYesOrNo": "Dites oui ou non, s'il vous plaît.",
+      "buildReady": "Votre widget {title} est prêt.",
+      "buildFailed": "{title} n'a pas pu être généré — les détails sont dans le chat.",
+      "yourWidget": "tout neuf",
+      "listeningChip": "À l'écoute de oui / non",
+      "surfaces": {
+        "kwami": "Nexow",
+        "notifications": "Notifications",
+        "messages": "Messages"
+      },
+      "fast": {
+        "listening": "Je vous écoute.",
+        "bye": "À bientôt.",
+        "closedAll": "Tout est fermé.",
+        "closed": "{name} fermé.",
+        "undone": "Annulé.",
+        "dark": "Mode sombre.",
+        "light": "Mode clair.",
+        "tidied": "C'est rangé.",
+        "zoomFit": "Zoom ajusté.",
+        "zoomIn": "Zoom avant.",
+        "zoomOut": "Zoom arrière."
+      },
+      "orb": {
+        "label": "Nexow",
+        "open": "Ouvrir Nexow",
+        "end": "Terminer la conversation",
+        "working": "En cours : {step}",
+        "drag": "Faire glisser pour déplacer"
+      },
+      "dock": {
+        "start": "Parler à Nexow",
+        "end": "Terminer la conversation avec Nexow"
+      },
+      "idle": {
+        "label": "Raccrocher après",
+        "never": "Jamais (tant qu'il est ouvert)",
+        "minutes": "{n} min"
+      },
+      "fastPathLabel": "Commandes instantanées",
+      "fastPathDesc": "Les commandes simples comme « écran suivant », « ouvre les paramètres » ou « stop » s'exécutent aussitôt sur cet appareil, sans passer par le Copilot.",
+      "signInNeeded": "Vous devez vous connecter à l'écran pour cela.",
+      "turnFailed": "Cela n'a pas fonctionné — les détails sont dans le chat.",
+      "wake": {
+        "label": "Mot d'activation : « Hey Nexow »",
+        "desc": "Dites « Hey Nexow » pour commencer à parler, sans toucher l'écran. Uniquement sur cet appareil, et uniquement dans Chrome ou Edge : pendant qu'il attend son nom, votre navigateur envoie ce que le micro entend à son service de reconnaissance vocale.",
+        "armed": "À l'écoute de « Hey Nexow ».",
+        "unsupported": "Ce navigateur n'a pas de reconnaissance vocale pour un mot d'activation. Utilisez Chrome ou Edge, ou touchez le micro dans le dock.",
+        "denied": "Le micro est bloqué pour ce site : Nexow ne peut donc pas guetter son nom.",
+        "failed": "La reconnaissance vocale a échoué à plusieurs reprises, le mot d'activation s'est donc arrêté. Réactivez-le pour réessayer."
+      },
+      "sayAgain": "Je n'ai pas compris. Redites oui ou non, s'il vous plaît.",
+      "answerFirst": "Je m'en occupe juste après. D'abord, dites oui ou non à cette demande, s'il vous plaît.",
+      "stopSpeech": "Arrêter la voix uniquement"
     },
     "soul": {
       "title": "Âme",
@@ -448,6 +506,46 @@
       },
       "session": "{turns} tours de parole · {seconds} s de parole",
       "recent": "Derniers tours"
+    },
+    "settingsTitle": "Paramètres",
+    "live": {
+      "title": "En direct",
+      "open": "Vue en direct",
+      "empty": "Parlez à Nexow — chaque échange, et chaque action qu'il effectue, pousse ici sous forme d'arbre.",
+      "failed": "La vue en direct nécessite WebGL, et ce navigateur n'a pas pu le démarrer.",
+      "follow": "Suivre",
+      "following": "Suivi actif",
+      "focus": "Centrer ici",
+      "close": "Fermer",
+      "input": "Entrée",
+      "spoken": "prononcé",
+      "kind": {
+        "group": "Échange",
+        "user": "Vous",
+        "assistant": "Nexow",
+        "action": "Action",
+        "search": "Recherche",
+        "error": "Erreur",
+        "summary": "Résumé"
+      },
+      "status": {
+        "running": "En cours",
+        "done": "Terminé",
+        "error": "Échec"
+      },
+      "group": {
+        "actions": "{n} action | {n} actions",
+        "searches": "{n} recherche | {n} recherches",
+        "errors": "{n} erreur | {n} erreurs",
+        "expand": "Cliquer pour ouvrir cet échange",
+        "collapse": "Cliquer pour replier cet échange",
+        "you": "Vous avez demandé",
+        "answer": "Nexow",
+        "took": "Durée : {seconds} s",
+        "fold": "Replier cet échange"
+      },
+      "hint": "Défiler pour voyager · Ctrl+défilement ou pincement pour zoomer · glisser pour orbiter",
+      "scrub": "Parcourir la conversation"
     }
   }
 }

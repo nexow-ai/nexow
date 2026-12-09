@@ -10,6 +10,24 @@
       "stepsIos": "Safariで共有ボタンをタップし、「ホーム画面に追加」を選んでください。",
       "stepsMenu": "このブラウザにはワンタップのインストールがありません。メニューを開いて「アプリをインストール」を探してください。"
     },
+    "apps": {
+      "mobileTitle": "Nexowアプリを入手",
+      "mobileHint": "スマホ向けのネイティブNexowアプリ。ウィジェットをホーム画面にそのまま置けます。",
+      "appStore": "App Storeからダウンロード",
+      "playStore": "Google Playで手に入れよう",
+      "mobileSoonAppStore": "App Storeで近日公開。",
+      "mobileSoonPlayStore": "Google Playで近日公開。",
+      "desktopTitle": "デスクトップ版Nexow",
+      "desktopHint": "Nexowをパソコンのネイティブアプリとして使えます。",
+      "download": "{os}版をダウンロード",
+      "downloadGeneric": "ダウンロード",
+      "desktopSoon": "{os}版はまだ利用できません。",
+      "os": {
+        "mac": "macOS",
+        "windows": "Windows",
+        "linux": "Linux"
+      }
+    },
     "notifications": {
       "title": "通知",
       "push": "プッシュ通知",

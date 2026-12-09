@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Widget } from '~/composables/widgets/useDashboards'
+import { isSelectToggleClick } from '~/widgets/dashboards/canvas/selectClick'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
@@ -356,12 +357,13 @@ function startJoining() {
   selection.start(props.widget.id, 'join')
 }
 
-// Shift-click toggles this widget's membership in the multi-select (for "Group
-// selected"); a plain pointerdown focuses/drags as usual. On touch the same press
+// ⌘-click (Ctrl-click off the Mac) or Shift-click toggles this widget's membership in
+// the multi-select — selecting several, or taking one back out (see selectClick.ts);
+// a plain pointerdown focuses/drags as usual. On touch the same press
 // also arms the long-press menu — the finger's right-click (see useLongPress) —
 // which stands down the moment the press turns into a drag.
 function onHeaderPointerDown(e: PointerEvent) {
-  if (e.shiftKey) {
+  if (isSelectToggleClick(e)) {
     selection.toggle(props.widget.id)
     e.preventDefault()
     e.stopPropagation()
@@ -383,7 +385,7 @@ const longPress = useLongPress((x, y) => openMenu(x, y), { onTakeOver: cancelGes
 
 function onWidgetPointerDown(e: PointerEvent) {
   closeAnyOverlayMenu()
-  if (e.shiftKey) {
+  if (isSelectToggleClick(e)) {
     selection.toggle(props.widget.id)
     e.preventDefault()
     return
@@ -401,9 +403,13 @@ let tilePressAt: { x: number; y: number } | null = null
 
 function onTilePointerDown(e: PointerEvent) {
   closeAnyOverlayMenu()
-  if (e.shiftKey) {
+  if (isSelectToggleClick(e)) {
     selection.toggle(props.widget.id)
     e.preventDefault()
+    // The tile sits INSIDE the box, whose own pointerdown (onWidgetPointerDown)
+    // toggles too: left to bubble, the press selected the tile and deselected it
+    // again in the same event, so a ⌘- or Shift-click on a tile did nothing.
+    e.stopPropagation()
     return
   }
   tilePressAt = { x: e.clientX, y: e.clientY }
@@ -416,6 +422,8 @@ function onTilePointerDown(e: PointerEvent) {
 function onTileClick(e: MouseEvent) {
   const from = tilePressAt
   tilePressAt = null
+  // A selecting press is not an "open": the click that ends it must not unfold the tile.
+  if (isSelectToggleClick(e)) return
   if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return
   toggleTile()
 }
@@ -621,7 +629,7 @@ const {
          restored with role/tabindex/Enter. -->
     <div
       v-if="isTiled"
-      class="widget-tile group/tile flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 p-1.5 text-center"
+      class="widget-tile group/tile flex select-none h-full w-full cursor-pointer flex-col items-center justify-center gap-1 p-1.5 text-center"
       role="button"
       tabindex="0"
       :aria-label="$t('widget.openTile')"

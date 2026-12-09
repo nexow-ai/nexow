@@ -27,6 +27,19 @@
       "accept": "接受"
     },
     "skipToCanvas": "跳到小组件",
-    "openAsPage": "以页面打开"
+    "actionConfirm": {
+      "confirm": "确认",
+      "listening": "正在聆听 是 / 否",
+      "intro": "Copilot 即将为你执行此操作。仅当这确实是你的要求时再确认。"
+    },
+    "ai": {
+      "model": "模型",
+      "yourKey": "{provider} — 你的密钥",
+      "noCredits": "你的账户 · 不消耗积分",
+      "addKey": "添加你自己的 API 密钥…",
+      "perK": "约 {n} 积分 / 1k 输出 token",
+      "perImage": "约 {n} 积分 / 张图片",
+      "perSecond": "约 {n} 积分 / 秒"
+    }
   }
 }

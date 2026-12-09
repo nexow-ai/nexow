@@ -77,10 +77,7 @@ onMounted(ensureLoaded)
 // The list's cards are display:none while the panel is closed (see the template); the
 // open flag flips synchronously with the open, so the first frame of the open has them.
 const { isPanelOpen } = usePanelBehavior()
-// As the /connectors page (usePanelPage) the catalogue is always on screen, and its
-// width is the page's, not the side panel's.
-const panelPage = usePanelPage()
-const panelOpen = computed(() => panelPage.page || isPanelOpen('connectors'))
+const panelOpen = computed(() => isPanelOpen('connectors'))
 
 
 // Multi-column card grid once the connectors panel is wide enough to breathe.
@@ -88,10 +85,7 @@ const panelOpen = computed(() => panelPage.page || isPanelOpen('connectors'))
 // Maximized or dragged wide, the width is the room the body really has (the tab list
 // takes a column of its own), not the width stored for the side panel.
 const bodyWidth = usePanelBodyWidth()
-const panelWidth = computed(() => {
-  if (panelPage.page && panelPage.width.value > 0) return panelPage.width.value
-  return bodyWidth.value > 0 ? bodyWidth.value : widthFor('connectors')
-})
+const panelWidth = computed(() => (bodyWidth.value > 0 ? bodyWidth.value : widthFor('connectors')))
 const venueGridCols = computed(() => {
   if (panelWidth.value >= 1440) return 5
   if (panelWidth.value >= 1080) return 4

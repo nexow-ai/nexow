@@ -27,6 +27,19 @@
       "accept": "同意する"
     },
     "skipToCanvas": "ウィジェットへスキップ",
-    "openAsPage": "ページとして開く"
+    "actionConfirm": {
+      "confirm": "確認",
+      "listening": "はい / いいえ を聞き取り中",
+      "intro": "Copilotがこの操作を代わりに実行しようとしています。依頼した内容である場合のみ確認してください。"
+    },
+    "ai": {
+      "model": "モデル",
+      "yourKey": "{provider} — あなたのキー",
+      "noCredits": "あなたのアカウント · クレジット不要",
+      "addKey": "自分のAPIキーを追加…",
+      "perK": "約{n}クレジット / 出力1kトークン",
+      "perImage": "約{n}クレジット / 画像",
+      "perSecond": "約{n}クレジット / 秒"
+    }
   }
 }

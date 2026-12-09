@@ -34,27 +34,24 @@ export interface PanelActionDef {
    *  toggle that wears the signed-in avatar, and the corner is where every
    *  app keeps "you". The side-panel STACK still follows PANEL_ACTIONS order. */
   pinEnd?: boolean
-  /** The full-page view of this panel in the app shell (see panelPages.ts). Every
-   *  surface that links to a panel's page reads it here, never a literal. */
-  path?: string
 }
 
 // Order here is the side-panel stack (left → right when several are open) and,
 // for entries with a header toggle, the strip and the show/hide menu.
 export const PANEL_ACTIONS: PanelActionDef[] = [
   // Copilot: the AI assistant — chat, history, skills, and the Kwami companion tab.
-  { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON, path: '/copilot' },
+  { id: 'copilot', labelKey: 'copilot', icon: COPILOT_ICON },
   // Account: you — profile, reputation, inbox, contacts, usage, notices, plans.
-  { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user', pinEnd: true, path: '/account' },
-  { id: 'community', labelKey: 'community', icon: COMMUNITY_ICON, path: '/community' },
+  { id: 'account', labelKey: 'account', icon: 'i-lucide-circle-user', pinEnd: true },
+  { id: 'community', labelKey: 'community', icon: COMMUNITY_ICON },
   // Widgets: your own widgets, groups and wires, plus the Marketplace tab (the
   // community's catalogue, Templates and your Store) — next to the data feeding
   // them (Connectors).
-  { id: 'library', labelKey: 'library', icon: 'i-lucide-box', path: '/widgets' },
-  { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug', path: '/connectors' },
+  { id: 'library', labelKey: 'library', icon: 'i-lucide-box' },
+  { id: 'connectors', labelKey: 'connectors', icon: 'i-lucide-plug' },
   // Settings: general, themes (the library + appearance editor), security,
   // devices, shortcuts and performance (the app's resource meter + backend fleet).
-  { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings', path: '/settings' }
+  { id: 'settings', labelKey: 'settings', icon: 'i-lucide-settings' }
 ]
 
 const STORAGE_KEY = 'nexow-panels-hidden'

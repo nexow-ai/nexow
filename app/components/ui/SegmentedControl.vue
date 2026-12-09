@@ -170,7 +170,11 @@ function measureLabels() {
   /** Natural widths of one mirror row: one entry per tab, then the More button. */
   const read = (row: HTMLElement | null): number[] | null => {
     if (!row) return null
-    const widths = (Array.from(row.children) as HTMLElement[]).map(child => Math.ceil(child.getBoundingClientRect().width))
+    // offsetWidth, not the bounding rect: the row's own width below is a LAYOUT
+    // width (clientWidth), and under the app's page zoom a bounding rect is in
+    // visual pixels — at 125% every name measured a quarter too wide and tabs left
+    // for the More menu with room to spare. (No layout, as in a test: the rect.)
+    const widths = (Array.from(row.children) as HTMLElement[]).map(child => child.offsetWidth || Math.ceil(child.getBoundingClientRect().width))
     return widths.length === n + 1 ? widths : null
   }
   const withIcons = read(mirror)

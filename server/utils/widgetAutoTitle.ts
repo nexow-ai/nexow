@@ -18,7 +18,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '~/types/database.types'
-import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseNameAndIconStrict } from '../../app/codegen/titleContract'
+import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, TITLE_REQUEST_OPTIONS, parseNameAndIconStrict } from '../../app/codegen/titleContract'
 import type { WidgetIconPending } from '../../app/widgets/iconChoice'
 import { usageFromMessage, zeroUsage } from '../../app/codegen/usage'
 import { openCreditGateForUser, estimateTokens } from './billing/credits'
@@ -81,6 +81,7 @@ function defaultModelCall(apiKey: string): TitleModelCall {
       {
         model: TITLE_MODEL,
         max_tokens: maxTokens,
+        ...TITLE_REQUEST_OPTIONS,
         system: NAME_AND_ICON_SYSTEM_PROMPT,
         messages: [{ role: 'user', content: prompt }]
       },
