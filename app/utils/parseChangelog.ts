@@ -8,13 +8,26 @@ const SUBSECTION_HEADING = /^###\s+(.+)$/
 /** Prefer user-facing sections; fall back so patch-only releases still surface. */
 const HIGHLIGHT_SECTIONS = ['Features', 'Bug Fixes', 'BREAKING CHANGES'] as const
 
-/** Strip conventional-commit scope prefix and trailing commit link. */
+/** Scopes that describe how Nexow is built and shipped, not what a user sees.
+ *  A release made only of these shows no banner at all: "promote stg to main
+ *  only after the suite is green" means nothing to the person using the app. */
+const INTERNAL_SCOPES = new Set(['ci', 'build', 'deps', 'release', 'test', 'tests', 'e2e', 'chore', 'docs', 'lint', 'dev'])
+
+/** Strip conventional-commit scope prefix, the trailing commit link and any
+ *  "closes #…" issue links semantic-release appends after it. */
 export function formatChangelogBullet(raw: string): string {
   return raw
     .replace(/^\*\s*/, '')
-    .replace(/\s*\(\[[^\]]+\]\([^)]+\)\)\s*$/, '')
+    .replace(/\s*\(\[[^\]]+\]\([^)]+\)\)(?:,\s*closes\b.*)?\s*$/i, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .trim()
     .replace(/\*\*([^*]+):\*\*\s*/, '$1 — ')
+}
+
+/** A formatted bullet about the pipeline rather than the product. */
+export function isInternalHighlight(formatted: string): boolean {
+  const sep = formatted.indexOf(' — ')
+  return sep !== -1 && INTERNAL_SCOPES.has(formatted.slice(0, sep).trim().toLowerCase())
 }
 
 function extractVersionSection(changelog: string, version: string): string | undefined {
@@ -185,7 +198,7 @@ export function parseChangelogHighlights(
     const formatted = block
       .split('\n')
       .map(formatChangelogBullet)
-      .filter(Boolean)
+      .filter((line) => line && !isInternalHighlight(line))
 
     if (formatted.length) return pickDiverseHighlights(formatted, max)
   }
