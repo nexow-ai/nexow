@@ -23,6 +23,12 @@ function sessionNetworkFailure(error: unknown): boolean {
 
 /** Only a temporary transport/server outage authorizes a previously validated
  * journal fallback. Revocation, deletion and malformed successful payloads do not. */
+/** A preview's synthetic id (`community:<post>`, `<asset>:page`): it has a colon,
+ *  which no account widget id has and the server's id check refuses. */
+export function isSyntheticPreviewId(id: string): boolean {
+  return id.includes(':')
+}
+
 export function canUseWidgetJournalOffline(error: unknown): boolean {
   if (sessionNetworkFailure(error)) return true
   if (!error || typeof error !== 'object') return false
@@ -89,6 +95,11 @@ export function useDesktopWidgetPersistence(options: { autoDispose?: boolean } =
 
   async function resolve(widgetId: string): Promise<DesktopWidgetPersistenceContext | null> {
     if (disposed || !isCloudMode() || !auth.userId.value || !widgetId || widgetCollabId(widgetId)) return null
+    // Previews run under synthetic ids (`community:<post>`, `<asset>:page`) that
+    // only ever live in this browser. The server refuses them (400 "Invalid widget
+    // id"), and asking turned every shared preview into a "saved data could not be
+    // restored" notice — in the feed, the catalogue and the try stage alike.
+    if (isSyntheticPreviewId(widgetId)) return null
     const ownerId = auth.userId.value
     const started = epoch
     const assertCurrent = () => {
