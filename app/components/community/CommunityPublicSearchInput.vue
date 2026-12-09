@@ -49,7 +49,7 @@ onMounted(() => { mounted.value = true })
       size="xs"
       :class="inputClass"
       :ui="{ base: 'rounded-full' }"
-      :placeholder="mounted ? placeholder : undefined"
+      :placeholder="mounted ? placeholder : ''"
       :loading="loading"
       @update:model-value="emit('update:modelValue', String($event ?? ''))"
       @focus="emit('focus')"

@@ -61,7 +61,7 @@ onMounted(() => { mounted.value = true })
   <UPopover v-model:open="open" class="block w-full" :content="{ side: 'bottom', align: 'center', sideOffset: 8 }">
     <CommunityPublicSearchInput
       v-model="query"
-      :placeholder="mounted ? t('community.people.searchPlaceholder') : undefined"
+      :placeholder="mounted ? t('community.people.searchPlaceholder') : ''"
       :clear-label="t('community.search.clear')"
       :loading="loading"
       @focus="open = true"

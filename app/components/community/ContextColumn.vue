@@ -3,10 +3,15 @@
 // happening around it. Narrow, the same blocks lead the timeline instead — the
 // panel shows them in one place or the other, never both.
 //
-//   you          the viewer's level, points and badges (or, signed out, the way in)
+//   you          the viewer's level and points (or, signed out, the way in)
 //   live         posts being reacted to right now, rooms on air
 //   trending     this week's posts
 //   people       creators worth following
+//
+// The column is 320px wide, so every block is laid out FOR that width: a card, or a
+// list with one item a line. The rows of cards the feed uses (swipeable rails) were
+// cut off mid-card here — a badge sliced at the edge, a third person half shown, two
+// trending cards and an empty half column.
 //
 // The door to the DAO is not here: wide, it stands at the foot of the places list.
 //
@@ -27,26 +32,49 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
+const { openReputation } = useReputationPanel()
+const { summary, load, rewardsTotal, claimingRewards } = useReputation()
+
+watch(
+  () => [auth.isAuthenticated.value, auth.userId.value] as const,
+  ([authed]) => {
+    if (import.meta.client && authed) void load()
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
-  <div class="flex h-full flex-col gap-4 overflow-y-auto bg-default/60 py-4">
+  <div class="flex h-full flex-col gap-5 overflow-y-auto overflow-x-hidden bg-default/60 py-4" data-testid="community-context-column">
     <CommunityJoinCard />
 
-    <section v-if="auth.isAuthenticated.value" class="px-3" data-testid="community-context-you">
-      <p class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-highlighted">
+    <section v-if="auth.isAuthenticated.value && summary" class="flex flex-col gap-2 px-3" data-testid="community-context-you">
+      <header class="flex items-center gap-1.5">
         <UIcon name="i-lucide-trophy" class="size-4 text-primary" />
-        {{ t('community.context.you') }}
-      </p>
-      <AccountReputationStrip />
+        <h3 class="min-w-0 flex-1 truncate text-xs font-semibold text-highlighted">{{ t('community.context.you') }}</h3>
+        <UButton
+          :label="t('community.context.seeReputation')"
+          trailing-icon="i-lucide-chevron-right"
+          color="neutral"
+          variant="link"
+          size="xs"
+          class="-mr-1 shrink-0"
+          @click="openReputation()"
+        />
+      </header>
+      <AccountReputationLevelCard
+        :summary="summary"
+        :rewards-total="rewardsTotal"
+        :claiming-rewards="claimingRewards"
+      />
     </section>
 
     <CommunityLiveStrip :posts="posts" @open="(id: string) => emit('open-post', id)" />
     <CommunityLiveRoomsRail @open="(id: string) => emit('open-room', id)" />
 
     <template v-if="discovery">
-      <CommunityTrendingRail @open="(post: CommunityFeedItem) => emit('open-post', post.id)" />
-      <CommunityPeopleRail @open-profile="(username: string) => emit('open-profile', username)" />
+      <CommunityTrendingRail layout="list" @open="(post: CommunityFeedItem) => emit('open-post', post.id)" />
+      <CommunityPeopleRail layout="list" @open-profile="(username: string) => emit('open-profile', username)" />
     </template>
   </div>
 </template>
