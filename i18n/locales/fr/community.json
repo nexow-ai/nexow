@@ -13,9 +13,6 @@
       "openingProfile": "Ouverture du profil...",
       "openingPost": "Ouverture de la publication...",
       "openingCommunity": "Ouverture de la Communauté...",
-      "openFullCommunity": "Ouvrir la communauté complète",
-      "openFeedDiscover": "Ouvrir la vue fil",
-      "openElsewhere": "Ouvrir dans un nouvel onglet",
       "openInCommunity": "Ouvrir dans Communauté"
     },
     "profilePeek": {
@@ -1410,7 +1407,9 @@
     "publicPage": {
       "dashboard": "Tableau de bord",
       "title": "Communauté",
-      "description": "Découvrez ce que la communauté Nexow construit et partage."
+      "description": "Découvrez ce que la communauté Nexow construit et partage.",
+      "openApp": "Ouvrir Nexow",
+      "sections": "Vues de la communauté"
     },
     "feedDiscover": {
       "title": "Découvrir le fil",
@@ -1467,11 +1466,6 @@
       "window": "3 derniers jours",
       "tagsLabel": "Hashtags tendance",
       "people": "Personnes à suivre"
-    },
-    "sections": {
-      "label": "Vues de la communauté",
-      "explore": "Explorer",
-      "feed": "Fil"
     },
     "join": {
       "title": "Rejoindre la communauté",

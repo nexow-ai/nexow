@@ -8,8 +8,6 @@ import type { ContextMenuItem } from '@nuxt/ui'
 // (useHeaderResponsive) and keeps the auto-hide behaviour + its context menu.
 const { clearWidgets, activeDashboard } = useDashboards()
 const { t } = useI18n({ useScope: 'global' })
-// The canvas header's Pages menu (the app shell's navigation).
-const pagesOpen = ref(false)
 
 // Responsive chrome: `compact` tightens the header padding/gaps, brandMode
 // downgrades the wordmark to the square icon (view only), and the ResizeObserver
@@ -66,8 +64,8 @@ const { headerBottom, headerRtl, railRight, headerMenuSide, workspacesInHeader }
 const brandColumnW = computed(() =>
   railOpen.value && !railAutoHide.value && headerRtl.value === railRight.value ? `${railWidth.value}px` : undefined
 )
-// Search and Pages can be hidden from the panel buttons' right-click menu; they
-// share its hidden map (ids 'search' / 'pages', never panel ids).
+// Search can be hidden from the panel buttons' right-click menu; it shares its
+// hidden map (id 'search', never a panel id).
 const { isVisible: buttonVisible } = usePanels()
 const { trayVisible, toggleTray } = useToolbar()
 const { dockVisible, toggleDockVisible } = useDockVisibility()
@@ -294,27 +292,6 @@ async function confirmClear() {
       <UTooltip v-if="buttonVisible('search')" :text="t('header.findWidget')" :kbds="['meta', 'K']">
         <UButton icon="i-lucide-search" color="neutral" variant="ghost" size="sm" class="shrink-0" :aria-label="t('header.findWidget')" @click="finderOpen = true" />
       </UTooltip>
-
-      <!-- The way out of the canvas into the app shell: every panel as a page
-           (/copilot, /settings…), listed by the same navigation the shell shows. -->
-      <UPopover v-if="buttonVisible('pages')" v-model:open="pagesOpen" :content="{ side: headerMenuSide, align: 'end' }">
-        <UTooltip :text="t('header.pages')">
-          <UButton
-            icon="i-lucide-app-window"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            class="shrink-0"
-            :aria-label="t('header.pages')"
-            data-header-pages
-          />
-        </UTooltip>
-        <template #content>
-          <div class="flex w-56 flex-col p-1.5">
-            <ShellNav mode="list" @select="pagesOpen = false" />
-          </div>
-        </template>
-      </UPopover>
 
       <!-- 3. Sidebar panel toggles. The header has no `gap` (it would push the tab
            strip off the rail's edge), so the trailing group spaces itself. -->

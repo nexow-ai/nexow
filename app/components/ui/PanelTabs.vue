@@ -37,13 +37,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>()
 
-// As a page of the app shell (usePanelPage) the row stops stretching across the
-// width, and a page whose tabs are long forms (Settings, Account) gets them as a
-// list beside the content instead.
-const panelPage = usePanelPage()
-
-const list = computed(() => panelPage.sidenav || props.vertical)
-
 // The list is a vertical tablist: one tab stop, Up / Down / Home / End move and select.
 const nav = ref<HTMLElement | null>(null)
 function onListKeydown(event: KeyboardEvent) {
@@ -71,13 +64,12 @@ const focusValue = computed(() =>
 
 <template>
   <nav
-    v-if="list"
+    v-if="vertical"
     ref="nav"
-    class="panel-page-sidenav flex flex-col gap-0.5 p-3"
-    :class="vertical ? 'panel-tabs-list' : ''"
+    class="panel-tabs-list flex flex-col gap-0.5 p-3"
     role="tablist"
     aria-orientation="vertical"
-    data-panel-page-tabs
+    data-panel-tabs
     @keydown="onListKeydown"
   >
     <!-- What the panel keeps above its tabs (an accounts strip, a connected shelf)
@@ -105,11 +97,11 @@ const focusValue = computed(() =>
     </button>
     <slot name="trailing" />
   </nav>
-  <UiPanelSubheader v-else :class="[flush && !panelPage.page ? 'chrome-panel-subheader--flush' : '', panelPage.page ? 'panel-page-tabs' : '']" data-panel-page-tabs>
+  <UiPanelSubheader v-else :class="flush ? 'chrome-panel-subheader--flush' : ''" data-panel-tabs>
     <div class="flex w-full min-w-0 items-end gap-2">
       <UiSegmentedControl
         variant="tabs"
-        :fill="fill && !panelPage.page"
+        :fill="fill"
         :model-value="modelValue"
         :items="items"
         class="min-w-0 flex-1"

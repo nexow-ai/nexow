@@ -26,11 +26,14 @@
  *                           workspace rail). Every panel stores its open flag this way,
  *                           so the suffix rule stays correct as panels are added.
  *   - panel column widths — the per-window panel layout.
+ *   - the maximized panel — a sheet over THIS window's canvas.
  */
 export function isWindowScopedKey(key: string): boolean {
   if (!key.startsWith('nexow')) return false
   if (key.endsWith('-open')) return true
   if (key === 'nexow-panels-width' || key === 'nexow-panels-widths') return true
+  // Which panel this window has maximized — as per-window as which ones it has open.
+  if (key === 'nexow-panels-expanded') return true
   return false
 }
 

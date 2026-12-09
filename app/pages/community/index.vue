@@ -1,8 +1,12 @@
 <script setup lang="ts">
-// Public Community feed: the same Discover feed as the in-app panel, browsable
-// signed-out at /community. Reads are public (community_feed is security
+// The public Community page: the feed as a mosaic, browsable signed-out at
+// /community (and by search engines). Reads are public (community_feed is security
 // invoker over public SELECT policies); every interaction — like, reaction,
 // comment, follow, report — stays auth-gated and opens the signup modal.
+//
+// It is a way IN, not a second app: one bar (ShellPublicBar), the feed, nothing
+// else. Someone signed in is taken to the real thing — the Community panel on their
+// canvas, maximized on Explore (usePublicCommunityPage).
 import { notify } from '~/utils/notify'
 import { friendTagLabel } from '~/utils/community/friendTags'
 import { publicPostPath } from '~/utils/community/postUrl'
@@ -19,7 +23,7 @@ const auth = useAuth()
 const { openAuth } = useAuthModal()
 
 const feed = useCommunityFeed()
-const { sections, label: sectionsLabel } = useCommunitySections()
+const { sections, label: sectionsLabel } = usePublicCommunitySections()
 const trending = useCommunityTrending()
 const { activeTag, openTag, clearTag } = useCommunityHashtag()
 const search = useCommunitySearch()
@@ -45,6 +49,7 @@ const scope = ref<FeedScope>('discover')
 // a widget category) narrows it on the server. Reels deep-links via ?view=reels,
 // a category via ?category=<slug>; the retired Feed view lands on the mosaic.
 const route = useRoute()
+useSignedInGoesToPanel(() => communityPanelTarget('explore', route.query))
 const view = ref<FeedView>(route.query.view === 'reels' ? 'reels' : 'explore')
 const feedFilter = ref<FeedFilter>(
   route.query.view || route.query.category
@@ -253,19 +258,13 @@ useHead(() => ({
       @close="onViewChange('explore')"
       @empty-action="onEmptyAction"
     />
-    <!-- The page chrome — navigation, panels, the phone's bar — is the app shell's. -->
-    <ShellFrame v-else :title="t('community.publicPage.title')" class="min-h-0 flex-1">
+    <template v-else>
+      <ShellPublicBar :title="t('community.publicPage.title')" :sections="sections" :sections-label="sectionsLabel" />
       <!-- One full-width scroller (like the profile page) so the wheel works
            from the side margins too, with the column centered inside it. -->
       <div ref="pageScroller" class="min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto w-full max-w-6xl pb-16">
           <div class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
-            <ShellPageHeader
-              :title="t('header.community')"
-              icon="i-lucide-users"
-              :sections="sections"
-              :sections-label="sectionsLabel"
-            />
             <div class="flex items-center gap-1.5 px-3 py-2">
               <CommunityPublicSearchInput
                 ref="pageSearch"
@@ -345,7 +344,7 @@ useHead(() => ({
           />
         </div>
       </div>
-    </ShellFrame>
+    </template>
 
     <!-- "Save to board" flow for the post cards' overflow menus. -->
     <CommunityBoardPickerModal />

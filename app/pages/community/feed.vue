@@ -1,7 +1,11 @@
 <script setup lang="ts">
-// Feed Discover: a full-page list view of the community feed. Posts open in a
-// right-hand sidebar so the timeline stays visible; on phone-class viewports a
-// post opens on its permalink instead.
+// The public Community timeline (/community/feed): the feed as a list, browsable
+// signed-out. A post opens in a right-hand column so the timeline stays visible; on
+// phone-class viewports it opens on its permalink instead.
+//
+// A way IN, like /community: one bar (ShellPublicBar), the feed, and what is
+// happening around it. Someone signed in is taken to the Community panel on their
+// canvas, maximized on Home (usePublicCommunityPage).
 import { notify } from '~/utils/notify'
 import { publicPostPath } from '~/utils/community/postUrl'
 import { friendTagLabel } from '~/utils/community/friendTags'
@@ -23,7 +27,8 @@ const route = useRoute()
 const router = useRouter()
 
 const feed = useCommunityFeed()
-const { sections, label: sectionsLabel } = useCommunitySections()
+const { sections, label: sectionsLabel } = usePublicCommunitySections()
+useSignedInGoesToPanel(() => communityPanelTarget('home', route.query))
 const trending = useCommunityTrending()
 const { activeTag, openTag, clearTag } = useCommunityHashtag()
 const scope = ref<FeedScope>('discover')
@@ -232,17 +237,12 @@ useHead(() => ({
 </script>
 
 <template>
-  <!-- The page chrome — navigation, panels, the phone's bar — is the app shell's. -->
-  <ShellFrame :title="t('community.feedDiscover.title')" :aside-pinned="sidebarOpen">
+  <div class="flex h-dvh flex-col bg-default text-default">
+    <ShellPublicBar :title="t('community.publicPage.title')" :sections="sections" :sections-label="sectionsLabel" />
+    <div class="flex min-h-0 flex-1">
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <div class="sticky top-0 z-10 shrink-0 border-b border-default bg-default/90 backdrop-blur">
         <div class="mx-auto w-full max-w-2xl">
-          <ShellPageHeader
-            :title="t('header.community')"
-            icon="i-lucide-users"
-            :sections="sections"
-            :sections-label="sectionsLabel"
-          />
           <!-- A timeline only: the mosaic and reels live on /community. -->
           <CommunityDiscoverToolbar
             view="explore"
@@ -300,8 +300,13 @@ useHead(() => ({
       </div>
     </div>
 
-    <template #aside>
-      <!-- No post open: the discovery column (wide screens). -->
+    <!-- The context column: what is happening around the timeline on a wide
+         screen, or — at every width above the phone's — the post that was opened. -->
+    <aside
+      class="hidden shrink-0 flex-col border-l border-default"
+      :class="sidebarOpen ? 'md:flex' : 'xl:flex'"
+      data-public-aside
+    >
       <div
         v-if="!sidebarOpen"
         class="flex h-full w-80 flex-col gap-4 overflow-y-auto bg-default/60 py-4"
@@ -343,9 +348,10 @@ useHead(() => ({
           @follow="onFollow"
         />
       </div>
-    </template>
-  </ShellFrame>
+    </aside>
+    </div>
 
-  <CommunityBoardPickerModal />
-  <AccountAuthModal />
+    <CommunityBoardPickerModal />
+    <AccountAuthModal />
+  </div>
 </template>

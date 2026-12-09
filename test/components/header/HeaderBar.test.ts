@@ -16,24 +16,10 @@ describe('HeaderBar', () => {
     expect(wrapper.text()).toContain('Screen 1')
   })
 
-  // The way from the canvas to the app shell: a Pages menu that lists the shell's
-  // own navigation, every entry a link to the panel's page.
-  it('offers the pages of the app shell from the header', async () => {
+  // The panels are the only way to a panel: there is no second menu of "pages".
+  it('has no Pages menu', async () => {
     const wrapper = await mountSuspended(HeaderBar)
-    const trigger = wrapper.find('[data-header-pages]')
-    expect(trigger.exists()).toBe(true)
-    expect(trigger.attributes('aria-label')).toBe('Pages')
-    await trigger.trigger('click')
-    await nextTick()
-    const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-shell-nav]')]
-    const byId = Object.fromEntries(links.map(a => [a.dataset.shellNav, a.getAttribute('href')]))
-    expect(byId).toMatchObject({
-      copilot: '/copilot',
-      library: '/widgets',
-      connectors: '/connectors',
-      settings: '/settings',
-      account: '/account'
-    })
+    expect(wrapper.find('[data-header-pages]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -91,17 +77,16 @@ describe('HeaderBar', () => {
     reportRailWidth(null)
   })
 
-  // Search and Pages hide from the panel buttons' right-click menu, through the same
-  // synced hidden map the panel buttons use (ids no panel takes).
-  it('drops the Search and Pages buttons the user hid', async () => {
+  // Search hides from the panel buttons' right-click menu, through the same synced
+  // hidden map the panel buttons use (an id no panel takes).
+  it('drops the Search button the user hid', async () => {
     const hidden = useState<Record<string, boolean>>('nexow-panels-hidden')
-    hidden.value = { search: true, pages: true }
+    hidden.value = { search: true }
     const wrapper = await mountSuspended(HeaderBar)
-    expect(wrapper.find('[data-header-pages]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Find a widget"]').exists()).toBe(false)
     hidden.value = {}
     await nextTick()
-    expect(wrapper.find('[data-header-pages]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Find a widget"]').exists()).toBe(true)
     wrapper.unmount()
   })
 

@@ -1510,94 +1510,12 @@ button.phone-badge:hover {
   }
 }
 
-/* A panel rendered as a page of the app shell (usePanelPage, ShellPanelPage): the
- * same column, laid out for a page. No title bar — the app's sidebar already says
- * where you are — so the header is only the panel's actions, floating at the right
- * end of the first row (or at the foot of the side list); the tab row sits on its
- * own rule, and a long-form panel (Settings, Account) puts its tabs in a list beside
- * the content. One inset (--page-inset) lines up the actions, the tabs and the body. */
-.panel-page-column {
-  --page-inset: 0.75rem;
-  --page-sidenav-w: 14rem;
-  width: 100%;
-}
-
-@media (min-width: 768px) {
-  .panel-page-column {
-    --page-inset: 1.5rem;
-  }
-}
-
-@media (min-width: 1280px) {
-  .panel-page-column {
-    --page-sidenav-w: 16rem;
-  }
-}
-
-@media (min-width: 1536px) {
-  .panel-page-column {
-    --page-inset: 2rem;
-  }
-}
-
-/* The page behind the panel: a faint wash of the theme's primary at the top, so a
- * full-width page has depth rather than a flat sheet (the panels go transparent). */
-.panel-page-backdrop {
-  background:
-    radial-gradient(60rem 22rem at 50% -6rem, color-mix(in oklab, var(--ui-primary) 9%, transparent), transparent 70%),
-    var(--ui-bg);
-}
-
-/* Narrow: the actions as a slim row of their own, at the right. */
-.panel-page-column > .chrome-panel-header {
-  justify-content: flex-end;
-  padding-inline: var(--page-inset);
-  margin-bottom: 0;
-  border-bottom-width: 0;
-}
-
-/* Nothing to act on (close and maximize are side-panel only): no bar at all. */
-.panel-page-column > .chrome-panel-header:not(:has(button, a)) {
-  display: none;
-}
-
-/* Wider: out of the flow, over the empty right end of the first row (the tabs stop
- * short of it as a page). The bar lets clicks through between its buttons. */
-@media (min-width: 768px) {
-  .panel-page-column {
-    position: relative;
-  }
-
-  .panel-page-column > .chrome-panel-header {
-    position: absolute;
-    top: 0;
-    right: 0;
-    z-index: 10;
-    pointer-events: none;
-  }
-
-  .panel-page-column > .chrome-panel-header > * {
-    pointer-events: auto;
-  }
-}
-
-.panel-page-column .panel-page-tabs {
-  padding-inline: var(--page-inset);
-}
-
-.panel-page-column .panel-page-body {
-  padding: var(--page-inset);
-}
-
-/* A wide panel column (.panel-wide, usePanelWide: a page on a big screen, a maximized
- * panel, or a side panel dragged wide) splits left/right instead of stacking. The same
- * rules for every mode — a panel and its page are one component.
- * - Long forms (Settings, Account): sections wrap side by side, each kept whole
- *   (align-items: start, so a tall section never stretches its neighbour). A lone
- *   paragraph (an intro line) keeps the full row.
- * - A strip above the tabs (.panel-page-aside: Connectors'
- *   connected shelf, Account's switcher) moves to a left column; the tabs and the body
- *   (.panel-page-main) take the right. No strip on screen → it stays stacked.
+/* A wide panel column (.panel-wide, usePanelWide: a maximized panel, or a side panel
+ * dragged wide) lays its body out in columns instead of stacking. The class names
+ * below are layout hooks a panel's body opts into:
+ * - Long forms (.panel-page-sections: Settings, Account): sections wrap side by side,
+ *   each kept whole (align-items: start, so a tall section never stretches its
+ *   neighbour). A lone paragraph (an intro line) keeps the full row.
  * - A tab of a few blocks over a list (.panel-page-split: Copilot History, Skills,
  *   Reputation, the Marketplace catalogue): the blocks in a left column, the list
  *   (.panel-page-main) on the right. */
@@ -1623,36 +1541,6 @@ button.phone-badge:hover {
   flex-basis: 100%;
 }
 
-/* Four rows: the title, up to two bars on the right (search, tabs), the body in the
- * last one. An unused bar row collapses to nothing. */
-.panel-wide:has(> .panel-page-aside) {
-  display: grid;
-  grid-template-columns: var(--page-aside-w) minmax(0, 1fr);
-  grid-template-rows: auto auto auto minmax(0, 1fr);
-}
-
-.panel-wide:has(> .panel-page-aside) > :not(.chrome-panel-header) {
-  grid-column: 2;
-}
-
-/* A side panel keeps its title bar across the top (a page has none in the flow). */
-.panel-wide:not(.panel-page-column):has(> .panel-page-aside) > .chrome-panel-header {
-  grid-column: 1 / -1;
-  grid-row: 1;
-}
-
-.panel-wide:has(> .panel-page-aside) > .panel-page-aside {
-  grid-column: 1;
-  grid-row: 2 / -1;
-  min-height: 0;
-  overflow-y: auto;
-  border-right: 1px solid var(--ui-border);
-}
-
-.panel-wide:has(> .panel-page-aside) > .panel-page-main {
-  grid-row: -2 / -1;
-}
-
 /* Up to eight blocks on the left; unused rows collapse, the last row takes the rest. */
 .panel-wide .panel-page-split {
   display: grid;
@@ -1670,53 +1558,8 @@ button.phone-badge:hover {
   border-left: 1px solid var(--ui-border);
 }
 
-/* Side-list tabs (the Account page): the strip and the tabs share the left column, one
- * above the other; the body takes the whole right. */
-@media (min-width: 768px) {
-  .panel-page-column--sidenav.panel-wide:has(> .panel-page-aside) {
-    grid-template-columns: var(--page-sidenav-w) minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
-    padding-left: 0;
-  }
-
-  .panel-page-column--sidenav.panel-wide:has(> .panel-page-aside) > .panel-page-aside {
-    grid-row: 2;
-  }
-
-  .panel-page-column--sidenav.panel-wide:has(> .panel-page-aside) > .panel-page-sidenav {
-    grid-column: 1;
-    grid-row: 3;
-    position: static;
-  }
-
-  .panel-page-column--sidenav.panel-wide:has(> .panel-page-aside) > .panel-page-main {
-    grid-row: 2 / -1;
-  }
-}
-
-/* Side-list pages (Settings, Account): the actions sit at the foot of the side list,
- * which keeps room for them. */
-@media (min-width: 768px) {
-  .panel-page-column--sidenav > .chrome-panel-header {
-    top: auto;
-    bottom: 0;
-    left: 0;
-    right: auto;
-    width: var(--page-sidenav-w);
-    justify-content: space-between;
-    padding-inline: 0.75rem;
-    border-top: 1px solid var(--ui-border);
-    border-right: 1px solid var(--ui-border);
-    background: var(--ui-bg);
-  }
-
-  .panel-page-column--sidenav > .panel-page-sidenav {
-    padding-bottom: calc(var(--nexow-chrome-bar-size) + 0.75rem);
-  }
-}
-
 /* A WIDE SIDE PANEL — maximized, or dragged wide (.panel-wide--nav, set by the panel
- * beside .panel-wide whenever it is not a page): its tabs stop being a row and become
+ * beside .panel-wide): its tabs stop being a row and become
  * a named list down the left (UiPanelTabs `vertical` → .panel-tabs-list), the same
  * grammar in every panel. The title bar keeps the full width; everything else the
  * panel stacks (a search, a sub-header, the body) keeps its own order in the right
@@ -1761,41 +1604,8 @@ button.phone-badge:hover {
   min-height: 0;
 }
 
-/* The /copilot chat spans the page but reads at a chat's measure: the inline
- * padding centres a 48rem column, so the scrollbar stays at the page's edge. */
-.copilot-page-measure {
+/* Wide, the Copilot chat spans the column but reads at a chat's measure: the inline
+ * padding centres a 48rem column, so the scrollbar stays at the column's edge. */
+.copilot-wide-measure {
   padding-inline: max(0.75rem, calc((100% - 48rem) / 2));
-}
-
-.panel-page-column--sidenav {
-  /* The tabs stand in a column of their own on the left; everything else the panel
-   * stacks (an accounts strip, a sub-header, the content) keeps its own flow in the
-   * remaining width — the panel's column is unchanged, only offset. */
-  position: relative;
-  padding-left: var(--page-sidenav-w);
-}
-
-.panel-page-column--sidenav > .panel-page-sidenav {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: var(--page-sidenav-w);
-  border-right: 1px solid var(--ui-border);
-  overflow-y: auto;
-}
-
-@media (max-width: 767px) {
-  .panel-page-column--sidenav {
-    padding-left: 0;
-  }
-
-  .panel-page-column--sidenav > .panel-page-sidenav {
-    position: static;
-    width: auto;
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--ui-border);
-  }
 }

@@ -14,15 +14,13 @@ import { publicProfilePath, publicProfileUrl } from '~/utils/profile/publicUrl'
 const { accountOpen, accountTab, accountTabRequest } = useAccount()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
-// A page of the app shell (/account) instead of a side panel — see usePanelPage.
-const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
-// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+// Wide — maximized, or dragged wide (usePanelWide): the tabs become a list down the left.
 const { el: panelColumn, wide: panelWide } = usePanelWide()
 /** On screen: open as a side panel, or always as a page. */
-const accountOpenShown = computed(() => pagePanel || accountOpen.value)
+const accountOpenShown = computed(() => accountOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
-const expanded = computed(() => !pagePanel && accountOpen.value && isPanelExpanded('account'))
+const expanded = computed(() => accountOpen.value && isPanelExpanded('account'))
 const panelInfo = usePanelInfoMenu('account')
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -120,22 +118,22 @@ const tabItems = computed(() => [
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-transparent' : [
+    :class="[
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       accountOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="pagePanel ? undefined : { width: accountOpen ? widthFor('account') + 'px' : '0px' }"
+    :style="{ width: accountOpen ? widthFor('account') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable && !expanded && !pagePanel" :panel-id="'account'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'account'" />
     <UiPanelInfoMenu :panel-id="'account'" />
     <div
       class="flex flex-col"
       ref="panelColumn"
-      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide, 'panel-wide--nav': panelWide && !pagePanel }]"
-      :style="expanded || pagePanel ? undefined : { width: widthFor('account') + 'px' }"
+      :class="[expanded ? 'chrome-panel-expanded' : 'h-full', { 'panel-wide': panelWide, 'panel-wide--nav': panelWide }]"
+      :style="expanded ? undefined : { width: widthFor('account') + 'px' }"
     >
       <header class="chrome-panel-header">
         <!-- Identity: open public profile in a new tab + copy its link. Kept at
@@ -151,33 +149,31 @@ const tabItems = computed(() => [
               :to="myProfilePath"
               target="_blank"
               rel="noopener noreferrer"
-              class="flex min-w-0 max-w-full items-center rounded-md px-1 text-left transition-colors hover:bg-elevated"
-              :class="pagePanel ? 'h-12 gap-3 pr-2' : 'h-6 gap-1.5'"
+              class="flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1 text-left transition-colors hover:bg-elevated"
               :aria-label="$t('account.profile.viewPublic')"
             >
               <UAvatar
                 :src="auth.profile.value?.avatar_url ?? undefined"
                 :alt="displayName"
-                :size="pagePanel ? 'lg' : '2xs'"
+                size="2xs"
                 class="shrink-0"
               />
-              <span class="truncate font-semibold text-highlighted" :class="pagePanel ? 'text-lg xl:text-xl' : 'text-xs'">
+              <span class="truncate text-xs font-semibold text-highlighted">
                 {{ displayName }}
               </span>
               <UIcon name="i-lucide-external-link" class="size-3 shrink-0 text-dimmed" />
             </NuxtLink>
             <span
               v-else
-              class="flex min-w-0 max-w-full items-center rounded-md px-1"
-              :class="pagePanel ? 'h-12 gap-3' : 'h-6 gap-1.5'"
+              class="flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1"
             >
               <UAvatar
                 :src="auth.profile.value?.avatar_url ?? undefined"
                 :alt="displayName"
-                :size="pagePanel ? 'lg' : '2xs'"
+                size="2xs"
                 class="shrink-0"
               />
-              <span class="truncate font-semibold text-highlighted" :class="pagePanel ? 'text-lg xl:text-xl' : 'text-xs'">
+              <span class="truncate text-xs font-semibold text-highlighted">
                 {{ displayName }}
               </span>
             </span>
@@ -221,7 +217,6 @@ const tabItems = computed(() => [
           </UTooltip>
           <UiPanelExpandButton :panel-id="'account'" />
           <UButton
-            v-if="!pagePanel"
             icon="i-lucide-x"
             color="neutral"
             variant="ghost"
@@ -234,13 +229,13 @@ const tabItems = computed(() => [
       </header>
 
       <!-- Account switcher (the panel lives behind the auth wall — always signed in) -->
-      <AccountSwitcher v-if="!(panelWide && !pagePanel)" class="panel-page-aside" embedded />
+      <AccountSwitcher v-if="!panelWide" embedded />
 
       <!-- Not flush: the account switcher above holds these tabs off the title bar,
            so the row stands on a rule of its own. -->
-      <UiPanelTabs v-model="tab" :items="tabItems" :vertical="panelWide && !pagePanel" :flush="false">
+      <UiPanelTabs v-model="tab" :items="tabItems" :vertical="panelWide" :flush="false">
         <!-- Wide, the tabs are a list down the left and the accounts lead it. -->
-        <template v-if="panelWide && !pagePanel" #leading>
+        <template v-if="panelWide" #leading>
           <AccountSwitcher class="-mx-3 -mt-3 mb-2 border-b border-default" embedded />
         </template>
       </UiPanelTabs>
