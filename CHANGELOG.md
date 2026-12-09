@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.106.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.106.1-dev.2...v0.106.1-dev.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **widgets:** open a tiled widget full screen from the On canvas tab ([36bc157](https://github.com/nexow-ai/nexow/commit/36bc157f3834301c0411742efdcafe14a1832449))
+
 ## [0.106.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.106.1-dev.1...v0.106.1-dev.2) (2026-12-09)
 
 
