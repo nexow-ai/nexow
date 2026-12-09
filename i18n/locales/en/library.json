@@ -1,5 +1,7 @@
 {
   "library": {
+    "selectShort": "Select",
+    "selectDone": "Done",
     "goTo": "Go to",
     "display": {
       "label": "Display",

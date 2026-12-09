@@ -690,10 +690,10 @@ function createWidget() {
       <UTooltip :text="$t('library.selectMode')">
         <UButton
           icon="i-lucide-copy-check"
+          :label="selecting ? $t('library.selectDone') : $t('library.selectShort')"
           :color="selecting ? 'primary' : 'neutral'"
           :variant="selecting ? 'soft' : 'ghost'"
           size="xs"
-          square
           :aria-label="$t('library.selectMode')"
           @click="toggleSelecting"
         />

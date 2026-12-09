@@ -1,5 +1,7 @@
 {
   "library": {
+    "selectShort": "Seleccionar",
+    "selectDone": "Listo",
     "goTo": "Ir",
     "display": {
       "label": "Vista",

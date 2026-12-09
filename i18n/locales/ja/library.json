@@ -1,5 +1,7 @@
 {
   "library": {
+    "selectShort": "選択",
+    "selectDone": "完了",
     "goTo": "移動",
     "saveFromCanvas": {
       "action": "ライブラリに保存",

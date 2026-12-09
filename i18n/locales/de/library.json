@@ -1,5 +1,7 @@
 {
   "library": {
+    "selectShort": "Auswählen",
+    "selectDone": "Fertig",
     "goTo": "Hin",
     "saveFromCanvas": {
       "action": "In der Bibliothek speichern",

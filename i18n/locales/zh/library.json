@@ -1,5 +1,7 @@
 {
   "library": {
+    "selectShort": "选择",
+    "selectDone": "完成",
     "goTo": "前往",
     "saveFromCanvas": {
       "action": "保存到资料库",
