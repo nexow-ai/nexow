@@ -1126,7 +1126,19 @@
         },
         "slice": "Continued in a fresh worker · part {n}",
         "sliceResumed": "Resumed after an interruption · part {n}",
-        "sliceRetried": "Retried — continuing from the saved work · part {n}"
+        "sliceRetried": "Retried — continuing from the saved work · part {n}",
+        "work": {
+          "working": "Working",
+          "done": "Work done",
+          "files": "{count} file changed | {count} files changed",
+          "lines": "+{count} lines",
+          "read": "{count} read | {count} reads",
+          "tested": "{count} check | {count} checks",
+          "searched": "{count} search | {count} searches",
+          "steps": "{count} step | {count} steps",
+          "show": "Show details",
+          "hide": "Hide details"
+        }
       },
       "viaCopilot": "Sent by Copilot"
     },

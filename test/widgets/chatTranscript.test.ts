@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import type { WidgetChatMessage } from '~/widgets/db'
 import type { WidgetTurnEvent } from '~/codegen/turnEvents'
-import { groupEvents, laneSegments, legacyEvents, resultSummary, timelineFor, toolTitle } from '~/widgets/chatTranscript'
+import { compactWork, groupEvents, laneSegments, legacyEvents, resultSummary, timelineFor, toolTitle, workSummary } from '~/widgets/chatTranscript'
 
 const tool = (over: Partial<Extract<WidgetTurnEvent, { type: 'tool' }>>): Extract<WidgetTurnEvent, { type: 'tool' }> => ({
   id: over.id ?? Math.random().toString(36),
@@ -208,5 +208,57 @@ describe('laneSegments', () => {
 
   it('has nothing to divide for rows stored without a time', () => {
     expect(laneSegments([{ id: 't', type: 'thinking', text: '' }], 9)).toEqual([])
+  })
+})
+
+describe('compactWork / workSummary', () => {
+  const text = (id: string, t = 'hi'): WidgetTurnEvent => ({ id, type: 'text', text: t, done: true })
+  const think = (id: string, done = true): WidgetTurnEvent => ({ id, type: 'thinking', text: 'scratch', done })
+
+  it("folds a stretch of the builder's tool calls and reasoning into one work item, between prose", () => {
+    const events: WidgetTurnEvent[] = [
+      text('a', 'Voy a empezar por la base.'),
+      think('th1'),
+      tool({ id: 'r1', name: 'read_file', input: { path: 'index.js' } }),
+      tool({ id: 'w1', name: 'write_file', input: { path: 'lib/a.js' }, meta: { lines: 40 } }),
+      { id: 's2', type: 'slice', n: 2, reason: 'time' },
+      tool({ id: 'e1', name: 'edit_file', input: { path: 'lib/a.js' }, meta: { added: 3, removed: 1 } }),
+      text('b', 'Listo.')
+    ]
+    const items = compactWork(groupEvents(events))
+    expect(items.map((i) => i.kind)).toEqual(['event', 'work', 'event'])
+    const work = items[1]!
+    if (work.kind !== 'work') throw new Error('expected work')
+    expect(work.events.map((e) => e.id)).toEqual(['th1', 'r1', 'w1', 's2', 'e1'])
+    const sum = workSummary(work.events)
+    expect(sum.files).toBe(1)
+    expect(sum.lines).toBe(43)
+    expect(sum.counts).toMatchObject({ read: 1, wrote: 1, edited: 1 })
+    expect(sum.running).toBeNull()
+  })
+
+  it('leaves a lone call as its own row and drops a quiet hand-over outside a fold', () => {
+    const items = compactWork(groupEvents([
+      { id: 's2', type: 'slice', n: 2, reason: 'time' },
+      tool({ id: 'r1' }),
+      text('a'),
+      { id: 's3', type: 'slice', n: 3, reason: 'retry' }
+    ]))
+    expect(items.map((i) => (i.kind === 'event' ? i.event.id : i.kind))).toEqual(['r1', 'a', 's3'])
+  })
+
+  it("never folds a subagent's rows (they live in its card) and reports the call in flight", () => {
+    const events: WidgetTurnEvent[] = [
+      { id: 'agent:x', type: 'agent', role: 'research', status: 'working' },
+      tool({ id: 'x1', agent: 'x' }),
+      tool({ id: 'x2', agent: 'x' }),
+      tool({ id: 'b1', name: 'list_files' }),
+      tool({ id: 'b2', name: 'write_file', status: 'running', input: { path: 'index.js' } })
+    ]
+    const items = compactWork(groupEvents(events))
+    expect(items.map((i) => i.kind)).toEqual(['task', 'work'])
+    const work = items[1]!
+    if (work.kind !== 'work') throw new Error('expected work')
+    expect(workSummary(work.events).running?.id).toBe('b2')
   })
 })

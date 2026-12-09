@@ -111,7 +111,8 @@ Planning rules:
 - The contract is the only thing the agents share, so it must settle every cross-module question: each module's file, exported names, signatures, the shapes of the data passed between them, DOM containers, events.
 - Add a backend only if the request needs the server: data shared across users or devices, something that runs while nobody has the widget open, or a public HTTP API. Then one agent owns app.json and backend/ (backend/index.js and any backend/ modules), and the contract states each route's name, input and output, and each collection's fields. The frontend calls routes with ctx.backend.call(name, input) and reads rows with ctx.db.query(collection, { where, sort, limit }), which returns { rows: [{ id, data }] }; the backend's ctx.db.find/get return flat rows ({ id, ...fields }), so the contract states which side reads which shape. Only the backend writes rows.
 - Never assign README.md or docs/: the builder writes those afterwards.
-- Plan exactly what was asked. Do not add features.`
+- Plan exactly what was asked. Do not add features.
+- A HUGE request (a whole professional platform: a trading workstation with every tool and indicator, a game with many systems) is built in stages over several turns. Plan only its FIRST STAGE: the core every later part hangs on, plus the two or three features the user named first, laid out so the rest slots in later as new modules. The builder offers the remaining parts as next steps. Your acknowledgement says what this first stage covers.`
 
 export function plannerSystem(greenfield: boolean, maxAgents: number = PLANNER_MAX_AGENTS): string {
   return greenfield ? SHARED_RULES + planRules(maxAgents) : SHARED_RULES
@@ -206,7 +207,7 @@ export function teamHandoff(state: TeamState): string {
     'AGENT REPORTS:',
     reports.join('\n\n'),
     '',
-    'Now finish the build: list_files, check that every import resolves and every module is mounted, fix seams with edit_file, finish anything a report lists as not written, write README.md, then tell the user in one or two sentences what you built. A short acknowledgement is already on screen; do not repeat it.'
+    'Now finish the build: list_files, check that every import resolves and every module is mounted, fix seams with edit_file, finish anything a report lists as not written, write README.md, then tell the user, in two to four short sentences in the language of their message, what now works and what comes next. A short acknowledgement is already on screen; do not repeat it.'
   ].join('\n')
 }
 
