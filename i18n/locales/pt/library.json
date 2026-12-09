@@ -1,5 +1,13 @@
 {
   "library": {
+    "goTo": "Ir",
+    "saveFromCanvas": {
+      "action": "Salvar na biblioteca",
+      "already": "Já salvo como “{title}”",
+      "nothing": "Este widget ainda não tem nada para salvar",
+      "failed": "Não foi possível salvar este widget na biblioteca",
+      "open": "Ver na biblioteca"
+    },
     "display": {
       "label": "Exibição",
       "grid": "Grade",

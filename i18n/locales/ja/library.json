@@ -1,5 +1,13 @@
 {
   "library": {
+    "goTo": "移動",
+    "saveFromCanvas": {
+      "action": "ライブラリに保存",
+      "already": "「{title}」として保存済みです",
+      "nothing": "このウィジェットにはまだ保存するものがありません",
+      "failed": "ウィジェットをライブラリに保存できませんでした",
+      "open": "ライブラリで表示"
+    },
     "display": {
       "label": "表示",
       "grid": "グリッド",

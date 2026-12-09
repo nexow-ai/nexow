@@ -234,6 +234,12 @@ describe('LibraryOnCanvasTab', () => {
       expect(store.updateWidget).toHaveBeenCalledWith('d1', 'w1', { title: 'Renamed' })
     })
 
+    it('goes to the widget from anywhere on its card', async () => {
+      const wrapper = await mount()
+      await wrapper.find('[data-testid="library-phone-card"]').trigger('click')
+      expect(store.focusWidget).toHaveBeenCalledWith('d1', 'w1')
+    })
+
     it('jumps to a widget on the screen it lives on', async () => {
       const wrapper = await mount()
       await wrapper.find('button[aria-label="Locate widget"]').trigger('click')

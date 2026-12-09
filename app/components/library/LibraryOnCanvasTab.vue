@@ -23,6 +23,7 @@ const {
   moveWidgetToScreen
 } = useDashboards()
 const widgetInstall = useWidgetInstall()
+const { isPanelExpanded, collapsePanel } = usePanelExpand()
 // Save a card of what a widget shows now. Programs only; a widget whose kind isn't known
 // yet (not mounted — on another screen) gets the button and the save says if it's empty.
 const { saveToLibrary, savingWidgetId } = useSaveCanvasWidget()
@@ -102,9 +103,17 @@ function toggleScreen(id: string) {
  *  (focusWidget only knows screens within the active workspace). Locating a
  *  hidden widget unhides it first — there'd be nothing to highlight otherwise. */
 function locate(workspaceId: string, dashboardId: string, w: WidgetRow) {
+  // Behind a maximized panel the canvas is not on screen: fold the panel to show it.
+  if (isPanelExpanded('library')) collapsePanel()
   if (w.hidden) toggleWidgetHidden(dashboardId, w.widgetId)
   if (workspaceId !== activeWorkspaceId.value) setActiveWorkspace(workspaceId)
   focusWidget(dashboardId, w.widgetId)
+}
+
+/** The whole card goes to its widget — except a click on the name, which renames. */
+function onCardClick(event: MouseEvent, workspaceId: string, dashboardId: string, w: WidgetRow) {
+  if ((event.target as HTMLElement | null)?.closest('[data-library-label]')) return
+  locate(workspaceId, dashboardId, w)
 }
 
 function createWidget() {
@@ -287,6 +296,7 @@ function headerDropClass(key: string): string {
               @dragend="endLibraryDrag"
               @mouseenter="highlightWidgetId = w.widgetId"
               @mouseleave="highlightWidgetId = null"
+              @click="onCardClick($event, ws.workspaceId, screen.dashboardId, w)"
             >
               <template v-if="embedUrlFor(w.widgetId)" #thumb>
                 <LibrarySiteIcon :url="embedUrlFor(w.widgetId)!" />
@@ -295,51 +305,55 @@ function headerDropClass(key: string): string {
                 <LibrarySitePreview :url="embedUrlFor(w.widgetId)!" :title="w.title" />
               </template>
               <template #actions>
-                <UButton
-                  v-if="widgetInstall.isOffered(w.widgetId)"
-                  icon="i-lucide-monitor-smartphone"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  :aria-label="$t('widget.install.menu')"
-                  @click="widgetInstall.start({ widgetId: w.widgetId, title: w.title })"
-                />
-                <UButton
-                  v-if="canSave(w.widgetId)"
-                  icon="i-lucide-bookmark-plus"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  data-testid="save-canvas-widget"
-                  :loading="savingWidgetId === w.widgetId"
-                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  :aria-label="$t('library.saveFromCanvas.action')"
-                  :title="$t('library.saveFromCanvas.action')"
-                  @click="saveToLibrary(w.widgetId, w.title)"
-                />
-                <UButton
-                  icon="i-lucide-crosshair"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  :aria-label="$t('library.locateWidget')"
-                  @click="locate(ws.workspaceId, screen.dashboardId, w)"
-                />
-                <UButton
-                  :icon="w.hidden ? 'i-lucide-eye-off' : 'i-lucide-eye'"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  :class="w.hidden ? '' : 'opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100'"
-                  :aria-label="w.hidden ? $t('library.showWidget') : $t('library.hideWidget')"
-                  @click="toggleWidgetHidden(screen.dashboardId, w.widgetId)"
-                />
+                <!-- Go to it is the card's main action (the whole card does it too);
+                     install, save and hide come with the pointer. -->
+                <div class="flex w-full items-center gap-0.5">
+                  <UButton
+                    v-if="widgetInstall.isOffered(w.widgetId)"
+                    icon="i-lucide-monitor-smartphone"
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    square
+                    class="lib-card-secondary"
+                    :aria-label="$t('widget.install.menu')"
+                    @click.stop="widgetInstall.start({ widgetId: w.widgetId, title: w.title })"
+                  />
+                  <UButton
+                    v-if="canSave(w.widgetId)"
+                    icon="i-lucide-bookmark-plus"
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    square
+                    data-testid="save-canvas-widget"
+                    :loading="savingWidgetId === w.widgetId"
+                    class="lib-card-secondary"
+                    :aria-label="$t('library.saveFromCanvas.action')"
+                    :title="$t('library.saveFromCanvas.action')"
+                    @click.stop="saveToLibrary(w.widgetId, w.title)"
+                  />
+                  <UButton
+                    :icon="w.hidden ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    square
+                    :class="w.hidden ? '' : 'lib-card-secondary'"
+                    :aria-label="w.hidden ? $t('library.showWidget') : $t('library.hideWidget')"
+                    @click.stop="toggleWidgetHidden(screen.dashboardId, w.widgetId)"
+                  />
+                  <UButton
+                    icon="i-lucide-locate-fixed"
+                    :label="$t('library.goTo')"
+                    color="primary"
+                    variant="solid"
+                    size="xs"
+                    class="ml-auto rounded-full px-2.5"
+                    :aria-label="$t('library.locateWidget')"
+                    @click.stop="locate(ws.workspaceId, screen.dashboardId, w)"
+                  />
+                </div>
               </template>
             </LibraryRow>
           </div>

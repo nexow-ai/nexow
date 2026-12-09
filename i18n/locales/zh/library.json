@@ -1,5 +1,13 @@
 {
   "library": {
+    "goTo": "前往",
+    "saveFromCanvas": {
+      "action": "保存到资料库",
+      "already": "已保存为“{title}”",
+      "nothing": "这个小组件还没有可保存的内容",
+      "failed": "无法将小组件保存到资料库",
+      "open": "在资料库中查看"
+    },
     "display": {
       "label": "显示",
       "grid": "网格",

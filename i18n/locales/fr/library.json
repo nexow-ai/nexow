@@ -1,5 +1,13 @@
 {
   "library": {
+    "goTo": "Aller",
+    "saveFromCanvas": {
+      "action": "Enregistrer dans la bibliothèque",
+      "already": "Déjà enregistré sous « {title} »",
+      "nothing": "Ce widget n'a encore rien à enregistrer",
+      "failed": "Impossible d'enregistrer ce widget dans la bibliothèque",
+      "open": "Voir dans la bibliothèque"
+    },
     "display": {
       "label": "Affichage",
       "grid": "Grille",

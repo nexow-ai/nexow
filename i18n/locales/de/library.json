@@ -1,5 +1,13 @@
 {
   "library": {
+    "goTo": "Hin",
+    "saveFromCanvas": {
+      "action": "In der Bibliothek speichern",
+      "already": "Bereits als „{title}“ gespeichert",
+      "nothing": "Dieses Widget hat noch nichts zu speichern",
+      "failed": "Das Widget konnte nicht in der Bibliothek gespeichert werden",
+      "open": "In der Bibliothek ansehen"
+    },
     "display": {
       "label": "Anzeige",
       "grid": "Raster",
