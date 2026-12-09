@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.102.0](https://github.com/nexow-ai/nexow/compare/v0.101.0...v0.102.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* **desktop:** close the sign-in tab once the browser is done ([56775b7](https://github.com/nexow-ai/nexow/commit/56775b7f4615648c01854c4990ca840bb111fd73))
+* **desktop:** write each log line once ([a38e00f](https://github.com/nexow-ai/nexow/commit/a38e00f0f4306b87a97e4ecef1d6bce0b4b177c2))
+
 # [0.101.0](https://github.com/nexow-ai/nexow/compare/v0.100.0...v0.101.0) (2026-12-09)
 
 
