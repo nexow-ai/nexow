@@ -6,7 +6,7 @@
 
 [package]
 name = "nexow-desktop"
-version = "0.2.0"
+version = "0.3.0"
 description = "The Nexow desktop app for Windows"
 edition = "2021"
 rust-version = "1.85"
@@ -26,6 +26,10 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-log = "2"
+# Self-update (src/update.rs): checks latest.json and verifies the download's signature.
+tauri-plugin-updater = "2"
+# tauri::generate_context! embeds the plugins' config from tauri.conf.json as JSON.
+serde_json = "1"
 log = "0.4"
 # The sign-in `state` (src/auth.rs).
 getrandom = "0.3"

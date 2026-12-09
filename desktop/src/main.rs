@@ -10,7 +10,9 @@
 //! - links that ask for a new window open in the system browser;
 //! - signing in with a provider (Google, GitHub...) continues in the system browser
 //!   (src/auth.rs);
-//! - downloads, permission prompts (mic, camera...) and printing are WebView2's own.
+//! - downloads, permission prompts (mic, camera...) and printing are WebView2's own;
+//! - it updates itself: a newer signed Nexow.exe from the public downloads repo takes
+//!   over the next time Nexow opens (src/update.rs).
 //!
 //! The page sees window.__NEXOW_DESKTOP__, so it knows it runs inside the app (Settings
 //! stops offering the desktop download). The page gets no access to Tauri's IPC: it is a
@@ -22,6 +24,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod auth;
+mod update;
 
 use std::sync::Arc;
 
@@ -47,6 +50,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             // Only our file: the default targets (stdout and the log dir) would write
             // every line to Nexow.log twice.
@@ -63,6 +67,7 @@ fn main() {
         .setup(move |app| {
             log::info!("opening {url}");
             open_main_window(app.handle(), url.clone(), origin.clone())?;
+            update::start(app.handle());
             Ok(())
         })
         .run(tauri::generate_context!())
