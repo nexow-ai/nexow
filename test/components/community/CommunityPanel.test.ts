@@ -1,10 +1,26 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CommunityPanel from '~/components/community/CommunityPanel.vue'
 import { useCommunity } from '~/composables/ui-chrome/useCommunity'
 import { usePanelExpand } from '~/composables/ui-chrome/usePanelExpand'
 
+// The places load their feeds from Supabase (community_feed, live_rooms_now, …), and
+// no Supabase runs under test. A refused request is retried by @nuxtjs/supabase and
+// logged ~300 ms later; on Linux CI that lands after the file has torn down, and
+// vitest fails the run with "Closing rpc while onUserConsoleLog was pending" (#425).
+// Answer Supabase at once with an empty result instead, for the whole file: a panel
+// left mounted may still poll after the last test.
+const supabaseFetch = vi.fn(async () => new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }))
+
 describe('CommunityPanel', () => {
+  beforeAll(() => {
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      return url.startsWith(useRuntimeConfig().public.supabase.url) ? supabaseFetch() : realFetch(input, init)
+    })
+  })
+
   beforeEach(() => {
     if (typeof globalThis.history === 'undefined') {
       vi.stubGlobal('history', window.history)
