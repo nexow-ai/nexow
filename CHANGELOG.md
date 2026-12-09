@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.106.0](https://github.com/nexow-ai/nexow/compare/v0.105.0...v0.106.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ci:** promote stg to main only after the promotion PR's suite is green ([6412ea1](https://github.com/nexow-ai/nexow/commit/6412ea18c3e655fa9630474fa8a724c4ebc84d7c)), closes [#443](https://github.com/nexow-ai/nexow/issues/443)
+* **ci:** run the stg-depth suite on the release commit heading a promotion PR ([7463416](https://github.com/nexow-ai/nexow/commit/746341641a83c726888d78a70ec377be52bfe8f9))
+
 ## [0.105.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.105.1-dev.1...v0.105.1-dev.2) (2026-12-09)
 
 ## [0.105.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.105.0...v0.105.1-dev.1) (2026-12-09)
