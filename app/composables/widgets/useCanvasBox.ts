@@ -142,10 +142,23 @@ export function useCanvasBox(opts: {
   const fullscreen = ref(false)
   const fullscreenOwner = useState<string | null>('nexow-widget-fullscreen-owner', () => null)
   const panelExpand = usePanelExpand()
+  // Opened full screen from its tile: parked back as a tile when full screen ends, so
+  // looking at a widget from the panel leaves the user's layout as it was.
+  let retileOnExit = false
+  watch(fullscreen, on => {
+    if (on || !retileOnExit) return
+    retileOnExit = false
+    void nextTick(() => { if (!(opts.item() as Partial<Widget>).tiled) toggleTile() })
+  })
   watch(fullscreenOwner, owner => {
     if (owner !== opts.id()) fullscreen.value = false
-    // Asked from outside (the widgets panel's "open" on a card): fill the canvas.
-    else if (!fullscreen.value) { maximized.value = false; raised.value = true; fullscreen.value = true }
+    // Asked from outside (the widgets panel's "open" on a card): fill the canvas. A
+    // widget parked as a tile renders only its icon, so it is opened back first —
+    // full screen over a tile showed a blurred canvas with the icon in the middle.
+    else if (!fullscreen.value) {
+      const fill = () => { maximized.value = false; raised.value = true; fullscreen.value = true }
+      if ((opts.item() as Partial<Widget>).tiled) { toggleTile(); retileOnExit = true; void nextTick(fill) } else fill()
+    }
   })
   watch(panelExpand.expandedPanelId, id => { if (id) fullscreen.value = false })
   watch(fullscreen, on => {
