@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.103.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.103.0...v0.103.1-dev.1) (2026-12-09)
+
+
+* feat(app)!: remove the app shell; a maximized panel is the page ([9da895f](https://github.com/nexow-ai/nexow/commit/9da895fc12f198aa323e426d314c94908a842a02))
+
+
+### Bug Fixes
+
+* **panels:** keep the maximized panel per window ([c377cc4](https://github.com/nexow-ai/nexow/commit/c377cc4402c56fd16e091c11392189aaf4aca878))
+
+
+### Features
+
+* **desktop:** update the app by itself ([ab27e04](https://github.com/nexow-ai/nexow/commit/ab27e04345a7d7572c4f5c5e5ca884b6b017eb9a))
+
+
+### BREAKING CHANGES
+
+* /copilot, /settings, /account, /widgets and /connectors are
+no longer pages. They redirect to the canvas with the panel maximized.
+
 # [0.103.0](https://github.com/nexow-ai/nexow/compare/v0.102.0...v0.103.0) (2026-12-09)
 
 
