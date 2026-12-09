@@ -602,6 +602,28 @@ export interface LibraryEntry {
   /** Closed instance: reopen its current source record when it still exists.
    * Manual saved templates continue to create independent copies. */
   resumeSource?: true
+  /**
+   * ORGANISATION — what the owner decided about this entry, never what a build did.
+   *
+   * A widget's library card is LIVING: each build refreshes the same entry in place
+   * (see useWidgetLibrary.snapshotToLibrary), so the card follows the widget. These
+   * fields survive that refresh untouched, and they are what the cleanup of old
+   * automatic copies reads as "keep this".
+   *
+   * `pinned` marks a version the owner saved on purpose ("Guardar esta versión"):
+   * an independent, frozen copy no build refreshes and no cleanup touches.
+   */
+  favorite?: true
+  /** Folder ids (useLibraryFolders), Gmail-label style: one entry may sit in several. */
+  folderIds?: string[]
+  pinned?: true
+}
+
+/** The organisation fields of a LibraryEntry, written without touching its history. */
+export interface LibraryEntryOrganisation {
+  favorite?: boolean
+  folderIds?: string[]
+  pinned?: boolean
 }
 
 export interface WidgetRuntimeData {
