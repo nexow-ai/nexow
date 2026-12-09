@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.103.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.103.1-dev.3...v0.103.1-dev.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **widgets:** name new widgets with thinking off, in the request's language ([3314536](https://github.com/nexow-ai/nexow/commit/3314536f09a5e7b6eb3ac8352a6b988f504f7ed2))
+
 ## [0.103.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.103.1-dev.2...v0.103.1-dev.3) (2026-12-09)
 
 
