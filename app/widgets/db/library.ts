@@ -8,13 +8,13 @@ import type { WidgetIconSpec } from '~/widgets/widgetIcon'
 import * as collab from '~/sync/collabDb'
 import { pruneVersions } from './prune'
 import { plainWidgetChat } from './plainChat'
-import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from './libraryMerge'
+import { applyLibraryHistoryPatch, applyLibraryOrganisation, applyLibraryRefresh, type LibraryHistoryPatch } from './libraryMerge'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
 import { withAuthorCategory } from './meta'
 import type { WidgetDataArchiveBinding } from '~/widgets/dataCollab/archiveBinding'
-import type { LibraryEntry, WidgetChatMessage, WidgetMeta, WidgetRuntimeData, WidgetThumbnail, WidgetVersion } from './types'
+import type { LibraryEntry, LibraryEntryOrganisation, WidgetChatMessage, WidgetMeta, WidgetRuntimeData, WidgetThumbnail, WidgetVersion } from './types'
 import { LIBRARY_STORE, THUMBNAIL_STORE, _collab, db, uid } from './connection'
 
 // ---------------------------------------------------------------------------
@@ -46,6 +46,8 @@ export async function saveToLibrary(input: {
   runtimeData?: WidgetRuntimeData
   dataSession?: WidgetDataArchiveBinding
   resumeSource?: true
+  /** A version the owner saved on purpose — see LibraryEntry.pinned. */
+  pinned?: true
 }): Promise<LibraryEntry> {
   if (isCloudMode()) return cloud.saveToLibrary(input)
   const now = Date.now()
@@ -67,6 +69,7 @@ export async function saveToLibrary(input: {
     ...(input.icon ? { icon: input.icon } : {}),
     ...(input.sourceWidgetId ? { sourceWidgetId: input.sourceWidgetId } : {}),
     ...(input.resumeSource ? { resumeSource: true as const } : {}),
+    ...(input.pinned ? { pinned: true as const } : {}),
     ...(input.dataSession ? { dataSession: JSON.parse(JSON.stringify(input.dataSession)) as WidgetDataArchiveBinding }
       : input.runtimeData ? { runtimeData: JSON.parse(JSON.stringify(input.runtimeData)) as WidgetRuntimeData } : {})
   }
@@ -130,6 +133,31 @@ export async function mergeLibraryEntryHistory(id: string, patch: LibraryHistory
     return
   }
   await tx.store.put(merged)
+  await tx.done
+}
+
+/** Refresh a widget's LIVING card in place after a build — see applyLibraryRefresh. */
+export async function refreshLibraryEntry(
+  id: string,
+  patch: LibraryHistoryPatch & { title?: string; versions: WidgetVersion[]; activeVersionId: string | null }
+): Promise<void> {
+  if (isCloudMode()) return cloud.refreshLibraryEntry(id, patch)
+  const database = await db()
+  const tx = database.transaction(LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as LibraryEntry | undefined
+  if (!entry) return
+  await tx.store.put(applyLibraryRefresh(entry, patch))
+  await tx.done
+}
+
+/** Star, file in folders or pin an entry — see applyLibraryOrganisation. */
+export async function organizeLibraryEntry(id: string, patch: LibraryEntryOrganisation): Promise<void> {
+  if (isCloudMode()) return cloud.organizeLibraryEntry(id, patch)
+  const database = await db()
+  const tx = database.transaction(LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as LibraryEntry | undefined
+  const next = entry ? applyLibraryOrganisation(entry, patch) : null
+  if (next) await tx.store.put(next)
   await tx.done
 }
 

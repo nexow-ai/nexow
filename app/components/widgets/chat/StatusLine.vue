@@ -1,13 +1,14 @@
 <script setup lang="ts">
-// The CLI's working line while a turn runs: the Nexow mark at work, a rotating verb (or
-// the tool in flight), the elapsed seconds, a token estimate and "esc to interrupt".
+// The working line while a turn runs: the Nexow mark at work, what is happening now (the
+// tool in flight, else the checklist step in progress, else a rotating verb), the elapsed
+// time, the checklist's progress ("3/6") and "esc to interrupt". No token counts: they
+// mean nothing to the person waiting.
 // Reads the LOCAL timeline while this tab owns the turn, and the job's checkpointed
 // progress when the build runs elsewhere (a closed tab's sweep, another device).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useWidgetGeneration } from '~/composables/codegen/useWidgetGeneration'
 import { useWidgetBuildLive, useWidgetBuildState } from '~/composables/widgets/useWidgetBuildJobs'
-import { sumTurnUsage } from '~/codegen/turnEvents'
-import { formatTokens } from '~/codegen/usage'
+import { formatDuration } from '~/codegen/usage'
 import { probeHostLabel } from '~/codegen/probe'
 
 const props = defineProps<{
@@ -66,7 +67,21 @@ const elapsed = computed(() => {
   const from = startedAt.value
   return from ? Math.max(0, Math.floor((now.value - from) / 1000)) : 0
 })
-const tokens = computed(() => sumTurnUsage(timeline.value).outputTokens + (local.value ? Math.round(generation.outputChars.value / 3.5) : 0))
+/** "42s", then "11m 47s" — never a raw count of seconds. */
+const elapsedLabel = computed(() => (elapsed.value < 60 ? `${elapsed.value}s` : formatDuration(elapsed.value * 1000)))
+/** The builder's checklist, as it stands now. */
+const todo = computed(() => {
+  const ev = timeline.value
+  for (let i = ev.length - 1; i >= 0; i--) {
+    const e = ev[i]!
+    if (e.type === 'todo' && e.items.length) {
+      const done = e.items.filter((it) => it.status === 'done').length
+      const current = e.items.find((it) => it.status === 'in_progress')?.text ?? ''
+      return { done, total: e.items.length, current }
+    }
+  }
+  return null
+})
 
 /** The newest thing still in flight on the timeline, which beats the verb. */
 const activity = computed(() => {
@@ -87,8 +102,9 @@ const activity = computed(() => {
       if (e.name === 'search_public_apis' || e.name === 'web_search') return t('widget.status.searching', { query: typeof input.query === 'string' ? input.query : '' })
     }
   }
-  if (!local.value && build.value) return `${verb.value} · ${t('widget.status.background')}`
-  return verb.value
+  const step = todo.value?.current || verb.value
+  if (!local.value && build.value) return `${step} · ${t('widget.status.background')}`
+  return step
 })
 </script>
 
@@ -97,7 +113,7 @@ const activity = computed(() => {
     <WidgetsChatWorkingMark class="wc-status-glyph" />
     <span class="wc-status-verb">{{ activity }}…</span>
     <span class="wc-status-meta wc-dim tabular-nums">
-      ({{ elapsed }}s<template v-if="tokens > 0"> · {{ t('widget.status.tokens', { count: formatTokens(tokens) }) }}</template><template v-if="queued"> · {{ t('widget.status.queued', { count: queued }) }}</template> ·
+      ({{ elapsedLabel }}<template v-if="todo"> · {{ todo.done }}/{{ todo.total }}</template><template v-if="queued"> · {{ t('widget.status.queued', { count: queued }) }}</template> ·
       <button type="button" class="wc-status-stop" @click="emit('stop')">
         <i18n-t keypath="widget.status.escToInterrupt" tag="span" scope="global">
           <template #key><UKbd value="escape" size="sm" class="wc-status-kbd" /></template>

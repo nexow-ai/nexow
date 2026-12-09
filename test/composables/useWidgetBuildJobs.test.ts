@@ -1,7 +1,7 @@
 // useWidgetBuildJobs: the auth-hydration guard (an empty userId must never reach
 // PostgREST — `user_id=eq.undefined` 400s) and the active-builds mirror.
 
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import {
   markWidgetTurnSettled,
@@ -402,6 +402,45 @@ describe('useWidgetBuildJobs — parked builds', () => {
     // A really running row nothing touched for hours IS stale — it would lock the composer forever.
     expect(builds.value['w-s']).toBeUndefined()
     expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/widgets/jobs/job-p/continue'])
+  })
+})
+
+describe('useWidgetBuildJobs — a hidden tab keeps the build going', () => {
+  beforeEach(() => {
+    useWidgetBuildJobs().stop()
+    reset()
+    vi.clearAllMocks()
+    vi.unstubAllGlobals()
+  })
+  afterEach(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+  })
+
+  // The "it hangs" build: the user was on another tab when a slice handed over, and only a
+  // visible tab used to claim the next one — so it sat waiting for the sweep (in dev, forever).
+  it('claims the next slice of a parked build while the tab is hidden', async () => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    const fetchMock = vi.fn(async (_url: string) => ({ ok: false, status: 409, body: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    state.rows = [{ id: 'job-h', widget_id: 'w-h', status: 'running', phase: 'continuing', updated_at: fresh() }]
+    const { start } = useWidgetBuildJobs()
+    start('user-1')
+    for (let i = 0; i < 10; i++) await flush()
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/widgets/jobs/job-h/continue'])
+  })
+
+  it('re-checks waiting builds the moment the tab is shown again', async () => {
+    const fetchMock = vi.fn(async (_url: string) => ({ ok: false, status: 409, body: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { builds, start } = useWidgetBuildJobs()
+    start('user-1')
+    for (let i = 0; i < 5; i++) await flush()
+    expect(fetchMock).not.toHaveBeenCalled()
+    builds.value = { 'w-v': { jobId: 'job-v', status: 'running', phase: 'continuing', updatedAt: Date.now() } }
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    for (let i = 0; i < 5; i++) await flush()
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/widgets/jobs/job-v/continue'])
   })
 })
 

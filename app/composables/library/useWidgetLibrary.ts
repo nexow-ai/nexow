@@ -14,9 +14,12 @@ import {
   saveToLibrary,
   getLibrary,
   mergeLibraryEntryHistory,
+  organizeLibraryEntry,
+  refreshLibraryEntry,
   renameLibraryEntry,
   deleteLibraryEntry,
   type LibraryEntry,
+  type LibraryEntryOrganisation,
   type WidgetChatMessage,
   type WidgetMeta,
   type WidgetVersion,
@@ -39,6 +42,7 @@ import { captureWidgetDataArchiveBinding, type WidgetDataArchiveBinding } from '
 import { commitOutboxJournal } from '~/sync/outbox'
 import { isCloudMode } from '~/sync/mode'
 import { uid } from '~/sync/session'
+import { redundantLibraryCopies } from '~/widgets/libraryOrganisation'
 
 // Registers the cross-tab library subscriber only once, however many components
 // use the composable (mirrors useLinks).
@@ -96,7 +100,12 @@ export function useWidgetLibrary() {
 
   /** What the list renders from: a change in any of these is a change on screen. */
   const signature = (entries: LibraryEntry[]) =>
-    entries.map((e) => `${e.id}\u0000${e.updatedAt}\u0000${e.activeVersionId ?? ''}\u0000${e.title}`).join('\u0001')
+    entries.map((e) => [
+      e.id, e.updatedAt, e.activeVersionId ?? '', e.title,
+      // Organisation does not bump updatedAt (it is not an edit), so it is read here or
+      // a star set on another tab would never reach this one.
+      e.favorite ? 1 : 0, e.pinned ? 1 : 0, (e.folderIds ?? []).join(',')
+    ].join('\u0000')).join('\u0001')
 
   // getLibrary() deep-clones every entry (inline versions + chat: tens of MB on a long-lived
   // account) and several components call loadLibrary() on the same boot tick. Share one load.
@@ -180,13 +189,33 @@ export function useWidgetLibrary() {
       const code = activeCodeOf(versions, activeVersionId)
       const current = await getLibrary()
       operation.assert()
+      // THE LIVING CARD. A widget instance owns one card, refreshed in place by every
+      // build, so iterating on a widget no longer leaves a trail of near-identical cards
+      // (each holding its own copy of the whole history). The newest unpinned entry of
+      // this instance is that card: a pinned one is a version its owner froze on purpose.
+      // A version-less snapshot never refreshes a card that has versions — it would wipe
+      // a built history with an empty one.
+      const living = sourceWidgetId
+        ? current.find((e) => e.sourceWidgetId === sourceWidgetId && !e.pinned && (versions.length > 0 || !e.versions.length)) ?? null
+        : null
+      if (living && code !== undefined && activeCodeOf(living.versions, living.activeVersionId) !== code) {
+        await refreshLibraryEntry(living.id, { title, versions, activeVersionId, meta, chat, lineage, ancestry, origin, api, icon, sourceWidgetId, runtimeData, dataSession, resumeSource })
+        operation.assert()
+        if (isCloudMode()) commitOutboxJournal(ownerId)
+        const refreshed = await getLibrary()
+        operation.assert()
+        library.value = refreshed
+        broadcastStoreChange('library')
+        return refreshed.find((e) => e.id === living.id) ?? living
+      }
       // Dedupe identical snapshots by active code — but ONLY for entries that have
       // code. A draft's activeCodeOf() is undefined, so matching on it would make
       // every draft collapse onto the first one (undefined === undefined) and each
       // subsequent archived conversation would be silently dropped.
       let entry = code === undefined
         ? null
-        : current.find((e) => e.versions.length
+        : (living && living.versions.length ? living : null) ?? current.find((e) => e.versions.length
+          && !e.pinned
           && e.sourceWidgetId === sourceWidgetId
           && (!e.runtimeData || !!sourceWidgetId)
           && activeCodeOf(e.versions, e.activeVersionId) === code) ?? null
@@ -426,6 +455,89 @@ export function useWidgetLibrary() {
     broadcastStoreChange('library')
   }
 
+  /** Write an entry's organisation and mirror it into the reactive list. */
+  async function organize(id: string, patch: LibraryEntryOrganisation) {
+    await organizeLibraryEntry(id, patch)
+    const idx = library.value.findIndex((x) => x.id === id)
+    const e = library.value[idx]
+    if (e) {
+      const next: LibraryEntry = { ...e }
+      if (patch.favorite !== undefined) { if (patch.favorite) next.favorite = true; else delete next.favorite }
+      if (patch.pinned !== undefined) { if (patch.pinned) next.pinned = true; else delete next.pinned }
+      if (patch.folderIds !== undefined) {
+        const ids = [...new Set(patch.folderIds)]
+        if (ids.length) next.folderIds = ids
+        else delete next.folderIds
+      }
+      library.value.splice(idx, 1, next)
+    }
+    broadcastStoreChange('library')
+  }
+
+  function setFavorite(id: string, favorite: boolean) {
+    return organize(id, { favorite })
+  }
+
+  /** Keep an old automatic copy on purpose: it becomes a saved card of its own. */
+  function keepEntry(id: string) {
+    return organize(id, { pinned: true })
+  }
+
+  /** Put an entry in a folder or take it out (a label: other folders are untouched). */
+  function setInFolder(id: string, folderId: string, inFolder: boolean) {
+    const e = library.value.find((x) => x.id === id)
+    if (!e) return Promise.resolve()
+    const current = e.folderIds ?? []
+    if (inFolder === current.includes(folderId)) return Promise.resolve()
+    return organize(id, { folderIds: inFolder ? [...current, folderId] : current.filter((f) => f !== folderId) })
+  }
+
+  /** Take a deleted folder off every entry that carried it. */
+  async function forgetFolder(folderId: string) {
+    for (const e of [...library.value]) {
+      if (e.folderIds?.includes(folderId)) await organize(e.id, { folderIds: e.folderIds.filter((f) => f !== folderId) })
+    }
+  }
+
+  /**
+   * "Guardar esta versión": freeze one version of an entry as its own card.
+   *
+   * The copy is INDEPENDENT (no source instance, no private data, no resume), so no build
+   * ever refreshes it and the cleanup never touches it. Its history is the version and what
+   * came before it: a copy of v3 that remembered v7 would not be v3.
+   */
+  async function pinVersion(entry: LibraryEntry, versionId: string, title: string): Promise<LibraryEntry | null> {
+    const idx = entry.versions.findIndex((v) => v.id === versionId)
+    if (idx === -1) return null
+    const saved = await saveToLibrary({
+      title,
+      versions: entry.versions.slice(0, idx + 1),
+      activeVersionId: versionId,
+      ...(entry.meta ? { meta: entry.meta } : {}),
+      ...(entry.origin ? { origin: entry.origin } : {}),
+      ...(entry.lineage ? { lineage: entry.lineage } : {}),
+      ...(entry.ancestry?.length ? { ancestry: entry.ancestry } : {}),
+      ...(entry.api ? { api: entry.api } : {}),
+      ...(entry.icon ? { icon: entry.icon } : {}),
+      pinned: true
+    })
+    // The card's picture is of its CURRENT version; it is only this copy's when they match.
+    if (versionId === entry.activeVersionId) await copyThumbnail(entry.id, saved.id).catch(() => {})
+    library.value = await getLibrary()
+    broadcastStoreChange('library')
+    return library.value.find((e) => e.id === saved.id) ?? saved
+  }
+
+  /** Old automatic copies whose content a newer card of the same widget already holds. */
+  const redundantCopies = computed(() => redundantLibraryCopies(library.value))
+
+  /** Delete those copies (the caller confirms first). Returns how many went. */
+  async function cleanUpRedundantCopies(): Promise<number> {
+    const ids = redundantCopies.value.map((e) => e.id)
+    for (const id of ids) await removeFromLibrary(id)
+    return ids.length
+  }
+
   async function removeFromLibrary(id: string) {
     // A PC widget's machine persists across a widget delete + Library archive; permanently
     // deleting its Library entry is the ONE place it is destroyed. Tear the VM down
@@ -460,6 +572,13 @@ export function useWidgetLibrary() {
     widgetHasContent,
     recoverOrphans,
     renameLibrary,
-    removeFromLibrary
+    removeFromLibrary,
+    setFavorite,
+    keepEntry,
+    setInFolder,
+    forgetFolder,
+    pinVersion,
+    redundantCopies,
+    cleanUpRedundantCopies
   }
 }

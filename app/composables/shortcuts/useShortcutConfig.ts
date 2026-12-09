@@ -53,6 +53,8 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   // Id kept from when it was the Monitor panel, so customised combos survive.
   { id: 'toggle-monitor', label: 'Performance', group: 'Panels', defaultCombo: 'shift_m' },
   { id: 'toggle-settings', label: 'Settings', group: 'Panels', defaultCombo: 'meta_,' },
+  // Maximize the panel you opened last into a sheet over the app, or restore it.
+  { id: 'toggle-panel-full', label: 'Maximize / restore the open panel', group: 'Panels', defaultCombo: 'shift_x' },
 
   { id: 'copilot-new-chat', label: 'New Copilot chat', group: 'Copilot', defaultCombo: 'meta_shift_n' },
   { id: 'copilot-toggle-controls', label: 'Toggle chat settings', group: 'Copilot', defaultCombo: 'meta_alt_s' },

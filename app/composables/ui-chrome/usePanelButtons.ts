@@ -8,6 +8,7 @@
 // reordered in usePanels (and given a case here) shows up everywhere at once; nothing
 // outside this file maps a panel id to a label or to an open flag.
 
+import { unreadBadge, useCommunityUnread } from '~/composables/community/useCommunityUnread'
 import { COMMUNITY_ICON } from '~/composables/ui-chrome/useCommunity'
 import { COPILOT_ICON } from '~/composables/ui-chrome/useCopilotPanel'
 
@@ -22,6 +23,9 @@ export interface PanelButton {
    *  picture yet → initials from `avatarAlt`). null/undefined = use the icon. */
   avatar?: string | null
   avatarAlt?: string
+  /** What is waiting behind this toggle (unread messages, notifications…), as the
+   *  badge reads it — undefined when nothing is. */
+  badge?: string
   /** Custom (widget) panels only: take the panel off the strip. Absent on the
    *  built-in panels, which can be hidden but never removed. */
   remove?: () => void
@@ -51,6 +55,10 @@ export function usePanelButtons() {
     || auth.profile.value?.username
     || t('header.account')
   )
+
+  // What is waiting in the Community panel, on its toggle — so a message or a
+  // request is visible from the canvas without opening anything.
+  const communityUnread = useCommunityUnread()
 
   function buttonFor(id: string): PanelButton | null {
     switch (id) {
@@ -99,7 +107,8 @@ export function usePanelButtons() {
           label: t('header.community'),
           kbds: kbdsFor('toggle-community'),
           isOpen: () => communityOpen.value,
-          toggle: () => { communityOpen.value = !communityOpen.value }
+          toggle: () => { communityOpen.value = !communityOpen.value },
+          badge: auth.isAuthenticated.value ? unreadBadge(communityUnread.total.value) : undefined
         }
       case 'settings':
         return {

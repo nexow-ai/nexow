@@ -15,7 +15,8 @@
       "openingCommunity": "Community wird geöffnet...",
       "openFullCommunity": "Vollständige Community öffnen",
       "openFeedDiscover": "Feed-Ansicht öffnen",
-      "openElsewhere": "In neuem Tab öffnen"
+      "openElsewhere": "In neuem Tab öffnen",
+      "openInCommunity": "In Community öffnen"
     },
     "profilePeek": {
       "back": "Zurück",
@@ -32,7 +33,10 @@
       "following": "Folge ich",
       "friends": "Freunde",
       "marketplace": "Marktplatz",
-      "messages": "Nachrichten"
+      "messages": "Nachrichten",
+      "home": "Start",
+      "explore": "Entdecken",
+      "notifications": "Mitteilungen"
     },
     "you": {
       "signedOutTitle": "Deine Ecke der Community",
@@ -487,7 +491,10 @@
       "empty": "Keine Personen oder Beiträge passen zu deiner Suche.",
       "emptyPosts": "Keine Beiträge passen zu deiner Suche.",
       "people": "Personen",
-      "posts": "Beiträge"
+      "posts": "Beiträge",
+      "open": "Suchen",
+      "openHint": "Community durchsuchen",
+      "close": "Suche schließen"
     },
     "filters": {
       "mosaic": "Mosaik",
@@ -852,7 +859,8 @@
           "active": "Aktiv",
           "live": "Live",
           "new": "Neu"
-        }
+        },
+        "browseShort": "Durchsuchen"
       },
       "create": {
         "title": "Neuer Raum",
@@ -1481,6 +1489,34 @@
     "profilePhotos": {
       "viewAvatar": "Profilbild ansehen",
       "viewBanner": "Titelbild ansehen"
+    },
+    "create": {
+      "label": "Erstellen",
+      "post": "Neuer Beitrag",
+      "room": "Neuer Raum"
+    },
+    "governance": {
+      "title": "Governance",
+      "body": "Stimme darüber ab, was Nexow als Nächstes baut. Dein Ruf ist deine Stimme.",
+      "open": "DAO öffnen",
+      "back": "Zurück zur Community"
+    },
+    "display": {
+      "view": "Ansicht"
+    },
+    "context": {
+      "title": "Gerade jetzt",
+      "you": "Dein Fortschritt",
+      "seeReputation": "Deinen Ruf ansehen"
+    },
+    "activity": {
+      "empty": "Noch nichts Neues. Likes, Kommentare und Anfragen landen hier.",
+      "tabs": {
+        "activity": "Aktivität",
+        "requests": "Anfragen",
+        "notices": "Hinweise",
+        "saved": "Gespeichert"
+      }
     }
   }
 }

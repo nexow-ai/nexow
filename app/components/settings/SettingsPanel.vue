@@ -213,7 +213,7 @@ const securitySeen = seenFlag('security')
     <div
       class="flex flex-col"
       ref="panelColumn"
-      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide, 'panel-wide--nav': panelWide && !pagePanel }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('settings') + 'px' }"
     >
       <header class="chrome-panel-header">
@@ -243,7 +243,7 @@ const securitySeen = seenFlag('security')
         </div>
       </header>
 
-      <UiPanelTabs v-model="tab" :items="tabItems" />
+      <UiPanelTabs v-model="tab" :items="tabItems" :vertical="panelWide && !pagePanel" />
 
       <!-- Tab content. Themes owns its own scroller (its Save / Revert bar is
            pinned under it) and so does Performance (its sub-tabs, then one

@@ -13,7 +13,7 @@
 // widget always hit the dedupe, so the thread was destroyed by the ordinary act of
 // closing a widget.
 
-import type { LibraryEntry, WidgetChatMessage, WidgetMeta, WidgetRuntimeData, WidgetVersion } from './index'
+import type { LibraryEntry, LibraryEntryOrganisation, WidgetChatMessage, WidgetMeta, WidgetRuntimeData, WidgetVersion } from './index'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
@@ -117,4 +117,81 @@ export function applyLibraryHistoryPatch(entry: LibraryEntry, patch: LibraryHist
   if (!changed) return null
   next.updatedAt = Date.now()
   return next
+}
+
+/**
+ * A build of a widget that already has a LIVING library card: refresh that card in place.
+ *
+ * WHY. Every build used to file a brand-new entry (the code-dedupe only caught an
+ * unchanged widget), so ten prompts on one widget left ten cards that each held a copy
+ * of the whole history, and the library stopped being something anyone could read. The
+ * entry for a live widget instance is now ONE card that follows it: its history is the
+ * record's history, which is a superset of what the card held.
+ *
+ * WHAT IS REPLACED vs KEPT. The history (versions, active version), the title, the
+ * discovery meta and the private runtime snapshot come from the widget — it is the
+ * source of truth while it is alive. The thread is unioned (a compacted record must not
+ * erase turns the card already holds). Identity/provenance is filled only where absent,
+ * as applyLibraryHistoryPatch does. ORGANISATION (favorite, folders, pinned) is the
+ * owner's and is never touched here.
+ */
+export function applyLibraryRefresh(
+  entry: LibraryEntry,
+  patch: LibraryHistoryPatch & { title?: string; versions: WidgetVersion[]; activeVersionId: string | null }
+): LibraryEntry {
+  const next: LibraryEntry = { ...entry }
+  if (patch.title?.trim()) next.title = patch.title
+  next.versions = pruneVersions(patch.versions, patch.activeVersionId)
+  next.activeVersionId = patch.activeVersionId
+  if (patch.chat?.length) next.chat = mergeChatThreads(entry.chat, patch.chat, MAX_CHAT_MESSAGES)
+  if (patch.meta) {
+    // A category the author confirmed at publish time outlives a regeneration.
+    next.meta = !patch.meta.categoryByAuthor && entry.meta?.categoryByAuthor && entry.meta.category
+      ? { ...patch.meta, category: entry.meta.category, categoryByAuthor: true }
+      : patch.meta
+  }
+  if (patch.origin && !entry.origin) next.origin = patch.origin
+  if (patch.lineage && !entry.lineage) next.lineage = patch.lineage
+  if (patch.ancestry?.length && !entry.ancestry?.length) next.ancestry = patch.ancestry
+  if (patch.api) next.api = patch.api
+  const icon = newerWidgetIcon(entry.icon, patch.icon)
+  if (icon) next.icon = icon
+  if (patch.sourceWidgetId && patch.sourceWidgetId === entry.sourceWidgetId) {
+    if (patch.resumeSource) next.resumeSource = true
+    if (patch.dataSession) {
+      next.dataSession = JSON.parse(JSON.stringify(patch.dataSession)) as WidgetDataArchiveBinding
+      delete next.runtimeData
+    } else if (patch.runtimeData) {
+      next.runtimeData = JSON.parse(JSON.stringify(patch.runtimeData)) as WidgetRuntimeData
+      delete next.dataSession
+    }
+  }
+  next.updatedAt = Date.now()
+  return next
+}
+
+/**
+ * Set an entry's ORGANISATION (favorite / folders / pinned), or return null when nothing
+ * changes. Deliberately leaves `updatedAt` alone: starring a widget or filing it in a
+ * folder is not an edit, and must not reorder a list sorted by "recently edited".
+ */
+export function applyLibraryOrganisation(entry: LibraryEntry, patch: LibraryEntryOrganisation): LibraryEntry | null {
+  const next: LibraryEntry = { ...entry }
+  if (patch.favorite !== undefined) {
+    if (patch.favorite) next.favorite = true
+    else delete next.favorite
+  }
+  if (patch.pinned !== undefined) {
+    if (patch.pinned) next.pinned = true
+    else delete next.pinned
+  }
+  if (patch.folderIds !== undefined) {
+    const ids = [...new Set(patch.folderIds.filter((id) => typeof id === 'string' && id))]
+    if (ids.length) next.folderIds = ids
+    else delete next.folderIds
+  }
+  const same = next.favorite === entry.favorite
+    && next.pinned === entry.pinned
+    && JSON.stringify(next.folderIds ?? []) === JSON.stringify(entry.folderIds ?? [])
+  return same ? null : next
 }

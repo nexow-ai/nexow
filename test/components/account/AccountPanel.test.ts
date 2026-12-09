@@ -65,10 +65,10 @@ describe('AccountPanel', () => {
     expect(wrapper.find('button[aria-label="Saved"]').exists()).toBe(false)
   })
 
-  it('has an Inbox tab (the DM hub, shared with Community) but no Messages or Contacts tab', async () => {
+  // Messages and notifications live in ONE place, the Community panel.
+  it('has no inbox of its own: no Inbox, Messages or Contacts tab', async () => {
     const wrapper = await openPanel()
-    expect(wrapper.find('button[aria-label="Inbox"]').exists()).toBe(true)
-    for (const label of ['Messages', 'Contacts']) {
+    for (const label of ['Inbox', 'Messages', 'Contacts']) {
       expect(wrapper.find(`button[aria-label="${label}"]`).exists()).toBe(false)
     }
   })

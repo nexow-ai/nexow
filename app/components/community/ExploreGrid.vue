@@ -19,6 +19,7 @@ import { publicPostPath } from '~/utils/community/postUrl'
 import { postListingAssetId } from '~/utils/community/postAssetId'
 import { useGridColumns } from '~/composables/marketplace/useGridColumns'
 import { useCommunityTrending } from '~/composables/community/useCommunityTrending'
+import { SHAPE_CHOICE_MIN_PX, type PostShape } from '~/composables/community/useCommunityPostShape'
 import type { CommunityFeedItem } from '~/types/profileFeed'
 
 const props = withDefaults(defineProps<{
@@ -45,7 +46,11 @@ const props = withDefaults(defineProps<{
    *  auto there) yet still carries `overscroll-contain` — and a wheel or a swipe
    *  over the cards is then swallowed instead of scrolling the host. */
   embedded?: boolean
+  /** The host shows the phone / desktop choice itself (in its toolbar, by name):
+   *  do not float the grid's own pair of icons over the cards. */
+  hideShapeTabs?: boolean
 }>(), {
+  hideShapeTabs: false,
   emptyActionLabel: undefined,
   freshIds: null,
   bandAfter: 12,
@@ -79,7 +84,14 @@ const scroller = ref<HTMLElement | null>(null)
 const { columns: fitted, width: gridWidth } = useGridColumns(scroller, { minCardPx: 168, gapPx: 8, max: 6 })
 // Phone = tall 9:16 tiles; Desktop = wide 16:9 tiles, so posts read more horizontally
 // (fewer, bigger columns). Shared + remembered on this device (see the composable).
-const { shape, setShape } = useCommunityPostShape(gridWidth)
+const { shape: chosenShape, setShape } = useCommunityPostShape(gridWidth)
+// A host that shows the choice itself (hideShapeTabs) only offers it where there is
+// room for it (SHAPE_CHOICE_MIN_PX): below that the grid is two columns of phone
+// tiles, whatever was chosen on a wider sheet — otherwise a narrow panel would be
+// stuck on one wide tile per row with no control in sight to change it.
+const shape = computed<PostShape>(() =>
+  props.hideShapeTabs && gridWidth.value > 0 && gridWidth.value < SHAPE_CHOICE_MIN_PX ? 'phone' : chosenShape.value
+)
 const shapeTabs = computed(() => [
   { value: 'phone' as const, icon: 'i-lucide-smartphone', label: t('community.feed.shape.phone') },
   { value: 'desktop' as const, icon: 'i-lucide-monitor', label: t('community.feed.shape.desktop') }
@@ -212,7 +224,7 @@ const ghostCount = computed(() => columns.value * 2)
   >
     <!-- Glassy phone / desktop tabs, pinned to the top right while the grid scrolls
          (embedded they sit at the top of the mosaic: the host has its own sticky bar). -->
-    <div class="z-30 h-0" :class="embedded ? 'relative' : 'sticky top-0'">
+    <div v-if="!hideShapeTabs" class="z-30 h-0" :class="embedded ? 'relative' : 'sticky top-0'">
       <div
         class="shape-tabs absolute right-2 top-2 flex items-center gap-0.5 rounded-full p-0.5"
         role="tablist"

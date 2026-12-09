@@ -19,6 +19,22 @@ const mount = () => mountSuspended(ThemeEditor, { global: { stubs: { ThemesColor
 const row = (wrapper: Awaited<ReturnType<typeof mount>>, label: string) =>
   wrapper.findAll('.cp').find((cp) => cp.element.previousElementSibling?.textContent?.trim() === label)!
 
+describe('ThemeEditor sections', () => {
+  it('names every domain as a section heading, with General open', async () => {
+    const wrapper = await mount()
+    const headings = wrapper.findAll('[data-theme-section]')
+    expect(headings.map((h) => h.text())).toEqual(['General', 'Canvas', 'Widgets', 'Panels', 'Loader', 'Modal', 'Profile'])
+    expect(headings.map((h) => h.attributes('aria-expanded'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false', 'false'])
+  })
+
+  it('folds the open section when its heading is pressed again', async () => {
+    const wrapper = await mount()
+    await wrapper.find('[data-theme-section="general"]').trigger('click')
+    expect(wrapper.find('[data-theme-section="general"]').attributes('aria-expanded')).toBe('false')
+    expect(wrapper.findAll('.cp')).toHaveLength(0)
+  })
+})
+
 describe('ThemeEditor colour rows', () => {
   it('gives each surface its row, seeded from the mode fallback, and writes the live theme', async () => {
     const { activeTheme, activeKey } = useAppearance()
@@ -36,9 +52,8 @@ describe('ThemeEditor colour rows', () => {
   it('seeds a widget colour from the widget palette and writes it to the widgets group', async () => {
     const { activeTheme } = useAppearance()
     const wrapper = await mount()
-    const tabs = wrapper.findAllComponents({ name: 'UiSegmentedControl' })
-      .find((c) => (c.props('items') as { value: string }[]).some((i) => i.value === 'widgets'))!
-    tabs.vm.$emit('update:modelValue', 'widgets')
+    // The domains are named sections of the page, one open at a time.
+    await wrapper.find('[data-theme-section="widgets"]').trigger('click')
     await nextTick()
     // The surfaces rows are gone; the widgets group has its own Background.
     expect(row(wrapper, 'Elevated')).toBeUndefined()

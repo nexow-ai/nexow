@@ -75,10 +75,9 @@ yarn.lock
 .perf
 .wire
 
-# Native desktop app (desktop/): cargo output, and the QML language-server config
-# cxx-qt-build writes on every build.
+# Native desktop app (desktop/, Tauri): cargo output and the schemas tauri-build writes.
 desktop/target/
-desktop/app/.qmlls.ini
+desktop/gen/
 
 # Supabase CLI local link/cache (schema lives in supabase/migrations/*.sql only).
 supabase/.temp

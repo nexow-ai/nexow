@@ -85,10 +85,16 @@ const panelOpen = computed(() => panelPage.page || isPanelOpen('connectors'))
 
 // Multi-column card grid once the connectors panel is wide enough to breathe.
 // Thresholds leave ~240px per card after padding/filters chrome.
-const panelWidth = computed(() => (panelPage.page && panelPage.width.value > 0 ? panelPage.width.value : widthFor('connectors')))
+// Maximized or dragged wide, the width is the room the body really has (the tab list
+// takes a column of its own), not the width stored for the side panel.
+const bodyWidth = usePanelBodyWidth()
+const panelWidth = computed(() => {
+  if (panelPage.page && panelPage.width.value > 0) return panelPage.width.value
+  return bodyWidth.value > 0 ? bodyWidth.value : widthFor('connectors')
+})
 const venueGridCols = computed(() => {
-  if (panelPage.page && panelWidth.value >= 1440) return 5
-  if (panelPage.page && panelWidth.value >= 1080) return 4
+  if (panelWidth.value >= 1440) return 5
+  if (panelWidth.value >= 1080) return 4
   if (panelWidth.value >= 820) return 3
   if (panelWidth.value >= 540) return 2
   return 1

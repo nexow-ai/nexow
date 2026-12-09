@@ -18,6 +18,8 @@
 //   /?settings=performance       open Settings on the Performance tab (Overview)
 //   /?settings=backends          open Settings → Performance on the Backends (fleet) tab
 //   /?notifications              open the dock's notifications bubble
+//   /?community=chat&full        open Community on Rooms, maximized
+//   /?settings&full=settings     …the same, naming the panel (several are open)
 //   /?x=1&y=2                    show the 1st screen of the 2nd workspace
 //   /?market=<asset-id>          open one marketplace listing
 //
@@ -109,11 +111,19 @@ export const MARKET_KEY = 'market'
 export const COLLAB_KEY = 'collab'
 /** What the open catalogue is searching for. */
 export const SEARCH_KEY = 'q'
-
-// There is deliberately no `?fullscreen`. Browser fullscreen can only be entered
-// from a user gesture, so a link promising it would silently do nothing — the
-// honest version of that feature is an app-level presentation mode, which does not
-// exist yet.
+/**
+ * Which open panel is MAXIMIZED — lifted out of the strip into a sheet over the app
+ * (usePanelExpand). A place like any other: a maximized Community is where someone
+ * works, so it has an address, survives a reload and can be sent to someone.
+ *
+ * The value is the panel's id (`?full=community`). A bare `?full` — what a person
+ * types — means the panel the same link opens (the first one, in strip order).
+ * Written with the id, always, so two open panels never leave it ambiguous.
+ *
+ * This is NOT browser fullscreen, which can only be entered from a user gesture: a
+ * link promising that would silently do nothing. It is the app's own sheet.
+ */
+export const FULL_KEY = 'full'
 
 /**
  * Keys that name something to DO rather than something to be.
@@ -210,6 +220,7 @@ export const DEEP_LINK_KEYS: readonly string[] = [
   MARKET_KEY,
   COLLAB_KEY,
   SEARCH_KEY,
+  FULL_KEY,
   LEGACY_PANEL_KEY,
   ...LEGACY_AUTOMATION_KEYS,
   ...LEGACY_NESTED_KEYS
@@ -366,6 +377,8 @@ export interface DeepLinkState {
   market?: string
   collab?: string
   search?: string
+  /** `?full` — the id of the panel to maximize. */
+  full?: PanelKey
   /** One-shot instructions, to act on and then strip. */
   intents: Partial<Record<IntentKey, string>>
 }
@@ -432,6 +445,16 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
   const collab = hasKey(query, COLLAB_KEY) ? queryValue(query[COLLAB_KEY]).trim() : ''
   const search = hasKey(query, SEARCH_KEY) ? queryValue(query[SEARCH_KEY]).trim() : ''
 
+  // `?full=<panel>` names it; a bare `?full` (or a value that is no panel) means the
+  // panel this same link opens. The widgets panel on its Marketplace tab is
+  // addressed by `?marketplace`, so that key stands for it here too.
+  let full: PanelKey | undefined
+  if (hasKey(query, FULL_KEY)) {
+    const named = queryValue(query[FULL_KEY]).trim()
+    if (isPanelKey(named)) full = named
+    else full = PANEL_KEYS.find(key => surfaces[key] !== undefined) ?? (surfaces.marketplace !== undefined ? 'library' : undefined)
+  }
+
   return {
     surfaces,
     intents,
@@ -441,7 +464,8 @@ export function readDeepLink(query: DeepLinkQuery): DeepLinkState {
     ...(screen ? { screen } : {}),
     ...(market ? { market } : {}),
     ...(collab ? { collab } : {}),
-    ...(search ? { search } : {})
+    ...(search ? { search } : {}),
+    ...(full ? { full } : {})
   }
 }
 
@@ -459,6 +483,8 @@ export interface DeepLinkWrite {
   market?: string | null
   collab?: string | null
   search?: string | null
+  /** The maximized panel's id. `null` drops the key. */
+  full?: string | null
 }
 
 /**
@@ -490,7 +516,8 @@ export function writeDeepLink(query: DeepLinkQuery, state: DeepLinkWrite): DeepL
     [WORKSPACE_POS_KEY, position(state.workspaceIndex)],
     [MARKET_KEY, state.market],
     [COLLAB_KEY, state.collab],
-    [SEARCH_KEY, state.search]
+    [SEARCH_KEY, state.search],
+    [FULL_KEY, state.full]
   ]
   for (const [key, value] of scalars) {
     if (value === undefined) continue

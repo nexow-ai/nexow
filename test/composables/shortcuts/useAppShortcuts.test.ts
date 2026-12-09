@@ -21,6 +21,7 @@ import { useWidgetFocus } from '~/composables/widgets/useWidgetFocus'
 import { useConnectionsPanel } from '~/composables/connections/useConnectionsPanel'
 import { useCopilotPanel } from '~/composables/ui-chrome/useCopilotPanel'
 import { useSettings } from '~/composables/settings/useSettings'
+import { usePanelExpand } from '~/composables/ui-chrome/usePanelExpand'
 
 // The deep-link plugin binds a watcher over the WHOLE app surface (dashboards,
 // community, appearance, …) on every mount. With the dependencies below stubbed
@@ -204,6 +205,9 @@ async function assertShortcutFired(
     case 'toggle-themes': expect(useThemesPanel().themesOpen.value, id).toBe(true); break
     case 'toggle-monitor': expect(useMonitorPanel().monitorOpen.value, id).toBe(true); break
     case 'toggle-settings': expect(useSettings().settingsOpen.value, id).toBe(true); break
+    // Maximizes an OPEN panel; whether one is open depends on what fired before it,
+    // so this only pins that it is handled (its own suite pins what it does).
+    case 'toggle-panel-full': usePanelExpand().collapsePanel(); break
     default:
       throw new Error(`assertShortcutFired has no case for ${id}`)
   }
@@ -248,6 +252,29 @@ describe('useAppShortcuts', () => {
     host = null
     focused?.remove()
     focused = null
+  })
+
+  // Shift+X: the panel you opened last becomes a sheet over the app, and back.
+  describe('maximizing the open panel', () => {
+    beforeEach(() => usePanelExpand().collapsePanel())
+
+    it('does nothing with no panel open', async () => {
+      await mountShortcuts()
+      press({ key: 'X', shiftKey: true })
+      expect(usePanelExpand().expandedPanelId.value).toBeNull()
+    })
+
+    it('maximizes the open panel, then restores it', async () => {
+      await mountShortcuts()
+      useSettings().settingsOpen.value = true
+      await nextTick()
+
+      press({ key: 'X', shiftKey: true })
+      expect(usePanelExpand().expandedPanelId.value).toBe('settings')
+
+      press({ key: 'X', shiftKey: true })
+      expect(usePanelExpand().expandedPanelId.value).toBeNull()
+    })
   })
 
   describe('listener lifecycle', () => {

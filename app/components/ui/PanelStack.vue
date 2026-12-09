@@ -85,6 +85,17 @@ function onKeydown(e: KeyboardEvent) {
   if (document.querySelector('[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]')) return
   collapsePanel()
 }
+// Double-clicking a panel's title bar maximizes / restores it, as a window's does.
+// One listener for every panel: it presses that title bar's own maximize control
+// (UiPanelExpandButton), so there is a single code path and no id to map. Controls
+// in the bar keep their own double-click.
+function onStackDblclick(e: MouseEvent) {
+  const target = e.target as HTMLElement | null
+  const bar = target?.closest('.chrome-panel-header')
+  if (!bar || target?.closest('button, a, input, textarea, select, [role="menuitem"]')) return
+  bar.querySelector<HTMLElement>('[data-panel-expand]')?.click()
+}
+
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
@@ -536,6 +547,7 @@ watch(
       sheetSized ? 'chrome-panel-stack--sheet-sized' : ''
     ]"
     :style="sheetStyle"
+    @dblclick="onStackDblclick"
   >
     <!-- Backdrop for the maximized panel. One for the stack, not one per panel: it
          has to sit under the sheet (z-86, from .chrome-panel-expanded) and over

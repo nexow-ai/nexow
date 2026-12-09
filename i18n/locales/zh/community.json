@@ -15,7 +15,8 @@
       "openingCommunity": "正在打开社区...",
       "openFullCommunity": "打开完整社区",
       "openFeedDiscover": "打开动态视图",
-      "openElsewhere": "在新标签页中打开"
+      "openElsewhere": "在新标签页中打开",
+      "openInCommunity": "在社区中打开"
     },
     "profilePeek": {
       "back": "返回",
@@ -32,7 +33,10 @@
       "following": "关注中",
       "friends": "好友",
       "marketplace": "市场",
-      "messages": "消息"
+      "messages": "消息",
+      "home": "首页",
+      "explore": "探索",
+      "notifications": "通知"
     },
     "you": {
       "signedOutTitle": "你的社区小天地",
@@ -487,7 +491,10 @@
       "empty": "没有与你的搜索匹配的用户或帖子。",
       "emptyPosts": "没有与你的搜索匹配的帖子。",
       "people": "用户",
-      "posts": "帖子"
+      "posts": "帖子",
+      "open": "搜索",
+      "openHint": "搜索社区",
+      "close": "关闭搜索"
     },
     "filters": {
       "mosaic": "马赛克",
@@ -852,7 +859,8 @@
           "active": "活跃",
           "live": "直播中",
           "new": "最新"
-        }
+        },
+        "browseShort": "浏览"
       },
       "create": {
         "title": "新建房间",
@@ -1481,6 +1489,34 @@
     "profilePhotos": {
       "viewAvatar": "查看头像",
       "viewBanner": "查看封面照片"
+    },
+    "create": {
+      "label": "创建",
+      "post": "发布动态",
+      "room": "新建房间"
+    },
+    "governance": {
+      "title": "治理",
+      "body": "投票决定 Nexow 接下来做什么。你的声誉就是你的选票。",
+      "open": "打开 DAO",
+      "back": "返回社区"
+    },
+    "display": {
+      "view": "视图"
+    },
+    "context": {
+      "title": "正在发生",
+      "you": "你的进度",
+      "seeReputation": "查看你的声誉"
+    },
+    "activity": {
+      "empty": "暂无新动态。点赞、评论和请求会显示在这里。",
+      "tabs": {
+        "activity": "动态",
+        "requests": "请求",
+        "notices": "公告",
+        "saved": "已保存"
+      }
     }
   }
 }

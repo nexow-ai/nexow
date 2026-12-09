@@ -172,7 +172,8 @@
         "copilot-reasoning-deep": "Raciocínio: profundo",
         "canvas-zoom-in": "Aumentar zoom do canvas",
         "canvas-zoom-out": "Diminuir zoom do canvas",
-        "canvas-zoom-reset": "Redefinir zoom do canvas"
+        "canvas-zoom-reset": "Redefinir zoom do canvas",
+        "toggle-panel-full": "Maximizar / restaurar o painel aberto"
       },
       "fixed": {
         "toggle-fullscreen": "Tela cheia",

@@ -103,7 +103,7 @@ if (pagePanel) onMounted(() => onLibraryShown(true))
     <div
       class="flex flex-col"
       ref="panelColumn"
-      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide, 'panel-wide--nav': panelWide && !pagePanel }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('library') + 'px' }"
     >
       <header class="chrome-panel-header">
@@ -124,7 +124,7 @@ if (pagePanel) onMounted(() => onLibraryShown(true))
       </header>
 
       <!-- Tabs -->
-      <UiPanelTabs v-model="tab" :items="tabItems" />
+      <UiPanelTabs v-model="tab" :items="tabItems" :vertical="panelWide && !pagePanel" />
 
       <!-- Active tab body. Each tab reads the shared stores loaded above. -->
       <div

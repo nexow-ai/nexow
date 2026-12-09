@@ -74,68 +74,56 @@ describe('SegmentedControl', () => {
     expect(b.findAll('button')).toHaveLength(items.length)
   })
 
-  it('keeps the selected fill-tab label when others fall back to icons', async () => {
+  it('shows fill tab labels when the row is wide enough', async () => {
     const fillItems = [
       { value: 'a', label: 'Alpha', icon: 'i-lucide-a' },
       { value: 'b', label: 'Beta', icon: 'i-lucide-b' }
     ]
-    const wrapper = await mountSuspended(SegmentedControl, {
-      props: { modelValue: 'a', items: fillItems, fill: true },
-      attachTo: document.body
-    })
-    const root = wrapper.find('.w-full').element as HTMLElement
-    Object.defineProperty(root, 'clientWidth', { configurable: true, value: 120 })
-    for (const mirrored of root.querySelectorAll('[aria-hidden="true"] button')) {
-      Object.defineProperty(mirrored, 'getBoundingClientRect', {
-        configurable: true,
-        value: () => ({ width: 90, height: 24, top: 0, left: 0, right: 90, bottom: 24, x: 0, y: 0, toJSON: () => {} })
-      })
-    }
-    await wrapper.setProps({ items: [...fillItems] })
-    await wrapper.vm.$nextTick()
-
-    const buttons = wrapper.findAll('button').filter(
-      b => !b.element.closest('[aria-hidden="true"]')
-    )
-    expect(buttons).toHaveLength(fillItems.length)
-    // Selected tab keeps its readable name; the rest stay icon-only.
-    expect(buttons[0]!.text()).toContain('Alpha')
-    expect(buttons[1]!.text()).not.toContain('Beta')
-    expect(buttons[1]!.attributes('aria-label')).toBe('Beta')
-    wrapper.unmount()
-  })
-
-  it('shows fill tab labels without tooltips when the row is wide enough', async () => {
-    const fillItems = [
-      { value: 'a', label: 'Alpha', icon: 'i-lucide-a' },
-      { value: 'b', label: 'Beta', icon: 'i-lucide-b' }
-    ]
-    const wrapper = await mountSuspended(SegmentedControl, {
-      props: { modelValue: 'a', items: fillItems, fill: true },
-      attachTo: document.body
-    })
-    const root = wrapper.find('.w-full').element as HTMLElement
-    Object.defineProperty(root, 'clientWidth', { configurable: true, value: 400 })
-    const mirror = root.querySelector('[aria-hidden="true"]') as HTMLElement
-    for (const child of Array.from(mirror.children) as HTMLElement[]) {
-      Object.defineProperty(child, 'getBoundingClientRect', {
-        configurable: true,
-        value: () => ({ width: 80, height: 24, top: 0, left: 0, right: 80, bottom: 24, x: 0, y: 0, toJSON: () => {} })
-      })
-    }
-    await wrapper.setProps({ items: [...fillItems] })
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.text()).toContain('Alpha')
-    expect(wrapper.text()).toContain('Beta')
-    expect(wrapper.findAll('button[aria-label="Alpha"]')).toHaveLength(1)
+    const { wrapper } = await mountAt(fillItems, 'a', 400, 80)
+    expect(rowLabels(wrapper)).toEqual(['Alpha', 'Beta'])
+    expect(wrapper.find('[data-seg-more]').exists()).toBe(false)
     wrapper.unmount()
   })
 })
 
-// A profile carries a dozen tabs and a side panel can be dragged down to 240px.
-// Dividing the row equally there leaves ~18px per tab — icons colliding, nothing
-// tappable — so past a floor the row stops sharing its width and scrolls instead.
+/** Mount a fill row at a pinned width, every tab (and the More button) measuring
+ *  `labelWidth` in the mirror. */
+async function mountAt(
+  items: { value: string, label: string, icon: string, chip?: { show: boolean } }[],
+  modelValue: string,
+  width: number,
+  labelWidth: number,
+  variant: 'segmented' | 'tabs' = 'segmented'
+) {
+  const wrapper = await mountSuspended(SegmentedControl, {
+    props: { modelValue, items, fill: true, variant },
+    attachTo: document.body
+  })
+  const root = wrapper.find('.w-full').element as HTMLElement
+  Object.defineProperty(root, 'clientWidth', { configurable: true, value: width })
+  for (const mirrored of root.querySelectorAll('[aria-hidden="true"] button')) {
+    Object.defineProperty(mirrored, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({ width: labelWidth, height: 24, top: 0, left: 0, right: labelWidth, bottom: 24, x: 0, y: 0, toJSON: () => {} })
+    })
+  }
+  // Re-run the measurement now that the row has a size: one tick for the
+  // measurement, one more for the layout it decides on.
+  await wrapper.setProps({ items: [...items] })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  await wrapper.vm.$nextTick()
+  return { wrapper, root }
+}
+
+type Mounted = Awaited<ReturnType<typeof mountAt>>['wrapper']
+
+/** The tabs drawn in the row (not the mirror, not the More button), by name. */
+function rowLabels(wrapper: Mounted): string[] {
+  return wrapper.findAll('[data-seg-item]').map(b => b.attributes('aria-label') ?? '')
+}
+
+// A tab is never a bare icon. A profile carries a dozen tabs and a side panel can be
+// dragged down to 240px: the tabs that do not fit move into a labelled More menu.
 describe('SegmentedControl — more tabs than the row can hold', () => {
   const manyTabs = Array.from({ length: 12 }, (_, i) => ({
     value: `t${i}`,
@@ -143,97 +131,74 @@ describe('SegmentedControl — more tabs than the row can hold', () => {
     icon: 'i-lucide-box'
   }))
 
-  /** Mount at a pinned row width, with labels too wide to fit their slot. */
-  async function mountAt(width: number) {
-    const wrapper = await mountSuspended(SegmentedControl, {
-      props: { modelValue: 't0', items: manyTabs, fill: true },
-      attachTo: document.body
-    })
-    const root = wrapper.find('.w-full').element as HTMLElement
-    Object.defineProperty(root, 'clientWidth', { configurable: true, value: width })
-    for (const mirrored of root.querySelectorAll('[aria-hidden="true"] button')) {
-      Object.defineProperty(mirrored, 'getBoundingClientRect', {
-        configurable: true,
-        value: () => ({ width: 90, height: 24, top: 0, left: 0, right: 90, bottom: 24, x: 0, y: 0, toJSON: () => {} })
-      })
+  it('keeps the tabs that fit, by name, and moves the rest into More', async () => {
+    // 290px, 90px a tab, 4px gaps: two tabs + More.
+    const { wrapper } = await mountAt(manyTabs, 't0', 290, 90)
+
+    expect(rowLabels(wrapper)).toEqual(['Tab 0', 'Tab 1'])
+    // Every tab in the row spells its name out.
+    for (const button of wrapper.findAll('[data-seg-item]')) {
+      expect(button.text()).toContain(button.attributes('aria-label'))
     }
-    // Re-run the measurement now that the row has a size: one tick for the
-    // measurement, one more for the layout it decides on.
-    await wrapper.setProps({ items: [...manyTabs] })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await wrapper.vm.$nextTick()
-    // An unselected tab's slot — the selected one keeps its label and claims
-    // natural width, so the rail/equal-share rules live on the others. The slot
-    // is the flex child wrapper around the tooltip, not the tooltip root.
-    const btn = wrapper.find('button[aria-label="Tab 1"]').element as HTMLElement
-    const slot = btn.closest('.min-w-8, .flex-1') as HTMLElement
-    return { wrapper, root, slot }
-  }
+    expect(wrapper.find('[data-seg-more]').exists()).toBe(true)
+    wrapper.unmount()
+  })
 
-  it('scrolls, keeping every tab at a tap target, in a 260px row', async () => {
-    const { wrapper, slot } = await mountAt(260)
+  it('keeps the selected tab in the row wherever it sits in the list', async () => {
+    const { wrapper } = await mountAt(manyTabs, 't9', 290, 90)
 
-    // Tight rail: each icon keeps a tap target and the row scrolls instead of
-    // crushing tabs. min-w-8 / snap mark the tight layout (rail-x is always on
-    // for fill rows so the scrollbar gutter cannot un-centre a pill track).
-    expect(slot.className).toContain('min-w-8')
-    expect(slot.className).toContain('snap-start')
-    expect(slot.className).not.toContain('flex-1')
-    // All twelve stay reachable — the row scrolls, it does not drop any.
-    const visible = wrapper.findAll('button[aria-label^="Tab "]')
-      .filter(b => !b.element.closest('[aria-hidden="true"]'))
-    expect(visible).toHaveLength(manyTabs.length)
-    // Selected tab still spells its name out while the rest are icon-only.
-    expect(visible[0]!.text()).toContain('Tab 0')
-    expect(visible[1]!.text()).not.toContain('Tab 1')
+    expect(rowLabels(wrapper)).toEqual(['Tab 0', 'Tab 9'])
+    expect(wrapper.find('button[aria-label="Tab 9"]').text()).toContain('Tab 9')
     wrapper.unmount()
   })
 
   it('goes back to sharing the width once the row is wide enough', async () => {
-    const { wrapper, slot } = await mountAt(900)
+    const { wrapper } = await mountAt(manyTabs, 't0', 1200, 90)
 
+    expect(rowLabels(wrapper)).toHaveLength(manyTabs.length)
+    expect(wrapper.find('[data-seg-more]').exists()).toBe(false)
+    const slot = wrapper.find('button[aria-label="Tab 1"]').element as HTMLElement
     expect(slot.className).toContain('flex-1')
-    expect(slot.className).not.toContain('min-w-8')
     wrapper.unmount()
   })
 
-  it('reserves the selected label before deciding the row is tight', async () => {
-    // Seven theme-domain tabs in a mid-width panel: equal slots look fine
-    // (~34px), but once the selected tab keeps its label the leftover icon
-    // budget drops under the tap floor — must scroll, not overflow/clip.
-    const domainTabs = [
-      { value: 'general', label: 'General', icon: 'i-lucide-sliders-horizontal' },
-      { value: 'canvas', label: 'Canvas', icon: 'i-lucide-layout-dashboard' },
-      { value: 'widgets', label: 'Widgets', icon: 'i-lucide-box' },
-      { value: 'panels', label: 'Panels', icon: 'i-lucide-panel-right' },
-      { value: 'loader', label: 'Loader', icon: 'i-lucide-loader-circle' },
-      { value: 'modal', label: 'Modal', icon: 'i-lucide-app-window' },
-      { value: 'profile', label: 'Profile', icon: 'i-lucide-user-round' }
-    ]
-    const wrapper = await mountSuspended(SegmentedControl, {
-      props: { modelValue: 'general', items: domainTabs, fill: true },
-      attachTo: document.body
-    })
-    const root = wrapper.find('.w-full').element as HTMLElement
-    Object.defineProperty(root, 'clientWidth', { configurable: true, value: 280 })
-    for (const mirrored of root.querySelectorAll('[aria-hidden="true"] button')) {
-      Object.defineProperty(mirrored, 'getBoundingClientRect', {
-        configurable: true,
-        value: () => ({ width: 88, height: 24, top: 0, left: 0, right: 88, bottom: 24, x: 0, y: 0, toJSON: () => {} })
-      })
-    }
-    await wrapper.setProps({ items: [...domainTabs] })
-    await new Promise(resolve => setTimeout(resolve, 0))
-    await wrapper.vm.$nextTick()
+  it('never leaves the row empty, however narrow', async () => {
+    const { wrapper } = await mountAt(manyTabs, 't4', 60, 90)
 
-    const btn = wrapper.find('button[aria-label="Canvas"]').element as HTMLElement
-    const slot = btn.closest('.min-w-8, .flex-1') as HTMLElement
-    expect(slot.className).toContain('min-w-8')
-    const visible = wrapper.findAll('button')
-      .filter(b => !b.element.closest('[aria-hidden="true"]'))
-    expect(visible[0]!.text()).toContain('General')
-    expect(visible[1]!.attributes('aria-label')).toBe('Canvas')
-    expect(visible[1]!.text()).not.toContain('Canvas')
+    expect(rowLabels(wrapper)).toEqual(['Tab 4'])
+    wrapper.unmount()
+  })
+})
+
+describe('SegmentedControl — tabs are a keyboard tablist', () => {
+  const tabItems = [
+    { value: 'a', label: 'Alpha', icon: 'i-lucide-a' },
+    { value: 'b', label: 'Beta', icon: 'i-lucide-b' },
+    { value: 'c', label: 'Gamma', icon: 'i-lucide-c' }
+  ]
+
+  it('exposes tablist / tab roles with one tab stop', async () => {
+    const { wrapper } = await mountAt(tabItems, 'b', 600, 80, 'tabs')
+
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(true)
+    const tabs = wrapper.findAll('[role="tab"]')
+    expect(tabs).toHaveLength(3)
+    expect(tabs.map(tab => tab.attributes('aria-selected'))).toEqual(['false', 'true', 'false'])
+    expect(tabs.map(tab => tab.attributes('tabindex'))).toEqual(['-1', '0', '-1'])
+    wrapper.unmount()
+  })
+
+  it('moves the selection with the arrow keys, Home and End', async () => {
+    const { wrapper } = await mountAt(tabItems, 'b', 600, 80, 'tabs')
+    const list = wrapper.find('[role="tablist"]')
+    ;(wrapper.find('button[aria-label="Beta"]').element as HTMLElement).focus()
+
+    await list.trigger('keydown', { key: 'ArrowRight' })
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['c'])
+    await list.trigger('keydown', { key: 'Home' })
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['a'])
+    await list.trigger('keydown', { key: 'End' })
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['c'])
     wrapper.unmount()
   })
 })

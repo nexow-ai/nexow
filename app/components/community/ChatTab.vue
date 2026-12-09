@@ -13,7 +13,9 @@ import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedSt
 
 // /?community=chat&room=<id>, set by CommunityPanel (itself reached from the
 // public /r/<id> page's Open/Join buttons, or a hand-typed deep link).
-const props = defineProps<{ initialRoomId?: string | null, initialInvite?: string | null }>()
+// `createRequest` is bumped by the panel's Create menu — the one place a room is
+// started from — to open the new-room dialog here.
+const props = defineProps<{ initialRoomId?: string | null, initialInvite?: string | null, createRequest?: number }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
@@ -27,6 +29,12 @@ type ChatView = 'thread' | 'rooms' | 'directory'
 const view = ref<ChatView>(props.initialRoomId ? 'thread' : 'rooms')
 const activeRoomId = ref<string | null>(null)
 const createOpen = ref(false)
+watch(() => props.createRequest, (nonce, previous) => {
+  if (nonce && nonce !== previous) {
+    view.value = 'rooms'
+    createOpen.value = true
+  }
+})
 
 const activeRoom = computed<ChatRoomSummary | null>(
   () => rooms.value.find((r) => r.id === activeRoomId.value) ?? null
@@ -142,28 +150,17 @@ async function onInviteJoined(roomId: string) {
         <span class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">
           {{ view === 'directory' ? t('community.chat.directory.title') : t('community.tabs.rooms') }}
         </span>
-        <UTooltip v-if="view === 'rooms'" :text="t('community.chat.directory.browse')">
-          <UButton
-            icon="i-lucide-compass"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="t('community.chat.directory.browse')"
-            @click="view = 'directory'"
-          />
-        </UTooltip>
-        <UTooltip :text="t('community.chat.create.title')">
-          <UButton
-            icon="i-lucide-plus"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            square
-            :aria-label="t('community.chat.create.title')"
-            @click="createOpen = true"
-          />
-        </UTooltip>
+        <UButton
+          v-if="view === 'rooms'"
+          icon="i-lucide-compass"
+          :label="t('community.chat.directory.browseShort')"
+          color="neutral"
+          variant="subtle"
+          size="xs"
+          :aria-label="t('community.chat.directory.browse')"
+          data-testid="rooms-browse"
+          @click="view = 'directory'"
+        />
         <UTooltip :text="crt ? t('account.messages.crtOn') : t('account.messages.crtOff')">
           <UButton
             icon="i-lucide-scan-line"

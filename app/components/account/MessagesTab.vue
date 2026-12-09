@@ -1,25 +1,22 @@
 <script setup lang="ts">
-// Community / Account → Inbox (hub mode) / the dock's Messages popup (flat mode): the DM home.
+// The DM home — Community → Messages (`hub`) and the dock's Messages popup.
 //
-// HUB MODE (`hub`) is the Community Inbox: everything that reaches you, in four
-// sections instead of eight flat tabs — Chats (DMs + groups), People (friends ·
-// followers · following), Activity (notifications · requests · notices + shared
-// widget invites) and Saved links. Flat mode (the dock popup) keeps the original
-// four DM sub-views.
-// A "secure terminal" surface with four sub-
-// views — Conversations (the inbox), Friends, Followers, Following — plus a
-// Blocked view, and the 1:1 chat that opens over them. A CRT skin toggle (scan-
-// lines / phosphor glow / type-in) mirrors the Copilot look and persists.
+// A "secure terminal" surface with four sub-views — Chats (the inbox: DMs + groups),
+// Friends, Followers, Following — and the 1:1 or group chat that opens over them.
+// Call history, the blocked list and the CRT skin (scanlines / phosphor glow /
+// type-in, shared with the Copilot look and persisted) sit behind one labelled
+// options menu rather than a row of bare icons.
+//
+// Everything else that reaches you — notifications, connection requests, notices,
+// saved links — is Community → Notifications (CommunityActivityTab).
 //
 // The relation lists and unread badges come from the useCommunityFriends
-// singleton and the inbox from useDirectConversations; both are loaded + kept
-// live by AccountPanel (so the Messages tab's unread chip stays fresh across
-// tabs). Presence likewise. This component just consumes and routes.
+// singleton and the inbox from useDirectConversations. The dock popup loads them
+// while it is open; `hub` (no popup around it) wires the same singletons itself.
 import type { RelationPerson } from '~/composables/community/useCommunityFriends'
 import type { Conversation } from '~/composables/community/useDirectConversations'
 import { useDirectConversations } from '~/composables/community/useDirectConversations'
 import { useDmGroups, type DmGroup } from '~/composables/community/useDmGroups'
-import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommunityNotifications'
 import { callsConfigured } from '~/composables/community/useCall'
 import { usePersistedBooleanState } from '~/composables/ui-chrome/usePersistedState'
 
@@ -31,92 +28,57 @@ const conversationsStore = useDirectConversations()
 const { load: loadConversations } = conversationsStore
 const crt = usePersistedBooleanState('nexow-dm-crt', true)
 
-type SubTab = 'conversations' | 'friends' | 'followers' | 'following' | 'people' | 'activity' | 'saved'
-type PeopleKind = 'friends' | 'followers' | 'following'
-type ActivityKind = 'notifications' | 'requests' | 'notices'
+type SubTab = 'conversations' | 'friends' | 'followers' | 'following'
 const subtab = ref<SubTab>('conversations')
-const peopleKind = ref<PeopleKind>('friends')
-const activityKind = ref<ActivityKind>('notifications')
 
-// Hub only: the activity badges and the deep-link channel into a section.
-const notifications = props.hub ? useCommunityNotifications() : null
-const connectionRequests = props.hub ? useConnectionRequests() : null
-if (props.hub) useConnectionRequestsLive()
-// Widgets sent privately to the viewer: pending invitations lead the hub's
-// notifications, answerable in place — the same rows as the bell popup
-// (CommunityNotifications), on the surface the desktop inbox actually shows.
-const widgetInvites = props.hub ? useWidgetShareInvites() : null
-const widgetInviteIds = computed(() => widgetInvites?.incomingIds.value ?? [])
-const highlightedInvite = computed(() => widgetInvites?.arrival.value?.shareId ?? null)
-const invitesUnseen = computed(() => (widgetInvites?.unseenCount.value ?? 0) > 0)
-// Opening the notifications is the moment to re-read (as the bell popup does): an
-// invitation answered on another device, or taken back, is not announced live.
-if (widgetInvites) {
-  watch(() => subtab.value === 'activity' && activityKind.value === 'notifications', (shown) => {
-    if (shown) void widgetInvites.loadIncoming()
-  }, { immediate: true })
-}
-const activityUnread = computed(() =>
-  invitesUnseen.value
-  || (connectionRequests?.incomingCount.value ?? 0) > 0
-  || !!notifications?.items.value.some(
-    (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
-  )
-)
-const notificationsUnread = computed(() =>
-  invitesUnseen.value
-  || !!notifications?.items.value.some(
-    (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
-  )
-)
-if (props.hub) {
-  // A notification row (or a deep link) can point straight at a section.
-  const { inboxSectionRequest, clearInboxSectionRequest } = useAccount()
-  watch(inboxSectionRequest, (request) => {
-    if (!request) return
-    showBlocked.value = false
-    showCalls.value = false
-    if (request.section === 'saved') subtab.value = 'saved'
-    else {
-      subtab.value = 'activity'
-      activityKind.value = request.section === 'inbox' ? 'notifications' : request.section
-    }
-    clearInboxSectionRequest()
-  }, { immediate: true })
-}
 const showBlocked = ref(false)
 // Call history is a mode like Blocked (not a fifth tab): the list of past calls over the inbox.
 const showCalls = ref(false)
 const activeChat = ref<RelationPerson | null>(null)
 const activeGroup = ref<DmGroup | null>(null)
 
-const subtabItems = computed(() => props.hub
-  ? [
-      { value: 'conversations', label: t('account.messages.tabs.conversations'), icon: 'i-lucide-messages-square', chip: { show: friends.totalUnread.value > 0 } },
-      { value: 'people', label: t('account.messages.hubTabs.people'), icon: 'i-lucide-users' },
-      { value: 'activity', label: t('account.messages.hubTabs.activity'), icon: 'i-lucide-bell', chip: { show: activityUnread.value } },
-      { value: 'saved', label: t('community.saveLink.savedTab'), icon: 'i-lucide-bookmark' }
-    ]
-  : [
-  { value: 'conversations', label: t('account.messages.tabs.conversations'), icon: 'i-lucide-messages-square' },
+const subtabItems = computed(() => [
+  { value: 'conversations', label: t('account.messages.tabs.conversations'), icon: 'i-lucide-messages-square', chip: { show: friends.totalUnread.value > 0 } },
   // i-lucide-users, the same mark the Discover feed's friends scope wears — there
   // is no `friend` icon in lucide, and a tab whose glyph silently fails to
   // resolve renders as an empty pill.
   { value: 'friends', label: t('account.messages.tabs.friends'), icon: 'i-lucide-users' },
   { value: 'followers', label: t('account.messages.tabs.followers'), icon: 'i-lucide-user-check' },
   { value: 'following', label: t('account.messages.tabs.following'), icon: 'i-lucide-user-round-plus' }
-    ])
+])
 
-const peopleItems = computed(() => [
-  { value: 'friends', label: t('account.messages.tabs.friends'), icon: 'i-lucide-users' },
-  { value: 'followers', label: t('account.messages.tabs.followers'), icon: 'i-lucide-user-check' },
-  { value: 'following', label: t('account.messages.tabs.following'), icon: 'i-lucide-user-round-plus' }
-])
-const activityItems = computed(() => [
-  { value: 'notifications', label: t('community.you.inboxTab'), icon: 'i-lucide-at-sign', chip: { show: notificationsUnread.value } },
-  { value: 'requests', label: t('community.connect.requests.tab'), icon: 'i-lucide-user-round-plus', chip: { show: (connectionRequests?.incomingCount.value ?? 0) > 0 } },
-  { value: 'notices', label: t('account.tabNotices'), icon: 'i-lucide-history' }
-])
+/** Call history / blocked / the CRT skin, by name. */
+const optionItems = computed(() => {
+  const modes = []
+  if (callsConfigured()) {
+    modes.push({
+      label: t('account.messages.optionsCalls'),
+      icon: 'i-lucide-phone',
+      onSelect: () => { showCalls.value = true; showBlocked.value = false }
+    })
+  }
+  modes.push({
+    label: t('account.messages.optionsBlocked'),
+    icon: 'i-lucide-shield',
+    onSelect: () => { showBlocked.value = true; showCalls.value = false }
+  })
+  return [modes, [{
+    label: t('account.messages.optionsCrt'),
+    icon: 'i-lucide-scan-line',
+    type: 'checkbox' as const,
+    checked: crt.value,
+    onUpdateChecked: (value: boolean) => { crt.value = value }
+  }]]
+})
+
+const modeTitle = computed(() => showCalls.value
+  ? t('account.messages.optionsCalls')
+  : t('account.messages.optionsBlocked'))
+
+function leaveMode() {
+  showCalls.value = false
+  showBlocked.value = false
+}
 
 /** Map an inbox peer (bare profile) to a full relation so the chat knows whether
  *  the viewer may still send — falls back to a no-follow relation (read-only). */
@@ -148,9 +110,9 @@ function openFromInbox(peer: Conversation['peer']) {
 const { chatRequest, groupRequest } = useMessagesPopup()
 
 // The dock popup owns the heavy DM wiring while IT is open (relation lists, the
-// conversation inbox + its realtime, presence). Hosted in the Community or
-// Account Inbox there is no popup, so the hub wires the same singletons itself —
-// otherwise the Chats list stays empty / stale next to the dock's.
+// conversation inbox + its realtime, presence). Hosted in the Community panel
+// there is no popup, so the hub wires the same singletons itself — otherwise the
+// Chats list stays empty / stale next to the dock's.
 if (props.hub) {
   const auth = useAuth()
   const presence = useDmPresence()
@@ -211,9 +173,22 @@ function closeChat() {
     />
 
     <template v-else>
-      <!-- Sub-tabs + blocked / CRT toggles -->
-      <div class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
-        <div class="min-w-0 flex-1" :class="showBlocked || showCalls ? 'pointer-events-none opacity-40' : ''">
+      <!-- Call history / blocked: a named view with its way back, not a lit icon. -->
+      <div v-if="showBlocked || showCalls" class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
+        <UButton
+          icon="i-lucide-arrow-left"
+          :label="t('account.messages.backToChats')"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          data-testid="dm-mode-back"
+          @click="leaveMode"
+        />
+        <span class="min-w-0 flex-1 truncate text-right text-xs font-semibold text-highlighted">{{ modeTitle }}</span>
+      </div>
+      <!-- Sub-tabs + the options menu -->
+      <div v-else class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5">
+        <div class="min-w-0 flex-1">
           <UiSegmentedControl
             fill
             :model-value="subtab"
@@ -221,93 +196,27 @@ function closeChat() {
             @update:model-value="subtab = $event as SubTab"
           />
         </div>
-        <UTooltip v-if="callsConfigured()" :text="t('account.messages.calls.history.title')">
+        <UDropdownMenu :items="optionItems" :content="{ align: 'end' }">
           <UButton
-            icon="i-lucide-phone"
-            :color="showCalls ? 'primary' : 'neutral'"
-            :variant="showCalls ? 'soft' : 'ghost'"
+            icon="i-lucide-ellipsis"
+            color="neutral"
+            variant="ghost"
             size="xs"
             square
-            :aria-label="t('account.messages.calls.history.title')"
-            @click="showCalls = !showCalls; showBlocked = false"
+            :aria-label="t('account.messages.options')"
+            data-testid="dm-options"
           />
-        </UTooltip>
-        <UTooltip :text="t('account.messages.blocked')">
-          <UButton
-            icon="i-lucide-shield"
-            :color="showBlocked ? 'primary' : 'neutral'"
-            :variant="showBlocked ? 'soft' : 'ghost'"
-            size="xs"
-            square
-            :aria-label="t('account.messages.blocked')"
-            @click="showBlocked = !showBlocked; showCalls = false"
-          />
-        </UTooltip>
-        <UTooltip :text="crt ? t('account.messages.crtOn') : t('account.messages.crtOff')">
-          <UButton
-            icon="i-lucide-scan-line"
-            :color="crt ? 'primary' : 'neutral'"
-            :variant="crt ? 'soft' : 'ghost'"
-            size="xs"
-            square
-            class="dm-glow"
-            :aria-label="t('account.messages.crt')"
-            @click="crt = !crt"
-          />
-        </UTooltip>
-      </div>
-
-      <!-- Hub: the second level of People / Activity -->
-      <div
-        v-if="hub && !showBlocked && !showCalls && (subtab === 'people' || subtab === 'activity')"
-        class="shrink-0 border-b border-default px-2 py-1.5"
-      >
-        <UiSegmentedControl
-          v-if="subtab === 'people'"
-          fill
-          size="sm"
-          :model-value="peopleKind"
-          :items="peopleItems"
-          @update:model-value="peopleKind = $event as PeopleKind"
-        />
-        <UiSegmentedControl
-          v-else
-          fill
-          size="sm"
-          :model-value="activityKind"
-          :items="activityItems"
-          @update:model-value="activityKind = $event as ActivityKind"
-        />
+        </UDropdownMenu>
       </div>
 
       <!-- Body -->
-      <AccountCallHistory v-if="showCalls && !showBlocked" @open="openChat" />
+      <AccountCallHistory v-if="showCalls" @open="openChat" />
       <AccountMessagesRelations v-else-if="showBlocked" kind="blocked" @open="openChat" />
       <template v-else-if="subtab === 'conversations'">
         <AccountMessagesGroupList @open="openGroup" />
         <AccountMessagesConversations @open="openFromInbox" />
       </template>
-      <AccountMessagesRelations v-else-if="hub && subtab === 'people'" :kind="peopleKind" @open="openChat" />
-      <div v-else-if="hub && subtab === 'activity'" class="min-h-0 flex-1 overflow-y-auto p-2">
-        <template v-if="activityKind === 'notifications'">
-          <ul v-if="widgetInviteIds.length" class="mb-2 flex flex-col overflow-hidden rounded-lg border border-default" data-testid="hub-widget-invites">
-            <ShareWidgetInviteNotification
-              v-for="id in widgetInviteIds"
-              :key="`invite-${id}`"
-              :share-id="id"
-              :highlighted="highlightedInvite === id"
-            />
-          </ul>
-          <CollabWidgetDataInbox class="mb-2" />
-          <CommunityYouInbox />
-        </template>
-        <CommunityConnectionRequests v-else-if="activityKind === 'requests'" />
-        <AccountNoticesTab v-else />
-      </div>
-      <div v-else-if="hub && subtab === 'saved'" class="min-h-0 flex-1 overflow-y-auto p-2">
-        <CommunitySavedLinksGrid />
-      </div>
-      <AccountMessagesRelations v-else :kind="subtab as PeopleKind" @open="openChat" />
+      <AccountMessagesRelations v-else :kind="subtab" @open="openChat" />
     </template>
   </div>
 </template>
