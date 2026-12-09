@@ -32,7 +32,9 @@ describe('panel pages — the catalogue is the one source', () => {
   })
 
   it('every panel shortcut has a page to land on in the shell', () => {
-    const toggles = SHORTCUT_DEFS.filter(d => d.group === 'Panels' && d.id.startsWith('toggle-')).map(d => d.id)
+    // toggle-panel-full maximizes or restores whichever panel is open: it opens no panel
+    // of its own, so it has no page to land on.
+    const toggles = SHORTCUT_DEFS.filter(d => d.group === 'Panels' && d.id.startsWith('toggle-') && d.id !== 'toggle-panel-full').map(d => d.id)
     expect(toggles.length).toBeGreaterThan(0)
     for (const id of toggles) expect(SHORTCUT_PAGES[id], id).toMatch(/^\//)
   })
