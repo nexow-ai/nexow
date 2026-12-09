@@ -1126,7 +1126,19 @@
         },
         "slice": "In einem frischen Worker fortgesetzt · Teil {n}",
         "sliceResumed": "Nach einer Unterbrechung fortgesetzt · Teil {n}",
-        "sliceRetried": "Erneut versucht – setzt beim gespeicherten Stand fort · Teil {n}"
+        "sliceRetried": "Erneut versucht – setzt beim gespeicherten Stand fort · Teil {n}",
+        "work": {
+          "working": "In Arbeit",
+          "done": "Arbeit erledigt",
+          "files": "{count} Datei geändert | {count} Dateien geändert",
+          "lines": "+{count} Zeilen",
+          "read": "{count} Lesevorgang | {count} Lesevorgänge",
+          "tested": "{count} Prüfung | {count} Prüfungen",
+          "searched": "{count} Suche | {count} Suchen",
+          "steps": "{count} Schritt | {count} Schritte",
+          "show": "Details anzeigen",
+          "hide": "Details ausblenden"
+        }
       },
       "viaCopilot": "Von Copilot gesendet"
     },

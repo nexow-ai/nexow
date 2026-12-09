@@ -1126,7 +1126,19 @@
         },
         "slice": "新しいワーカーで続行 · パート{n}",
         "sliceResumed": "中断後に再開 · パート{n}",
-        "sliceRetried": "再試行 — 保存済みの作業から続行 · パート{n}"
+        "sliceRetried": "再試行 — 保存済みの作業から続行 · パート{n}",
+        "work": {
+          "working": "作業中",
+          "done": "作業完了",
+          "files": "{count}ファイルを変更 | {count}ファイルを変更",
+          "lines": "+{count}行",
+          "read": "読み取り{count}回 | 読み取り{count}回",
+          "tested": "チェック{count}回 | チェック{count}回",
+          "searched": "検索{count}回 | 検索{count}回",
+          "steps": "{count}ステップ | {count}ステップ",
+          "show": "詳細を表示",
+          "hide": "詳細を非表示"
+        }
       },
       "viaCopilot": "Copilot が送信"
     },

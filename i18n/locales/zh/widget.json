@@ -1126,7 +1126,19 @@
         },
         "slice": "在新的工作进程中继续 · 第 {n} 部分",
         "sliceResumed": "中断后已恢复 · 第 {n} 部分",
-        "sliceRetried": "已重试 — 从已保存的工作继续 · 第 {n} 部分"
+        "sliceRetried": "已重试 — 从已保存的工作继续 · 第 {n} 部分",
+        "work": {
+          "working": "正在处理",
+          "done": "已完成",
+          "files": "已更改 {count} 个文件 | 已更改 {count} 个文件",
+          "lines": "+{count} 行",
+          "read": "{count} 次读取 | {count} 次读取",
+          "tested": "{count} 次检查 | {count} 次检查",
+          "searched": "{count} 次搜索 | {count} 次搜索",
+          "steps": "{count} 个步骤 | {count} 个步骤",
+          "show": "显示详情",
+          "hide": "隐藏详情"
+        }
       },
       "viaCopilot": "由 Copilot 发送"
     },
