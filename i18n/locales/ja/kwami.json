@@ -109,6 +109,7 @@
     "stageLabel": "Nexow。ダブルクリックまたは「話す」を押して話します。Spaceを押している間は話せて、Escで中断します。",
     "avatar": "アバター",
     "avatarDesc": "ここに住むNexow",
+    "experimental": "実験的",
     "rendererNeedsUpdate": "より新しいkwamiライブラリが必要です",
     "hintTalk": "ダブルクリックで話す",
     "renderers": {
@@ -371,7 +372,64 @@
         "transcribeFailed": "聞き取れませんでした",
         "speakFailed": "Nexowが話せませんでした",
         "unknown": "音声接続が切断されました"
-      }
+      },
+      "widgetConfirmOnScreen": "ウィジェットが画面上で承認を求めています。",
+      "confirmed": "完了しました。",
+      "cancelled": "キャンセルしました。",
+      "sayYesOrNo": "「はい」か「いいえ」で答えてください。",
+      "buildReady": "{title}ウィジェットの準備ができました。",
+      "buildFailed": "{title}をビルドできませんでした — 詳細はチャットにあります。",
+      "yourWidget": "新しい",
+      "listeningChip": "はい / いいえ を聞き取り中",
+      "surfaces": {
+        "kwami": "Nexow",
+        "notifications": "通知",
+        "messages": "メッセージ"
+      },
+      "fast": {
+        "listening": "聞いています。",
+        "bye": "それでは、また。",
+        "closedAll": "すべて閉じました。",
+        "closed": "{name}を閉じました。",
+        "undone": "元に戻しました。",
+        "dark": "ダークモード。",
+        "light": "ライトモード。",
+        "tidied": "整理しました。",
+        "zoomFit": "全体が収まるようにズームしました。",
+        "zoomIn": "拡大しました。",
+        "zoomOut": "縮小しました。"
+      },
+      "orb": {
+        "label": "Nexow",
+        "open": "Nexowを開く",
+        "end": "会話を終了",
+        "working": "作業中：{step}",
+        "drag": "ドラッグして移動"
+      },
+      "dock": {
+        "start": "Nexowと話す",
+        "end": "Nexowとの会話を終了"
+      },
+      "idle": {
+        "label": "自動で通話を終了",
+        "never": "しない（開いている間）",
+        "minutes": "{n}分"
+      },
+      "fastPathLabel": "インスタントコマンド",
+      "fastPathDesc": "「次のスクリーン」「設定を開く」「停止」のようなシンプルなコマンドは、Copilotを経由せず、このデバイス上ですぐに実行されます。",
+      "signInNeeded": "それには画面上でのサインインが必要です。",
+      "turnFailed": "うまくいきませんでした — 詳細はチャットにあります。",
+      "wake": {
+        "label": "ウェイクワード：「Hey Nexow」",
+        "desc": "タップせずに「Hey Nexow」と言うだけで会話を始められます。このデバイスのみ、ChromeまたはEdgeのみ対応です。名前を待っている間、ブラウザはマイクが拾った音声を自身の音声サービスに送信します。",
+        "armed": "「Hey Nexow」を待ち受けています。",
+        "unsupported": "このブラウザにはウェイクワード用の音声認識がありません。ChromeかEdgeを使うか、ドックのマイクをタップしてください。",
+        "denied": "このサイトではマイクがブロックされているため、Nexowは自分の名前を聞き取れません。",
+        "failed": "音声認識の失敗が続いたため、ウェイクワードを停止しました。もう一度試すには、オン／オフを切り替えてください。"
+      },
+      "sayAgain": "聞き取れませんでした。もう一度「はい」か「いいえ」で答えてください。",
+      "answerFirst": "それは次に行います。まず、こちらに「はい」か「いいえ」で答えてください。",
+      "stopSpeech": "音声のみ停止"
     },
     "soul": {
       "title": "ソウル",
@@ -448,6 +506,46 @@
       },
       "session": "{turns}回の発話 · 音声{seconds}秒",
       "recent": "最近のやり取り"
+    },
+    "settingsTitle": "設定",
+    "live": {
+      "title": "ライブ",
+      "open": "ライブビュー",
+      "empty": "Nexowに話しかけてください — 会話の一往復ごと、そして実行したアクションごとに、ここでツリーとして伸びていきます。",
+      "failed": "ライブビューにはWebGLが必要ですが、このブラウザでは起動できませんでした。",
+      "follow": "追従",
+      "following": "追従中",
+      "focus": "ここを中心に表示",
+      "close": "閉じる",
+      "input": "入力",
+      "spoken": "音声",
+      "kind": {
+        "group": "やり取り",
+        "user": "あなた",
+        "assistant": "Nexow",
+        "action": "アクション",
+        "search": "検索",
+        "error": "エラー",
+        "summary": "要約"
+      },
+      "status": {
+        "running": "実行中",
+        "done": "完了",
+        "error": "失敗"
+      },
+      "group": {
+        "actions": "{n}件のアクション | {n}件のアクション",
+        "searches": "{n}件の検索 | {n}件の検索",
+        "errors": "{n}件のエラー | {n}件のエラー",
+        "expand": "クリックしてこのやり取りを開く",
+        "collapse": "クリックしてこのやり取りを折りたたむ",
+        "you": "あなたの依頼",
+        "answer": "Nexow",
+        "took": "所要時間 {seconds} 秒",
+        "fold": "このやり取りを折りたたむ"
+      },
+      "hint": "スクロールで移動 · Ctrl+スクロールまたはピンチでズーム · ドラッグで回転",
+      "scrub": "会話をたどる"
     }
   }
 }

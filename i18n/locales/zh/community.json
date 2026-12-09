@@ -489,6 +489,16 @@
       "emptyPosts": "没有与你的搜索匹配的帖子。",
       "people": "用户",
       "posts": "帖子",
+      "all": "全部",
+      "widgets": "小组件",
+      "recent": "最近",
+      "clearRecent": "清除",
+      "removeRecent": "从最近搜索中移除“{q}”",
+      "trending": "热门",
+      "browseWidgets": "浏览小组件",
+      "seeAll": "查看全部",
+      "noMatch": "没有与“{q}”匹配的内容",
+      "noMatchHint": "试试其他词语、名字或 #标签。",
       "open": "搜索",
       "openHint": "搜索社区",
       "close": "关闭搜索"
@@ -497,6 +507,11 @@
       "mosaic": "马赛克",
       "reels": "Reels",
       "views": "发现视图",
+      "label": "筛选动态",
+      "onlyWidgets": "仅小组件",
+      "clearTag": "停止按 #{tag} 筛选",
+      "emptyCategory": "{category} 中还没有小组件。",
+      "emptyWidgets": "这里还没有小组件。",
       "clearAll": "清除筛选"
     },
     "explore": {
@@ -505,7 +520,9 @@
       "backToGrid": "返回马赛克",
       "mute": "静音",
       "unmute": "取消静音",
-      "reelsEmpty": "还没有可播放的内容——图片、视频和小组件会显示在这里。"
+      "reelsEmpty": "还没有可播放的内容——图片、视频和小组件会显示在这里。",
+      "previous": "上一个帖子",
+      "next": "下一个帖子"
     },
     "time": {
       "now": "刚刚"
@@ -580,7 +597,9 @@
       },
       "metaGenerating": "正在补全小组件详情…",
       "metaDescription": "这个小组件有什么用？（显示在搜索和市场中）",
-      "metaTags": "标签，用，逗号，分隔"
+      "metaTags": "标签，用，逗号，分隔",
+      "removeMedia": "移除 {name}",
+      "mediaCount": "{n} / {max}"
     },
     "sharePost": {
       "title": "分享到社区",
@@ -619,7 +638,9 @@
       "viewProfile": "查看 {'@'}{name} 的主页",
       "messageAuthor": "给 {'@'}{name} 发消息",
       "connectAuthor": "请求与 {'@'}{name} 建立连接",
-      "connectPending": "与 {'@'}{name} 的连接请求待处理"
+      "connectPending": "与 {'@'}{name} 的连接请求待处理",
+      "showDocs": "显示文档",
+      "showWidget": "显示小组件"
     },
     "actions": {
       "like": "点赞",
@@ -644,6 +665,7 @@
       "edited": "已编辑",
       "empty": "还没有评论。",
       "showEarlier": "显示更早的评论",
+      "title": "评论",
       "widget": {
         "run": "运行",
         "stop": "停止"
@@ -663,7 +685,9 @@
       "addMedia": "添加照片或视频",
       "uploadingMedia": "正在上传媒体：{percent}%",
       "mediaUnavailable": "无法加载此媒体。",
-      "retryMedia": "重新加载媒体"
+      "retryMedia": "重新加载媒体",
+      "newComments": "新评论 | {n} 条新评论 | {n} 条新评论",
+      "incoming": "有新评论正在到来"
     },
     "people": {
       "searchPlaceholder": "按名称或 {'@'}用户名搜索用户",
@@ -939,6 +963,17 @@
         "banned": "你已被这个房间封禁。",
         "replyUnavailable": "这条消息已无法回复。"
       },
+      "card": {
+        "open": "打开 {room}",
+        "kind": {
+          "main": "Main",
+          "public": "公开",
+          "private": "私密"
+        },
+        "unread": "新消息",
+        "changeCover": "更换封面",
+        "coverFailed": "无法更换封面。"
+      },
       "live": {
         "badge": "直播",
         "card": "正在直播 — 点击观看",
@@ -1036,17 +1071,6 @@
           "recordingLimit": "已达到录制上限，录制已停止，直播仍在继续。"
         },
         "discover": "正在直播"
-      },
-      "card": {
-        "open": "打开 {room}",
-        "kind": {
-          "main": "Main",
-          "public": "公开",
-          "private": "私密"
-        },
-        "unread": "新消息",
-        "changeCover": "更换封面",
-        "coverFailed": "无法更换封面。"
       },
       "previews": {
         "image": "📷 图片",
@@ -1447,7 +1471,9 @@
       "trayLabel": "快速回应",
       "summary": "没有回应 | {n} 个回应 | {n} 个回应"
     },
-    "toolbar": {},
+    "toolbar": {
+      "newPost": "新帖子"
+    },
     "pulse": {
       "label": "直播",
       "newPosts": "新帖子 | {n} 条新帖子 | {n} 条新帖子",
@@ -1464,6 +1490,32 @@
       "window": "近 3 天",
       "tagsLabel": "热门话题标签",
       "people": "推荐关注"
+    },
+    "followCards": {
+      "title": "推荐关注",
+      "hide": "隐藏推荐",
+      "show": "显示推荐",
+      "mutualFriends": "{count} 位共同好友",
+      "followedBy": "你关注的 {count} 人也关注了",
+      "open": "打开 {name} 的主页",
+      "official": "官方账号",
+      "followers": "粉丝 | 粉丝",
+      "recentWidgets": "最近的小组件"
+    },
+    "profileContent": {
+      "photos": "照片",
+      "videos": "视频",
+      "widgets": "小组件",
+      "posts": "帖子",
+      "publishedHint": "对你可见的已发布小组件帖子。私密的数据协作保留在收件箱的“共享小组件”中。",
+      "empty": "此合集中还没有内容。",
+      "failed": "无法加载此合集。",
+      "retry": "重试",
+      "loadMore": "加载更多",
+      "showPost": "查看帖子和互动",
+      "openMedia": "打开媒体",
+      "opening": "正在打开…",
+      "unavailable": "此内容已不再对你开放。"
     },
     "join": {
       "title": "加入社区",

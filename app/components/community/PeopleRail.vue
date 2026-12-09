@@ -6,6 +6,14 @@
 import type { CommunityPerson } from '~/composables/community/useCommunityPeople'
 import { notify } from '~/utils/notify'
 
+const props = withDefaults(defineProps<{
+  /** 'rail': a swipeable row of cards, for a feed's width. 'list': one person a
+   *  line, for a narrow column — where a row of cards is cut off mid-card. */
+  layout?: 'rail' | 'list'
+  /** How many people the list shows. */
+  limit?: number
+}>(), { layout: 'rail', limit: 5 })
+
 const emit = defineEmits<{ openProfile: [username: string] }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -63,7 +71,40 @@ async function follow(person: CommunityPerson) {
       <UIcon name="i-lucide-sparkles" class="size-4 text-primary" />
       <h3 class="text-xs font-semibold text-highlighted">{{ t('community.trending.people') }}</h3>
     </header>
-    <div class="rail-x flex snap-x gap-2 overflow-x-auto scroll-px-3 px-3 pb-1">
+    <ul v-if="props.layout === 'list'" class="flex flex-col px-1.5" data-testid="people-list">
+      <li
+        v-for="person in shown.slice(0, props.limit)"
+        :key="person.id"
+        class="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 transition-colors hover:bg-elevated/50"
+      >
+        <button
+          type="button"
+          class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          @click="person.username && emit('openProfile', person.username)"
+        >
+          <UAvatar
+            :src="person.avatar_url ?? undefined"
+            :alt="person.display_name || person.username || ''"
+            size="md"
+            class="shrink-0 ring-2 ring-primary/20"
+          />
+          <span class="flex min-w-0 flex-col">
+            <span class="truncate text-xs font-semibold text-highlighted">{{ person.display_name || person.username }}</span>
+            <span v-if="person.username" class="truncate text-[11px] text-dimmed">@{{ person.username }}</span>
+          </span>
+        </button>
+        <UButton
+          :label="followed.has(person.id) ? t('community.actions.following') : t('community.actions.follow')"
+          :color="followed.has(person.id) ? 'neutral' : 'primary'"
+          :variant="followed.has(person.id) ? 'subtle' : 'soft'"
+          size="xs"
+          class="shrink-0 rounded-full"
+          :loading="busy.has(person.id)"
+          @click="follow(person)"
+        />
+      </li>
+    </ul>
+    <div v-else class="rail-x flex snap-x gap-2 overflow-x-auto scroll-px-3 px-3 pb-1">
       <div
         v-for="person in shown"
         :key="person.id"

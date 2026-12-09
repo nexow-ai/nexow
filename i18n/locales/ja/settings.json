@@ -166,6 +166,7 @@
         "copilot-toggle-widgets": "ウィジェットを切り替え",
         "copilot-toggle-web": "Web検索を切り替え",
         "copilot-toggle-trading": "トレードを切り替え",
+        "copilot-toggle-app": "アプリ操作を切り替え",
         "copilot-toggle-crt": "CRTモードを切り替え",
         "copilot-reasoning-fast": "推論: 高速",
         "copilot-reasoning-balanced": "推論: バランス",
@@ -213,10 +214,20 @@
         "hint": "アプリの読み込み時間や操作の滑らかさ、おおまかなデバイス情報（「CPU 5〜8 コア」など）、そして不具合が起きたときの匿名化された通知です。アカウント、アドレス、ページ内容は含みません。プライバシーモードでは送信されません。",
         "hintOff": "読み込み時間、滑らかさ、エラーに関する情報はブラウザの外に出ません。"
       },
+      "ai": {
+        "title": "AIモデル",
+        "hint": "すべてのチャット、ウィジェット、Copilotが最初に使うモデルです。それぞれのピッカーから、いつでも別のモデルに切り替えられます。",
+        "text": "テキストとエージェント",
+        "image": "画像",
+        "video": "動画",
+        "keysHint": "コネクタ → AI で自分のAPIキーを追加すると、そのモデルも使えます — あなたのアカウントで動作し、クレジットは消費しません。",
+        "openConnectors": "キーを追加"
+      },
       "backup": {
         "title": "バックアップと復元",
         "hint": "すべてこのブラウザに保存されています。バックアップファイルをエクスポートすると、コピーの保管、別のマシンへの移行、サイトデータ消去後の復旧ができます。",
         "includeSecrets": "接続とAPIキーを含める",
+        "includeSecretsWarn": "コネクタの認証情報（モデルのAPIキーを含む）が含まれ、下で指定するパスフレーズで暗号化されます。",
         "passphrasePlaceholder": "暗号化パスフレーズ",
         "passphraseConfirmPlaceholder": "パスフレーズを再入力",
         "passphraseHint": "バックアップの復元にこのパスフレーズが必要です。どこにも保存されず、復旧できません。",

@@ -166,6 +166,7 @@
         "copilot-toggle-widgets": "切换小组件",
         "copilot-toggle-web": "切换网络搜索",
         "copilot-toggle-trading": "切换交易",
+        "copilot-toggle-app": "切换应用控制",
         "copilot-toggle-crt": "切换 CRT 模式",
         "copilot-reasoning-fast": "推理：快速",
         "copilot-reasoning-balanced": "推理：均衡",
@@ -213,10 +214,20 @@
         "hint": "应用的加载耗时和流畅程度、粗略的设备信息（如“5–8 个 CPU 核心”），以及出错时一条经过清理的提示。不含账户、地址或页面内容。隐私模式下绝不发送。",
         "hintOff": "关于加载时间、流畅度或错误的任何信息都不会离开你的浏览器。"
       },
+      "ai": {
+        "title": "AI 模型",
+        "hint": "每个聊天、小组件以及 Copilot 默认使用的模型。它们都可以随时在各自的选择器中切换到其他模型。",
+        "text": "文本与智能体",
+        "image": "图片",
+        "video": "视频",
+        "keysHint": "在 连接器 → AI 中添加你自己的 API 密钥，即可同时使用它们的模型——这些模型在你的账户上运行，不消耗积分。",
+        "openConnectors": "添加密钥"
+      },
       "backup": {
         "title": "备份与恢复",
         "hint": "所有内容都保存在此浏览器中。导出备份文件以保留副本、迁移到另一台设备，或在清除网站数据后恢复。",
         "includeSecrets": "包含连接和 API 密钥",
+        "includeSecretsWarn": "你的连接器凭据（包括模型 API 密钥）将被包含在内，并使用你在下方选择的口令加密。",
         "passphrasePlaceholder": "加密口令",
         "passphraseConfirmPlaceholder": "确认口令",
         "passphraseHint": "恢复备份时需要此口令。它不会存储在任何地方，也无法找回。",

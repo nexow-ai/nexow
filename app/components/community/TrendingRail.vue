@@ -17,7 +17,13 @@ import { reactionCountsMap } from '~/utils/community/liveActivity'
 const props = withDefaults(defineProps<{
   /** Card width; the panel is narrow, a page can afford more. */
   size?: 'sm' | 'md'
-}>(), { size: 'sm' })
+  /** 'rail': the swipeable row of phone cards. 'list': one post a line (rank,
+   *  thumbnail, title, author, likes), for a narrow column — where a row of cards is
+   *  cut off mid-card and leaves half the column empty. */
+  layout?: 'rail' | 'list'
+  /** How many posts the list shows. */
+  limit?: number
+}>(), { size: 'sm', layout: 'rail', limit: 5 })
 
 const emit = defineEmits<{ open: [post: CommunityFeedItem] }>()
 
@@ -57,7 +63,58 @@ const cards = computed(() => posts.value.slice(0, 10).map((post, index) => ({
       <h3 class="text-xs font-semibold text-highlighted">{{ t('community.trending.title') }}</h3>
       <span class="text-[11px] text-dimmed">· {{ t('community.trending.window') }}</span>
     </header>
-    <div class="rail-x flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-px-3 px-3 pb-2 pt-1">
+    <ol v-if="props.layout === 'list'" class="flex flex-col px-1.5" data-testid="trending-list">
+      <li v-for="card in cards.slice(0, props.limit)" :key="card.post.id">
+        <button
+          type="button"
+          class="flex w-full items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left outline-none transition-colors hover:bg-elevated/50 focus-visible:ring-2 focus-visible:ring-primary"
+          @click="emit('open', card.post)"
+        >
+          <span
+            class="trend-rank flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold"
+            :class="card.medal ? `is-${card.medal} text-black/80` : 'bg-elevated text-muted'"
+          >{{ card.rank }}</span>
+          <span class="relative size-10 shrink-0 overflow-hidden rounded-lg bg-elevated ring-1 ring-inset ring-default">
+            <img
+              v-if="card.cover.kind === 'image' && card.cover.url"
+              :src="card.cover.url"
+              alt=""
+              class="absolute inset-0 size-full object-cover"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            >
+            <video
+              v-else-if="card.cover.kind === 'video' && card.cover.url"
+              :src="`${card.cover.url}#t=0.1`"
+              class="absolute inset-0 size-full object-cover"
+              muted
+              playsinline
+              preload="metadata"
+            />
+            <img
+              v-else-if="card.icon"
+              :src="card.icon"
+              alt=""
+              class="absolute inset-0 size-full object-cover"
+              loading="lazy"
+            >
+            <span
+              v-else
+              class="absolute inset-0"
+              :style="{ background: textTileBackground(card.post.id, card.post.author_accent_color) }"
+            />
+          </span>
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate text-xs font-semibold text-highlighted">{{ card.title }}</span>
+            <span class="truncate text-[11px] text-dimmed">{{ card.author }}</span>
+          </span>
+          <span class="flex shrink-0 items-center gap-0.5 text-[11px] font-medium tabular-nums text-muted">
+            <UIcon name="i-lucide-heart" class="size-3" />{{ compactCount(card.post.like_count) }}
+          </span>
+        </button>
+      </li>
+    </ol>
+    <div v-else class="rail-x flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-px-3 px-3 pb-2 pt-1">
       <button
         v-for="(card, index) in cards"
         :key="card.post.id"
@@ -178,17 +235,20 @@ const cards = computed(() => posts.value.slice(0, 10).map((post, index) => ({
 }
 
 /* Medals: metal gradients with a soft glow; the rest stay neutral glass. */
-.trend-card.is-gold .trend-rank {
+.trend-card.is-gold .trend-rank,
+.trend-rank.is-gold {
   background: linear-gradient(135deg, #fde68a, #f59e0b 55%, #b45309);
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5) inset, 0 2px 10px rgb(245 158 11 / 0.55);
 }
 
-.trend-card.is-silver .trend-rank {
+.trend-card.is-silver .trend-rank,
+.trend-rank.is-silver {
   background: linear-gradient(135deg, #f8fafc, #cbd5e1 55%, #64748b);
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.55) inset, 0 2px 10px rgb(148 163 184 / 0.5);
 }
 
-.trend-card.is-bronze .trend-rank {
+.trend-card.is-bronze .trend-rank,
+.trend-rank.is-bronze {
   background: linear-gradient(135deg, #fed7aa, #ea7c3c 55%, #9a3412);
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.45) inset, 0 2px 10px rgb(234 88 12 / 0.45);
 }

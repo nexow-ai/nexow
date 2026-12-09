@@ -72,6 +72,24 @@
       "radius": "圆角",
       "app": "应用",
       "widgetsLabel": "小组件",
+      "layoutTitle": "布局",
+      "layoutHint": "顶栏和工作区栏的位置，以及由哪一个承载工作区。手机使用移动端的行；工作区栏和互换功能仅限桌面端。",
+      "layout": {
+        "headerDesktop": "顶栏 · 桌面端",
+        "headerMobile": "顶栏 · 移动端",
+        "directionDesktop": "方向 · 桌面端",
+        "directionMobile": "方向 · 移动端",
+        "rail": "工作区栏",
+        "top": "顶部",
+        "bottom": "底部",
+        "ltr": "Logo 在左",
+        "rtl": "Logo 在右",
+        "left": "左侧",
+        "right": "右侧",
+        "headerTabs": "顶栏标签",
+        "screens": "屏幕",
+        "workspaces": "工作区"
+      },
       "densityTitle": "密度",
       "density": {
         "comfortable": "舒适",
@@ -83,6 +101,12 @@
         "full": "完整",
         "short": "图标",
         "none": "无"
+      },
+      "skeletonMotionTitle": "加载占位符",
+      "skeletonMotionHint": "面板、小组件和列表加载时显示的骨架屏。",
+      "skeletonMotion": {
+        "animated": "动态",
+        "static": "静态"
       },
       "splashLoaderTitle": "加载动画",
       "splashLoaderHint": "首次访问、应用加载时显示。样式和颜色在下次重新加载时生效。",

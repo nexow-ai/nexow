@@ -72,6 +72,24 @@
       "radius": "角丸",
       "app": "アプリ",
       "widgetsLabel": "ウィジェット",
+      "layoutTitle": "レイアウト",
+      "layoutHint": "ヘッダーとワークスペースバーの位置、そしてどちらにワークスペースを載せるかを決めます。スマホではモバイルの行が使われ、ワークスペースバーと入れ替えはデスクトップ専用です。",
+      "layout": {
+        "headerDesktop": "ヘッダー · デスクトップ",
+        "headerMobile": "ヘッダー · モバイル",
+        "directionDesktop": "方向 · デスクトップ",
+        "directionMobile": "方向 · モバイル",
+        "rail": "ワークスペースバー",
+        "top": "上",
+        "bottom": "下",
+        "ltr": "ロゴを左に",
+        "rtl": "ロゴを右に",
+        "left": "左",
+        "right": "右",
+        "headerTabs": "ヘッダーのタブ",
+        "screens": "スクリーン",
+        "workspaces": "ワークスペース"
+      },
       "densityTitle": "密度",
       "density": {
         "comfortable": "標準",
@@ -83,6 +101,12 @@
         "full": "フル",
         "short": "アイコン",
         "none": "なし"
+      },
+      "skeletonMotionTitle": "読み込み中のプレースホルダー",
+      "skeletonMotionHint": "パネル、ウィジェット、リストの読み込み中に表示されるスケルトンです。",
+      "skeletonMotion": {
+        "animated": "アニメーション",
+        "static": "静止"
       },
       "splashLoaderTitle": "ローダー",
       "splashLoaderHint": "初回アクセスでアプリの読み込み中に表示されます。スタイルと色は次回のリロードで反映されます。",

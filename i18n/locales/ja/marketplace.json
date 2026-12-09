@@ -4,6 +4,7 @@
     "close": "マーケットプレイスを閉じる",
     "views": {
       "browse": "閲覧",
+      "templates": "テンプレート",
       "store": "ストア",
       "openStore": "あなたのストア — リスティング、購入、ロイヤリティ",
       "backToBrowse": "マーケットプレイスに戻る"
@@ -19,6 +20,42 @@
     "filtersLabel": "フィルター",
     "card": {
       "published": "公開 · {time}"
+    },
+    "templates": {
+      "search": "テンプレートを検索…",
+      "loading": "テンプレートを読み込んでいます",
+      "open": "{title}を開く",
+      "install": "インストール",
+      "installing": "インストール中…",
+      "installed": "{title}を{screen}にインストールしました",
+      "installFailed": "{title}をインストールできませんでした。",
+      "target": {
+        "title": "{title}をインストール",
+        "body": "配置するスクリーンを選んでください。テンプレートを開いて見たり試したりするだけでは、何も追加されません。",
+        "current": "現在のスクリーン",
+        "confirm": "{screen}にインストール",
+        "cancel": "キャンセル",
+        "none": "現在ウィジェットを置けるスクリーンがありません — 先にスクリーンのロックを解除するか、スクリーンを追加してください。"
+      },
+      "loadFailed": "テンプレートを読み込めませんでした",
+      "loadFailedBody": "接続を確認して、もう一度お試しください。",
+      "retry": "再試行",
+      "empty": "テンプレートはまだありません",
+      "emptyBody": "すぐに使えるウィジェットがここに表示されます。",
+      "categories": {
+        "productivity": "生産性",
+        "habits-health": "習慣と健康",
+        "journal": "ジャーナル",
+        "money": "マネー",
+        "markets": "マーケット",
+        "games": "ゲーム",
+        "sport": "スポーツ",
+        "news": "ニュース",
+        "weather-world": "天気と世界",
+        "learning": "学習",
+        "tools": "ツール",
+        "fun": "お楽しみ"
+      }
     },
     "filters": {
       "search": "ウィジェット、タグ、クリエイターを検索…",
@@ -99,6 +136,8 @@
       "descriptionLabel": "説明",
       "descriptionPlaceholder": "このダッシュボードは何に役立ちますか？",
       "categoryLabel": "カテゴリ",
+      "categorySuggested": "提案",
+      "categorySuggesting": "提案中…",
       "tagsLabel": "タグ",
       "tagsPlaceholder": "タグ（カンマ区切り）",
       "shareToFeed": "コミュニティに共有",
@@ -417,7 +456,8 @@
       },
       "isFork": "別のウィジェットからフォーク",
       "forkCount": "これを基に{n}件作成",
-      "activity": "アクティビティ"
+      "activity": "アクティビティ",
+      "docs": "ドキュメント"
     },
     "seller": {
       "title": "販売の設定",
@@ -563,6 +603,16 @@
         "trading": "取引"
       },
       "noTools": "なし"
+    },
+    "listingPage": {
+      "open": "Nexowで開く",
+      "free": "無料",
+      "by": "作成者：{author}",
+      "installs": "{count}件のインストール",
+      "notFoundTitle": "リスティングが見つかりません · Nexow",
+      "notFoundBody": "このリスティングは削除されたか、リンクが間違っています。",
+      "home": "Nexowへ移動",
+      "fallbackDescription": "{title} — Nexowマーケットプレイスにある{author}のウィジェット。"
     }
   }
 }

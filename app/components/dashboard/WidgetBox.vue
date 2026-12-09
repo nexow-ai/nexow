@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Widget } from '~/composables/widgets/useDashboards'
+import { isSelectToggleClick } from '~/widgets/dashboards/canvas/selectClick'
 import { useDashboards } from '~/composables/widgets/useDashboards'
 import type { OffScreenLinkEntry } from '~/composables/links/useLinkableWidgets'
 import { useCanvasBox } from '~/composables/widgets/useCanvasBox'
@@ -356,12 +357,13 @@ function startJoining() {
   selection.start(props.widget.id, 'join')
 }
 
-// Shift-click toggles this widget's membership in the multi-select (for "Group
-// selected"); a plain pointerdown focuses/drags as usual. On touch the same press
+// ⌘-click (Ctrl-click off the Mac) or Shift-click toggles this widget's membership in
+// the multi-select — selecting several, or taking one back out (see selectClick.ts);
+// a plain pointerdown focuses/drags as usual. On touch the same press
 // also arms the long-press menu — the finger's right-click (see useLongPress) —
 // which stands down the moment the press turns into a drag.
 function onHeaderPointerDown(e: PointerEvent) {
-  if (e.shiftKey) {
+  if (isSelectToggleClick(e)) {
     selection.toggle(props.widget.id)
     e.preventDefault()
     e.stopPropagation()
@@ -383,7 +385,7 @@ const longPress = useLongPress((x, y) => openMenu(x, y), { onTakeOver: cancelGes
 
 function onWidgetPointerDown(e: PointerEvent) {
   closeAnyOverlayMenu()
-  if (e.shiftKey) {
+  if (isSelectToggleClick(e)) {
     selection.toggle(props.widget.id)
     e.preventDefault()
     return
@@ -401,7 +403,7 @@ let tilePressAt: { x: number; y: number } | null = null
 
 function onTilePointerDown(e: PointerEvent) {
   closeAnyOverlayMenu()
-  if (e.shiftKey) {
+  if (isSelectToggleClick(e)) {
     selection.toggle(props.widget.id)
     e.preventDefault()
     return

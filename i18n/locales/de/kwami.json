@@ -109,6 +109,7 @@
     "stageLabel": "Nexow. Doppelklick oder Sprechen drücken, um zu reden; Leertaste gedrückt halten zum Sprechen, Esc unterbricht.",
     "avatar": "Avatar",
     "avatarDesc": "Welches Nexow hier lebt",
+    "experimental": "Experimentell",
     "rendererNeedsUpdate": "Benötigt eine neuere kwami-Bibliothek",
     "hintTalk": "Doppelklick zum Sprechen",
     "renderers": {
@@ -371,7 +372,64 @@
         "transcribeFailed": "Das habe ich nicht verstanden",
         "speakFailed": "Nexow konnte nicht sprechen",
         "unknown": "Die Sprachverbindung ist abgebrochen"
-      }
+      },
+      "widgetConfirmOnScreen": "Ein Widget bittet auf dem Bildschirm um deine Zustimmung.",
+      "confirmed": "Erledigt.",
+      "cancelled": "Abgebrochen.",
+      "sayYesOrNo": "Bitte sag Ja oder Nein.",
+      "buildReady": "Dein Widget {title} ist fertig.",
+      "buildFailed": "{title} konnte nicht gebaut werden – die Details stehen im Chat.",
+      "yourWidget": "von eben",
+      "listeningChip": "Warte auf Ja / Nein",
+      "surfaces": {
+        "kwami": "Nexow",
+        "notifications": "Mitteilungen",
+        "messages": "Nachrichten"
+      },
+      "fast": {
+        "listening": "Ich höre zu.",
+        "bye": "Bis bald.",
+        "closedAll": "Alles geschlossen.",
+        "closed": "{name} geschlossen.",
+        "undone": "Rückgängig gemacht.",
+        "dark": "Dunkler Modus.",
+        "light": "Heller Modus.",
+        "tidied": "Aufgeräumt.",
+        "zoomFit": "Zoom angepasst.",
+        "zoomIn": "Vergrößert.",
+        "zoomOut": "Verkleinert."
+      },
+      "orb": {
+        "label": "Nexow",
+        "open": "Nexow öffnen",
+        "end": "Gespräch beenden",
+        "working": "In Arbeit: {step}",
+        "drag": "Zum Verschieben ziehen"
+      },
+      "dock": {
+        "start": "Mit Nexow sprechen",
+        "end": "Gespräch mit Nexow beenden"
+      },
+      "idle": {
+        "label": "Auflegen nach",
+        "never": "Nie (solange geöffnet)",
+        "minutes": "{n} Min."
+      },
+      "fastPathLabel": "Sofortbefehle",
+      "fastPathDesc": "Einfache Befehle wie „nächster Bildschirm“, „Einstellungen öffnen“ oder „Stopp“ werden sofort auf diesem Gerät ausgeführt, statt über den Copilot zu laufen.",
+      "signInNeeded": "Dafür musst du dich auf dem Bildschirm anmelden.",
+      "turnFailed": "Das hat nicht geklappt – die Details stehen im Chat.",
+      "wake": {
+        "label": "Aktivierungswort: „Hey Nexow“",
+        "desc": "Sag „Hey Nexow“, um loszusprechen, ganz ohne Tippen. Nur auf diesem Gerät und nur in Chrome oder Edge: Während auf den Namen gewartet wird, sendet dein Browser das, was das Mikrofon hört, an seinen Sprachdienst.",
+        "armed": "Warte auf „Hey Nexow“.",
+        "unsupported": "Dieser Browser hat keine Spracherkennung für ein Aktivierungswort. Nutze Chrome oder Edge oder tippe auf das Mikrofon im Dock.",
+        "denied": "Das Mikrofon ist für diese Website gesperrt, daher kann Nexow nicht auf seinen Namen hören.",
+        "failed": "Die Spracherkennung ist wiederholt fehlgeschlagen, daher wurde das Aktivierungswort beendet. Schalte es um, um es erneut zu versuchen."
+      },
+      "sayAgain": "Das habe ich nicht verstanden. Bitte sag noch einmal Ja oder Nein.",
+      "answerFirst": "Das mache ich als Nächstes. Bitte sag zuerst Ja oder Nein zu dieser Anfrage.",
+      "stopSpeech": "Nur Stimme stoppen"
     },
     "soul": {
       "title": "Seele",
@@ -448,6 +506,46 @@
       },
       "session": "{turns} gesprochene Runden · {seconds} s Sprache",
       "recent": "Letzte Runden"
+    },
+    "settingsTitle": "Einstellungen",
+    "live": {
+      "title": "Live",
+      "open": "Live-Ansicht",
+      "empty": "Sprich mit Nexow – jeder Wortwechsel und jede Aktion, die es ausführt, wächst hier als Baum.",
+      "failed": "Die Live-Ansicht benötigt WebGL, und dieser Browser konnte es nicht starten.",
+      "follow": "Folgen",
+      "following": "Folgt",
+      "focus": "Hierauf zentrieren",
+      "close": "Schließen",
+      "input": "Eingabe",
+      "spoken": "gesprochen",
+      "kind": {
+        "group": "Wortwechsel",
+        "user": "Du",
+        "assistant": "Nexow",
+        "action": "Aktion",
+        "search": "Suche",
+        "error": "Fehler",
+        "summary": "Zusammenfassung"
+      },
+      "status": {
+        "running": "Läuft",
+        "done": "Fertig",
+        "error": "Fehlgeschlagen"
+      },
+      "group": {
+        "actions": "{n} Aktion | {n} Aktionen",
+        "searches": "{n} Suche | {n} Suchen",
+        "errors": "{n} Fehler | {n} Fehler",
+        "expand": "Klicken, um diesen Wortwechsel zu öffnen",
+        "collapse": "Klicken, um diesen Wortwechsel einzuklappen",
+        "you": "Du hast gefragt",
+        "answer": "Nexow",
+        "took": "Dauer: {seconds} s",
+        "fold": "Diesen Wortwechsel einklappen"
+      },
+      "hint": "Scrollen zum Reisen · Ctrl+Scrollen oder Pinch zum Zoomen · Ziehen zum Kreisen",
+      "scrub": "Durch die Unterhaltung reisen"
     }
   }
 }

@@ -403,6 +403,42 @@
       "widgetVersionHistory": {
         "title": "恢复之前的代码生成版本",
         "description": "每次成功生成都会新增一个版本。可在小组件编辑器中切换当前版本，而不会丢失历史。"
+      },
+      "turboBuilds": {
+        "title": "用 Turbo 更快构建",
+        "description": "把小组件聊天切换到 Turbo，一组智能体就会并行构建它。由于会消耗更多积分，它会先征求你的同意。"
+      },
+      "widgetAppTabs": {
+        "title": "小组件是完整的应用",
+        "description": "打开小组件即可看到“文档”“代码”“Wires”“统计”“后端”和“数据”标签——它有后端和存储，而不只是一张图。"
+      },
+      "insertWeb": {
+        "title": "把任意网站放到屏幕上",
+        "description": "添加小组件并选择“网站”即可嵌入网页。拒绝嵌入的网站会自动在云端浏览器中打开。"
+      },
+      "screensLivePictures": {
+        "title": "屏幕会显示实时画面",
+        "description": "小组件 → 屏幕 会显示每个屏幕的最新画面，标出有变化的屏幕，并在你将鼠标悬停于标签上时预览该屏幕。"
+      },
+      "roomsLive": {
+        "title": "在房间里开直播",
+        "description": "房主可以在社区中开始直播：与房间共享屏幕、接收回应和聊天，并为所有人固定一个屏幕。"
+      },
+      "kwamiVoice": {
+        "title": "与 Nexow 对话",
+        "description": "Copilot 中有一个 Nexow 标签：开口说话，它就会替你操作应用——打开面板、移动小组件、构建内容——全部通过语音完成。"
+      },
+      "appLock": {
+        "title": "用 PIN 锁定 Nexow",
+        "description": "设置 → 安全 → 应用锁 会在闲置一段时间后要求输入 PIN。它只保护此设备，忘记 PIN 后无法找回。"
+      },
+      "daoVote": {
+        "title": "在 DAO 中投票",
+        "description": "社区中的 DAO 标签是成员就 Nexow 自身的提案进行投票的地方。加入和投票都只需点一下。"
+      },
+      "phonesAndPcs": {
+        "title": "云电脑和云手机",
+        "description": "在空白的小组件框中选择“插入 PC”或“添加手机”，即可获得云电脑或 Android 设备。两者都按积分计量，手机还可以租用真实号码。"
       }
     },
     "demos": {
@@ -621,7 +657,33 @@
         "strip": "空的面板栏仍然有菜单——右键点击那个位置即可找回按钮。",
         "toolbar": "工具栏也一样：右键点击它即可恢复你隐藏的任何操作。"
       },
-      "codegenPrivateKey": {}
+      "codegenPrivateKey": {
+        "setting": "在 连接器 → AI 中添加你自己的 API 密钥，然后在构建器的模型选择器中选用它的某个模型。此后构建将在此浏览器中运行，密钥绝不会离开浏览器。"
+      },
+      "widgetAppTabs": {
+        "tabs": "打开一个小组件，看看它的标签：文档、代码、Wires、统计、后端和数据。"
+      },
+      "insertWeb": {
+        "add": "添加小组件 → 网站 可将网页直接嵌入你的屏幕。"
+      },
+      "screensLivePictures": {
+        "screens": "每个已保存的屏幕在这里都有一幅实时画面，让你一眼就能区分它们。"
+      },
+      "roomsLive": {
+        "rooms": "在社区中打开一个房间——房主可以在那里找到“开始直播”。"
+      },
+      "kwamiVoice": {
+        "talk": "Nexow 位于 Copilot 的一个标签中。打开它，直接开口说话即可。"
+      },
+      "appLock": {
+        "lock": "应用锁位于“安全”标签中。"
+      },
+      "daoVote": {
+        "dao": "打开社区并切换到 DAO 标签。"
+      },
+      "phonesAndPcs": {
+        "box": "从空白的小组件框开始——PC 和手机选项就在那里。"
+      }
     }
   }
 }

@@ -47,6 +47,19 @@
         "insufficientCredits": "Nicht genug Credits für den ersten Monat und ein paar Minuten Nutzung.",
         "insufficientCreditsDevice": "Nicht genug Credits für ein paar Minuten Nutzung.",
         "generic": "Das Telefon konnte nicht erstellt werden. Versuche es erneut."
+      },
+      "instant": "Sofort",
+      "virtualNote": "Manche Apps lehnen Bestätigungscodes ab, die an virtuelle Nummern gesendet werden.",
+      "countriesErrorDevice": "Nummern können gerade nicht geladen werden – das Android-Gerät funktioniert auch ohne.",
+      "reason": {
+        "sold_out": "Ausverkauft",
+        "bundle_pending": "Wartet auf Freigabe",
+        "bundle_required": "Demnächst",
+        "no_price": "Nicht verfügbar"
+      },
+      "tags": {
+        "persistent": "Behält deine Apps",
+        "googlePlay": "Google Play"
       }
     },
     "locked": {
@@ -129,7 +142,13 @@
         "start_timeout": "Das Gerät hat zu lange zum Starten gebraucht.",
         "device_lost": "Das Gerät wurde vom Anbieter verloren.",
         "save_failed": "Das Gerät konnte nicht gespeichert werden.",
-        "generic": "Beim Telefon ist ein Problem aufgetreten."
+        "generic": "Beim Telefon ist ein Problem aufgetreten.",
+        "image_missing": "Das Geräte-Image ist weg. Versuche es erneut, um es neu zu erstellen.",
+        "recipe_missing": "Die Gerätedefinition ist weg. Versuche es erneut, um sie neu zu erstellen.",
+        "instance_missing": "Das laufende Gerät ist verschwunden.",
+        "device_lost_before_online": "Das Gerät ist nicht vollständig gestartet. Es ging nichts verloren.",
+        "save_timeout": "Das Speichern hat zu lange gedauert, daher wurde das Gerät gestoppt.",
+        "provider_capacity": "Der Geräteanbieter nimmt gerade keine neuen Geräte an (sein Konto hat keine freie Kapazität). Das Team wurde benachrichtigt – versuche es später erneut."
       },
       "copilotDriving": "Copilot bedient dieses Telefon"
     },
@@ -176,14 +195,17 @@
       "deleteBody": "Gibt die Nummer frei und zerstört das Gerät. Das kann nicht rückgängig gemacht werden.",
       "deleteBodyDevice": "Zerstört das Gerät und alles darauf. Das kann nicht rückgängig gemacht werden.",
       "deleteConfirm": "Telefon löschen",
-      "deleteFailed": "Das Telefon konnte nicht gelöscht werden."
+      "deleteFailed": "Das Telefon konnte nicht gelöscht werden.",
+      "lastSaved": "Zuletzt gespeichert {date}"
     },
     "menu": {
       "powerOn": "Einschalten",
       "powerOff": "Ausschalten",
       "copyNumber": "Nummer kopieren",
       "fit": "An Telefongröße anpassen",
-      "delete": "Telefon löschen"
+      "delete": "Telefon löschen",
+      "restart": "Neu starten",
+      "retry": "Erneut versuchen"
     },
     "close": {
       "title": "Dieses Telefon-Widget schließen?",
@@ -191,7 +213,9 @@
       "bodyDevice": "Das Gerät behält seine Apps und Daten, bis du es löschst. Du kannst es aus der Bibliothek zurückholen.",
       "keep": "Widget schließen, Telefon behalten",
       "delete": "Telefon löschen",
-      "cancel": "Abbrechen"
+      "cancel": "Abbrechen",
+      "removeWidget": "Widget entfernen",
+      "deleteForever": "Endgültig löschen"
     },
     "privacy": {
       "blocked": "Lösche deine Telefone, bevor du den Datenschutzmodus einschaltest."
@@ -199,6 +223,97 @@
     "share": {
       "refused": "Telefone können nicht geteilt oder veröffentlicht werden."
     },
-    "powerFailed": "Der Stromstatus konnte nicht geändert werden."
+    "powerFailed": "Der Stromstatus konnte nicht geändert werden.",
+    "controls": {
+      "back": "Zurück",
+      "home": "Home",
+      "recents": "Letzte Apps",
+      "more": "Mehr",
+      "inbox": "Nachrichten",
+      "rotate": "Drehen",
+      "volumeUp": "Lauter",
+      "volumeDown": "Leiser",
+      "mute": "Ton aus",
+      "unmute": "Ton an",
+      "screenshot": "Screenshot",
+      "paste": "Aus Zwischenablage einfügen",
+      "type": "Text eingeben…",
+      "upload": "Datei oder APK senden…",
+      "fullscreen": "Vollbild",
+      "exitFullscreen": "Vollbild beenden",
+      "restart": "Neu starten (speichern und booten)",
+      "powerOff": "Ausschalten (speichert)",
+      "lock": "Bildschirm sperren / aufwecken"
+    },
+    "screen": {
+      "retrying": "Kleines Problem – wird automatisch erneut versucht…",
+      "startsWhenReady": "Es startet, sobald es bereit ist.",
+      "setupHint": "Das dauert normalerweise ein paar Sekunden.",
+      "startWhenReady": "Starten, sobald bereit",
+      "pending": "Wird gestartet…",
+      "waitingSlot": {
+        "title": "Warte auf ein freies Gerät",
+        "body": "Alle Cloud-Telefone sind belegt. Nexow versucht es jede Minute erneut.",
+        "provider": "Der Geräteanbieter nimmt gerade keine neuen Geräte an – das ist kein kurzer Engpass, sondern erfordert eine Korrektur auf unserer Seite. Nexow versucht es weiter."
+      },
+      "cancel": "Abbrechen",
+      "booting": "Android wird gestartet…",
+      "bootingHint": "Normalerweise etwa eine Minute.",
+      "saving": {
+        "title": "Dein Telefon wird gespeichert…",
+        "body": "Apps, Konten und Dateien bleiben für das nächste Mal erhalten.",
+        "idle": "{minutes} Minuten lang hat es niemand benutzt, daher wird es gespeichert und ausgeschaltet. Es geht nichts verloren.",
+        "restartQueued": "Es startet wieder, sobald es gespeichert ist.",
+        "cancelRestart": "Nicht neu starten",
+        "restart": "Nach dem Speichern wieder einschalten"
+      },
+      "off": {
+        "phone": "Telefon",
+        "device": "Android-Gerät",
+        "lastSaved": "Gespeichert {when}",
+        "persists": "Apps und Daten bleiben erhalten, solange es aus ist.",
+        "idle": "Nach {minutes} Minuten Inaktivität ausgeschaltet – alles wurde gespeichert.",
+        "sessionCap": "Am Sitzungslimit ausgeschaltet – alles wurde gespeichert."
+      },
+      "provider": {
+        "title": "Das Gerät wurde unerwartet gestoppt",
+        "bootFailed": "Es ist nicht vollständig gestartet. Es ging nichts verloren – schalte es ein, um es erneut zu versuchen.",
+        "saveFailed": "Es konnte nicht gespeichert werden. Änderungen seit dem letzten Speichern sind möglicherweise verloren."
+      },
+      "suspendedUntil": "Die Nummer wird am {date} freigegeben, sofern die Miete nicht bezahlt wird.",
+      "delete": "Löschen",
+      "details": "Details",
+      "close": "Schließen",
+      "reconnecting": "Verbindung wird wiederhergestellt…",
+      "streamErrorHint": "Das Telefon läuft weiter. Das erneute Verbinden startet es nicht neu."
+    },
+    "actionErrors": {
+      "insufficient_credits": "Nicht genug Credits, um das Telefon zu betreiben – lade zuerst auf.",
+      "online_limit": "Dein Tarif betreibt ein Telefon gleichzeitig. Schalte zuerst das andere aus.",
+      "no_slots": "Gerade ist kein Cloud-Gerät frei. Versuche es in einer Minute erneut.",
+      "plan_required": "Telefone erfordern einen höheren Tarif.",
+      "rent_unpaid": "Die Miete für die Nummer ist unbezahlt – lade auf, um sie zurückzubekommen.",
+      "not_ready": "Das Telefon ist gerade beschäftigt. Versuche es gleich noch einmal.",
+      "not_found": "Dieses Telefon existiert nicht mehr."
+    },
+    "retryFailed": "Das Telefon konnte nicht erneut gestartet werden.",
+    "upload": {
+      "drop": "Ablegen, um an das Telefon zu senden",
+      "sending": "{name} wird gesendet…",
+      "done": "{name} ist auf dem Telefon (APKs werden installiert, andere Dateien landen in Downloads).",
+      "failed": "{name} konnte nicht gesendet werden."
+    },
+    "idle": {
+      "title": "Nutzt du dieses Telefon noch?",
+      "body": "Falls nicht, wird es in etwa {minutes} Minuten gespeichert und ausgeschaltet, damit dir nichts umsonst berechnet wird.",
+      "keep": "Weiter nutzen"
+    },
+    "typing": {
+      "placeholder": "Text, der ins Telefon getippt wird…",
+      "send": "Senden"
+    },
+    "inbox": {
+      "copyCode": "Code {code} kopieren"
+    }
   }
 }

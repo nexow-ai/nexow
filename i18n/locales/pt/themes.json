@@ -72,6 +72,24 @@
       "radius": "Raio",
       "app": "App",
       "widgetsLabel": "Widgets",
+      "layoutTitle": "Layout",
+      "layoutHint": "Onde ficam o cabeçalho e a barra de espaços de trabalho, e qual deles leva os espaços de trabalho. Celulares usam as linhas de mobile; a barra de espaços de trabalho e a troca são só para desktop.",
+      "layout": {
+        "headerDesktop": "Cabeçalho · desktop",
+        "headerMobile": "Cabeçalho · mobile",
+        "directionDesktop": "Direção · desktop",
+        "directionMobile": "Direção · mobile",
+        "rail": "Barra de espaços de trabalho",
+        "top": "Em cima",
+        "bottom": "Embaixo",
+        "ltr": "Logo à esquerda",
+        "rtl": "Logo à direita",
+        "left": "Esquerda",
+        "right": "Direita",
+        "headerTabs": "Abas do cabeçalho",
+        "screens": "Telas",
+        "workspaces": "Espaços de trabalho"
+      },
       "densityTitle": "Densidade",
       "density": {
         "comfortable": "Confortável",
@@ -83,6 +101,12 @@
         "full": "Completo",
         "short": "Ícone",
         "none": "Nenhum"
+      },
+      "skeletonMotionTitle": "Marcadores de carregamento",
+      "skeletonMotionHint": "Esqueletos exibidos enquanto painéis, widgets e listas carregam.",
+      "skeletonMotion": {
+        "animated": "Animados",
+        "static": "Estáticos"
       },
       "splashLoaderTitle": "Carregador",
       "splashLoaderHint": "Exibido enquanto o app carrega na primeira visita. Estilo e cores entram em vigor no próximo recarregamento.",

@@ -578,12 +578,12 @@ watch(
             @click="tab = 'home'; closeOverlay()"
             @dblclick="togglePanelExpanded('community')"
           >
-            <UIcon :name="COMMUNITY_ICON" class="size-4 text-muted" />
-            <span class="text-sm font-semibold text-highlighted">{{ t('community.title') }}</span>
+            <UIcon :name="COMMUNITY_ICON" class="size-4 shrink-0 text-muted" />
+            <span class="truncate text-sm font-semibold text-highlighted">{{ t('community.title') }}</span>
           </button>
           <CommunityActiveNow />
         </div>
-        <div class="flex items-center gap-1">
+        <div class="flex shrink-0 items-center gap-1">
           <!-- Search: a field's worth of room wide, its own button narrow. -->
           <UButton
             icon="i-lucide-search"

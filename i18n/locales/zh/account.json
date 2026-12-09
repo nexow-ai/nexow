@@ -909,7 +909,8 @@
       },
       "areaBackends": "后端",
       "emptyBackends": "还没有后端用量——已部署的小组件后端所消耗的 AI 费用将显示在这里。",
-      "kindBackend": "后端"
+      "kindBackend": "后端",
+      "kindMedia": "图片与视频"
     },
     "viewProfile": "查看你的主页",
     "onboarding": {
@@ -1054,7 +1055,19 @@
       "added": "已添加示例工作区",
       "addFailed": "无法添加示例",
       "addPartial": "有 {n} 个屏幕无法添加 | 有 {n} 个屏幕无法添加",
-      "adding": "正在添加 {screens} 个屏幕 · {widgets} 个小组件… | 正在添加 {screens} 个屏幕 · {widgets} 个小组件…"
+      "adding": "正在添加 {screens} 个屏幕 · {widgets} 个小组件… | 正在添加 {screens} 个屏幕 · {widgets} 个小组件…",
+      "workspaces": {
+        "trading": "交易",
+        "crypto": "加密货币与预测",
+        "money": "理财",
+        "world": "世界与太空",
+        "outdoors": "天气与地点",
+        "reading": "新闻与社交",
+        "focus": "专注与学习",
+        "body": "健康与运动",
+        "play": "游戏与益智",
+        "lab": "创意实验室"
+      }
     },
     "templateCategories": {
       "title": "你喜欢什么？",
@@ -1175,6 +1188,21 @@
         "name": "实验",
         "blurb": "戳一戳任意公共 API、询问 Wikidata、绘制世界经济图表。",
         "idea": "基于我从没听说过的某个公共 API 构建的令人惊喜的东西。"
+      },
+      "space": {
+        "name": "太空与天空",
+        "blurb": "太空天气、火箭发射、国际空间站和掠过的小行星。",
+        "idea": "今晚有可能出现极光吗？显示行星 Kp 指数和太阳风，并给出一句话结论。"
+      },
+      "planet": {
+        "name": "地球观察",
+        "blurb": "自然事件、电网、河流与海洋，实时呈现。",
+        "idea": "在世界地图上显示正在发生的野火、风暴和火山，可按类型筛选。"
+      },
+      "curiosity": {
+        "name": "好奇心",
+        "blurb": "实时编辑中的维基百科、野生动物目击、单车站点和艺术。",
+        "idea": "实时显示维基百科的编辑，以按语言着色的气泡呈现。"
       }
     },
     "auth": {
@@ -1575,14 +1603,20 @@
         "title": "你的数据和提示词去向何处",
         "description": "两个独立的选择：由哪个 AI 处理你的提示词，以及你的工作区存储在哪里。两种组合你都可以选。",
         "privateTitle": "私有 AI——你自己的密钥",
+        "privateBody": "提示词从此浏览器直接发送到你所选密钥对应的提供商。我们的服务器不会看到它们，也不会为此向你计费。",
         "platformTitle": "平台 AI——我们的密钥",
+        "platformBody": "提示词会经过我们的服务器，由它用我们的账户调用模型，并以积分计量费用。",
+        "noKey": "你选择的模型需要在此设备上配置其 API 密钥——请在 连接器 → AI 中添加。",
         "keyHomeDevice": "你的密钥在此设备上静态加密，且永不离开此设备。",
         "keyHomeVault": "你的密钥加密保存在账户保险库中，以便到达你的其他设备。",
         "localTitle": "仅设备存储",
         "localBody": "你的小组件、屏幕和凭据都保存在此设备上。不会进行任何复制，因此机器人、智能体和你的其他设备都会暂停。",
         "cloudTitle": "云存储",
         "cloudBody": "你的工作区会复制到你的账户，使每台设备、机器人和智能体看到相同的内容。凭据加密存储在保险库中。",
+        "privateLimit": "使用自己的密钥可以让提示词不经过我们——但无法对模型提供商隐藏，对方仍会接收并处理每个请求。",
+        "platformLimit": "使用 Nexow 模型时，你的提示词文本在发往模型提供商的途中会经过我们的服务器。如果你在意这一点，请选择使用自己密钥的模型。",
         "pinNudge": "无论选哪个，密钥的安全程度都取决于持有它的浏览器——开启应用锁，将其封在 PIN 之后。",
+        "manage": "在连接器中管理模型密钥",
         "manageStorage": "更改存储（隐私模式）"
       },
       "alerts": {
@@ -1894,6 +1928,28 @@
       "disconnected": "{name} 已断开连接",
       "loadFailed": "无法加载你已连接的应用。",
       "disconnectFailed": "无法断开此应用。请重试。"
+    },
+    "connectAgent": {
+      "title": "连接 AI 智能体",
+      "intro": "让 Claude Code、Codex、Cursor 等 AI 智能体操作你的小组件和仪表盘。每个智能体都用你的账户登录，之后会出现在“已连接的应用”中。",
+      "open": "打开",
+      "copyCommand": "复制",
+      "add": "添加",
+      "copyUrl": "复制 URL",
+      "opening": "正在打开 {name}…",
+      "openingHint": "没有打开？请先安装该应用，或复制下方的 MCP URL。",
+      "commandCopied": "命令已复制",
+      "urlCopied": "MCP URL 已复制",
+      "copyFailed": "无法复制。请选中 URL 后手动复制。",
+      "hints": {
+        "claude-code": "粘贴到终端中：它会添加 Nexow 并打开登录页面。",
+        "codex": "粘贴到终端中：Codex CLI、IDE 和应用共用此配置，然后登录即可。",
+        "cursor": "打开 Cursor 并显示安装提示。按提示登录。",
+        "vscode": "打开 VS Code 以便为 Copilot 添加 Nexow。按提示登录。",
+        "claude": "在 Connectors 中：Add custom connector，粘贴 URL，然后点 Connect。Claude Code 也会同步获得。",
+        "chatgpt": "在 ChatGPT 中：Plugins，然后点 +，再选 Add custom MCP server。粘贴 URL 并选择 OAuth。",
+        "gemini": "粘贴到终端中，然后在 Gemini CLI 中运行 /mcp auth {name}。"
+      }
     },
     "oauthConsent": {
       "pageTitle": "允许访问 · Nexow",

@@ -4,6 +4,7 @@
     "close": "Marktplatz schließen",
     "views": {
       "browse": "Entdecken",
+      "templates": "Vorlagen",
       "store": "Store",
       "openStore": "Dein Store – Angebote, Käufe, Tantiemen",
       "backToBrowse": "Zurück zum Marktplatz"
@@ -19,6 +20,42 @@
     "filtersLabel": "Filter",
     "card": {
       "published": "Veröffentlicht · {time}"
+    },
+    "templates": {
+      "search": "Vorlagen suchen…",
+      "loading": "Vorlagen werden geladen",
+      "open": "{title} öffnen",
+      "install": "Installieren",
+      "installing": "Wird installiert…",
+      "installed": "{title} auf {screen} installiert",
+      "installFailed": "{title} konnte nicht installiert werden.",
+      "target": {
+        "title": "{title} installieren",
+        "body": "Wähle den Bildschirm, auf den es kommt. Eine Vorlage zum Ansehen oder Ausprobieren zu öffnen, fügt nichts hinzu.",
+        "current": "Aktueller Bildschirm",
+        "confirm": "Auf {screen} installieren",
+        "cancel": "Abbrechen",
+        "none": "Gerade kann kein Bildschirm ein Widget aufnehmen – entsperre einen oder füge zuerst einen Bildschirm hinzu."
+      },
+      "loadFailed": "Die Vorlagen konnten nicht geladen werden",
+      "loadFailedBody": "Prüfe deine Verbindung und versuche es erneut.",
+      "retry": "Erneut versuchen",
+      "empty": "Noch keine Vorlagen",
+      "emptyBody": "Fertige Widgets erscheinen hier.",
+      "categories": {
+        "productivity": "Produktivität",
+        "habits-health": "Gewohnheiten & Gesundheit",
+        "journal": "Tagebuch",
+        "money": "Geld",
+        "markets": "Märkte",
+        "games": "Spiele",
+        "sport": "Sport",
+        "news": "Nachrichten",
+        "weather-world": "Wetter & Welt",
+        "learning": "Lernen",
+        "tools": "Werkzeuge",
+        "fun": "Spaß"
+      }
     },
     "filters": {
       "search": "Widgets, Tags, Ersteller durchsuchen…",
@@ -99,6 +136,8 @@
       "descriptionLabel": "Beschreibung",
       "descriptionPlaceholder": "Wobei hilft dieses Dashboard?",
       "categoryLabel": "Kategorie",
+      "categorySuggested": "Vorgeschlagen",
+      "categorySuggesting": "Wird vorgeschlagen…",
       "tagsLabel": "Tags",
       "tagsPlaceholder": "Tags, durch Kommas getrennt",
       "shareToFeed": "In der Community teilen",
@@ -417,7 +456,8 @@
       },
       "isFork": "Von einem anderen Widget geforkt",
       "forkCount": "{n} darauf aufgebaut",
-      "activity": "Aktivität"
+      "activity": "Aktivität",
+      "docs": "Docs"
     },
     "seller": {
       "title": "Verkauf einrichten",
@@ -563,6 +603,16 @@
         "trading": "Trading"
       },
       "noTools": "keine"
+    },
+    "listingPage": {
+      "open": "In Nexow öffnen",
+      "free": "Kostenlos",
+      "by": "von {author}",
+      "installs": "{count} Installationen",
+      "notFoundTitle": "Eintrag nicht gefunden · Nexow",
+      "notFoundBody": "Dieser Eintrag wurde entfernt, oder der Link ist falsch.",
+      "home": "Zu Nexow",
+      "fallbackDescription": "{title}, ein Widget von {author} auf dem Nexow-Marktplatz."
     }
   }
 }
