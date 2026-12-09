@@ -2,6 +2,31 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.101.0](https://github.com/nexow-ai/nexow/compare/v0.100.0...v0.101.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* **community:** accept every legacy place name as an open target ([0626f34](https://github.com/nexow-ai/nexow/commit/0626f34af5b06077bcc033d3332f72077ee492ad))
+* **community:** accept every legacy place name as an open target ([d48b6fb](https://github.com/nexow-ai/nexow/commit/d48b6fbfb35a9604b3beefd1f798a69dda0ee363))
+* **community:** accept every legacy place name as an open target ([8388445](https://github.com/nexow-ai/nexow/commit/8388445c33e80e8d921e28826667a8d3a0cd0adc))
+* **desktop:** commit the bundled frontend page (dist/ is git-ignored) ([7235374](https://github.com/nexow-ai/nexow/commit/72353745a140a67ffb6a450de3fd90da53260308))
+* **widgets:** keep the folded work item out of groupEvents' type ([cb093fe](https://github.com/nexow-ai/nexow/commit/cb093fe590fdc73970849893a02c2a91fedebda0))
+
+
+### Features
+
+* **community:** five named places, one inbox, search and the DAO out of the tabs ([873790d](https://github.com/nexow-ai/nexow/commit/873790d87de637ed0c04115d3669b07a7e61a92e))
+* **desktop:** rebuild the desktop app with Tauri 2 for Windows ([7c0ac29](https://github.com/nexow-ai/nexow/commit/7c0ac293ef803ce34c9929bccf91329f221c046b))
+* **header:** show what is waiting in the community on its toggle ([afc7870](https://github.com/nexow-ai/nexow/commit/afc787041d679a6a5add1d2dbbe74bf816837bc9))
+* **library:** one living card per widget, version history, favorites and folders ([d5c6ac0](https://github.com/nexow-ai/nexow/commit/d5c6ac020e0e36bf627a1c070e0c5d2af8657570))
+* **marketplace:** name the Store button of the Marketplace tab ([9e4c86a](https://github.com/nexow-ai/nexow/commit/9e4c86af68590e8ba8ffc2f29c71f090ff12c9de))
+* **panels:** lay every wide panel out as a named list beside its content ([baf8fea](https://github.com/nexow-ai/nexow/commit/baf8fea99bfcc6843955afd90b81c86f689c9ee9))
+* **panels:** make a maximized panel a place with an address ([7917da5](https://github.com/nexow-ai/nexow/commit/7917da50ad0cc176cf44cd42c8235c42228f6902))
+* **ui:** give panel tab rows a 32px target ([b1458e0](https://github.com/nexow-ai/nexow/commit/b1458e0e224530f9f7b0f012e32cc2d60b333153))
+* **ui:** keep every tab named instead of collapsing to icons ([a98e2e4](https://github.com/nexow-ai/nexow/commit/a98e2e46646ab886318b48fd90e3f0120cf6dbca))
+* **widgets:** make the widget builder chat read like a conversation ([bb23f0c](https://github.com/nexow-ai/nexow/commit/bb23f0ca6eef82cb1b97476be1e5b9d3de0e5823))
+
 ## [0.100.1-dev.6](https://github.com/nexow-ai/nexow/compare/v0.100.1-dev.5...v0.100.1-dev.6) (2026-12-09)
 
 
