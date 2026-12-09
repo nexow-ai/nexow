@@ -1,5 +1,8 @@
 {
   "library": {
+    "onCanvasDisplay": { "phone": "Cards", "tile": "Tiles" },
+    "onCanvasSearch": "Search widgets on your screens…",
+    "onCanvasNoResults": "No widget on your screens matches “{query}”.",
     "open": "Open",
     "openWidget": "Open this widget full screen",
     "selectShort": "Select",

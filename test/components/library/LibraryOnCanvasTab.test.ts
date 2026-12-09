@@ -455,3 +455,22 @@ describe('LibraryOnCanvasTab', () => {
     })
   })
 })
+
+describe('LibraryOnCanvasTab search', () => {
+  it('keeps only matching widgets and says so when nothing matches', async () => {
+    store.workspaces = [{ id: 'ws1', name: 'Desk', dashboards: [dash('d1', 'Markets', [widget('w1'), widget('w2', { title: 'Weather' })])] }]
+    const wrapper = await mount()
+    await wrapper.find('input[data-testid="on-canvas-search"]').setValue('weath')
+    expect(wrapper.text()).toContain('Weather')
+    expect(wrapper.text()).not.toContain('W1')
+    await wrapper.find('input[data-testid="on-canvas-search"]').setValue('zzz')
+    expect(wrapper.find('[data-testid="on-canvas-no-results"]').exists()).toBe(true)
+  })
+
+  it('switches the cards to tiles', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('.lib-phone, [data-layout="phone"]').exists() || wrapper.html().includes('lib-phone')).toBe(true)
+    await wrapper.find('[data-testid="on-canvas-display-tile"]').trigger('click')
+    expect(wrapper.find('[data-testid="on-canvas-display-tile"]').attributes('aria-pressed')).toBe('true')
+  })
+})

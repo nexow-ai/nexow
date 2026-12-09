@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 import { widgetGlyph } from '~/widgets/widgetGlyph'
 // The On canvas tab of the widgets panel: every open widget, organised as a
 // collapsible tree — worksheet (workspace) → screen → widgets — so a busy
@@ -27,7 +28,7 @@ const { t } = useI18n({ useScope: 'global' })
 const { isPanelExpanded, collapsePanel } = usePanelExpand()
 // Save a card of what a widget shows now. Programs only; a widget whose kind isn't known
 // yet (not mounted — on another screen) gets the button and the save says if it's empty.
-const { saveToLibrary, savingWidgetId } = useSaveCanvasWidget()
+const { saveToLibrary } = useSaveCanvasWidget()
 const contentKinds = useWidgetContentKinds()
 const canSave = (widgetId: string) => (contentKinds.kindOf(widgetId) ?? 'code') === 'code'
 const { startDrag, endLibraryDrag, readDrop, mime } = useWidgetDnD()
@@ -37,7 +38,9 @@ const { pictureFor, isFresh } = useWidgetThumbnails()
 // site itself instead (see LibrarySitePreview).
 const { embedUrlFor } = useWidgetEmbeds()
 // Widgets are phone cards at every panel width (the 9:16 card of Discover and the Store).
-const { phoneGridClass } = useLibraryLayout()
+const { phoneGridClass, gridClass } = useLibraryLayout()
+// Cards (the 9:16 phone a widget wears) or tiles (a wider cell, more per screen).
+const display = usePersistedStringState<'phone' | 'tile'>('nexow-on-canvas-display', 'phone')
 
 interface WidgetRow {
   widgetId: string
@@ -78,6 +81,30 @@ const sections = computed<WorkspaceSection[]>(() =>
 )
 
 const totalWidgets = computed(() => sections.value.reduce((n, ws) => n + ws.count, 0))
+
+// Search: a widget's name, its screen's or its worksheet's. While a search is on, only
+// screens with a match show, and every fold is open — a hit inside a collapsed
+// worksheet would otherwise be invisible.
+const query = ref('')
+const needle = computed(() => query.value.trim().toLowerCase())
+const shownSections = computed<WorkspaceSection[]>(() => {
+  const q = needle.value
+  if (!q) return sections.value
+  return sections.value
+    .map((ws) => {
+      const wsHit = ws.name.toLowerCase().includes(q)
+      const screens = ws.screens
+        .map((sc) => {
+          const scHit = wsHit || sc.name.toLowerCase().includes(q)
+          return { ...sc, widgets: scHit ? sc.widgets : sc.widgets.filter((w) => w.title.toLowerCase().includes(q)) }
+        })
+        .filter((sc) => sc.widgets.length)
+      return { ...ws, screens, count: screens.reduce((n, sc) => n + sc.widgets.length, 0) }
+    })
+    .filter((ws) => ws.screens.length)
+})
+const wsCollapsed = (id: string) => !needle.value && collapsedWorkspaces.value.has(id)
+const screenCollapsed = (id: string) => !needle.value && collapsedScreens.value.has(id)
 
 const singleWorkspace = computed(() => workspaces.value.length <= 1)
 
@@ -209,7 +236,35 @@ function headerDropClass(key: string): string {
     @action="createWidget"
   />
   <div v-else class="flex flex-col pt-1">
-    <section v-for="ws in sections" :key="ws.workspaceId">
+    <div class="mb-2 flex items-center gap-1.5">
+      <UInput
+        v-model="query"
+        icon="i-lucide-search"
+        size="xs"
+        class="min-w-0 flex-1"
+        :placeholder="t('library.onCanvasSearch')"
+        data-testid="on-canvas-search"
+      />
+      <div class="flex shrink-0 items-center rounded-md border border-default p-0.5">
+        <UTooltip v-for="d in (['phone', 'tile'] as const)" :key="d" :text="t(`library.onCanvasDisplay.${d}`)">
+          <button
+            type="button"
+            class="flex size-6 items-center justify-center rounded transition-colors"
+            :class="display === d ? 'bg-elevated text-highlighted' : 'text-muted hover:text-default'"
+            :aria-label="t(`library.onCanvasDisplay.${d}`)"
+            :aria-pressed="display === d"
+            :data-testid="`on-canvas-display-${d}`"
+            @click="display = d"
+          >
+            <UIcon :name="d === 'phone' ? 'i-lucide-smartphone' : 'i-lucide-layout-grid'" class="size-3.5" />
+          </button>
+        </UTooltip>
+      </div>
+    </div>
+    <p v-if="needle && !shownSections.length" class="px-1 py-6 text-center text-sm text-muted" data-testid="on-canvas-no-results">
+      {{ t('library.onCanvasNoResults', { query: query.trim() }) }}
+    </p>
+    <section v-for="ws in shownSections" :key="ws.workspaceId">
       <div
         v-if="!singleWorkspace"
         class="group/wshead flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors hover:bg-elevated/60"
@@ -221,12 +276,12 @@ function headerDropClass(key: string): string {
         <button
           type="button"
           class="flex shrink-0 items-center gap-1.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          :aria-expanded="!collapsedWorkspaces.has(ws.workspaceId)"
+          :aria-expanded="!wsCollapsed(ws.workspaceId)"
           :aria-label="ws.name"
           @click="toggleWorkspace(ws.workspaceId)"
         >
           <UIcon
-            :name="collapsedWorkspaces.has(ws.workspaceId) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
+            :name="wsCollapsed(ws.workspaceId) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
             class="size-3.5 shrink-0 text-dimmed"
           />
           <UIcon name="i-lucide-layers" class="size-3.5 shrink-0 text-muted" />
@@ -261,7 +316,7 @@ function headerDropClass(key: string): string {
         <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ ws.count }}</span>
       </div>
 
-      <div v-if="singleWorkspace || !collapsedWorkspaces.has(ws.workspaceId)" :class="singleWorkspace ? '' : 'pl-2'">
+      <div v-if="singleWorkspace || !wsCollapsed(ws.workspaceId)" :class="singleWorkspace ? '' : 'pl-2'">
         <div v-for="screen in ws.screens" :key="screen.dashboardId">
           <div
             class="group/schead flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors hover:bg-elevated/60"
@@ -273,12 +328,12 @@ function headerDropClass(key: string): string {
             <button
               type="button"
               class="flex shrink-0 items-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-              :aria-expanded="!collapsedScreens.has(screen.dashboardId)"
+              :aria-expanded="!screenCollapsed(screen.dashboardId)"
               :aria-label="screen.name"
               @click="toggleScreen(screen.dashboardId)"
             >
               <UIcon
-                :name="collapsedScreens.has(screen.dashboardId) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
+                :name="screenCollapsed(screen.dashboardId) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
                 class="size-3 shrink-0 text-dimmed"
               />
             </button>
@@ -307,12 +362,12 @@ function headerDropClass(key: string): string {
             <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ screen.widgets.length }}</span>
           </div>
 
-          <div v-if="!collapsedScreens.has(screen.dashboardId)" class="pb-1 pl-2" :class="phoneGridClass">
+          <div v-if="!screenCollapsed(screen.dashboardId)" class="pb-1 pl-2" :class="display === 'tile' ? gridClass : phoneGridClass">
             <LibraryRow
               v-for="w in screen.widgets"
               :key="w.widgetId"
               :title="w.title"
-              layout="phone"
+              :layout="display"
               :icon="widgetGlyph(w.title) ?? undefined"
               :thumbnail="embedUrlFor(w.widgetId) ? undefined : pictureFor(w.widgetId)"
               :fresh="isFresh(w.widgetId)"

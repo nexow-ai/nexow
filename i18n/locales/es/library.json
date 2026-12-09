@@ -1,5 +1,8 @@
 {
   "library": {
+    "onCanvasDisplay": { "phone": "Tarjetas", "tile": "Mosaicos" },
+    "onCanvasSearch": "Buscar widgets en tus pantallas…",
+    "onCanvasNoResults": "Ningún widget de tus pantallas coincide con «{query}».",
     "open": "Abrir",
     "openWidget": "Abrir este widget en grande",
     "selectShort": "Seleccionar",
