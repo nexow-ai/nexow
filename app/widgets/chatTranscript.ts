@@ -305,3 +305,113 @@ export function messageUsage(m: WidgetChatMessage): TokenUsage | null {
   }
   return null
 }
+
+/** A run of the builder's own work (tool calls, reasoning, slice hand-overs) folded into
+ *  one line — see compactWork. */
+export interface WorkItem {
+  kind: 'work'
+  id: string
+  events: WidgetTurnEvent[]
+}
+
+/** groupEvents' items after compactWork folded the builder's working rows. */
+export type CompactItem = TranscriptItem | WorkItem
+
+/** Rows that are the builder's working, not something said to the user. */
+function isWorkRow(ev: WidgetTurnEvent): boolean {
+  if (ev.type === 'tool' || ev.type === 'thinking') return !ev.agent
+  return ev.type === 'slice'
+}
+
+/** A clean hand-over to a fresh worker is plumbing: the user should not notice it. Only a
+ *  retry (the last attempt failed) is worth a line of its own. */
+function isQuietSlice(ev: WidgetTurnEvent): boolean {
+  return ev.type === 'slice' && ev.reason !== 'retry'
+}
+
+/**
+ * Fold each run of the builder's own working rows — tool calls, its reasoning, slice
+ * hand-overs — into one `work` item, so a long build reads as a few lines of conversation
+ * (prose, the checklist, agent cards, one "worked on N files" line per stretch) instead of
+ * hundreds of tool rows. A run needs 2+ tool calls to fold; a lone call stays a row. Quiet
+ * slice dividers outside a fold are dropped. Pure.
+ */
+export function compactWork(items: readonly TranscriptItem[]): CompactItem[] {
+  const out: CompactItem[] = []
+  let run: WidgetTurnEvent[] = []
+  const flush = () => {
+    const tools = run.filter((e) => e.type === 'tool').length
+    if (tools >= 2) out.push({ kind: 'work', id: `work:${run[0]!.id}`, events: run })
+    else for (const ev of run) if (!isQuietSlice(ev)) out.push({ kind: 'event', event: ev })
+    run = []
+  }
+  for (const item of items) {
+    if (item.kind === 'event' && isWorkRow(item.event)) {
+      run.push(item.event)
+      continue
+    }
+    flush()
+    out.push(item)
+  }
+  flush()
+  return out
+}
+
+export type WorkCountKey = 'read' | 'wrote' | 'edited' | 'tested' | 'searched' | 'other'
+
+export interface WorkSummary {
+  counts: Partial<Record<WorkCountKey, number>>
+  /** Distinct files written or edited. */
+  files: number
+  /** Lines written plus added by edits. */
+  lines: number
+  errors: number
+  /** First row to last (ms), when the rows carry times. */
+  ms: number | null
+  /** The newest call still running, if any. */
+  running: Extract<WidgetTurnEvent, { type: 'tool' }> | null
+}
+
+const WORK_KIND: Record<string, WorkCountKey> = {
+  read_file: 'read',
+  list_files: 'read',
+  get_venue_doc: 'read',
+  write_file: 'wrote',
+  write_widget: 'wrote',
+  edit_file: 'edited',
+  move_file: 'edited',
+  delete_file: 'edited',
+  run_js: 'tested',
+  check_draft: 'tested',
+  check_backend: 'tested',
+  probe_url: 'tested',
+  web_search: 'searched',
+  search_public_apis: 'searched'
+}
+
+/** What a folded run did, for its one-line header. Pure. */
+export function workSummary(events: readonly WidgetTurnEvent[]): WorkSummary {
+  const counts: WorkSummary['counts'] = {}
+  const files = new Set<string>()
+  let lines = 0
+  let errors = 0
+  let running: WorkSummary['running'] = null
+  const times: number[] = []
+  for (const ev of events) {
+    const at = (ev as { at?: number }).at
+    if (typeof at === 'number') times.push(at)
+    if (ev.type !== 'tool') continue
+    const key = WORK_KIND[ev.name] ?? 'other'
+    counts[key] = (counts[key] ?? 0) + 1
+    if (ev.status === 'error') errors++
+    if (ev.status === 'running') running = ev
+    if (key === 'wrote' || key === 'edited') {
+      const path = typeof ev.input?.path === 'string' ? ev.input.path : ''
+      if (path) files.add(path)
+      if (key === 'wrote' && ev.meta?.lines) lines += ev.meta.lines
+      if (key === 'edited' && ev.meta?.added) lines += ev.meta.added
+    }
+  }
+  const ms = times.length >= 2 ? Math.max(...times) - Math.min(...times) : null
+  return { counts, files: files.size, lines, errors, ms, running }
+}

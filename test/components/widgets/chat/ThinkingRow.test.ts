@@ -7,14 +7,14 @@ const mount = (props: any, slots?: Record<string, string>) =>
   mountSuspended(WidgetsChatThinkingRow, { props, slots, global: { stubs } })
 
 describe('WidgetsChatThinkingRow', () => {
-  it('shows the latest line while streaming', async () => {
+  it('says Thinking while streaming, without previewing the raw reasoning', async () => {
     const w = await mount({ event: { id: 'th', type: 'thinking', text: 'First thought.\nNeed the API shape.', done: false } })
     expect(w.text()).toContain('Thinking…')
-    expect(w.find('.wc-think-latest').text()).toBe('Need the API shape.')
+    expect(w.text()).not.toContain('Need the API shape.')
     expect(w.find('.wc-think-body').exists()).toBe(false)
   })
 
-  it('puts the live status line where Thinking was, and keeps the latest line', async () => {
+  it('puts the live status line where Thinking was, and nothing of the reasoning', async () => {
     const w = await mount(
       { event: { id: 'th', type: 'thinking', text: 'First thought.\nNeed the API shape.', done: false } },
       { status: '<div class="wc-status">Shaping…</div>' }
@@ -22,9 +22,7 @@ describe('WidgetsChatThinkingRow', () => {
     expect(w.find('.wc-think-status').text()).toContain('Shaping…')
     expect(w.find('.wc-bullet--think').exists()).toBe(false)
     expect(w.text()).not.toContain('Thinking…')
-    expect(w.find('.wc-think-latest').text()).toBe('Need the API shape.')
-    await w.find('.wc-think-preview').trigger('click')
-    expect(w.find('.wc-think-body').text()).toBe('First thought.\nNeed the API shape.')
+    expect(w.text()).not.toContain('Need the API shape.')
   })
 
   it('keeps Thought for once done, even if a status slot is handed in', async () => {

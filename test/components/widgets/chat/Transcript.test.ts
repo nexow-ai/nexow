@@ -43,6 +43,10 @@ describe('WidgetsChatTranscript', () => {
       ]
     })
     expect(w.find('.wc-row--user .wc-user-text').text()).toBe('tides')
+    // The builder's calls fold into one "work done" line; opening it shows the rows.
+    expect(w.findAll('.wc-row--tool')).toHaveLength(0)
+    expect(w.find('.wc-row--work').text()).toContain('Work done')
+    await w.find('.wc-row--work .wc-row-head').trigger('click')
     expect(w.findAll('.wc-row--tool').map((r) => r.attributes('data-tool'))).toEqual(['probe_url', 'write_file'])
     expect(w.find('.wc-row--text .md-stub').text()).toBe('Built it.')
     expect(w.find('[data-message-id="a1"]').exists()).toBe(true)
@@ -168,6 +172,8 @@ describe('WidgetsChatTranscript', () => {
       }
     }
     const w = await mount({ messages: [{ id: 'u1', role: 'user', content: 'go' }, { id: 'background-build', role: 'assistant', content: '', pending: true }], busy: true })
+    expect(w.find('.wc-row--work').text()).toContain('Working')
+    await w.find('.wc-row--work .wc-row-head').trigger('click')
     expect(w.findAll('.wc-row--tool').map((r) => r.attributes('data-tool'))).toEqual(['probe_url', 'write_file'])
     expect(w.find('.md-stub').text()).toBe('Wiring it up')
     expect(w.text()).not.toContain('from an earlier turn')

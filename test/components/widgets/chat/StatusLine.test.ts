@@ -47,11 +47,24 @@ describe('WidgetsChatStatusLine', () => {
     expect(w.text()).toContain('(2s')
   })
 
-  it('estimates tokens from usage rows plus streamed chars', async () => {
+  it('shows no token counts, and minutes once past a minute', async () => {
     gen.events.value = [{ id: 'u', type: 'usage', round: 1, usage: { inputTokens: 10, outputTokens: 1000, cacheReadTokens: 0, cacheWriteTokens: 0 } }]
     gen.outputChars.value = 700
+    gen.startedAt.value = 100_000 - 707_000
     const w = await mount()
-    expect(w.text()).toContain('↓ ~1.2k tokens')
+    expect(w.text()).not.toContain('tokens')
+    expect(w.text()).toContain('(11m 47s')
+  })
+
+  it('names the checklist step in progress and how far along the list is', async () => {
+    gen.events.value = [{ id: 'td', type: 'todo', items: [
+      { text: 'Leer el widget', status: 'done' },
+      { text: 'Construir los indicadores', status: 'in_progress' },
+      { text: 'Herramientas de dibujo', status: 'pending' }
+    ] }]
+    const w = await mount()
+    expect(w.find('.wc-status-verb').text()).toBe('Construir los indicadores…')
+    expect(w.text()).toContain('1/3')
   })
 
   it('names the tool in flight instead of a verb, and the subagent at work', async () => {
@@ -74,7 +87,7 @@ describe('WidgetsChatStatusLine', () => {
     expect(w.find('[role="status"]').exists()).toBe(true)
   })
 
-  it('a detached build reads from the job: elapsed since it was created, its progress tokens and tool, and "in the background"', async () => {
+  it('a detached build reads from the job: elapsed since it was created, its tool, and "in the background"', async () => {
     gen.generating.value = false
     gen.startedAt.value = null
     builds.value = {
@@ -91,7 +104,7 @@ describe('WidgetsChatStatusLine', () => {
     }
     const w = await mount()
     expect(w.text()).toContain('(20s')
-    expect(w.text()).toContain('↓ ~2k tokens')
+    expect(w.text()).not.toContain('tokens')
     expect(w.find('.wc-status-verb').text()).toBe('Testing api.tides.example…')
     builds.value = { w1: { jobId: 'j', status: 'running', updatedAt: 95_000, createdAt: 80_000, events: [] } }
     await vi.advanceTimersByTimeAsync(0)

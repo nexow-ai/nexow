@@ -280,6 +280,9 @@ export const SETTINGS_DOC_KEYS: ReadonlySet<string> = new Set([
   // device the account owns from independently announcing the same new phone.
   'nexow-devices-seen-at',
   'nexow-widget-chat-prefs',
+  // The widget Library's folders ("Trabajo", "Ocio"…). The entries carry which folders
+  // they sit in; this is the list of folders itself, so it must follow the account too.
+  'nexow-library-folders',
   // Settings → General default models (text / image / video), see useAiModel.
   'nexow-ai-default-text',
   'nexow-ai-default-image',

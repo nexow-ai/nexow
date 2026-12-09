@@ -329,10 +329,12 @@ describe('WIDGET_CHAT_DIRECTIVE — planning, delegation, narration', () => {
     for (const h of ['ENDPOINT', 'VERIFIED SHAPE', 'GOTCHAS', 'UNRESOLVED']) expect(WIDGET_CHAT_DIRECTIVE).toContain(h)
     expect(WIDGET_CHAT_DIRECTIVE).toContain('treat UNRESOLVED as unverified')
     // Large builds are ORCHESTRATED: parallel build agents that own disjoint files, wired
-    // together by the builder — and the request is never shrunk to fit a clock.
+    // together by the builder — and a big request is STAGED over turns, never shrunk.
     expect(WIDGET_CHAT_DIRECTIVE).toContain('ORCHESTRATE A LARGE BUILD')
     expect(WIDGET_CHAT_DIRECTIVE).toContain('Never give two agents the same file')
-    expect(WIDGET_CHAT_DIRECTIVE).toContain('NEVER SHRINK THE REQUEST TO FIT')
+    expect(WIDGET_CHAT_DIRECTIVE).toContain('BIG REQUESTS GO IN STAGES')
+    expect(WIDGET_CHAT_DIRECTIVE).toContain('STAGING, NEVER SHRINKING')
+    expect(WIDGET_CHAT_DIRECTIVE).toContain("IN THE USER'S LANGUAGE")
     expect(WIDGET_CHAT_DIRECTIVE).not.toContain('agents cannot write')
   })
   it('allows ONE short sentence before a tool round and overrides the contract\'s silence rule (which one-shot keeps)', () => {
