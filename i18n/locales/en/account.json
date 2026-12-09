@@ -664,7 +664,12 @@
           "duration": "{m}m {s}s"
         },
         "kwamiPrivate": "only you see this"
-      }
+      },
+      "options": "Message options",
+      "optionsCalls": "Call history",
+      "optionsBlocked": "Blocked people",
+      "optionsCrt": "Terminal look",
+      "backToChats": "Back to chats"
     },
     "signIn": "Sign in",
     "signedInAs": "Signed in as",

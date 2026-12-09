@@ -264,6 +264,46 @@ describe('intents', () => {
   })
 })
 
+// A maximized panel is a place: it has an address, so it survives a reload and can
+// be sent to someone.
+describe('the maximized panel', () => {
+  it('reads the panel a link names', () => {
+    expect(readDeepLink({ community: 'chat', full: 'community' }).full).toBe('community')
+  })
+
+  it('reads a bare ?full as the panel the same link opens', () => {
+    expect(readDeepLink({ community: 'chat', full: null }).full).toBe('community')
+    // Strip order decides between two.
+    expect(readDeepLink({ settings: 'themes', copilot: 'chat', full: null }).full).toBe('copilot')
+    // The widgets panel on its Marketplace tab is addressed by ?marketplace.
+    expect(readDeepLink({ marketplace: 'theme', full: null }).full).toBe('library')
+  })
+
+  it('treats a value that is no panel like a bare key', () => {
+    expect(readDeepLink({ settings: 'themes', full: '1' }).full).toBe('settings')
+  })
+
+  it('says nothing when no panel can be meant', () => {
+    expect(readDeepLink({ full: null }).full).toBeUndefined()
+    expect(readDeepLink({ community: 'chat' }).full).toBeUndefined()
+  })
+
+  it('writes the panel id, and drops the key when nothing is maximized', () => {
+    expect(writeDeepLink({}, { surfaces: { community: 'chat' }, full: 'community' }))
+      .toEqual({ community: 'chat', full: 'community' })
+    expect(writeDeepLink({ community: 'chat', full: 'community' }, { surfaces: {}, full: null }))
+      .toEqual({ community: 'chat' })
+  })
+
+  it('leaves the key alone when the caller says nothing about it', () => {
+    expect(writeDeepLink({ full: 'settings' }, { surfaces: {} })).toEqual({ full: 'settings' })
+  })
+
+  it('is one of the keys a scrubbed address bar loses', () => {
+    expect(stripDeepLink({ community: 'chat', full: 'community', utm: 'x' })).toEqual({ utm: 'x' })
+  })
+})
+
 describe('the catalogue search', () => {
   it('reads ?q=', () => {
     expect(readDeepLink({ marketplace: 'widget', q: 'binance' }).search).toBe('binance')

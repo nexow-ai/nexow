@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// The account side panel shell: header + Profile / Inbox / Reputation /
-// Usage / Plans tab bar and the active tab body (mirrors LibraryPanel). Inbox is
-// the same DM hub the Community panel carries (AccountMessagesTab hub).
+// The account side panel shell: header + Profile / Reputation / Usage / Plans tab
+// bar and the active tab body (mirrors LibraryPanel). Messages and notifications
+// are the Community panel's — there is no second inbox here.
 // Plans hosts Plans / Packs / Billing as subtabs. Security lives in Settings, and
 // Store lives in the Marketplace panel. Reputation was a top-level panel until
 // 2026-11-01 and folded back in here as a tab.
@@ -10,7 +10,6 @@ import { signOutAndClean } from '~/accounts/logout'
 import { bankWorkspaceThenSignOut } from '~/accounts/signOutFlows'
 import { storageModeRef } from '~/sync/mode'
 import { publicProfilePath, publicProfileUrl } from '~/utils/profile/publicUrl'
-import { ANSWERABLE_NOTIFICATION_TYPES } from '~/composables/community/useCommunityNotifications'
 
 const { accountOpen, accountTab, accountTabRequest } = useAccount()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
@@ -110,21 +109,8 @@ async function signOutBanked() {
     notify({ level: 'error', title: t('account.security.signOutConfirm.bankFailed'), description: e instanceof Error ? e.message : String(e) })
   }
 }
-// Inbox chip: the same singleton stores the Community panel loads at boot.
-const dmFriends = useCommunityFriends()
-const notifications = useCommunityNotifications()
-const connectionRequests = useConnectionRequests()
-const inboxUnread = computed(() =>
-  dmFriends.totalUnread.value > 0
-  || connectionRequests.incomingCount.value > 0
-  || notifications.items.value.some(
-    (n) => !n.read && (ANSWERABLE_NOTIFICATION_TYPES as readonly string[]).includes(n.type)
-  )
-)
-
 const tabItems = computed(() => [
   { value: 'profile', label: t('account.tabProfile'), icon: 'i-lucide-circle-user' },
-  { value: 'inbox', label: t('community.tabs.inbox'), icon: 'i-lucide-inbox', chip: { show: inboxUnread.value } },
   { value: 'reputation', label: t('account.tabReputation'), icon: 'i-lucide-award' },
   { value: 'usage', label: t('account.tabUsage'), icon: 'i-lucide-coins' },
   { value: 'plans', label: t('account.tabPlans'), icon: 'i-lucide-sparkles' }
@@ -148,7 +134,7 @@ const tabItems = computed(() => [
     <div
       class="flex flex-col"
       ref="panelColumn"
-      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide }]"
+      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide, 'panel-wide--nav': panelWide && !pagePanel }]"
       :style="expanded || pagePanel ? undefined : { width: widthFor('account') + 'px' }"
     >
       <header class="chrome-panel-header">
@@ -248,23 +234,24 @@ const tabItems = computed(() => [
       </header>
 
       <!-- Account switcher (the panel lives behind the auth wall — always signed in) -->
-      <AccountSwitcher class="panel-page-aside" embedded />
+      <AccountSwitcher v-if="!(panelWide && !pagePanel)" class="panel-page-aside" embedded />
 
       <!-- Not flush: the account switcher above holds these tabs off the title bar,
            so the row stands on a rule of its own. -->
-      <UiPanelTabs v-model="tab" :items="tabItems" :flush="false" />
+      <UiPanelTabs v-model="tab" :items="tabItems" :vertical="panelWide && !pagePanel" :flush="false">
+        <!-- Wide, the tabs are a list down the left and the accounts lead it. -->
+        <template v-if="panelWide && !pagePanel" #leading>
+          <AccountSwitcher class="-mx-3 -mt-3 mb-2 border-b border-default" embedded />
+        </template>
+      </UiPanelTabs>
 
       <!-- Active tab body. Profile and Reputation own their own scroll/padding
            (Reputation pins its score header over one scroller); the rest share a pad. -->
       <div
         class="panel-page-body panel-page-main min-h-0 flex-1"
-        :class="tab === 'profile' || tab === 'reputation' || tab === 'inbox' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
+        :class="tab === 'profile' || tab === 'reputation' ? 'overflow-hidden' : 'overflow-y-auto p-2'"
       >
         <AccountProfileTab v-if="tab === 'profile'" />
-        <!-- The hub wires DM realtime + presence on mount: only while shown. -->
-        <template v-else-if="tab === 'inbox'">
-          <AccountMessagesTab v-if="accountOpenShown" hub />
-        </template>
         <template v-else-if="tab === 'reputation'">
           <AccountReputationTab v-if="accountOpenShown" ref="wall" />
         </template>

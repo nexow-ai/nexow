@@ -2,14 +2,15 @@ import { useAuth } from '~/composables/account/useAuth'
 import type { ProfileSection } from '~/composables/ui-chrome/useAccount'
 
 export const COMMUNITY_ICON = 'i-lucide-users'
-// Real tabs are 'discover' | 'chat' | 'dao' | 'inbox', plus 'search' when the panel is
-// expanded. The rest are accepted for backward compat (old deep links /
-// callers) and routed by CommunityPanel / openCommunityTab: 'you' → Account →
-// Profile, 'following' → Discover in following scope, 'people'/'search' → the
-// Search tab when expanded or the search popover when collapsed,
-// 'messages' (1:1/group DMs — distinct from the 'chat' tab's community rooms),
-// and 'inbox' are real tabs (they moved over from Account); 'contacts' folded into Messages → Friends.
-export type CommunityOpenTarget = 'discover' | 'chat' | 'you' | 'dao' | 'following' | 'people' | 'search' | 'messages' | 'contacts' | 'inbox'
+// The panel's five places are 'home' | 'explore' | 'chat' (Rooms) | 'messages' |
+// 'notifications'. Everything else is a name a link or a caller once used, still
+// accepted and routed by CommunityPanel / openCommunityTab: 'you' → Account → Profile,
+// 'discover' → Home (or Explore when the link names a view / post / category),
+// 'following' / 'friends' → Home in that scope, 'search' / 'people' → the search
+// over the panel, 'dao' → the DAO over the panel, 'inbox' → Notifications,
+// 'contacts' → Messages, 'marketplace' → Explore.
+export type CommunityOpenTarget = 'home' | 'explore' | 'chat' | 'messages' | 'notifications'
+  | 'discover' | 'you' | 'dao' | 'following' | 'friends' | 'people' | 'search' | 'contacts' | 'inbox' | 'marketplace'
 /** @deprecated Use ProfileSection from useAccount — Profile moved out of Community. */
 export type YouSection = ProfileSection
 
@@ -22,12 +23,12 @@ export function useCommunity() {
   // Set by openCommunityProfile when clicking someone else's profile from the
   // dashboard; CommunityPanel renders the slide-over.
   const profilePeekHandle = useState<string | null>('nexow-community-profile-peek', () => null)
-  const communityActiveTab = useState<CommunityOpenTarget>('nexow-community-active-tab', () => 'discover')
+  const communityActiveTab = useState<CommunityOpenTarget>('nexow-community-active-tab', () => 'home')
   // What the `community` query key should say — the active tab, except a narrowed
   // Discover feed, which encodes its SCOPE ('following' / 'friends'). CommunityPanel
   // owns the value (only it knows the scope); the deep-link engine owns the URL, so
   // there is exactly one writer per key.
-  const communityUrlTab = useState<string>('nexow-community-url-tab', () => 'discover')
+  const communityUrlTab = useState<string>('nexow-community-url-tab', () => 'home')
   // Bumped when a widget (or similar) stages content for the composer — CommunityPanel
   // watches this to switch to Discover so the draft is visible.
   const composeRequested = useState('nexow-community-compose-request', () => 0)
@@ -41,7 +42,7 @@ export function useCommunity() {
 
   function requestCompose() {
     communityOpen.value = true
-    targetTabRequest.value = { tab: 'discover', nonce: Date.now() }
+    targetTabRequest.value = { tab: 'home', nonce: Date.now() }
     composeRequested.value++
   }
 
@@ -55,6 +56,9 @@ export function useCommunity() {
     }
     communityOpen.value = true
     communityActiveTab.value = tab
+    // What the address bar should say until the panel (loaded on demand) is there
+    // to publish it itself — otherwise the deep-link engine mirrors the default.
+    communityUrlTab.value = tab
     targetTabRequest.value = { tab, nonce: Date.now() }
   }
 

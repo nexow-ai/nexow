@@ -19,6 +19,11 @@ defineProps<{ closable?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
+
+function openInCommunity() {
+  emit('close')
+  useCommunity().openCommunityTab('notifications')
+}
 const { relativeTime } = useRelativeTime(() => t('community.time.now'))
 const { items, loading, loadingMore, hasMore, unreadCount, loadMore, markAllRead, markOneRead, removeOne, clearAll } = useCommunityNotifications()
 const widgetInvites = useWidgetShareInvites()
@@ -148,6 +153,17 @@ onBeforeUnmount(() => {
     <div class="flex shrink-0 items-center justify-between gap-2 border-b border-default px-3 py-1.5">
       <span class="min-w-0 shrink-0 text-xs font-semibold text-highlighted">{{ $t('community.notifications.title') }}</span>
       <div class="flex items-center gap-1">
+        <!-- The popup is the quick look; the place itself is Community → Notifications. -->
+        <UButton
+          v-if="closable"
+          icon="i-lucide-panel-right-open"
+          :label="t('community.navigation.openInCommunity')"
+          color="neutral"
+          variant="ghost"
+          size="3xs"
+          data-testid="notifications-open-community"
+          @click="openInCommunity"
+        />
         <UTooltip
           v-if="osNotify.supported"
           :text="osNotify.enabled.value ? t('community.notifications.osOn') : t('community.notifications.osOff')"

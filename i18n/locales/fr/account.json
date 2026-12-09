@@ -664,7 +664,12 @@
           "duration": "{m} min {s} s"
         },
         "kwamiPrivate": "visible uniquement par vous"
-      }
+      },
+      "options": "Options des messages",
+      "optionsCalls": "Historique des appels",
+      "optionsBlocked": "Personnes bloquées",
+      "optionsCrt": "Apparence terminal",
+      "backToChats": "Retour aux discussions"
     },
     "signIn": "Se connecter",
     "signedInAs": "Connecté en tant que",

@@ -172,7 +172,8 @@
         "copilot-reasoning-deep": "Raisonnement : approfondi",
         "canvas-zoom-in": "Zoom avant sur le canevas",
         "canvas-zoom-out": "Zoom arrière sur le canevas",
-        "canvas-zoom-reset": "Réinitialiser le zoom du canevas"
+        "canvas-zoom-reset": "Réinitialiser le zoom du canevas",
+        "toggle-panel-full": "Agrandir / restaurer le panneau ouvert"
       },
       "fixed": {
         "toggle-fullscreen": "Plein écran",

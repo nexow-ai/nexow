@@ -18,6 +18,14 @@ const auth = useAuth()
 const { summary, loading, error, load, rewards, rewardsTotal, claimingRewards } = useReputation()
 const { reputationTab: tab } = useReputationPanel()
 
+// Reputation is what you vote with: the door to the DAO stands with the score. The
+// DAO itself opens in the Community panel (one place for it), so Account steps aside
+// rather than stacking a second panel next to it.
+function openDao() {
+  useAccount().accountOpen.value = false
+  useCommunity().openCommunityTab('dao')
+}
+
 watch(
   () => [auth.isAuthenticated.value, auth.userId.value] as const,
   ([authed]) => {
@@ -66,6 +74,7 @@ defineExpose({ refresh: () => { void load() }, loading })
           :rewards-total="rewardsTotal"
           :claiming-rewards="claimingRewards"
         />
+        <CommunityGovernanceCard class="mt-2" @open="openDao" />
       </div>
 
       <!-- A refresh that failed on top of a wall we already have: the wall stays

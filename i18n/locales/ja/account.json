@@ -664,7 +664,12 @@
           "duration": "{m}分{s}秒"
         },
         "kwamiPrivate": "あなただけに表示されます"
-      }
+      },
+      "options": "メッセージのオプション",
+      "optionsCalls": "通話履歴",
+      "optionsBlocked": "ブロックした人",
+      "optionsCrt": "ターミナル風",
+      "backToChats": "チャットに戻る"
     },
     "signIn": "サインイン",
     "signedInAs": "サインイン中のアカウント",

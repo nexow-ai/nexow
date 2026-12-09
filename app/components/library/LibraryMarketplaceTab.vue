@@ -6,7 +6,7 @@
 // actions, and MyListings owns the ledger.
 //
 // Store — YOUR side of the marketplace: listings, purchases, royalties — has no tab
-// of its own: browsing is the job, so the Store is a bag button at the end of the
+// of its own: browsing is the job, so the Store is a named button at the end of the
 // Browse / Templates row, and while it is showing that row gives way to a back arrow
 // to the shelf.
 //
@@ -84,15 +84,17 @@ function onCatalogueScroll(event: Event) {
       @update:model-value="pickTab"
     >
       <template #trailing>
+        <!-- By name: a bag on its own said nothing about whose shop it opens. -->
         <UTooltip :text="t('marketplace.views.openStore')">
           <UButton
             icon="i-lucide-shopping-bag"
+            :label="t('marketplace.views.store')"
             color="neutral"
-            variant="ghost"
+            variant="subtle"
             size="xs"
-            square
-            class="mb-1"
+            class="mb-1 shrink-0"
             :aria-label="t('marketplace.views.store')"
+            data-testid="marketplace-open-store"
             @click="view = 'store'"
           />
         </UTooltip>

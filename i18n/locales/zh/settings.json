@@ -172,7 +172,8 @@
         "copilot-reasoning-deep": "推理：深入",
         "canvas-zoom-in": "放大画布",
         "canvas-zoom-out": "缩小画布",
-        "canvas-zoom-reset": "重置画布缩放"
+        "canvas-zoom-reset": "重置画布缩放",
+        "toggle-panel-full": "最大化 / 还原已打开的面板"
       },
       "fixed": {
         "toggle-fullscreen": "全屏",
