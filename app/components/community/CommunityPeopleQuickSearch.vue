@@ -48,13 +48,20 @@ async function goToProfile(person: CommunityPerson) {
   open.value = false
   await navigateTo(`/${person.username}`)
 }
+
+// The placeholder is set once mounted, not during server render / hydration: the
+// server renders in the source language and the reader's own arrives with the
+// client. Text nodes follow that switch; an attribute that hydration found already
+// present is never patched, so the field stayed in English.
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
 </script>
 
 <template>
   <UPopover v-model:open="open" class="block w-full" :content="{ side: 'bottom', align: 'center', sideOffset: 8 }">
     <CommunityPublicSearchInput
       v-model="query"
-      :placeholder="t('community.people.searchPlaceholder')"
+      :placeholder="mounted ? t('community.people.searchPlaceholder') : undefined"
       :clear-label="t('community.search.clear')"
       :loading="loading"
       @focus="open = true"

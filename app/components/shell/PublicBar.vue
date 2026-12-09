@@ -60,7 +60,14 @@ const isCurrent = (to: string) => route.path === to
     >
       <UiNexowMarkIcon size="md" class="shrink-0" />
     </NuxtLink>
-    <h1 class="min-w-0 truncate text-sm font-semibold text-highlighted sm:text-base">{{ props.title }}</h1>
+    <!-- On a phone the sibling views say where you are; the name stays the heading
+         for assistive tech and comes back from sm. A page without them keeps it. -->
+    <h1
+      class="min-w-0 truncate text-sm font-semibold text-highlighted sm:text-base"
+      :class="props.sections?.length ? 'max-sm:sr-only' : ''"
+    >
+      {{ props.title }}
+    </h1>
 
     <nav
       v-if="props.sections?.length"
@@ -76,7 +83,7 @@ const isCurrent = (to: string) => route.path === to
         class="flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary"
         :class="isCurrent(s.to) ? 'bg-primary/10 text-primary' : 'text-muted hover:bg-elevated hover:text-highlighted'"
       >
-        <UIcon v-if="s.icon" :name="s.icon" class="size-4 shrink-0" />
+        <UIcon v-if="s.icon" :name="s.icon" class="size-4 shrink-0 max-sm:hidden" />
         {{ s.label }}
       </NuxtLink>
     </nav>

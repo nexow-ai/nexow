@@ -482,7 +482,7 @@
       "more": "et {n} autres"
     },
     "search": {
-      "placeholder": "Rechercher des publications ou des personnes…",
+      "placeholder": "Rechercher des personnes, des widgets et des publications…",
       "postsPlaceholder": "Rechercher dans les publications de ce profil…",
       "clear": "Effacer la recherche",
       "empty": "Aucune personne ni publication ne correspond à votre recherche.",
