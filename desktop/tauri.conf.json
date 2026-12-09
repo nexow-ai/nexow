@@ -4,7 +4,7 @@
   "mainBinaryName": "Nexow",
   "identifier": "ai.nexow.desktop",
   "build": {
-    "frontendDist": "dist"
+    "frontendDist": "frontend"
   },
   "app": {
     "windows": [],
