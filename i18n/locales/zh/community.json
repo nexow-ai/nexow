@@ -881,7 +881,9 @@
           "live": "直播中",
           "new": "最新"
         },
-        "browseShort": "浏览"
+        "browseShort": "发现",
+        "discoverTitle": "发现聊天室",
+        "discoverHint": "各种主题的公开聊天室，加入你喜欢的。"
       },
       "create": {
         "title": "新建房间",
@@ -1364,7 +1366,10 @@
       "openApp": "打开 Nexow"
     },
     "widgetInvite": {
-      "sentence": "{name} 邀请你使用小组件 {widget}",
+      "sentence": "{name} 给你发送了一个小组件",
+      "pendingHint": "私密小组件 · 尚未添加",
+      "showMore": "还有 {n} 个小组件邀请 | 还有 {n} 个小组件邀请",
+      "showFewer": "收起",
       "from": "由 {name} 私下发送",
       "sentTo": "已发送给 {name} · 尚未添加",
       "added": "已添加到你的小组件",
@@ -1375,7 +1380,7 @@
       "error": "无法加载此邀请",
       "add": "添加到我的屏幕",
       "open": "在我的屏幕上显示",
-      "preview": "打开",
+      "preview": "预览",
       "decline": "拒绝",
       "declineFailed": "无法拒绝此邀请。",
       "addedToast": "{title} 已在你的屏幕上",

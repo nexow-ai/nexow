@@ -103,7 +103,7 @@ describe('CommunityPanel', () => {
     await wrapper.find('[role="tab"][aria-label="Rooms"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[data-testid="rooms-browse"]').exists()).toBe(true))
     // Browsing is named; starting a room is the title bar's Create, not a second "+".
-    expect(wrapper.find('[data-testid="rooms-browse"]').text()).toContain('Browse')
+    expect(wrapper.find('[data-testid="rooms-browse"]').text()).toContain('Discover')
     expect(wrapper.find('button[aria-label="New room"]').exists()).toBe(false)
   })
 

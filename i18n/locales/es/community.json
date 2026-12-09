@@ -881,7 +881,9 @@
           "live": "En directo",
           "new": "Nuevas"
         },
-        "browseShort": "Explorar"
+        "browseShort": "Descubrir",
+        "discoverTitle": "Descubrir salas",
+        "discoverHint": "Salas públicas sobre cualquier tema: únete a las que te gusten."
       },
       "create": {
         "title": "Nueva sala",
@@ -1364,7 +1366,10 @@
       "openApp": "Abrir Nexow"
     },
     "widgetInvite": {
-      "sentence": "{name} te ha invitado al widget {widget}",
+      "sentence": "{name} te ha enviado un widget",
+      "pendingHint": "Widget privado · aún no añadido",
+      "showMore": "{n} invitación a widget más | {n} invitaciones a widgets más",
+      "showFewer": "Mostrar menos",
       "from": "Enviado en privado por {name}",
       "sentTo": "Enviado a {name} · aún no añadido",
       "added": "Añadido a tus widgets",
@@ -1375,7 +1380,7 @@
       "error": "No se pudo cargar esta invitación",
       "add": "Añadir a mi pantalla",
       "open": "Ver en mi pantalla",
-      "preview": "Abrir",
+      "preview": "Vista previa",
       "decline": "Rechazar",
       "declineFailed": "No se pudo rechazar esta invitación.",
       "addedToast": "{title} está en tu pantalla",
