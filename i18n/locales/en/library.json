@@ -217,6 +217,13 @@
       "filter": "Sort and filter",
       "category": "Category",
       "allCategories": "All categories"
+    },
+    "saveFromCanvas": {
+      "action": "Save to library",
+      "already": "Already saved as “{title}”",
+      "nothing": "This widget has nothing to save yet",
+      "failed": "Couldn't save this widget to the library",
+      "open": "View in library"
     }
   }
 }

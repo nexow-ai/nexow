@@ -80,6 +80,10 @@ function shows(id: Parameters<typeof isShown>[0]): boolean {
 
 const { headerItemGroups } = useWidgetHeaderMenuItems()
 
+// "Guardar en la biblioteca": a saved card of what the widget shows now. Programs only —
+// a website, phone or photo starter has no versions to keep.
+const { saveToLibrary, savingWidgetId } = useSaveCanvasWidget()
+
 // The chrome menu shares the app-wide overlay slot, so opening it closes the
 // widget/canvas/tab menu and vice versa (see useOverlayContextMenu).
 const chromeMenu = useScopedOverlayContextMenu(() => `widget-header:${props.widgetId}`)
@@ -249,6 +253,15 @@ const overflowGroups = computed<WidgetHeaderMenuGroup[]>(() => {
           icon: 'i-lucide-monitor-smartphone',
           label: t('widget.install.menu'),
           onSelect: () => emit('installApp')
+        }]
+      : []),
+    ...(contentKindsForShows.isCode(props.widgetId)
+      ? [{
+          id: 'saveToLibrary',
+          icon: 'i-lucide-bookmark-plus',
+          label: t('library.saveFromCanvas.action'),
+          disabled: savingWidgetId.value === props.widgetId,
+          onSelect: () => { void saveToLibrary(props.widgetId, props.title) }
         }]
       : []),
     ...(shows('rerender')
