@@ -64,7 +64,7 @@ const summaryOpen = ref(false)
 const timeline = computed(() => timelineFor(m.value, props.live))
 const items = computed(() => compactWork(groupEvents(timeline.value)))
 const expansion = useChatExpansion()
-type DisplayItem = Exclude<TranscriptItem, { kind: 'work' }> | { kind: 'workHead'; id: string; events: WidgetTurnEvent[]; live: boolean }
+type DisplayItem = TranscriptItem | { kind: 'workHead'; id: string; events: WidgetTurnEvent[]; live: boolean }
 /** The items as rendered: a folded stretch of work is its one header line, plus its rows
  *  only when opened — except the open reasoning row of a live turn, which hosts the status
  *  line and so always shows. */

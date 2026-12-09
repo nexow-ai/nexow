@@ -78,9 +78,6 @@ export type TaskItem = {
 export type TranscriptItem =
   | { kind: 'event'; event: WidgetTurnEvent }
   | TaskItem
-  /** A run of the builder's own work (tool calls, reasoning, slice hand-overs) folded into
-   *  one line — see compactWork. */
-  | WorkItem
   /** Agents that ran IN PARALLEL: one board, one row each. `plan` when a planning step
    *  chose the team, in which case its agents are on the board before they start. */
   | TeamItem
@@ -309,11 +306,16 @@ export function messageUsage(m: WidgetChatMessage): TokenUsage | null {
   return null
 }
 
+/** A run of the builder's own work (tool calls, reasoning, slice hand-overs) folded into
+ *  one line — see compactWork. */
 export interface WorkItem {
   kind: 'work'
   id: string
   events: WidgetTurnEvent[]
 }
+
+/** groupEvents' items after compactWork folded the builder's working rows. */
+export type CompactItem = TranscriptItem | WorkItem
 
 /** Rows that are the builder's working, not something said to the user. */
 function isWorkRow(ev: WidgetTurnEvent): boolean {
@@ -334,8 +336,8 @@ function isQuietSlice(ev: WidgetTurnEvent): boolean {
  * hundreds of tool rows. A run needs 2+ tool calls to fold; a lone call stays a row. Quiet
  * slice dividers outside a fold are dropped. Pure.
  */
-export function compactWork(items: readonly TranscriptItem[]): TranscriptItem[] {
-  const out: TranscriptItem[] = []
+export function compactWork(items: readonly TranscriptItem[]): CompactItem[] {
+  const out: CompactItem[] = []
   let run: WidgetTurnEvent[] = []
   const flush = () => {
     const tools = run.filter((e) => e.type === 'tool').length
