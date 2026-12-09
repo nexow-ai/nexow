@@ -1,5 +1,6 @@
 {
   "header": {
+    "panelSwitcher": "切换面板",
     "addWidget": "添加小组件",
     "toggleColorMode": "切换颜色模式",
     "autohideHeader": "自动隐藏顶栏",

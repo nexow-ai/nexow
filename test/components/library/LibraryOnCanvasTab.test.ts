@@ -119,6 +119,11 @@ function twoWorkspaces() {
   ]
 }
 
+/** The first card's ⋯ menu (install, save to library, hide / show). */
+type MenuHost = { findAllComponents: (q: { name: string }) => Array<{ find: (s: string) => { exists: () => boolean }, props: (k: string) => unknown }> }
+const menuItems = (w: MenuHost) => ((w.findAllComponents({ name: 'UDropdownMenu' }).find(m => m.find('[data-testid="on-canvas-more"]').exists())?.props('items') ?? []) as Array<Array<{ label: string; onSelect?: () => void }>>).flat()
+const pick = (w: MenuHost, label: string) => menuItems(w).find(i => i.label === label)!.onSelect!()
+
 describe('LibraryOnCanvasTab', () => {
   describe('with nothing on the canvas', () => {
     it('welcomes instead of showing an empty tree', async () => {
@@ -234,6 +239,12 @@ describe('LibraryOnCanvasTab', () => {
       expect(store.updateWidget).toHaveBeenCalledWith('d1', 'w1', { title: 'Renamed' })
     })
 
+    it('goes to the widget from anywhere on its card', async () => {
+      const wrapper = await mount()
+      await wrapper.find('[data-testid="library-phone-card"]').trigger('click')
+      expect(store.focusWidget).toHaveBeenCalledWith('d1', 'w1')
+    })
+
     it('jumps to a widget on the screen it lives on', async () => {
       const wrapper = await mount()
       await wrapper.find('button[aria-label="Locate widget"]').trigger('click')
@@ -267,7 +278,7 @@ describe('LibraryOnCanvasTab', () => {
 
     it('hides a visible widget', async () => {
       const wrapper = await mount()
-      await wrapper.find('button[aria-label="Hide widget"]').trigger('click')
+      pick(wrapper as never, 'Hide widget')
 
       expect(store.toggleWidgetHidden).toHaveBeenCalledWith('d1', 'w1')
     })
@@ -277,7 +288,7 @@ describe('LibraryOnCanvasTab', () => {
       store.workspaces = [{ id: 'ws1', name: 'Desk', dashboards: [dash('d1', 'Markets', [widget('w1', { hidden: true })])] }]
       const wrapper = await mount()
 
-      expect(wrapper.find('button[aria-label="Show widget"]').exists()).toBe(true)
+      expect(menuItems(wrapper as never).map(i => i.label)).toContain('Show widget')
       expect(wrapper.find('.opacity-50').exists()).toBe(true)
     })
 
@@ -421,12 +432,12 @@ describe('LibraryOnCanvasTab', () => {
 
   // A widget on the canvas can be kept as a saved card without opening the Library.
   describe('saving to the library', () => {
-    const saveButton = (w: Awaited<ReturnType<typeof mount>>) => w.find('[data-testid="save-canvas-widget"]')
+    const offersSave = (w: Awaited<ReturnType<typeof mount>>) => menuItems(w as never).some(i => i.label === 'Save to library')
 
     it('saves the widget with its title', async () => {
       store.kinds = { w1: 'code' }
       const wrapper = await mount()
-      await saveButton(wrapper).trigger('click')
+      pick(wrapper as never, 'Save to library')
 
       expect(store.saveToLibrary).toHaveBeenCalledWith('w1', 'W1')
     })
@@ -434,13 +445,34 @@ describe('LibraryOnCanvasTab', () => {
     // A widget on another screen isn't mounted, so its kind is unknown: still offered.
     it('offers it when the kind is not known yet', async () => {
       const wrapper = await mount()
-      expect(saveButton(wrapper).exists()).toBe(true)
+      expect(offersSave(wrapper)).toBe(true)
     })
 
     it('is not offered for a website, phone or other starter', async () => {
       store.kinds = { w1: 'website' }
       const wrapper = await mount()
-      expect(saveButton(wrapper).exists()).toBe(false)
+      expect(offersSave(wrapper)).toBe(false)
     })
+  })
+})
+
+describe('LibraryOnCanvasTab search', () => {
+  it('keeps only matching widgets and says so when nothing matches', async () => {
+    store.workspaces = [{ id: 'ws1', name: 'Desk', dashboards: [dash('d1', 'Markets', [widget('w1'), widget('w2', { title: 'Weather' })])] }]
+    const wrapper = await mount()
+    await wrapper.find('input[data-testid="on-canvas-search"]').setValue('weath')
+    expect(wrapper.text()).toContain('Weather')
+    expect(wrapper.text()).not.toContain('W1')
+    await wrapper.find('input[data-testid="on-canvas-search"]').setValue('zzz')
+    expect(wrapper.find('[data-testid="on-canvas-no-results"]').exists()).toBe(true)
+  })
+
+  it('switches the cards to tiles', async () => {
+    const wrapper = await mount()
+    expect(wrapper.find('.lib-phone, [data-layout="phone"]').exists() || wrapper.html().includes('lib-phone')).toBe(true)
+    await wrapper.find('[data-testid="on-canvas-display-tile"]').trigger('click')
+    expect(wrapper.find('[data-testid="on-canvas-display-tile"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.find('[data-testid="on-canvas-display-row"]').trigger('click')
+    expect(wrapper.find('[data-testid="on-canvas-display-row"]').attributes('aria-pressed')).toBe('true')
   })
 })

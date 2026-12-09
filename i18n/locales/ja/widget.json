@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "タイルが散らばっています",
+      "action": "整理する",
+      "dismiss": "今はしない"
+    },
     "pc": {
       "shareRefused": "PCは共有や公開ができません。",
       "pickerTitle": "PCを起動",
@@ -544,6 +549,7 @@
     "close": "閉じる",
     "unlock": "ロック解除",
     "locked": "ロック中",
+    "emptyHeroResume": "会話に戻る",
     "emptyHeroTitle": "思い描くものを何でも作りましょう!",
     "emptyHeroSubtitle": "このウィジェットの始め方を選んでください。",
     "emptyHeroCreate": "自分のウィジェットを作成",

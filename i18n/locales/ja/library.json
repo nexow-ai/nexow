@@ -1,5 +1,38 @@
 {
   "library": {
+    "onCanvasDisplay": { "phone": "カード", "tile": "タイル", "row": "リスト" },
+    "onCanvasSearch": "画面上のウィジェットを検索…",
+    "onCanvasNoResults": "「{query}」に一致するウィジェットは画面上にありません。",
+    "open": "開く",
+    "openWidget": "このウィジェットを大きく開く",
+    "selectShort": "選択",
+    "selectDone": "完了",
+    "goTo": "移動",
+    "saveFromCanvas": {
+      "action": "ライブラリに保存",
+      "already": "「{title}」として保存済みです",
+      "nothing": "このウィジェットにはまだ保存するものがありません",
+      "failed": "ウィジェットをライブラリに保存できませんでした",
+      "open": "ライブラリで表示"
+    },
+    "display": {
+      "label": "表示",
+      "grid": "グリッド",
+      "list": "リスト"
+    },
+    "sections": {
+      "closed": "最近閉じたもの",
+      "drafts": "下書き",
+      "recent": "最近",
+      "all": "すべてのウィジェット"
+    },
+    "seeOnScreen": "表示",
+    "seeOnScreenOf": "{screen} で表示",
+    "duplicate": "複製",
+    "edit": "編集",
+    "addShort": "追加",
+    "resumeShort": "再開",
+    "cardMore": "その他の操作",
     "title": "ウィジェット",
     "close": "ウィジェットを閉じる",
     "tabOnCanvas": "キャンバス上",

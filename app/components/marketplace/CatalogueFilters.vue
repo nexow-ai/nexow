@@ -2,10 +2,12 @@
 // The Marketplace's filter deck: everything that narrows the widget shelf, ON
 // SCREEN rather than behind a dropdown or a fold.
 //
-//   row 1   search · the Popular / New switch · clear-all (only when something is on)
-//   row 2   quick filters — Free / Paid, then every category as a colour-coded chip
-//   row 3   "Works with" — the connectors widgets on the shelf actually use, wearing
-//           their own logos, each with how many widgets need it
+//   row 1   search · the Popular / New switch · Free / Paid · "Works with…" ·
+//           clear-all (only when something is on)
+//   row 2   every category as a quiet chip — grey until one is picked
+//   row 3   "Works with" — the connectors widgets on the shelf actually use, with
+//           their logos and counts. Folded behind its row-1 button: a long rail of
+//           logos on screen at all times was the loudest thing on the shelf.
 //
 // Rows 2 and 3 are RAILS: one line that scrolls sideways (a vertical wheel scrolls
 // it too) with soft fades on whichever edge has more behind it. Every chip is a
@@ -106,6 +108,13 @@ function toggleCategory(slug: string) {
 function toggleConnector(value: string) {
   connector.value = connector.value === value ? null : value
 }
+
+// The connector rail is folded until asked for; a chosen connector names itself on
+// the button, so the filter in force is never hidden.
+const connectorsOpen = ref(false)
+const connectorLabel = computed(() =>
+  props.connectors.find((c) => c.value === connector.value)?.label ?? null
+)
 
 // ---- Connector logos -------------------------------------------------------------
 
@@ -230,6 +239,33 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
+      <div v-if="!props.plain" class="price-group" role="group" :aria-label="t('marketplace.filters.priceLabel')">
+        <button
+          v-for="item in priceItems"
+          :key="item.value"
+          type="button"
+          class="price-option"
+          :aria-pressed="price === item.value"
+          @click="togglePrice(item.value)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+
+      <button
+        v-if="props.connectors.length"
+        type="button"
+        class="works-with-toggle"
+        :class="{ 'works-with-toggle--on': !!connector }"
+        :aria-expanded="connectorsOpen"
+        data-testid="works-with-toggle"
+        @click="connectorsOpen = !connectorsOpen"
+      >
+        <UIcon name="i-lucide-plug-zap" class="size-3.5 shrink-0" />
+        <span class="works-with-label truncate">{{ connectorLabel ?? t('marketplace.filters.worksWith') }}</span>
+        <UIcon name="i-lucide-chevron-down" class="size-3 shrink-0 transition-transform" :class="connectorsOpen ? 'rotate-180' : ''" />
+      </button>
+
       <UTooltip v-if="activeCount" :text="t('marketplace.empty.clear')">
           <button
             type="button"
@@ -252,23 +288,6 @@ onBeforeUnmount(() => {
       @scroll.passive="onRailScroll"
       @wheel="onRailWheel"
     >
-      <template v-if="!props.plain">
-        <button
-          v-for="item in priceItems"
-          :key="item.value"
-          type="button"
-          class="filter-chip"
-          :style="hueStyle(item.hue)"
-          :aria-pressed="price === item.value"
-          @click="togglePrice(item.value)"
-        >
-          <UIcon :name="item.icon" class="filter-chip-icon size-3.5" />
-          {{ item.label }}
-        </button>
-
-        <span class="filter-rail-divider" aria-hidden="true" />
-      </template>
-
       <button
         v-for="c in categories"
         :key="c.slug"
@@ -285,7 +304,7 @@ onBeforeUnmount(() => {
 
     <!-- Row 3: the connectors widgets on this shelf actually need. -->
     <div
-      v-if="props.connectors.length"
+      v-if="props.connectors.length && connectorsOpen"
       ref="connectorRail"
       class="filter-rail"
       role="group"
@@ -293,10 +312,6 @@ onBeforeUnmount(() => {
       @scroll.passive="onRailScroll"
       @wheel="onRailWheel"
     >
-      <span class="filter-rail-label">
-        <UIcon name="i-lucide-plug-zap" class="size-3" />
-        {{ t('marketplace.filters.worksWith') }}
-      </span>
       <button
         v-for="c in props.connectors"
         :key="c.value"
@@ -496,6 +511,7 @@ onBeforeUnmount(() => {
    One hue per chip (--chip-hue). Resting: the icon carries the colour, the label
    stays quiet. Pressed: the whole chip takes the hue — tinted fill, ring and a
    soft halo — mixed with the theme's own text so it holds in light and dark. */
+/* Quiet at rest: no box, a grey icon; the hue arrives on hover and when picked. */
 .filter-chip {
   --chip: oklch(0.7 0.16 var(--chip-hue, 250));
   display: inline-flex;
@@ -509,8 +525,7 @@ onBeforeUnmount(() => {
   font-weight: 500;
   white-space: nowrap;
   color: var(--ui-text-muted);
-  background: color-mix(in oklch, var(--ui-bg-elevated) 55%, transparent);
-  box-shadow: inset 0 0 0 1px var(--ui-border);
+  background: transparent;
   transition:
     color 0.15s ease,
     background 0.15s ease,
@@ -530,7 +545,81 @@ onBeforeUnmount(() => {
 
 .filter-chip-icon {
   flex-shrink: 0;
+  color: var(--ui-text-dimmed);
+  transition: color 0.15s ease;
+}
+
+.filter-chip:hover .filter-chip-icon,
+.filter-chip[aria-pressed='true'] .filter-chip-icon {
   color: var(--chip);
+}
+
+/* ---- Free / Paid and Works with ------------------------------------------------ */
+.price-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 2rem;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--ui-bg-elevated) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ui-border);
+}
+
+.price-option {
+  padding: 0 0.6rem;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ui-text-muted);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.price-option:hover {
+  color: var(--ui-text-highlighted);
+}
+
+.price-option[aria-pressed='true'] {
+  color: var(--ui-primary);
+  background: var(--ui-bg);
+  box-shadow:
+    0 1px 2px color-mix(in oklch, var(--ui-text) 12%, transparent),
+    inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 35%, transparent);
+}
+
+.works-with-toggle {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 12rem;
+  flex-shrink: 1;
+  align-items: center;
+  gap: 0.3rem;
+  height: 2rem;
+  padding: 0 0.65rem;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-text-muted);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ui-border);
+  transition: color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.works-with-toggle:hover,
+.works-with-toggle[aria-expanded='true'] {
+  color: var(--ui-text-highlighted);
+}
+
+.works-with-toggle--on {
+  color: var(--ui-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 45%, transparent);
+}
+
+@container (max-width: 420px) {
+  .works-with-label {
+    display: none;
+  }
 }
 
 .filter-chip[aria-pressed='true'] {

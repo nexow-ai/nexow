@@ -1,5 +1,31 @@
 {
   "library": {
+    "onCanvasDisplay": { "phone": "Cards", "tile": "Tiles", "row": "List" },
+    "onCanvasSearch": "Search widgets on your screens…",
+    "onCanvasNoResults": "No widget on your screens matches “{query}”.",
+    "open": "Open",
+    "openWidget": "Open this widget full screen",
+    "selectShort": "Select",
+    "selectDone": "Done",
+    "goTo": "Go to",
+    "display": {
+      "label": "Display",
+      "grid": "Grid",
+      "list": "List"
+    },
+    "sections": {
+      "closed": "Recently closed",
+      "drafts": "Drafts",
+      "recent": "Recent",
+      "all": "All widgets"
+    },
+    "seeOnScreen": "See",
+    "seeOnScreenOf": "See on {screen}",
+    "duplicate": "Duplicate",
+    "edit": "Edit",
+    "addShort": "Add",
+    "resumeShort": "Resume",
+    "cardMore": "More actions",
     "title": "Widgets",
     "close": "Close widgets",
     "tabOnCanvas": "On canvas",

@@ -1,5 +1,38 @@
 {
   "library": {
+    "onCanvasDisplay": { "phone": "卡片", "tile": "磁贴", "row": "列表" },
+    "onCanvasSearch": "搜索屏幕上的小组件…",
+    "onCanvasNoResults": "你的屏幕上没有与“{query}”匹配的小组件。",
+    "open": "打开",
+    "openWidget": "全屏打开此小组件",
+    "selectShort": "选择",
+    "selectDone": "完成",
+    "goTo": "前往",
+    "saveFromCanvas": {
+      "action": "保存到资料库",
+      "already": "已保存为“{title}”",
+      "nothing": "这个小组件还没有可保存的内容",
+      "failed": "无法将小组件保存到资料库",
+      "open": "在资料库中查看"
+    },
+    "display": {
+      "label": "显示",
+      "grid": "网格",
+      "list": "列表"
+    },
+    "sections": {
+      "closed": "最近关闭",
+      "drafts": "草稿",
+      "recent": "最近",
+      "all": "全部小组件"
+    },
+    "seeOnScreen": "查看",
+    "seeOnScreenOf": "在 {screen} 中查看",
+    "duplicate": "复制",
+    "edit": "编辑",
+    "addShort": "添加",
+    "resumeShort": "继续",
+    "cardMore": "更多操作",
     "title": "小组件",
     "close": "关闭小组件",
     "tabOnCanvas": "画布上",

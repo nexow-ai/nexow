@@ -1,5 +1,14 @@
 {
   "marketplace": {
+    "shelves": {
+      "popular": "安装最多",
+      "recent": "最新",
+      "forYou": "为你推荐",
+      "forYouHint": "可使用你的 {name} 连接",
+      "worksWith": "支持 {name}",
+      "seeAll": "查看全部",
+      "back": "返回精选"
+    },
     "title": "市场",
     "close": "关闭市场",
     "views": {
@@ -58,6 +67,7 @@
       }
     },
     "filters": {
+      "priceLabel": "价格",
       "search": "搜索小组件、标签、创作者…",
       "clearSearch": "清除搜索",
       "popular": "热门",

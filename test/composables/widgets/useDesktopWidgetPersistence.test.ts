@@ -112,6 +112,11 @@ describe('private desktop widget persistence context', () => {
     expect(fetchPayload).toHaveBeenCalledWith('/api/mobile/widgets/widget%20one/embed', { headers: { authorization: 'Bearer verified-access' } })
   })
 
+  it('never asks the server for a preview running under a synthetic id', async () => {
+    expect(await factory().resolve('community:post-1')).toBeNull()
+    expect(fetchPayload).not.toHaveBeenCalled()
+  })
+
   it('does not create a private context for local mode, signed-out viewers, absent records or shared projections', async () => {
     const desktop = factory()
     setStorageMode('local')

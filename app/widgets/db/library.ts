@@ -8,7 +8,7 @@ import type { WidgetIconSpec } from '~/widgets/widgetIcon'
 import * as collab from '~/sync/collabDb'
 import { pruneVersions } from './prune'
 import { plainWidgetChat } from './plainChat'
-import { applyLibraryHistoryPatch, applyLibraryOrganisation, applyLibraryRefresh, type LibraryHistoryPatch } from './libraryMerge'
+import { applyLibraryHistoryPatch, applyLibraryOrganisation, applyLibraryRefresh, reboundLibraryEntry, type LibraryHistoryPatch } from './libraryMerge'
 import type { AssetOrigin } from '~/marketplace/assetTypes'
 import type { WidgetLineage } from '~/widgets/lineage'
 import type { PublicCommit } from '~/widgets/history'
@@ -158,6 +158,21 @@ export async function organizeLibraryEntry(id: string, patch: LibraryEntryOrgani
   const entry = (await tx.store.get(id)) as LibraryEntry | undefined
   const next = entry ? applyLibraryOrganisation(entry, patch) : null
   if (next) await tx.store.put(next)
+  await tx.done
+}
+
+/**
+ * Make `sourceWidgetId` the canvas instance this entry follows. Putting a card back
+ * on a screen creates a new widget instance; without re-binding, that instance had
+ * no card of its own and its next snapshot added a SECOND card for what the owner
+ * sees as the same widget. The old instance's resume bindings go with it.
+ */
+export async function bindLibraryEntrySource(id: string, sourceWidgetId: string): Promise<void> {
+  if (isCloudMode()) return cloud.bindLibraryEntrySource(id, sourceWidgetId)
+  const database = await db()
+  const tx = database.transaction(LIBRARY_STORE, 'readwrite')
+  const entry = (await tx.store.get(id)) as LibraryEntry | undefined
+  if (entry) await tx.store.put(reboundLibraryEntry(entry, sourceWidgetId))
   await tx.done
 }
 

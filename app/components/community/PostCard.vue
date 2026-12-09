@@ -950,17 +950,7 @@ defineExpose({
               :backfill-post-id="ownWidgetBackfillId"
               class="size-full"
             />
-            <UTooltip v-if="canExpand" :text="t('community.artifact.openBigger')">
-              <UButton
-                icon="i-lucide-expand"
-                color="neutral"
-                variant="solid"
-                size="xs"
-                :aria-label="t('community.artifact.openBigger')"
-                class="absolute right-2 top-2 z-10 rounded-full opacity-0 shadow-lg backdrop-blur transition-opacity group-hover/widget:opacity-100 focus-visible:opacity-100"
-                @click.stop.prevent="openExpanded"
-              />
-            </UTooltip>
+
           </div>
         </div>
       </div>
@@ -982,8 +972,22 @@ defineExpose({
           :custom="customSource"
           stack
         />
-        <!-- Save / Fork always. Locked listings open the purchase gate first. -->
+        <!-- Save / Fork always. Locked listings open the purchase gate first. Try it
+             full size sits here too: over the widget it covered the widget's own
+             top-right control (often its Refresh). -->
         <div class="flex shrink-0 items-center gap-1">
+          <UTooltip v-if="canExpand" :text="t('community.artifact.openBigger')">
+            <UButton
+              icon="i-lucide-expand"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              class="rounded-full"
+              :aria-label="t('community.artifact.openBigger')"
+              data-testid="post-widget-expand"
+              @click.stop.prevent="openExpanded"
+            />
+          </UTooltip>
           <UTooltip :text="t('community.artifact.addToCanvas')">
             <UButton
               icon="i-lucide-git-fork"

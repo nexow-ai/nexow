@@ -67,6 +67,14 @@ describe('EmptyHero — Insert website', () => {
     wrapper = null
   })
 
+  it('takes a widget with a conversation but no build back to its chat', async () => {
+    const widgetId = makeEmptyWidget()
+    wrapper = await mountSuspended(EmptyHero, { props: { widgetId, resume: true } })
+    expect(wrapper.find('[data-testid="empty-hero-cta"]').text()).toBe('Back to the conversation')
+    await wrapper.find('[data-testid="empty-hero-cta"]').trigger('click')
+    expect(wrapper.emitted('create-prompt')).toHaveLength(1)
+  })
+
   it('opens straight on the URL form for a widget the add palette\'s Website chip made', async () => {
     const widgetId = makeEmptyWidget()
     openEmbedFormFor.add(widgetId)

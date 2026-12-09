@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { splitCommentGifs } from '~/utils/community/commentGifs'
 import type { CommunityComment } from '~/types/profileFeed'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { NEXOW_REPLIES_KEY } from '~/composables/community/useNexowReplies'
@@ -32,6 +33,7 @@ const { relativeTime } = useRelativeTime(() => t('community.time.now'), { coarse
 const editing = ref(false)
 const draft = ref('')
 const lightboxIndex = ref<number | null>(null)
+const bodyParts = computed(() => splitCommentGifs(props.comment.body ?? ''))
 const mediaFailed = ref(false)
 watch(() => props.comment.media, () => { mediaFailed.value = false })
 function mediaError(event: Event) {
@@ -148,9 +150,21 @@ function onAuthorClick(event: MouseEvent, comment: CommunityComment) {
           @save="saveEdit"
           @cancel="cancelEdit"
         />
-        <p v-else-if="comment.body" class="whitespace-pre-wrap break-words text-xs leading-5 text-default">
-          <CommunityRichText :body="comment.body" />
+        <p v-else-if="bodyParts.text" class="whitespace-pre-wrap break-words text-xs leading-5 text-default">
+          <CommunityRichText :body="bodyParts.text" />
         </p>
+        <!-- GIFs picked in the comment, drawn as pictures rather than links. -->
+        <div v-if="!editing && bodyParts.gifs.length" class="mt-1.5 flex flex-wrap gap-1.5" data-testid="comment-gifs">
+          <img
+            v-for="gif in bodyParts.gifs"
+            :key="gif"
+            :src="gif"
+            alt="GIF"
+            class="max-h-44 max-w-[min(100%,15rem)] rounded-lg object-cover"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+          >
+        </div>
         <CommunityCommentWidget
           v-if="!editing && comment.artifact"
           :comment-id="comment.id"

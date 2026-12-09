@@ -1,5 +1,38 @@
 {
   "library": {
+    "onCanvasDisplay": { "phone": "Cartões", "tile": "Blocos", "row": "Lista" },
+    "onCanvasSearch": "Pesquisar widgets nas suas telas…",
+    "onCanvasNoResults": "Nenhum widget das suas telas corresponde a “{query}”.",
+    "open": "Abrir",
+    "openWidget": "Abrir este widget em tela cheia",
+    "selectShort": "Selecionar",
+    "selectDone": "Concluído",
+    "goTo": "Ir",
+    "saveFromCanvas": {
+      "action": "Salvar na biblioteca",
+      "already": "Já salvo como “{title}”",
+      "nothing": "Este widget ainda não tem nada para salvar",
+      "failed": "Não foi possível salvar este widget na biblioteca",
+      "open": "Ver na biblioteca"
+    },
+    "display": {
+      "label": "Exibição",
+      "grid": "Grade",
+      "list": "Lista"
+    },
+    "sections": {
+      "closed": "Fechados recentemente",
+      "drafts": "Rascunhos",
+      "recent": "Recentes",
+      "all": "Todos os widgets"
+    },
+    "seeOnScreen": "Ver",
+    "seeOnScreenOf": "Ver em {screen}",
+    "duplicate": "Duplicar",
+    "edit": "Editar",
+    "addShort": "Adicionar",
+    "resumeShort": "Retomar",
+    "cardMore": "Mais ações",
     "title": "Widgets",
     "close": "Fechar widgets",
     "tabOnCanvas": "No canvas",

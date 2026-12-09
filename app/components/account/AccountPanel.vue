@@ -140,6 +140,13 @@ const tabItems = computed(() => [
              bar height (no py / negative margins) so the pill can't overflow the
              1.5rem chrome header. -->
         <div class="flex min-w-0 items-center gap-0.5">
+          <!-- Maximized: the way to the other panels (the identity link stays as is). -->
+          <UiPanelSwitcher v-if="isPanelExpanded('account')" panel-id="account">
+            <span class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+              <UIcon name="i-lucide-circle-user" class="size-4 text-muted" />
+              {{ $t('header.account') }}
+            </span>
+          </UiPanelSwitcher>
           <UTooltip
             :text="myProfilePath ? $t('account.profile.viewPublic') : displayName"
             class="min-w-0"

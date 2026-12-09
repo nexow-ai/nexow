@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePersistedStringState } from '~/composables/ui-chrome/usePersistedState'
 import { widgetGlyph } from '~/widgets/widgetGlyph'
 // The On canvas tab of the widgets panel: every open widget, organised as a
 // collapsible tree — worksheet (workspace) → screen → widgets — so a busy
@@ -23,9 +24,11 @@ const {
   moveWidgetToScreen
 } = useDashboards()
 const widgetInstall = useWidgetInstall()
+const { t } = useI18n({ useScope: 'global' })
+const { isPanelExpanded, collapsePanel } = usePanelExpand()
 // Save a card of what a widget shows now. Programs only; a widget whose kind isn't known
 // yet (not mounted — on another screen) gets the button and the save says if it's empty.
-const { saveToLibrary, savingWidgetId } = useSaveCanvasWidget()
+const { saveToLibrary } = useSaveCanvasWidget()
 const contentKinds = useWidgetContentKinds()
 const canSave = (widgetId: string) => (contentKinds.kindOf(widgetId) ?? 'code') === 'code'
 const { startDrag, endLibraryDrag, readDrop, mime } = useWidgetDnD()
@@ -35,7 +38,12 @@ const { pictureFor, isFresh } = useWidgetThumbnails()
 // site itself instead (see LibrarySitePreview).
 const { embedUrlFor } = useWidgetEmbeds()
 // Widgets are phone cards at every panel width (the 9:16 card of Discover and the Store).
-const { phoneGridClass } = useLibraryLayout()
+const { phoneGridClass, gridClass } = useLibraryLayout()
+// Cards (the 9:16 phone a widget wears), tiles (a wider cell, more per screen) or a
+// list (one dense line each, the most per screen).
+const display = usePersistedStringState<'phone' | 'tile' | 'row'>('nexow-on-canvas-display', 'phone')
+const displayIcon = { phone: 'i-lucide-smartphone', tile: 'i-lucide-layout-grid', row: 'i-lucide-list' } as const
+const widgetsClass = computed(() => display.value === 'row' ? 'flex flex-col gap-0.5' : display.value === 'tile' ? gridClass.value : phoneGridClass.value)
 
 interface WidgetRow {
   widgetId: string
@@ -77,6 +85,30 @@ const sections = computed<WorkspaceSection[]>(() =>
 
 const totalWidgets = computed(() => sections.value.reduce((n, ws) => n + ws.count, 0))
 
+// Search: a widget's name, its screen's or its worksheet's. While a search is on, only
+// screens with a match show, and every fold is open — a hit inside a collapsed
+// worksheet would otherwise be invisible.
+const query = ref('')
+const needle = computed(() => query.value.trim().toLowerCase())
+const shownSections = computed<WorkspaceSection[]>(() => {
+  const q = needle.value
+  if (!q) return sections.value
+  return sections.value
+    .map((ws) => {
+      const wsHit = ws.name.toLowerCase().includes(q)
+      const screens = ws.screens
+        .map((sc) => {
+          const scHit = wsHit || sc.name.toLowerCase().includes(q)
+          return { ...sc, widgets: scHit ? sc.widgets : sc.widgets.filter((w) => w.title.toLowerCase().includes(q)) }
+        })
+        .filter((sc) => sc.widgets.length)
+      return { ...ws, screens, count: screens.reduce((n, sc) => n + sc.widgets.length, 0) }
+    })
+    .filter((ws) => ws.screens.length)
+})
+const wsCollapsed = (id: string) => !needle.value && collapsedWorkspaces.value.has(id)
+const screenCollapsed = (id: string) => !needle.value && collapsedScreens.value.has(id)
+
 const singleWorkspace = computed(() => workspaces.value.length <= 1)
 
 // Collapse state, seeded once: only the active worksheet starts open. Screens
@@ -102,9 +134,42 @@ function toggleScreen(id: string) {
  *  (focusWidget only knows screens within the active workspace). Locating a
  *  hidden widget unhides it first — there'd be nothing to highlight otherwise. */
 function locate(workspaceId: string, dashboardId: string, w: WidgetRow) {
+  // Behind a maximized panel the canvas is not on screen: fold the panel to show it.
+  if (isPanelExpanded('library')) collapsePanel()
   if (w.hidden) toggleWidgetHidden(dashboardId, w.widgetId)
   if (workspaceId !== activeWorkspaceId.value) setActiveWorkspace(workspaceId)
   focusWidget(dashboardId, w.widgetId)
+}
+
+/** The whole card OPENS its widget — full canvas, live, with its own data — except a
+ *  click on the name, which renames. Locate is the card's other button. */
+const fullscreenOwner = useState<string | null>('nexow-widget-fullscreen-owner', () => null)
+function onCardClick(event: MouseEvent, workspaceId: string, dashboardId: string, w: WidgetRow) {
+  if ((event.target as HTMLElement | null)?.closest('[data-library-label]')) return
+  openWidget(workspaceId, dashboardId, w)
+}
+
+/** The card's ⋯ menu: what used to be four bare icons squeezed beside Open. */
+function cardMenu(dashboardId: string, w: WidgetRow) {
+  return [[
+    ...(widgetInstall.isOffered(w.widgetId)
+      ? [{ label: t('widget.install.menu'), icon: 'i-lucide-monitor-smartphone', onSelect: () => widgetInstall.start({ widgetId: w.widgetId, title: w.title }) }]
+      : []),
+    ...(canSave(w.widgetId)
+      ? [{ label: t('library.saveFromCanvas.action'), icon: 'i-lucide-bookmark-plus', onSelect: () => { void saveToLibrary(w.widgetId, w.title) } }]
+      : []),
+    {
+      label: w.hidden ? t('library.showWidget') : t('library.hideWidget'),
+      icon: w.hidden ? 'i-lucide-eye' : 'i-lucide-eye-off',
+      onSelect: () => toggleWidgetHidden(dashboardId, w.widgetId)
+    }
+  ]]
+}
+
+function openWidget(workspaceId: string, dashboardId: string, w: WidgetRow) {
+  locate(workspaceId, dashboardId, w)
+  // Folding the panel leaves the canvas on screen; the box takes the whole of it.
+  void nextTick(() => { fullscreenOwner.value = w.widgetId })
 }
 
 function createWidget() {
@@ -174,7 +239,35 @@ function headerDropClass(key: string): string {
     @action="createWidget"
   />
   <div v-else class="flex flex-col pt-1">
-    <section v-for="ws in sections" :key="ws.workspaceId">
+    <div class="mb-2 flex items-center gap-1.5">
+      <UInput
+        v-model="query"
+        icon="i-lucide-search"
+        size="xs"
+        class="min-w-0 flex-1"
+        :placeholder="t('library.onCanvasSearch')"
+        data-testid="on-canvas-search"
+      />
+      <div class="flex shrink-0 items-center rounded-md border border-default p-0.5">
+        <UTooltip v-for="d in (['phone', 'tile', 'row'] as const)" :key="d" :text="t(`library.onCanvasDisplay.${d}`)">
+          <button
+            type="button"
+            class="flex size-6 items-center justify-center rounded transition-colors"
+            :class="display === d ? 'bg-elevated text-highlighted' : 'text-muted hover:text-default'"
+            :aria-label="t(`library.onCanvasDisplay.${d}`)"
+            :aria-pressed="display === d"
+            :data-testid="`on-canvas-display-${d}`"
+            @click="display = d"
+          >
+            <UIcon :name="displayIcon[d]" class="size-3.5" />
+          </button>
+        </UTooltip>
+      </div>
+    </div>
+    <p v-if="needle && !shownSections.length" class="px-1 py-6 text-center text-sm text-muted" data-testid="on-canvas-no-results">
+      {{ t('library.onCanvasNoResults', { query: query.trim() }) }}
+    </p>
+    <section v-for="ws in shownSections" :key="ws.workspaceId">
       <div
         v-if="!singleWorkspace"
         class="group/wshead flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 transition-colors hover:bg-elevated/60"
@@ -186,12 +279,12 @@ function headerDropClass(key: string): string {
         <button
           type="button"
           class="flex shrink-0 items-center gap-1.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-          :aria-expanded="!collapsedWorkspaces.has(ws.workspaceId)"
+          :aria-expanded="!wsCollapsed(ws.workspaceId)"
           :aria-label="ws.name"
           @click="toggleWorkspace(ws.workspaceId)"
         >
           <UIcon
-            :name="collapsedWorkspaces.has(ws.workspaceId) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
+            :name="wsCollapsed(ws.workspaceId) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
             class="size-3.5 shrink-0 text-dimmed"
           />
           <UIcon name="i-lucide-layers" class="size-3.5 shrink-0 text-muted" />
@@ -226,7 +319,7 @@ function headerDropClass(key: string): string {
         <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ ws.count }}</span>
       </div>
 
-      <div v-if="singleWorkspace || !collapsedWorkspaces.has(ws.workspaceId)" :class="singleWorkspace ? '' : 'pl-2'">
+      <div v-if="singleWorkspace || !wsCollapsed(ws.workspaceId)" :class="singleWorkspace ? '' : 'pl-2'">
         <div v-for="screen in ws.screens" :key="screen.dashboardId">
           <div
             class="group/schead flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors hover:bg-elevated/60"
@@ -238,12 +331,12 @@ function headerDropClass(key: string): string {
             <button
               type="button"
               class="flex shrink-0 items-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
-              :aria-expanded="!collapsedScreens.has(screen.dashboardId)"
+              :aria-expanded="!screenCollapsed(screen.dashboardId)"
               :aria-label="screen.name"
               @click="toggleScreen(screen.dashboardId)"
             >
               <UIcon
-                :name="collapsedScreens.has(screen.dashboardId) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
+                :name="screenCollapsed(screen.dashboardId) ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'"
                 class="size-3 shrink-0 text-dimmed"
               />
             </button>
@@ -272,12 +365,12 @@ function headerDropClass(key: string): string {
             <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ screen.widgets.length }}</span>
           </div>
 
-          <div v-if="!collapsedScreens.has(screen.dashboardId)" class="pb-1 pl-2" :class="phoneGridClass">
+          <div v-if="!screenCollapsed(screen.dashboardId)" class="pb-1 pl-2" :class="widgetsClass">
             <LibraryRow
               v-for="w in screen.widgets"
               :key="w.widgetId"
               :title="w.title"
-              layout="phone"
+              :layout="display"
               :icon="widgetGlyph(w.title) ?? undefined"
               :thumbnail="embedUrlFor(w.widgetId) ? undefined : pictureFor(w.widgetId)"
               :fresh="isFresh(w.widgetId)"
@@ -287,6 +380,7 @@ function headerDropClass(key: string): string {
               @dragend="endLibraryDrag"
               @mouseenter="highlightWidgetId = w.widgetId"
               @mouseleave="highlightWidgetId = null"
+              @click="onCardClick($event, ws.workspaceId, screen.dashboardId, w)"
             >
               <template v-if="embedUrlFor(w.widgetId)" #thumb>
                 <LibrarySiteIcon :url="embedUrlFor(w.widgetId)!" />
@@ -295,51 +389,46 @@ function headerDropClass(key: string): string {
                 <LibrarySitePreview :url="embedUrlFor(w.widgetId)!" :title="w.title" />
               </template>
               <template #actions>
-                <UButton
-                  v-if="widgetInstall.isOffered(w.widgetId)"
-                  icon="i-lucide-monitor-smartphone"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  :aria-label="$t('widget.install.menu')"
-                  @click="widgetInstall.start({ widgetId: w.widgetId, title: w.title })"
-                />
-                <UButton
-                  v-if="canSave(w.widgetId)"
-                  icon="i-lucide-bookmark-plus"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  data-testid="save-canvas-widget"
-                  :loading="savingWidgetId === w.widgetId"
-                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  :aria-label="$t('library.saveFromCanvas.action')"
-                  :title="$t('library.saveFromCanvas.action')"
-                  @click="saveToLibrary(w.widgetId, w.title)"
-                />
-                <UButton
-                  icon="i-lucide-crosshair"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  :aria-label="$t('library.locateWidget')"
-                  @click="locate(ws.workspaceId, screen.dashboardId, w)"
-                />
-                <UButton
-                  :icon="w.hidden ? 'i-lucide-eye-off' : 'i-lucide-eye'"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  :class="w.hidden ? '' : 'opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100'"
-                  :aria-label="w.hidden ? $t('library.showWidget') : $t('library.hideWidget')"
-                  @click="toggleWidgetHidden(screen.dashboardId, w.widgetId)"
-                />
+                <!-- Go to it is the card's main action (the whole card does it too);
+                     install, save and hide come with the pointer. -->
+                <div class="flex w-full items-center gap-0.5">
+                  <UTooltip :text="$t('library.locateWidget')">
+                    <UButton
+                      icon="i-lucide-locate-fixed"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      square
+                      class="lib-card-secondary"
+                      :aria-label="$t('library.locateWidget')"
+                      @click.stop="locate(ws.workspaceId, screen.dashboardId, w)"
+                    />
+                  </UTooltip>
+                  <UDropdownMenu :items="cardMenu(screen.dashboardId, w)" size="xs" :content="{ align: 'start' }">
+                    <UButton
+                      icon="i-lucide-ellipsis"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      square
+                      class="lib-card-secondary"
+                      :aria-label="$t('library.cardMore')"
+                      data-testid="on-canvas-more"
+                      @click.stop
+                    />
+                  </UDropdownMenu>
+                  <UButton
+                    icon="i-lucide-maximize-2"
+                    :label="$t('library.open')"
+                    color="primary"
+                    variant="solid"
+                    size="xs"
+                    class="ml-auto rounded-full px-2.5"
+                    :aria-label="$t('library.openWidget')"
+                    data-testid="on-canvas-open"
+                    @click.stop="openWidget(ws.workspaceId, screen.dashboardId, w)"
+                  />
+                </div>
               </template>
             </LibraryRow>
           </div>

@@ -1,5 +1,14 @@
 {
   "marketplace": {
+    "shelves": {
+      "popular": "Los más instalados",
+      "recent": "Novedades",
+      "forYou": "Para ti",
+      "forYouHint": "Funciona con tu conexión {name}",
+      "worksWith": "Funciona con {name}",
+      "seeAll": "Ver todo",
+      "back": "Volver al escaparate"
+    },
     "title": "Mercado",
     "close": "Cerrar mercado",
     "views": {
@@ -58,6 +67,7 @@
       }
     },
     "filters": {
+      "priceLabel": "Precio",
       "search": "Busca widgets, etiquetas, creadores…",
       "clearSearch": "Borrar búsqueda",
       "popular": "Populares",

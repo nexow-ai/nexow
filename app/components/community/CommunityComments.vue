@@ -577,6 +577,24 @@ async function onRefreshMedia(comment: CommunityComment) {
               align="start"
               @select="(value, kind) => { draft = appendEmojiPick(draft, value, kind) }"
             />
+            <!-- GIFs had a door of their own nowhere: they sat behind the smiley,
+                 one more toggle deep. -->
+            <AccountMessagesEmojiPicker
+              start-on="gifs"
+              side="top"
+              align="start"
+              @select="(value, kind) => { draft = appendEmojiPick(draft, value, kind) }"
+            >
+              <UButton
+                label="GIF"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                class="px-1.5 text-[11px] font-bold tracking-wide"
+                :aria-label="t('account.messages.emoji.gifs')"
+                data-testid="comment-gif-button"
+              />
+            </AccountMessagesEmojiPicker>
             <p class="min-w-0 truncate text-[10px] text-dimmed">{{ t('community.comments.syntaxHint') }}</p>
           </div>
           <div class="flex shrink-0 items-center gap-2">

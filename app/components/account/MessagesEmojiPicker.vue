@@ -36,7 +36,9 @@ const props = withDefaults(defineProps<{
   logos?: 'image' | 'icon' | 'off'
   side?: 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
-}>(), { stickers: true, gifs: true, side: 'top', align: 'start' })
+  /** Open straight on the GIFs (a composer's own "GIF" button) instead of the emoji. */
+  startOn?: 'emoji' | 'gifs'
+}>(), { stickers: true, gifs: true, side: 'top', align: 'start', startOn: 'emoji' })
 
 const emit = defineEmits<{ select: [value: string, kind: EmojiPickKind, meta?: EmojiPickMeta] }>()
 
@@ -184,6 +186,9 @@ watch(open, (isOpen) => {
     query.value = ''
     mediaOpen.value = false
     mediaTab.value = 'animated'
+  } else if (props.startOn === 'gifs' && showKlipy.value) {
+    mediaOpen.value = true
+    mediaTab.value = 'gifs'
   }
 })
 

@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "Tus mosaicos están dispersos",
+      "action": "Organizar",
+      "dismiss": "Ahora no"
+    },
     "pc": {
       "shareRefused": "Los PC no se pueden compartir ni publicar.",
       "pickerTitle": "Lanzar un PC",
@@ -544,6 +549,7 @@
     "close": "Cerrar",
     "unlock": "Desbloquear",
     "locked": "Bloqueado",
+    "emptyHeroResume": "Volver a la conversación",
     "emptyHeroTitle": "¡Construye lo que imagines!",
     "emptyHeroSubtitle": "Elige cómo quieres empezar este widget.",
     "emptyHeroCreate": "Crear mi propio widget",

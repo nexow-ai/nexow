@@ -145,7 +145,11 @@ function onShapeKey(event: KeyboardEvent) {
   void nextTick(() => group?.querySelector<HTMLElement>(`[data-testid="mosaic-shape-${next}"]`)?.focus())
 }
 
-function openPost(item: CommunityFeedItem) {
+/** The post was opened from its comment button: its comments slide out with it. */
+const focusedFromComment = ref(false)
+
+function openPost(item: CommunityFeedItem, comments = false) {
+  focusedFromComment.value = comments
   if (isPhone.value) {
     openPermalink(item.id)
     return
@@ -156,7 +160,8 @@ function openPost(item: CommunityFeedItem) {
   // and delete are.
   const listingId = postListingAssetId(item)
   if (listingId && !props.editable) {
-    openMarketItem(listingId)
+    // A post is opened to USE what it shares: a widget goes straight on the stage.
+    openMarketItem(listingId, { try: item.kind === 'widget', comments })
     return
   }
   focused.value = item.id
@@ -185,7 +190,7 @@ watch(focusedItem, (item) => {
   const listingId = postListingAssetId(item)
   if (!listingId) return
   focused.value = null
-  openMarketItem(listingId)
+  openMarketItem(listingId, { try: item.kind === 'widget' })
 })
 
 // A widget post of the viewer's OWN that predates thumbnail capture: this card is
@@ -304,7 +309,7 @@ const ghostCount = computed(() => columns.value * 2)
             :trending="trendingIds.has(item.id)"
             :backfill-post-id="backfillIdFor(item)"
             @open="openPost(item)"
-            @comment="openPost(item)"
+            @comment="openPost(item, true)"
           />
         </div>
       </template>
@@ -343,6 +348,7 @@ const ghostCount = computed(() => columns.value * 2)
     :show-follow="!editable"
     :following="focusedItem?.following_author ?? false"
     :editable="editable"
+    :start-with-comments="focusedFromComment"
     @update:open="(value: boolean) => { if (!value) focused = null }"
     @follow="focusedItem && emit('follow', focusedItem)"
     @pin="(pinned: boolean) => focusedItem && emit('pin', focusedItem, pinned)"
