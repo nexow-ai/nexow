@@ -1,6 +1,7 @@
 {
   "community": {
     "tryStage": {
+      "added": "已添加",
       "addToScreen": "添加到我的屏幕",
       "tryIt": "全屏试用",
       "fullListing": "查看完整详情"

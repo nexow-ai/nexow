@@ -127,6 +127,15 @@ const tryCard = ref<{
   deploying: boolean
 } | null>(null)
 const tryStage = ref<{ openDrawer: (tab: 'details' | 'comments') => void } | null>(null)
+// One Add per visit: the card bumps the post's install count on success, and the button
+// then says Added — pressing it again used to drop one more copy on the screen each time.
+const installsAtOpen = ref<number | null>(null)
+watch(() => [open.value, props.post?.id] as const, ([isOpen]) => {
+  installsAtOpen.value = isOpen ? (props.post?.install_count ?? 0) : null
+}, { immediate: true })
+const addedToScreen = computed(() =>
+  installsAtOpen.value !== null && (props.post?.install_count ?? 0) > installsAtOpen.value
+)
 
 const copied = ref(false)
 async function copyLink() {
@@ -202,12 +211,12 @@ onBeforeUnmount(() => {
         @click="tryCard?.saveWidget()"
       />
       <UButton
-        icon="i-lucide-plus"
-        :label="t('community.tryStage.addToScreen')"
+        :icon="addedToScreen ? 'i-lucide-check' : 'i-lucide-plus'"
+        :label="addedToScreen ? t('community.tryStage.added') : t('community.tryStage.addToScreen')"
         color="primary"
         size="sm"
         :loading="tryCard?.deploying"
-        :disabled="!tryCard"
+        :disabled="!tryCard || addedToScreen"
         data-testid="try-add-to-screen"
         @click="tryCard?.forkWidget()"
       />

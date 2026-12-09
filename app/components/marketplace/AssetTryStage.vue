@@ -20,6 +20,9 @@ defineProps<{
   singleTarget: boolean
   initialComments?: boolean
   dismissible?: boolean
+  /** What this visit already installed: each button turns into "Added" — pressing
+   *  Add again used to drop one more copy on the screen each time. */
+  added?: ('canvas' | 'library')[]
 }>()
 
 const emit = defineEmits<{
@@ -53,17 +56,17 @@ const { t } = useI18n({ useScope: 'global' })
         size="sm"
         class="hidden sm:inline-flex"
         :loading="busy"
-        :disabled="busy"
+        :disabled="busy || added?.includes('library')"
         data-testid="try-save"
         @click="emit('action', 'library')"
       />
       <UButton
-        icon="i-lucide-plus"
-        :label="t('community.tryStage.addToScreen')"
+        :icon="added?.includes(singleTarget ? 'library' : 'canvas') ? 'i-lucide-check' : 'i-lucide-plus'"
+        :label="added?.includes(singleTarget ? 'library' : 'canvas') ? t('community.tryStage.added') : t('community.tryStage.addToScreen')"
         color="primary"
         size="sm"
         :loading="busy"
-        :disabled="busy"
+        :disabled="busy || added?.includes(singleTarget ? 'library' : 'canvas')"
         data-testid="try-add-to-screen"
         @click="emit('action', singleTarget ? 'library' : 'canvas')"
       />

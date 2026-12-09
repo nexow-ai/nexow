@@ -1,6 +1,7 @@
 {
   "community": {
     "tryStage": {
+      "added": "Added",
       "addToScreen": "Add to my screen",
       "tryIt": "Try it full size",
       "fullListing": "See the full listing"

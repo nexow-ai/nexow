@@ -110,11 +110,11 @@ function closePage() {
   close()
 }
 
-// "Try it" (MarketplaceAssetTryStage): from the page's button it closes back to the page;
-// opened straight from a post ({ try: true }) the page never shows and closing leaves it.
+// Try it (MarketplaceAssetTryStage): from a post ({ try: true }) the page never shows.
 const tryOpen = ref(false)
 const tryFromPost = ref(false)
 const tryComments = ref(false)
+const addedFromTry = ref<('canvas' | 'library')[]>([]) // one Add per stage visit: no pile of copies
 
 /** Locked = priced and not bought: the page shows the pitch, never the product. */
 const locked = computed(() => !!item.value && item.value.priceUsdc > 0 && !item.value.owned)
@@ -234,6 +234,7 @@ async function install(target: 'canvas' | 'library', screenId?: string) {
       return
     }
     if (!installed) throw new Error('unavailable')
+    if (tryOpen.value) addedFromTry.value = [...addedFromTry.value, target]
     const assetId = current.assetId
     notify({
       level: 'success',
@@ -869,12 +870,9 @@ onBeforeUnmount(() => {
     v-model:open="tryOpen"
     :item="item"
     :artifact="widgetPreview"
-    :author-name="authorName"
-    :author-handle="authorHandle"
-    :venues="venues"
-    :busy="busy"
-    :single-target="isSingleTarget"
-    :initial-comments="tryComments"
+    :author-name="authorName" :author-handle="authorHandle" :venues="venues"
+    :busy="busy" :single-target="isSingleTarget"
+    :initial-comments="tryComments" :added="addedFromTry"
     :dismissible="!gateOpen && !checkoutOpen && !targetOpen"
     @action="onAction"
     @full-listing="tryFromPost = false; tryOpen = false"
