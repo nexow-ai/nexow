@@ -2,59 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
-## [0.103.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.103.1-dev.3...v0.103.1-dev.4) (2026-12-09)
-
-
-### Bug Fixes
-
-* **widgets:** name new widgets with thinking off, in the request's language ([3314536](https://github.com/nexow-ai/nexow/commit/3314536f09a5e7b6eb3ac8352a6b988f504f7ed2))
-
-## [0.103.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.103.1-dev.2...v0.103.1-dev.3) (2026-12-09)
-
-
-### Bug Fixes
-
-* **ui:** measure tab names in layout pixels under the page zoom ([2deffe4](https://github.com/nexow-ai/nexow/commit/2deffe45de0626b812bcb2f29e6e7e935cbb0631))
-
-
-### Features
-
-* **community:** show the badges you earned beside the timeline ([c8ea0b0](https://github.com/nexow-ai/nexow/commit/c8ea0b03ec36ef7f1be526a9b63e5371fcf4d3b4))
-
-## [0.103.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.103.1-dev.1...v0.103.1-dev.2) (2026-12-09)
-
-
-### Bug Fixes
-
-* **community:** fit the public bar on a phone and keep its search fields in the reader's language ([32aba99](https://github.com/nexow-ai/nexow/commit/32aba99171859a73d8f780618bcc0f8b0efe63f0))
-* **community:** keep the panel's title clear of its actions at the narrowest width ([b177f6c](https://github.com/nexow-ai/nexow/commit/b177f6c7dff372a07f8286a8bc1e173ad93031f4))
-* **community:** lay the context column out for its own width ([655e6db](https://github.com/nexow-ai/nexow/commit/655e6dbbab7effcf0e30bd1d1aecb9dad0d65c40))
-
-
-### Features
-
-* **canvas:** select or deselect several widgets with a ⌘-click ([07de3c3](https://github.com/nexow-ai/nexow/commit/07de3c35eb6d94291de66a28ae68a0f226faea16))
-
-## [0.103.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.103.0...v0.103.1-dev.1) (2026-12-09)
-
-
-* feat(app)!: remove the app shell; a maximized panel is the page ([9da895f](https://github.com/nexow-ai/nexow/commit/9da895fc12f198aa323e426d314c94908a842a02))
-
-
-### Bug Fixes
-
-* **panels:** keep the maximized panel per window ([c377cc4](https://github.com/nexow-ai/nexow/commit/c377cc4402c56fd16e091c11392189aaf4aca878))
+# [0.104.0](https://github.com/nexow-ai/nexow/compare/v0.103.0...v0.104.0) (2026-12-09)
 
 
 ### Features
 
 * **desktop:** update the app by itself ([ab27e04](https://github.com/nexow-ai/nexow/commit/ab27e04345a7d7572c4f5c5e5ca884b6b017eb9a))
-
-
-### BREAKING CHANGES
-
-* /copilot, /settings, /account, /widgets and /connectors are
-no longer pages. They redirect to the canvas with the panel maximized.
 
 # [0.103.0](https://github.com/nexow-ai/nexow/compare/v0.102.0...v0.103.0) (2026-12-09)
 
