@@ -1,7 +1,6 @@
 // A maximized panel's title lists the other panels; picking one opens it maximized.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
-import { h } from 'vue'
+import { ref, h } from 'vue'
 import { mountSuspended, mockNuxtImport } from '@nuxt/test-utils/runtime'
 import PanelSwitcher from '~/components/ui/PanelSwitcher.vue'
 
