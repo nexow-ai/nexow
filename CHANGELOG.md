@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.103.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.103.1-dev.2...v0.103.1-dev.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ui:** measure tab names in layout pixels under the page zoom ([2deffe4](https://github.com/nexow-ai/nexow/commit/2deffe45de0626b812bcb2f29e6e7e935cbb0631))
+
+
+### Features
+
+* **community:** show the badges you earned beside the timeline ([c8ea0b0](https://github.com/nexow-ai/nexow/commit/c8ea0b03ec36ef7f1be526a9b63e5371fcf4d3b4))
+
 ## [0.103.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.103.1-dev.1...v0.103.1-dev.2) (2026-12-09)
 
 
