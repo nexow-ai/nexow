@@ -19,6 +19,8 @@ const db = vi.hoisted(() => ({
     sourceWidgetId?: string
     runtimeData?: WidgetRuntimeData
     resumeSource?: true
+    pinned?: true
+    favorite?: true
     /** Folded in by a dedupe rather than discarded — see mergeLibraryEntryHistory. */
     chat?: { id: string; role: string; content: string }[]
   }>,
@@ -51,6 +53,21 @@ vi.mock('~/widgets/db', () => ({
     if (patch.sourceWidgetId === e.sourceWidgetId && patch.runtimeData) e.runtimeData = patch.runtimeData as WidgetRuntimeData
     if (patch.sourceWidgetId === e.sourceWidgetId && patch.resumeSource) e.resumeSource = true
   }),
+  // The LIVING card: a build of a widget that already has one refreshes it in place.
+  refreshLibraryEntry: vi.fn(async (id: string, patch: { title?: string; versions: unknown[]; activeVersionId: string | null }) => {
+    const e = db.entries.find((x) => x.id === id)
+    if (!e) return
+    e.versions = patch.versions
+    e.activeVersionId = patch.activeVersionId
+    if (patch.title) e.title = patch.title
+    e.updatedAt += 1
+  }),
+  organizeLibraryEntry: vi.fn(async (id: string, patch: { favorite?: boolean; pinned?: boolean }) => {
+    const e = db.entries.find((x) => x.id === id)
+    if (!e) return
+    if (patch.favorite !== undefined) { if (patch.favorite) e.favorite = true; else delete e.favorite }
+    if (patch.pinned !== undefined) { if (patch.pinned) e.pinned = true; else delete e.pinned }
+  }),
   getWidgetState: vi.fn(async (id: string) => db.state[id] ?? {}),
   listWidgetData: vi.fn(async (id: string) => db.items[id] ?? []),
   getWidgetRecord: vi.fn(async (id: string) => db.records[id]),
@@ -58,7 +75,7 @@ vi.mock('~/widgets/db', () => ({
   copyThumbnail: vi.fn(async () => {})
 }))
 
-import { deleteWidgetRecord, getWidgetState, mergeLibraryEntryHistory, saveToLibrary } from '~/widgets/db'
+import { deleteWidgetRecord, getWidgetState, mergeLibraryEntryHistory, refreshLibraryEntry, saveToLibrary } from '~/widgets/db'
 
 const account = ref<{ sub: string } | null>({ sub: 'owner-a' })
 afterEach(() => { account.value = { sub: 'owner-a' }; setStorageMode('local') })
@@ -190,6 +207,68 @@ describe('useWidgetLibrary', () => {
     expect(await widgetIsDraft('built')).toBe(false)
     expect(await widgetIsDraft('blank')).toBe(false)
     expect(await widgetIsDraft('missing')).toBe(false)
+  })
+
+  // THE trail-of-cards bug: every build used to file a NEW entry (the dedupe only caught
+  // unchanged code), so ten prompts on one widget were ten look-alike cards.
+  it('refreshes the widget\'s one card in place on every new build', async () => {
+    db.records.live = { versions: [{ id: 'v1', code: 'ONE' }], activeVersionId: 'v1' }
+    const { saveWidgetToLibrary, library } = useWidgetLibrary()
+    await saveWidgetToLibrary('live', 'Chart')
+
+    db.records.live = { versions: [{ id: 'v1', code: 'ONE' }, { id: 'v2', code: 'TWO' }], activeVersionId: 'v2' }
+    await saveWidgetToLibrary('live', 'Chart')
+    db.records.live = { versions: [{ id: 'v1', code: 'ONE' }, { id: 'v2', code: 'TWO' }, { id: 'v3', code: 'THREE' }], activeVersionId: 'v3' }
+    await saveWidgetToLibrary('live', 'Chart (renamed)')
+
+    expect(saveToLibrary).toHaveBeenCalledTimes(1)
+    expect(refreshLibraryEntry).toHaveBeenCalledTimes(2)
+    expect(db.entries).toHaveLength(1)
+    expect(db.entries[0]).toMatchObject({ activeVersionId: 'v3', title: 'Chart (renamed)' })
+    expect(library.value).toHaveLength(1)
+  })
+
+  // A version the owner saved on purpose is frozen: no later build may overwrite it.
+  it('never refreshes a pinned copy — the next build gets a card of its own', async () => {
+    db.entries = [{ id: 'pin', title: 'Chart · v1', versions: [{ id: 'v1', code: 'ONE' }], activeVersionId: 'v1', updatedAt: 5, sourceWidgetId: 'live', pinned: true }]
+    db.records.live = { versions: [{ id: 'v1', code: 'ONE' }, { id: 'v2', code: 'TWO' }], activeVersionId: 'v2' }
+    const { saveWidgetToLibrary } = useWidgetLibrary()
+    await saveWidgetToLibrary('live', 'Chart')
+
+    expect(refreshLibraryEntry).not.toHaveBeenCalled()
+    expect(saveToLibrary).toHaveBeenCalledTimes(1)
+    expect(db.entries.find((e) => e.id === 'pin')).toMatchObject({ activeVersionId: 'v1', title: 'Chart · v1' })
+  })
+
+  it('pins a version as an independent copy holding that version and what came before', async () => {
+    const { pinVersion } = useWidgetLibrary()
+    const source = {
+      id: 'src', title: 'Chart', createdAt: 1, updatedAt: 1, sourceWidgetId: 'live', resumeSource: true as const,
+      versions: [{ id: 'v1', code: 'ONE', prompt: 'p1', createdAt: 1 }, { id: 'v2', code: 'TWO', prompt: 'p2', createdAt: 2 }, { id: 'v3', code: 'THREE', prompt: 'p3', createdAt: 3 }],
+      activeVersionId: 'v3'
+    }
+    await pinVersion(source, 'v2', 'Chart · v2')
+
+    expect(saveToLibrary).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Chart · v2',
+      activeVersionId: 'v2',
+      pinned: true,
+      versions: [expect.objectContaining({ id: 'v1' }), expect.objectContaining({ id: 'v2' })]
+    }))
+    // Independent: never resumes, never refreshed by the source widget's builds.
+    const input = vi.mocked(saveToLibrary).mock.calls[0]![0] as Record<string, unknown>
+    expect(input.sourceWidgetId).toBeUndefined()
+    expect(input.resumeSource).toBeUndefined()
+  })
+
+  it('stars and keeps entries without touching their history', async () => {
+    db.entries = [{ id: 'x', title: 'X', versions: [], activeVersionId: null, updatedAt: 7 }]
+    const { loadLibrary, setFavorite, keepEntry, library } = useWidgetLibrary()
+    await loadLibrary()
+    await setFavorite('x', true)
+    await keepEntry('x')
+
+    expect(library.value[0]).toMatchObject({ favorite: true, pinned: true, updatedAt: 7 })
   })
 
   it('renameLibrary and removeFromLibrary update both the DB and reactive state', async () => {
