@@ -142,7 +142,11 @@ export function useCanvasBox(opts: {
   const fullscreen = ref(false)
   const fullscreenOwner = useState<string | null>('nexow-widget-fullscreen-owner', () => null)
   const panelExpand = usePanelExpand()
-  watch(fullscreenOwner, owner => { if (owner !== opts.id()) fullscreen.value = false })
+  watch(fullscreenOwner, owner => {
+    if (owner !== opts.id()) fullscreen.value = false
+    // Asked from outside (the widgets panel's "open" on a card): fill the canvas.
+    else if (!fullscreen.value) { maximized.value = false; raised.value = true; fullscreen.value = true }
+  })
   watch(panelExpand.expandedPanelId, id => { if (id) fullscreen.value = false })
   watch(fullscreen, on => {
     if (on) { panelExpand.collapsePanel(); fullscreenOwner.value = opts.id() }

@@ -1,5 +1,7 @@
 {
   "library": {
+    "open": "Open",
+    "openWidget": "Open this widget full screen",
     "selectShort": "Select",
     "selectDone": "Done",
     "goTo": "Go to",

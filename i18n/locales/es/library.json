@@ -1,5 +1,7 @@
 {
   "library": {
+    "open": "Abrir",
+    "openWidget": "Abrir este widget en grande",
     "selectShort": "Seleccionar",
     "selectDone": "Listo",
     "goTo": "Ir",

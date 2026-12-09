@@ -1,5 +1,7 @@
 {
   "library": {
+    "open": "Abrir",
+    "openWidget": "Abrir este widget em tela cheia",
     "selectShort": "Selecionar",
     "selectDone": "Concluído",
     "goTo": "Ir",

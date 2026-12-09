@@ -110,10 +110,18 @@ function locate(workspaceId: string, dashboardId: string, w: WidgetRow) {
   focusWidget(dashboardId, w.widgetId)
 }
 
-/** The whole card goes to its widget — except a click on the name, which renames. */
+/** The whole card OPENS its widget — full canvas, live, with its own data — except a
+ *  click on the name, which renames. Locate is the card's other button. */
+const fullscreenOwner = useState<string | null>('nexow-widget-fullscreen-owner', () => null)
 function onCardClick(event: MouseEvent, workspaceId: string, dashboardId: string, w: WidgetRow) {
   if ((event.target as HTMLElement | null)?.closest('[data-library-label]')) return
+  openWidget(workspaceId, dashboardId, w)
+}
+
+function openWidget(workspaceId: string, dashboardId: string, w: WidgetRow) {
   locate(workspaceId, dashboardId, w)
+  // Folding the panel leaves the canvas on screen; the box takes the whole of it.
+  void nextTick(() => { fullscreenOwner.value = w.widgetId })
 }
 
 function createWidget() {
@@ -343,15 +351,28 @@ function headerDropClass(key: string): string {
                     :aria-label="w.hidden ? $t('library.showWidget') : $t('library.hideWidget')"
                     @click.stop="toggleWidgetHidden(screen.dashboardId, w.widgetId)"
                   />
+                  <UTooltip :text="$t('library.locateWidget')">
+                    <UButton
+                      icon="i-lucide-locate-fixed"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      square
+                      class="ml-auto"
+                      :aria-label="$t('library.locateWidget')"
+                      @click.stop="locate(ws.workspaceId, screen.dashboardId, w)"
+                    />
+                  </UTooltip>
                   <UButton
-                    icon="i-lucide-locate-fixed"
-                    :label="$t('library.goTo')"
+                    icon="i-lucide-maximize-2"
+                    :label="$t('library.open')"
                     color="primary"
                     variant="solid"
                     size="xs"
-                    class="ml-auto rounded-full px-2.5"
-                    :aria-label="$t('library.locateWidget')"
-                    @click.stop="locate(ws.workspaceId, screen.dashboardId, w)"
+                    class="rounded-full px-2.5"
+                    :aria-label="$t('library.openWidget')"
+                    data-testid="on-canvas-open"
+                    @click.stop="openWidget(ws.workspaceId, screen.dashboardId, w)"
                   />
                 </div>
               </template>

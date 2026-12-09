@@ -1,5 +1,7 @@
 {
   "library": {
+    "open": "打开",
+    "openWidget": "全屏打开此小组件",
     "selectShort": "选择",
     "selectDone": "完成",
     "goTo": "前往",

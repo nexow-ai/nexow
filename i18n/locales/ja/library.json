@@ -1,5 +1,7 @@
 {
   "library": {
+    "open": "開く",
+    "openWidget": "このウィジェットを大きく開く",
     "selectShort": "選択",
     "selectDone": "完了",
     "goTo": "移動",

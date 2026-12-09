@@ -1,5 +1,7 @@
 {
   "library": {
+    "open": "Öffnen",
+    "openWidget": "Dieses Widget im Vollbild öffnen",
     "selectShort": "Auswählen",
     "selectDone": "Fertig",
     "goTo": "Hin",
