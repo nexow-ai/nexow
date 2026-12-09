@@ -1,5 +1,19 @@
 {
   "library": {
+    "display": {
+      "label": "表示",
+      "grid": "グリッド",
+      "list": "リスト"
+    },
+    "sections": {
+      "drafts": "下書き",
+      "recent": "最近",
+      "all": "すべてのウィジェット"
+    },
+    "seeOnScreen": "表示",
+    "seeOnScreenOf": "{screen} で表示",
+    "duplicate": "複製",
+    "edit": "編集",
     "addShort": "追加",
     "resumeShort": "再開",
     "cardMore": "その他の操作",

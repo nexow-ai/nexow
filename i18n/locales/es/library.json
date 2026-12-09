@@ -1,5 +1,19 @@
 {
   "library": {
+    "display": {
+      "label": "Vista",
+      "grid": "Cuadrícula",
+      "list": "Lista"
+    },
+    "sections": {
+      "drafts": "Borradores",
+      "recent": "Recientes",
+      "all": "Todos los widgets"
+    },
+    "seeOnScreen": "Ver",
+    "seeOnScreenOf": "Ver en {screen}",
+    "duplicate": "Duplicar",
+    "edit": "Editar",
     "addShort": "Añadir",
     "resumeShort": "Reanudar",
     "cardMore": "Más acciones",

@@ -1,5 +1,19 @@
 {
   "library": {
+    "display": {
+      "label": "Exibição",
+      "grid": "Grade",
+      "list": "Lista"
+    },
+    "sections": {
+      "drafts": "Rascunhos",
+      "recent": "Recentes",
+      "all": "Todos os widgets"
+    },
+    "seeOnScreen": "Ver",
+    "seeOnScreenOf": "Ver em {screen}",
+    "duplicate": "Duplicar",
+    "edit": "Editar",
     "addShort": "Adicionar",
     "resumeShort": "Retomar",
     "cardMore": "Mais ações",

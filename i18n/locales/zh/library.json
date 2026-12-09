@@ -1,5 +1,19 @@
 {
   "library": {
+    "display": {
+      "label": "显示",
+      "grid": "网格",
+      "list": "列表"
+    },
+    "sections": {
+      "drafts": "草稿",
+      "recent": "最近",
+      "all": "全部小组件"
+    },
+    "seeOnScreen": "查看",
+    "seeOnScreenOf": "在 {screen} 中查看",
+    "duplicate": "复制",
+    "edit": "编辑",
     "addShort": "添加",
     "resumeShort": "继续",
     "cardMore": "更多操作",

@@ -1,5 +1,19 @@
 {
   "library": {
+    "display": {
+      "label": "Affichage",
+      "grid": "Grille",
+      "list": "Liste"
+    },
+    "sections": {
+      "drafts": "Brouillons",
+      "recent": "Récents",
+      "all": "Tous les widgets"
+    },
+    "seeOnScreen": "Voir",
+    "seeOnScreenOf": "Voir sur {screen}",
+    "duplicate": "Dupliquer",
+    "edit": "Modifier",
     "addShort": "Ajouter",
     "resumeShort": "Reprendre",
     "cardMore": "Plus d'actions",

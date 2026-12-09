@@ -1,5 +1,19 @@
 {
   "library": {
+    "display": {
+      "label": "Anzeige",
+      "grid": "Raster",
+      "list": "Liste"
+    },
+    "sections": {
+      "drafts": "Entwürfe",
+      "recent": "Zuletzt",
+      "all": "Alle Widgets"
+    },
+    "seeOnScreen": "Ansehen",
+    "seeOnScreenOf": "Auf {screen} ansehen",
+    "duplicate": "Duplizieren",
+    "edit": "Bearbeiten",
     "addShort": "Hinzufügen",
     "resumeShort": "Fortsetzen",
     "cardMore": "Weitere Aktionen",
