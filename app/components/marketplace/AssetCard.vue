@@ -6,11 +6,12 @@
 // away) or the widget itself running at phone size, a layout wireframe, a theme's
 // swatch. Older kinds with no picture (bots, agents) get generated art and their glyph.
 //
-// The price and the version ride as corner badges, always visible. Everything else —
-// title, what it connects to, the pitch, tags, the creator, the counters and Save /
-// Fork — sits on the mosaic's frosted glass, which fades in on hover or keyboard focus.
-// Touch screens have no hover, so a slim glass (title, creator, Save / Fork) stays on.
-// No hover MOTION: the glass fades, nothing moves. The whole card opens the listing.
+// CALM AT REST (2026-12-09). The card always says what it is — title, one line of
+// pitch, the creator and how many installed it — on a slim glass. A price badge
+// shows only when there is a price; the version, tags, counters and Save / Fork
+// join on hover or keyboard focus. A widget with no captured picture no longer runs
+// at rest: it shows a quiet card in the theme's colours, and starts only while the
+// pointer is on it — one running widget at a time instead of a wall of them.
 //
 // PRICED cards keep Save / Fork visible. What arrives from the server for an unpaid
 // viewer is the locked preview — the pitch, never the product — so those actions
@@ -66,6 +67,20 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'global' })
 const directory = useAuthorDirectory()
+
+// ---- Hover: what wakes a widget with no picture ------------------------------
+// A short delay, so sweeping the pointer across the shelf boots nothing.
+const awake = ref(false)
+let wakeTimer: ReturnType<typeof setTimeout> | null = null
+function wake() {
+  if (wakeTimer) clearTimeout(wakeTimer)
+  wakeTimer = setTimeout(() => { awake.value = true; wakeTimer = null }, 250)
+}
+function sleep() {
+  if (wakeTimer) { clearTimeout(wakeTimer); wakeTimer = null }
+  awake.value = false
+}
+onBeforeUnmount(() => { if (wakeTimer) clearTimeout(wakeTimer) })
 
 // ---- Content -------------------------------------------------------------------
 
@@ -210,6 +225,10 @@ function onFork() {
     class="asset-card phone-card relative aspect-[9/16] w-full min-w-0 overflow-hidden rounded-2xl bg-elevated ring-1 ring-default"
     :class="{ 'asset-card--locked': locked }"
     data-testid="asset-card"
+    @pointerenter="wake"
+    @pointerleave="sleep"
+    @focusin="wake"
+    @focusout="sleep"
   >
     <!-- ---- The listing, edge to edge ----------------------------------------
          A locked card shows the author's cover shot if they gave one — a screenshot
@@ -239,13 +258,25 @@ function onFork() {
     </template>
     <!-- No capture yet (or it failed): the widget itself, running non-interactively
          at phone size — still a real picture, not a placeholder. -->
-    <CommunityWidgetPreview
-      v-else-if="showsWidgetMedia"
-      :post-id="row.assetId"
-      :artifact="widgetPreview!"
-      compact
-      class="pointer-events-none absolute inset-0 size-full"
-    />
+    <template v-else-if="showsWidgetMedia">
+      <!-- At rest: a quiet card in the theme's colours, never a running widget. -->
+      <div
+        class="asset-card-still absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center"
+        data-testid="asset-card-still"
+      >
+        <span class="flex size-12 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/20">
+          <UIcon :name="categoryIcon" class="size-6 text-primary" />
+        </span>
+      </div>
+      <CommunityWidgetPreview
+        v-if="awake"
+        :post-id="row.assetId"
+        :artifact="widgetPreview!"
+        compact
+        eager
+        class="pointer-events-none absolute inset-0 size-full"
+      />
+    </template>
     <!-- Screens and workspaces: the layout, which carries no code anyway. -->
     <div v-else-if="screenPreview" class="absolute inset-0 flex items-center p-3">
       <MarketplaceLayoutPreview :boxes="screenPreview.boxes" class="w-full" />
@@ -323,13 +354,14 @@ function onFork() {
         <UIcon name="i-lucide-check" class="size-2.5" />
         {{ t('marketplace.owned') }}
       </span>
-      <span v-else class="phone-badge" data-testid="asset-card-price">{{ t('marketplace.free') }}</span>
+      <!-- Free is the norm: no badge for it, the corner stays clear. -->
+      <span v-else aria-hidden="true" />
 
       <!-- Version + lineage, and the way into the whole history. -->
       <UTooltip :text="t('marketplace.history.open')">
         <button
           type="button"
-          class="phone-badge pointer-events-auto tabular-nums"
+          class="asset-card-more phone-badge pointer-events-auto tabular-nums"
           :aria-label="t('marketplace.history.open')"
           @click="emit('history')"
         >
@@ -341,14 +373,19 @@ function onFork() {
 
     <!-- ---- The glass: what this listing is, on hover / focus ------------------ -->
     <div
-      class="phone-glass phone-glass--hover pointer-events-none absolute inset-x-2 bottom-2 z-[2] flex flex-col gap-1.5 rounded-xl p-2.5 text-white"
+      class="phone-glass pointer-events-none absolute inset-x-2 bottom-2 z-[2] flex flex-col gap-1 rounded-xl p-2.5 text-white"
       data-testid="asset-card-glass"
     >
       <!-- Category, subcategory and tags: the author's own shelving. -->
       <div
-        v-if="row.category || row.subcategory || tags.length"
-        class="phone-glass-extra flex min-w-0 flex-wrap items-center gap-1"
+        class="asset-card-more flex min-w-0 flex-wrap items-center gap-1"
       >
+        <!-- Free still says so — quietly, with the rest of the details. -->
+        <span
+          v-if="row.priceUsdc <= 0"
+          class="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold"
+          data-testid="asset-card-free"
+        >{{ t('marketplace.free') }}</span>
         <span
           v-if="row.category"
           class="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold capitalize"
@@ -373,13 +410,12 @@ function onFork() {
           class="pointer-events-auto line-clamp-2 max-w-full text-left text-[13px] font-semibold leading-4 drop-shadow-sm hover:underline"
           @click="emit('open')"
         >{{ title }}</button>
-        <p class="phone-glass-extra truncate text-[10px] leading-4 text-white/65">{{ contents }}</p>
+        <!-- The author's own words: one line of pitch at rest, two on hover. -->
+        <p v-if="row.description" class="asset-card-pitch mt-0.5 text-[11px] leading-4 text-white/80">
+          {{ row.description }}
+        </p>
+        <p class="asset-card-more truncate text-[10px] leading-4 text-white/65">{{ contents }}</p>
       </div>
-
-      <!-- The author's own words — two lines is enough of a pitch on a card. -->
-      <p v-if="row.description" class="phone-glass-extra line-clamp-2 text-[11px] leading-4 text-white/80">
-        {{ row.description }}
-      </p>
 
       <!-- Bots and agents have no picture; their spec IS the preview. -->
       <div
@@ -415,6 +451,10 @@ function onFork() {
           <span class="min-w-0 flex-1 truncate text-[11px] font-medium text-white/90 hover:text-white">{{ authorName }}</span>
         </button>
 
+        <span v-if="row.installCount" class="asset-card-rest flex shrink-0 items-center gap-0.5 text-[10px] font-medium tabular-nums text-white/70">
+          <UIcon name="i-lucide-download" class="size-3" />
+          {{ compactCount(row.installCount) }}
+        </span>
         <UTooltip v-if="!singleTarget" :text="saveLabel">
           <UButton
             icon="i-lucide-bookmark"
@@ -422,7 +462,7 @@ function onFork() {
             variant="ghost"
             size="3xs"
             square
-            class="pointer-events-auto shrink-0 text-white hover:bg-white/20"
+            class="asset-card-more pointer-events-auto shrink-0 text-white hover:bg-white/20"
             :loading="busy === `library:${row.assetId}`"
             :disabled="!!busy"
             :aria-label="saveLabel"
@@ -436,7 +476,7 @@ function onFork() {
             variant="solid"
             size="3xs"
             square
-            class="pointer-events-auto shrink-0"
+            class="asset-card-more pointer-events-auto shrink-0"
             :loading="installBusy"
             :disabled="!!busy"
             :aria-label="forkLabel"
@@ -450,7 +490,7 @@ function onFork() {
            this number while the shelf is open. -->
       <div
         v-if="stats.length || row.isRemake"
-        class="phone-glass-extra flex min-w-0 items-center gap-2.5 text-[10px] font-medium text-white/75"
+        class="asset-card-more flex min-w-0 items-center gap-2.5 text-[10px] font-medium text-white/75"
       >
         <UTooltip
           v-for="stat in stats"
@@ -481,6 +521,54 @@ function onFork() {
   box-shadow:
     0 0 0 1px color-mix(in oklch, var(--ui-primary) 70%, transparent),
     0 10px 24px -12px rgb(0 0 0 / 0.45);
+}
+
+/* A widget with no picture, at rest: the theme's own surface, not generated colour. */
+.asset-card-still {
+  background:
+    radial-gradient(70% 50% at 50% 30%, color-mix(in oklch, var(--ui-primary) 10%, transparent), transparent 70%),
+    var(--ui-bg-elevated);
+}
+
+/* Rest vs hover. At rest: title, one line of pitch, creator, installs. On hover or
+   keyboard focus: the version, tags, the second line, counters and Save / Fork.
+   Touch has no hover, so the actions stay reachable there. */
+.asset-card-pitch {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.asset-card-more {
+  display: none;
+}
+
+@media (hover: hover) {
+  .asset-card:hover .asset-card-more,
+  .asset-card:focus-within .asset-card-more {
+    display: flex;
+  }
+
+  .asset-card:hover .asset-card-rest,
+  .asset-card:focus-within .asset-card-rest {
+    display: none;
+  }
+
+  .asset-card:hover .asset-card-pitch,
+  .asset-card:focus-within .asset-card-pitch {
+    -webkit-line-clamp: 2;
+  }
+}
+
+@media (hover: none) {
+  .asset-card-more {
+    display: flex;
+  }
+
+  .asset-card-rest {
+    display: none;
+  }
 }
 
 .asset-card-art-light {

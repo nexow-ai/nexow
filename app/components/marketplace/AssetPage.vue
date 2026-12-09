@@ -505,34 +505,39 @@ onBeforeUnmount(() => {
                         class="size-full"
                       />
                     </div>
-                    <!-- The way to really use it: the whole window, comments on demand. -->
-                    <UButton
-                      icon="i-lucide-play"
-                      :label="t('community.tryStage.tryIt')"
-                      color="primary"
-                      size="sm"
-                      class="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-lg"
-                      data-testid="asset-try"
-                      @click="openTry"
-                    />
-                    <UTooltip
-                      :text="previewExpanded
-                        ? t('marketplace.item.minimizePreview')
-                        : t('marketplace.item.expandPreview')"
-                    >
+                    <!-- Under the frame, never over it: a corner control sat on the
+                         widget's own top-right button (often its Refresh) and took
+                         the click. -->
+                    <div class="mt-2 flex items-center justify-center gap-1.5">
                       <UButton
-                        :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
-                        color="neutral"
-                        variant="soft"
-                        size="xs"
-                        square
-                        class="absolute right-2 top-2 z-10 shadow-sm"
-                        :aria-label="previewExpanded
+                        icon="i-lucide-play"
+                        :label="t('community.tryStage.tryIt')"
+                        color="primary"
+                        size="sm"
+                        class="rounded-full"
+                        data-testid="asset-try"
+                        @click="openTry"
+                      />
+                      <UTooltip
+                        :text="previewExpanded
                           ? t('marketplace.item.minimizePreview')
                           : t('marketplace.item.expandPreview')"
-                        @click="previewExpanded = !previewExpanded"
-                      />
-                    </UTooltip>
+                      >
+                        <UButton
+                          :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+                          color="neutral"
+                          variant="ghost"
+                          size="sm"
+                          square
+                          class="rounded-full"
+                          :aria-label="previewExpanded
+                            ? t('marketplace.item.minimizePreview')
+                            : t('marketplace.item.expandPreview')"
+                          @click="previewExpanded = !previewExpanded"
+                        />
+                      </UTooltip>
+                    </div>
+
                   </div>
                   <div v-else-if="screenPreview" class="p-2">
                     <MarketplaceListingPicture v-if="screenPreview.thumbnail" :src="screenPreview.thumbnail" :alt="screenPreview.title" />

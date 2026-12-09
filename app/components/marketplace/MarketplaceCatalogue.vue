@@ -11,6 +11,12 @@
 // them), but the shelf shows widgets and nothing else, so there is no tab bar and no
 // "try another shelf" suggestion on an empty view.
 //
+// SHOWCASE FIRST (2026-12-09). With nothing typed or picked, the catalogue opens on
+// titled rows — most installed, new, for you (a connector you have), works with the
+// shelf's top connector, and its two busiest categories — 8 cards each with "See
+// all". The full grid is what "See all", a search or a filter leads to. A flat grid
+// of every widget, each running, was the whole page before: loud, and no hierarchy.
+//
 // It is a UNIFORM GRID, not a list: every card is the same PHONE-SHAPED tile (9:16) the
 // Discover mosaic and Rooms use, filled edge to edge by the widget's picture (or the
 // author's cover shot, or the widget itself running) with its details on frosted glass.
@@ -42,6 +48,7 @@ import type { ConnectorFacet } from '~/components/marketplace/CatalogueFilters.v
 
 const { t } = useI18n({ useScope: 'global' })
 const { browse, connectors: browseConnectors } = useMarketplaceAssets()
+const { isVenueConnected, ensureLoaded: ensureConnectionsLoaded } = useConnections()
 const { installOrPrice } = useAssetInstall()
 const { userId } = useAuth()
 const entitlements = useEntitlements()
@@ -152,6 +159,105 @@ function clearFilters() {
   priceFilter.value = null
 }
 
+// ---- The showcase ----------------------------------------------------------------
+
+/** "See all" was pressed: the full grid even with nothing filtering it. */
+const showAll = ref(false)
+const showcase = computed(() => !hasFilters.value && !showAll.value)
+
+interface Shelf {
+  id: string
+  title: string
+  subtitle?: string
+  icon: string
+  rows: CatalogueAsset[]
+  /** What "See all" puts in force before showing the grid. */
+  open: () => void
+}
+const SHELF_SIZE = 8
+const shelves = ref<Shelf[]>([])
+const shelvesLoading = ref(true)
+let shelfSeq = 0
+
+async function loadShelves() {
+  const ticket = ++shelfSeq
+  shelvesLoading.value = true
+  const fetchShelf = (opts: { sort?: 'installs' | 'recent', connector?: string | null, category?: string | null }) =>
+    browse({ kind: KIND, sort: opts.sort ?? 'installs', connector: opts.connector ?? null, category: opts.category ?? null, limit: SHELF_SIZE, offset: 0 })
+      .catch(() => [] as CatalogueAsset[])
+
+  const [popular, recent] = await Promise.all([fetchShelf({ sort: 'installs' }), fetchShelf({ sort: 'recent' })])
+  if (ticket !== shelfSeq) return
+
+  // For you: the connector you HAVE that the most widgets use.
+  await ensureConnectionsLoaded().catch(() => {})
+  const mine = connectorFacets.value.find((c) => isVenueConnected(c.value))
+  const top = connectorFacets.value.find((c) => c.value !== mine?.value)
+  // The two busiest categories among the most installed widgets.
+  const tally = new Map<string, number>()
+  for (const row of popular) if (row.category) tally.set(row.category, (tally.get(row.category) ?? 0) + 1)
+  const topCategories = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([slug]) => slug)
+
+  const [forYou, worksWith, ...byCategory] = await Promise.all([
+    mine ? fetchShelf({ connector: mine.value }) : Promise.resolve([] as CatalogueAsset[]),
+    top ? fetchShelf({ connector: top.value }) : Promise.resolve([] as CatalogueAsset[]),
+    ...topCategories.map((slug) => fetchShelf({ category: slug }))
+  ])
+  if (ticket !== shelfSeq) return
+
+  const next: Shelf[] = [
+    { id: 'popular', title: t('marketplace.shelves.popular'), icon: 'i-lucide-flame', rows: popular, open: () => { sort.value = 'installs' } },
+    { id: 'recent', title: t('marketplace.shelves.recent'), icon: 'i-lucide-sparkles', rows: recent, open: () => { sort.value = 'recent' } }
+  ]
+  if (mine && forYou.length) {
+    next.push({
+      id: 'for-you',
+      title: t('marketplace.shelves.forYou'),
+      subtitle: t('marketplace.shelves.forYouHint', { name: mine.label }),
+      icon: 'i-lucide-heart-handshake',
+      rows: forYou,
+      open: () => { connector.value = mine.value }
+    })
+  }
+  if (top && worksWith.length) {
+    next.push({
+      id: 'works-with',
+      title: t('marketplace.shelves.worksWith', { name: top.label }),
+      icon: 'i-lucide-plug-zap',
+      rows: worksWith,
+      open: () => { connector.value = top.value }
+    })
+  }
+  topCategories.forEach((slug, i) => {
+    const rows = byCategory[i] ?? []
+    if (!rows.length) return
+    next.push({ id: `category-${slug}`, title: categoryLabel(slug), icon: categoryIcon(slug), rows, open: () => { category.value = slug } })
+  })
+  shelves.value = next.filter((shelf) => shelf.rows.length)
+  shelvesLoading.value = false
+}
+
+function seeAll(shelf: Shelf) {
+  shelf.open()
+  showAll.value = true
+}
+
+// Picking Popular / New on the showcase is asking for the whole shelf in that order.
+let resettingSort = false
+watch(sort, () => {
+  if (resettingSort) { resettingSort = false; return }
+  showAll.value = true
+})
+
+function backToShowcase() {
+  clearFilters()
+  if (sort.value !== 'installs') {
+    resettingSort = true
+    sort.value = 'installs'
+  }
+  showAll.value = false
+}
+
 // The connectors widgets on the shelf actually use, most-used first — the "Works
 // with" rail. A connector nobody's widget needs is not a filter worth offering.
 const connectorFacets = ref<ConnectorFacet[]>([])
@@ -225,7 +331,7 @@ watch(rows, () => live.reconcile())
 // had looked at. Outside a panel this is plain onMounted.
 onPanelActivated(() => {
   void fetchPage(true)
-  void loadConnectors()
+  void loadConnectors().then(loadShelves)
   entitlements.bind()
   live.start()
 })
@@ -421,8 +527,9 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 </script>
 
 <template>
-  <div class="panel-page-split flex h-full min-h-0 flex-col p-2">
-    <!-- Wide (panel-page-split): payments and the filter deck on the left, the grid on the right. -->
+  <!-- One column at every width: the filter deck is a compact bar over the shelf
+       (it used to become a left column in a wide panel). -->
+  <div class="flex h-full min-h-0 flex-col p-2">
     <!-- Money that has moved but not landed. Above the tabs, because it outranks
          browsing: it is the one thing here the viewer has already paid for. -->
     <MarketplacePendingPayments />
@@ -454,6 +561,80 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
           {{ t('marketplace.freshListings', { n: freshCount }, freshCount) }}
         </button>
       </Transition>
+
+      <!-- ---- Showcase: titled rows, each with "See all" ---------------------- -->
+      <div v-if="showcase" class="flex flex-col gap-5 pb-3 pt-1" data-testid="marketplace-showcase">
+        <template v-if="shelvesLoading && !shelves.length">
+          <section v-for="n in 2" :key="n" class="flex flex-col gap-2" aria-hidden="true">
+            <div class="h-4 w-40 rounded bg-elevated" />
+            <div class="flex gap-2 overflow-hidden">
+              <div v-for="i in 6" :key="i" class="ghost aspect-[9/16] w-40 shrink-0 rounded-2xl bg-elevated/50 ring-1 ring-default" :style="{ '--i': i - 1 }" />
+            </div>
+          </section>
+        </template>
+        <section
+          v-for="shelf in shelves"
+          :key="shelf.id"
+          class="flex flex-col gap-2"
+          :data-testid="`marketplace-shelf-${shelf.id}`"
+        >
+          <header class="flex items-end justify-between gap-3 px-0.5">
+            <div class="min-w-0">
+              <h3 class="flex items-center gap-1.5 text-sm font-semibold text-highlighted">
+                <UIcon :name="shelf.icon" class="size-4 text-muted" />
+                <span class="truncate">{{ shelf.title }}</span>
+              </h3>
+              <p v-if="shelf.subtitle" class="truncate text-xs text-muted">{{ shelf.subtitle }}</p>
+            </div>
+            <UButton
+              :label="t('marketplace.shelves.seeAll')"
+              trailing-icon="i-lucide-arrow-right"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              class="shrink-0"
+              :data-testid="`marketplace-shelf-${shelf.id}-all`"
+              @click="seeAll(shelf)"
+            />
+          </header>
+          <div class="shelf-row -mx-2 flex snap-x gap-2 overflow-x-auto px-2 pb-1">
+            <div v-for="row in shelf.rows" :key="row.assetId" class="w-40 shrink-0 snap-start sm:w-44">
+              <MarketplaceAssetCard
+                :row="row"
+                :busy="busy"
+                :widget-preview="widgetPreview(row)"
+                :subtitle="subtitleOf(row)"
+                @open="openMarketItem(row.assetId)"
+                @history="openHistory(row)"
+                @buy="(target) => openPurchaseGate(row, target)"
+                @install="(target) => install(row, target)"
+              />
+            </div>
+          </div>
+        </section>
+        <MarketplaceEmptyShelf
+          v-if="!shelvesLoading && !shelves.length"
+          kind="widget"
+          :filtered="false"
+          :chips="[]"
+          @clear="clearFilters"
+          @lift="liftFilter"
+        />
+      </div>
+
+      <template v-else>
+      <!-- Back to the showcase from a "See all" with nothing else filtering. -->
+      <div v-if="showAll && !hasFilters" class="flex items-center gap-2 pb-2">
+        <UButton
+          icon="i-lucide-arrow-left"
+          :label="t('marketplace.shelves.back')"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          data-testid="marketplace-back-to-showcase"
+          @click="backToShowcase"
+        />
+      </div>
 
       <!-- Loading: card-shaped ghosts rather than a spinner, so the shelf keeps
            its shape while it fills and nothing jumps when the real cards land. -->
@@ -529,6 +710,7 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
           />
         </div>
       </template>
+      </template>
     </div>
 
     <MarketplaceAssetHistory
@@ -567,6 +749,11 @@ const ghostCount = computed(() => Math.max(4, columns.value * 3))
 .marketplace-grid {
   grid-auto-rows: auto;
   align-items: start;
+}
+
+/* Shelf rows scroll sideways without a bar eating the cards' bottom. */
+.shelf-row {
+  scrollbar-width: thin;
 }
 
 /* The "new listings" pill drops in from the top of the scroller. */

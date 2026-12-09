@@ -1,5 +1,14 @@
 {
   "marketplace": {
+    "shelves": {
+      "popular": "インストール数の多い順",
+      "recent": "新着",
+      "forYou": "あなたへのおすすめ",
+      "forYouHint": "あなたの {name} 接続で動作",
+      "worksWith": "{name} 対応",
+      "seeAll": "すべて表示",
+      "back": "ショーケースに戻る"
+    },
     "title": "マーケットプレイス",
     "close": "マーケットプレイスを閉じる",
     "views": {
@@ -58,6 +67,7 @@
       }
     },
     "filters": {
+      "priceLabel": "価格",
       "search": "ウィジェット、タグ、クリエイターを検索…",
       "clearSearch": "検索をクリア",
       "popular": "人気",

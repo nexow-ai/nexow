@@ -94,6 +94,9 @@ describe('MarketplaceCatalogueFilters', () => {
       { value: 'alpaca', label: 'Alpaca', count: 3 }
     ])
     expect(wrapper.text()).toContain('Works with')
+    // Folded until asked for: the rail of logos opens from its row-1 button.
+    expect(wrapper.findAll('.connector-chip')).toHaveLength(0)
+    await wrapper.find('[data-testid="works-with-toggle"]').trigger('click')
     const chips = wrapper.findAll('.connector-chip')
     expect(chips).toHaveLength(2)
     expect(chips[0]!.text()).toContain('Binance')
@@ -101,6 +104,8 @@ describe('MarketplaceCatalogueFilters', () => {
 
     await wrapper.findAll('.connector-chip')[1]!.trigger('click')
     expect(values.connector).toBe('alpaca')
+    // The chosen connector names itself on the button, rail open or not.
+    expect(wrapper.find('[data-testid="works-with-toggle"]').text()).toContain('Alpaca')
     await wrapper.findAll('.connector-chip')[1]!.trigger('click')
     expect(values.connector).toBeNull()
   })
