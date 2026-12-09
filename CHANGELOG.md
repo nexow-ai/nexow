@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.100.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.100.0...v0.100.1-dev.1) (2026-12-09)
+
+
+### Features
+
+* **library:** one living card per widget, version history, favorites and folders ([d5c6ac0](https://github.com/nexow-ai/nexow/commit/d5c6ac020e0e36bf627a1c070e0c5d2af8657570))
+
 # [0.100.0](https://github.com/nexow-ai/nexow/compare/v0.99.0...v0.100.0) (2026-12-08)
 
 
