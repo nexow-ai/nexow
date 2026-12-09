@@ -571,7 +571,14 @@ watch(
     >
       <header class="chrome-panel-header">
         <div class="flex min-w-0 items-center gap-2">
+          <UiPanelSwitcher v-if="expanded" panel-id="community">
+            <span class="flex min-w-0 items-center gap-2">
+              <UIcon :name="COMMUNITY_ICON" class="size-4 shrink-0 text-muted" />
+              <span class="truncate text-sm font-semibold text-highlighted">{{ t('community.title') }}</span>
+            </span>
+          </UiPanelSwitcher>
           <button
+            v-else
             type="button"
             class="flex min-w-0 items-center gap-2 rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
             :aria-label="t('community.tabs.home')"
