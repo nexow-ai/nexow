@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.106.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.106.1-dev.1...v0.106.1-dev.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **community:** add a shared widget once per visit of the try stage ([563fb3f](https://github.com/nexow-ai/nexow/commit/563fb3f5ef40db8f0d48dac47cd2e5a077bf34a4))
+* **community:** keep the feed card's expand button off the widget ([11c7808](https://github.com/nexow-ai/nexow/commit/11c7808e769c52dd724762ccb28c9a7862f7346d))
+* **library:** keep widgets closed off a screen out of Recent ([2db91b5](https://github.com/nexow-ai/nexow/commit/2db91b51e5240c1cbe004eb1dec0c3db73532dac))
+* **library:** make on-canvas card actions readable ([65c4a43](https://github.com/nexow-ai/nexow/commit/65c4a43764060a4fc130e97a0eb54df47d72beca))
+* **library:** put a card back as the same widget, not a second card ([44e25b2](https://github.com/nexow-ai/nexow/commit/44e25b27ff04e3ebd42708572d05134bd37bd6cb))
+* **library:** stop a deleted closed widget from coming back ([ab2c33b](https://github.com/nexow-ai/nexow/commit/ab2c33bbd457ddcda0eaaabe5464fc836ddf67ee))
+* **widgets:** hide the Widget tab while a conversation has no build yet ([df9dac8](https://github.com/nexow-ai/nexow/commit/df9dac86b7a31685cf84a1c2d609778fcc05096e))
+* **widgets:** keep preview ids away from the account's data endpoints ([a8bb4a5](https://github.com/nexow-ai/nexow/commit/a8bb4a5bb55f25c35636b6f064c672280239ea57))
+* **widgets:** lead an unbuilt widget's empty view back to its conversation ([75e754a](https://github.com/nexow-ai/nexow/commit/75e754a37727742b814e9cd3d52415545084d001))
+
+
+### Features
+
+* **canvas:** offer to arrange tiles left scattered over a screen ([2b0b0d8](https://github.com/nexow-ai/nexow/commit/2b0b0d8bb1cda98cb0c1121f635ea00bd409ccf8))
+* **comments:** pick GIFs from their own button and show them as pictures ([838f7ad](https://github.com/nexow-ai/nexow/commit/838f7ad67c2bec52f18e4a5d5f1b5ecabcf1f581))
+* **community:** try a shared widget full window ([d555ca7](https://github.com/nexow-ai/nexow/commit/d555ca78d8d819bae89ec548c30470ccf80ed156))
+* **library:** add a list view to the On canvas tab ([9d41651](https://github.com/nexow-ai/nexow/commit/9d41651848d437fca6d432d264117ac39819587e))
+* **library:** go to an on-canvas widget from its card ([2f350e8](https://github.com/nexow-ai/nexow/commit/2f350e898286391c1ad8568748fd91a15e539541))
+* **library:** name the selection mode's button ([ae69bdf](https://github.com/nexow-ai/nexow/commit/ae69bdff334106b8f8d39add7e5d5bafbb6ec885))
+* **library:** one labelled action per card, the rest in a menu ([fe1f399](https://github.com/nexow-ai/nexow/commit/fe1f399e958fb03871de54ccc90ce5af48ad60e4))
+* **library:** open an on-canvas widget full screen from its card ([5b9f9ad](https://github.com/nexow-ai/nexow/commit/5b9f9adaa8ead5d9339facf02d3a00565d376467))
+* **library:** search and tile view on the On canvas tab ([80d8c2b](https://github.com/nexow-ai/nexow/commit/80d8c2b2d3914f1d2071b3549464da8818d1f7ef))
+* **library:** see, try and sort saved widgets without leaving the panel ([9b8666c](https://github.com/nexow-ai/nexow/commit/9b8666c04bf4be04a1649602884b3f9d94228b5f))
+* **marketplace:** open a catalogue widget straight on the try stage ([b0e4075](https://github.com/nexow-ai/nexow/commit/b0e40750ea1a92e249f6bedf47a5e4ee2d76b5f8))
+* **marketplace:** open the catalogue as a showcase of titled shelves ([b1501b5](https://github.com/nexow-ai/nexow/commit/b1501b579f9a1e9a1519ce63daa7b0115b488af5))
+* **panels:** switch panels from a maximized panel's title ([e557d27](https://github.com/nexow-ai/nexow/commit/e557d274e9033e450990a78b334fd53663e39716))
+
 ## [0.106.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.106.0...v0.106.1-dev.1) (2026-12-09)
 
 
