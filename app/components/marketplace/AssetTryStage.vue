@@ -18,7 +18,8 @@ defineProps<{
   busy: boolean
   /** Bots, agents and themes install into one place: one button. */
   singleTarget: boolean
-  initialComments?: boolean
+  /** Open with the drawer out on this tab (a catalogue card opens on its details). */
+  initialTab?: 'details' | 'comments' | null
   dismissible?: boolean
   /** What this visit already installed: each button turns into "Added" — pressing
    *  Add again used to drop one more copy on the screen each time. */
@@ -43,7 +44,7 @@ const { t } = useI18n({ useScope: 'global' })
     :author-name="authorName"
     :author-avatar="item.authorAvatarUrl"
     :post-id="item.postId ?? null"
-    :initial-tab="initialComments ? 'comments' : null"
+    :initial-tab="initialTab ?? null"
     :dismissible="dismissible"
   >
     <template #actions>

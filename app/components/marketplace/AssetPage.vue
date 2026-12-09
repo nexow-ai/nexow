@@ -114,6 +114,7 @@ function closePage() {
 const tryOpen = ref(false)
 const tryFromPost = ref(false)
 const tryComments = ref(false)
+const tryDetails = ref(false)
 const addedFromTry = ref<('canvas' | 'library')[]>([]) // one Add per stage visit: no pile of copies
 
 /** Locked = priced and not bought: the page shows the pitch, never the product. */
@@ -134,6 +135,7 @@ watch([item, widgetPreview], ([current, art]) => {
   if (!request.try || !art) return
   tryFromPost.value = true
   tryComments.value = request.comments
+  tryDetails.value = !!request.details
   tryOpen.value = true
 }, { immediate: true })
 
@@ -872,7 +874,7 @@ onBeforeUnmount(() => {
     :artifact="widgetPreview"
     :author-name="authorName" :author-handle="authorHandle" :venues="venues"
     :busy="busy" :single-target="isSingleTarget"
-    :initial-comments="tryComments" :added="addedFromTry"
+    :initial-tab="tryComments ? 'comments' : tryDetails ? 'details' : null" :added="addedFromTry"
     :dismissible="!gateOpen && !checkoutOpen && !targetOpen"
     @action="onAction"
     @full-listing="tryFromPost = false; tryOpen = false"

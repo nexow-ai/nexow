@@ -86,6 +86,9 @@ watch(open, (isOpen) => {
   if (props.initialTab === 'comments' && hasComments.value) {
     tab.value = 'comments'
     drawerOpen.value = true
+  } else if (props.initialTab === 'details' && hasDetails.value) {
+    tab.value = 'details'
+    drawerOpen.value = true
   } else {
     tab.value = hasDetails.value ? 'details' : 'comments'
     drawerOpen.value = false
