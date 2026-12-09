@@ -103,6 +103,7 @@ let channelSeq = 0
 let resubTimer: ReturnType<typeof setTimeout> | null = null
 let resubAttempt = 0
 let unbindWake: (() => void) | null = null
+let unbindVisible: (() => void) | null = null
 let staleTimer: ReturnType<typeof setTimeout> | null = null
 const RESUBSCRIBE_DELAYS_MS = [2_000, 5_000, 15_000, 30_000]
 
@@ -246,11 +247,24 @@ export function useWidgetBuildJobs() {
   const failures = useWidgetBuildFailures()
   const live = useWidgetBuildLive()
 
-  /** Only a tab the user is looking at drives: a hidden one is throttled, and the sweep
-   *  covers every window being closed. */
+  /**
+   * Any open tab drives, hidden or not. It used to be visible tabs only, and that was the
+   * build that "hangs": the user glances at another tab while a slice hands over, the next
+   * slice waits for the every-minute sweep (in `nuxt dev`, where no sweep runs, forever),
+   * and coming back after a short glance is not a wake, so nothing re-checked. A hidden tab
+   * only has its TIMERS throttled; the slice is one streamed fetch, which runs at full
+   * speed. The claim is exclusive server-side, so several tabs (or a tab and the sweep)
+   * never both run a slice — the losers get a 409 and follow.
+   */
   function canDrive(): boolean {
-    if (!import.meta.client || typeof document === 'undefined') return false
-    return document.visibilityState === 'visible'
+    return import.meta.client && typeof document !== 'undefined'
+  }
+
+  /** Claim every build waiting for its next slice that nobody here is streaming yet. */
+  function driveWaiting(): void {
+    for (const [widgetId, b] of Object.entries(builds.value)) {
+      if ((b.status === 'queued' || isParkedBuild(b)) && !_driving.has(widgetId) && driveBackoffOk(b.jobId)) drive(widgetId, b.jobId)
+    }
   }
 
   /**
@@ -529,9 +543,7 @@ export function useWidgetBuildJobs() {
       live.value = Object.fromEntries(Object.entries(liveRows).filter(([w]) => next[w] || _driving.has(w)))
     }
     // A build WAITING for its next slice: claim it from here and stream it (see drive()).
-    for (const [widgetId, b] of Object.entries(next)) {
-      if ((b.status === 'queued' || isParkedBuild(b)) && !_driving.has(widgetId) && driveBackoffOk(b.jobId)) drive(widgetId, b.jobId)
-    }
+    driveWaiting()
     // Arm the clock for whatever is left: this refresh is the last thing guaranteed to
     // happen for a job that goes on to strand itself.
     pruneStale()
@@ -627,6 +639,16 @@ export function useWidgetBuildJobs() {
       resubAttempt = 0
       rebind(userId)
     })
+    // Back on the tab after even a short glance away: a hand-over that slipped through
+    // (a backoff that has since run out) is claimed now, not at the next sweep.
+    unbindVisible?.()
+    if (import.meta.client && typeof document !== 'undefined') {
+      const onVisible = () => {
+        if (document.visibilityState === 'visible' && channelUserId === userId) driveWaiting()
+      }
+      document.addEventListener('visibilitychange', onVisible)
+      unbindVisible = () => document.removeEventListener('visibilitychange', onVisible)
+    }
   }
 
   function stop(): void {
@@ -645,6 +667,8 @@ export function useWidgetBuildJobs() {
     resubAttempt = 0
     unbindWake?.()
     unbindWake = null
+    unbindVisible?.()
+    unbindVisible = null
     if (channel) {
       void supabase.removeChannel(channel)
       channel = null

@@ -9,7 +9,8 @@ import type { WidgetChatMessage, WidgetVersion } from '~/widgets/db'
 import type { TokenUsage } from '~/codegen/usage'
 import type { WidgetTurnEvent } from '~/codegen/turnEvents'
 import { displayAnswerTokens, formatDuration, formatTokens } from '~/codegen/usage'
-import { groupEvents, timelineFor } from '~/widgets/chatTranscript'
+import { compactWork, groupEvents, timelineFor, type TranscriptItem } from '~/widgets/chatTranscript'
+import { useChatExpansion } from '~/composables/widgets/useWidgetChatExpansion'
 import { useRelativeTime } from '~/composables/ui-chrome/useRelativeTime'
 import { useWidgetDeployAttempts } from '~/composables/widgets/useWidgetDeployAttempts'
 import { MANIFEST_PATH } from '~/widgets/files'
@@ -61,7 +62,27 @@ const m = computed(() => props.message)
 // Summary cards start collapsed — the point of folding is not to read it back.
 const summaryOpen = ref(false)
 const timeline = computed(() => timelineFor(m.value, props.live))
-const items = computed(() => groupEvents(timeline.value))
+const items = computed(() => compactWork(groupEvents(timeline.value)))
+const expansion = useChatExpansion()
+type DisplayItem = Exclude<TranscriptItem, { kind: 'work' }> | { kind: 'workHead'; id: string; events: WidgetTurnEvent[]; live: boolean }
+/** The items as rendered: a folded stretch of work is its one header line, plus its rows
+ *  only when opened — except the open reasoning row of a live turn, which hosts the status
+ *  line and so always shows. */
+const display = computed<DisplayItem[]>(() => {
+  const out: DisplayItem[] = []
+  const list = items.value
+  list.forEach((item, i) => {
+    if (item.kind !== 'work') { out.push(item); return }
+    const live = !!m.value.pending && i === list.length - 1
+    out.push({ kind: 'workHead', id: item.id, events: item.events, live })
+    const open = expansion.isOpen(item.id, false)
+    for (const ev of item.events) {
+      if (open || ev.id === liveStatusThinkingId.value) out.push({ kind: 'event', event: ev })
+    }
+  })
+  return out
+})
+const itemKey = (item: DisplayItem) => (item.kind === 'task' ? item.agent.id : item.kind === 'event' ? item.event.id : item.id)
 const { attempts: deployAttempts } = useWidgetDeployAttempts()
 /** A turn that wrote a manifest has a backend to deploy once it commits. */
 const deployState = computed(() => {
@@ -262,9 +283,17 @@ const liveStatusThinkingId = computed(() => {
     <WidgetsAiGateBanner v-if="message.authRequired" class="w-full" @resolved="emit('retry')" />
 
     <template v-else>
-      <template v-for="item in items" :key="item.kind === 'task' ? item.agent.id : item.kind === 'team' ? item.id : item.event.id">
+      <template v-for="item in display" :key="itemKey(item)">
+        <WidgetsChatWorkRow
+          v-if="item.kind === 'workHead'"
+          :id="item.id"
+          :events="item.events"
+          :live="item.live"
+          :open="expansion.isOpen(item.id, false)"
+          @toggle="expansion.toggle(item.id, false)"
+        />
         <WidgetsChatAgentTeam
-          v-if="item.kind === 'team'"
+          v-else-if="item.kind === 'team'"
           :id="item.id"
           :tasks="item.tasks"
           :plan="item.plan"
