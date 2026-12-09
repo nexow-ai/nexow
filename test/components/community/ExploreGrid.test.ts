@@ -117,6 +117,8 @@ describe('CommunityExploreGrid', () => {
     expect(wrapper.emitted('update:focused')).toBeUndefined()
     expect(document.body.querySelector('article')).toBeNull()
     expect(useMarketplacePanel().marketItemId.value).toBe('listing-9')
+    // A post is opened to use what it shares: the widget goes straight on the stage.
+    expect(useMarketplacePanel().marketItemOpening.value).toEqual({ try: true, comments: false })
   })
 
   it('keeps your own listing-backed post in the post modal, where its pin and delete are', async () => {

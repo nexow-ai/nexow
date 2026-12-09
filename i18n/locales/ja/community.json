@@ -1,5 +1,10 @@
 {
   "community": {
+    "tryStage": {
+      "addToScreen": "自分の画面に追加",
+      "tryIt": "大きく試す",
+      "fullListing": "詳細ページを見る"
+    },
     "title": "コミュニティ",
     "close": "コミュニティを閉じる",
     "link": {

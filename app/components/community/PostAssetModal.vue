@@ -36,6 +36,9 @@ const props = withDefaults(defineProps<{
   /** The viewer owns this post and its parent owns the feed store: the card's menu
    *  offers pin, and delete is handed up instead of the card confirming it itself. */
   editable?: boolean
+  /** Arrived from a comment (a notification, the card's comment button): a widget
+   *  post opens with its comments drawer out. */
+  startWithComments?: boolean
 }>(), {
   authorUsername: null,
   authorAvatar: null,
@@ -46,7 +49,8 @@ const props = withDefaults(defineProps<{
   following: false,
   dismissible: true,
   loading: false,
-  editable: false
+  editable: false,
+  startWithComments: false
 })
 
 const emit = defineEmits<{
@@ -106,6 +110,24 @@ function close() {
   open.value = false
 }
 
+// ---- Widget posts: the "try it" stage --------------------------------------
+// A widget post opens as the widget, full window (CommunityWidgetTryStage), with
+// the post card (author, caption, reactions) and the comments in its drawer. The
+// card stays the one install path: the top bar's buttons call its exposed actions.
+const widgetArtifact = computed(() =>
+  props.post?.kind === 'widget' ? parseWidgetArtifact(props.post.artifact) : null
+)
+const tryMode = computed(() => !!widgetArtifact.value)
+const tryCard = ref<{
+  saveWidget: () => void
+  forkWidget: () => void
+  locked: boolean
+  adding: boolean
+  added: boolean
+  deploying: boolean
+} | null>(null)
+const tryStage = ref<{ openDrawer: (tab: 'details' | 'comments') => void } | null>(null)
+
 const copied = ref(false)
 async function copyLink() {
   if (!props.post || !import.meta.client) return
@@ -120,6 +142,8 @@ async function copyLink() {
 }
 
 function onKey(e: KeyboardEvent) {
+  // The try stage owns Escape for widget posts (it folds its drawer first).
+  if (tryMode.value) return
   if (e.key === 'Escape' && open.value && props.dismissible) {
     e.stopPropagation()
     close()
@@ -138,20 +162,108 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body">
+  <CommunityWidgetTryStage
+    v-if="tryMode && post && widgetArtifact"
+    ref="tryStage"
+    v-model:open="open"
+    :title="headerTitle"
+    :artifact="widgetArtifact"
+    :preview-id="post.id"
+    :author-name="authorName"
+    :author-avatar="authorAvatar"
+    :post-id="showThread ? post.id : null"
+    :comment-count="post.comment_count"
+    :locked="!!tryCard?.locked"
+    :initial-tab="startWithComments ? 'comments' : null"
+    :dismissible="dismissible"
+  >
+    <template #actions>
+      <UTooltip :text="copied ? t('community.post.linkCopied') : t('community.post.copyLink')">
+        <UButton
+          :icon="copied ? 'i-lucide-check' : 'i-lucide-link-2'"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          square
+          :aria-label="t('community.post.copyLink')"
+          @click="copyLink"
+        />
+      </UTooltip>
+      <UButton
+        :icon="tryCard?.added ? 'i-lucide-check' : 'i-lucide-bookmark'"
+        :label="tryCard?.added ? t('community.artifact.addedShort') : t('community.artifact.add')"
+        color="neutral"
+        :variant="tryCard?.added ? 'subtle' : 'outline'"
+        size="sm"
+        class="hidden sm:inline-flex"
+        :loading="tryCard?.adding"
+        :disabled="!tryCard || tryCard.added"
+        data-testid="try-save"
+        @click="tryCard?.saveWidget()"
+      />
+      <UButton
+        icon="i-lucide-plus"
+        :label="t('community.tryStage.addToScreen')"
+        color="primary"
+        size="sm"
+        :loading="tryCard?.deploying"
+        :disabled="!tryCard"
+        data-testid="try-add-to-screen"
+        @click="tryCard?.forkWidget()"
+      />
+    </template>
+    <template #locked>
+      <div class="flex size-full flex-col items-center justify-center gap-3 bg-gradient-to-b from-primary/10 to-transparent p-6 text-center">
+        <span class="flex size-12 items-center justify-center rounded-full bg-primary/10 ring-1 ring-primary/25">
+          <UIcon name="i-lucide-lock" class="size-6 text-primary" />
+        </span>
+        <p class="text-lg font-semibold text-highlighted">{{ headerTitle }}</p>
+        <p class="max-w-sm text-sm text-muted">{{ t('marketplace.lockedPostHint') }}</p>
+      </div>
+    </template>
+    <template #details>
+      <CommunityPostCard
+        ref="tryCard"
+        :key="post.id"
+        :post="post"
+        :author-name="authorName"
+        :author-username="authorUsername"
+        :author-avatar="authorAvatar"
+        :author-country-code="authorCountryCode"
+        :author-accent-color="authorAccentColor"
+        :author-profile-theme="authorProfileTheme"
+        variant="panel"
+        time-format="relative"
+        interactive
+        :external-comments="showThread"
+        :show-follow="showFollow"
+        :following="following"
+        :editable="editable"
+        class="rounded-none border-0 shadow-none"
+        @follow="emit('follow')"
+        @delete="emit('delete')"
+        @pin="emit('pin', $event)"
+        @comments="tryStage?.openDrawer('comments')"
+      />
+    </template>
+  </CommunityWidgetTryStage>
+
+  <Teleport v-else to="body">
     <div
       v-if="open"
-      class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
+      class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6 lg:items-center"
       @click.self="close"
     >
-      <!-- Same shell as MarketplaceAssetPage. With the comments column it widens
+      <!-- Same shell as MarketplaceAssetPage. Bounded by the overlay, never by
+           viewport units: under the UI zoom (CSS zoom on <html>) 100dvh overshoots
+           the screen and pushed the comment field below the fold. With the comments column it widens
            and, beside the post (lg+), fits the viewport so each side scrolls.
            Clipped with `clip` where supported: `hidden` would make the shell a
            scroll container and pin the thread's sticky "new comments" pill to it
            instead of to the overlay when the comments sit under the post. -->
       <div
         class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border supports-[overflow:clip]:overflow-clip border-[color-mix(in_oklch,var(--ui-color-neutral-500)_35%,transparent)] bg-default shadow-2xl"
-        :class="showThread ? 'lg:max-h-[calc(100dvh-3rem)] lg:max-w-6xl' : ''"
+        :class="showThread ? 'lg:max-h-full lg:max-w-6xl' : ''"
       >
         <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,var(--ui-color-neutral-500)_30%,transparent)] px-3 py-2">
           <UIcon :name="headerIcon" class="size-4 shrink-0 text-primary" />
@@ -190,7 +302,7 @@ onBeforeUnmount(() => {
         <div
           v-else-if="post"
           class="flex min-h-0 flex-1 flex-col lg:flex-row"
-          :class="showThread ? 'lg:min-h-[min(28rem,calc(100dvh-6rem))]' : ''"
+          :class="showThread ? 'lg:min-h-[min(28rem,60vh)]' : ''"
         >
           <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-3 sm:p-4">
             <CommunityPostCard

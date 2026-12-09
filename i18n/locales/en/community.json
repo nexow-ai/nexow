@@ -1,5 +1,10 @@
 {
   "community": {
+    "tryStage": {
+      "addToScreen": "Add to my screen",
+      "tryIt": "Try it full size",
+      "fullListing": "See the full listing"
+    },
     "title": "Community",
     "close": "Close community",
     "link": {

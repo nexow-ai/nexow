@@ -48,6 +48,10 @@ export function useMarketplacePanel() {
   // than in the catalogue because the link has to work with the panel closed —
   // and signed out.
   const marketItemId = useState<string | null>('nexow-market-item', () => null)
+  // How the listing should open: `try` puts a widget straight on the full-window
+  // "try it" stage (a community post was clicked to USE the widget), `comments`
+  // also slides its comments out. A one-shot request, consumed by the page.
+  const marketItemOpening = useState<{ try: boolean, comments: boolean } | null>('nexow-market-item-opening', () => null)
 
   /** Open the catalogue — always the Browse view: every caller is sending
    *  someone to SHOP (optionally on one shelf), never to their own ledger. */
@@ -65,7 +69,10 @@ export function useMarketplacePanel() {
 
   /** Open one listing's page. Does NOT open the catalogue behind it: a
    *  `?market=…` link is about that one thing. */
-  function openMarketItem(assetId: string) {
+  function openMarketItem(assetId: string, opts?: { try?: boolean, comments?: boolean }) {
+    marketItemOpening.value = opts?.try || opts?.comments
+      ? { try: !!opts.try, comments: !!opts.comments }
+      : null
     marketItemId.value = assetId || null
   }
 
@@ -80,6 +87,7 @@ export function useMarketplacePanel() {
     marketplaceKind,
     marketplaceQuery,
     marketItemId,
+    marketItemOpening,
     openMarketplace,
     openMarketplaceTemplates,
     openMarketItem,
