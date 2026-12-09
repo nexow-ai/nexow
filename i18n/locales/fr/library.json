@@ -1,5 +1,8 @@
 {
   "library": {
+    "addShort": "Ajouter",
+    "resumeShort": "Reprendre",
+    "cardMore": "Plus d'actions",
     "title": "Widgets",
     "close": "Fermer les widgets",
     "tabOnCanvas": "Sur le canevas",

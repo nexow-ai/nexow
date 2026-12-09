@@ -1,5 +1,8 @@
 {
   "library": {
+    "addShort": "添加",
+    "resumeShort": "继续",
+    "cardMore": "更多操作",
     "title": "小组件",
     "close": "关闭小组件",
     "tabOnCanvas": "画布上",

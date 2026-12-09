@@ -450,6 +450,31 @@ button.lib-phone__mark:focus-visible {
   background: rgb(255 255 255 / 0.16);
 }
 
+/* The main action keeps its own primary fill on the glass. */
+.lib-phone__actions :deep(button.bg-primary),
+.lib-phone__actions :deep(button.bg-primary:hover) {
+  color: var(--ui-bg);
+  background: var(--ui-primary);
+}
+
+/* Secondary buttons fade in with the pointer (always there on touch), but keep their
+   box so nothing shifts under the cursor on approach. */
+.lib-phone__actions :deep(.lib-card-secondary) {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.lib-phone:hover .lib-phone__actions :deep(.lib-card-secondary),
+.lib-phone:focus-within .lib-phone__actions :deep(.lib-card-secondary) {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .lib-phone__actions :deep(.lib-card-secondary) {
+    opacity: 1;
+  }
+}
+
 /* ── Tile ────────────────────────────────────────────────────────────────── */
 .lib-tile {
   transition: border-color 0.12s, background-color 0.12s;

@@ -185,6 +185,21 @@ function folderNamesOf(entry: LibraryEntry): LibraryFolder[] {
   return folders.value.filter((f) => entry.folderIds!.includes(f.id))
 }
 
+/** The card's ⋯ menu: install, the two publish doors, then delete — last and red. */
+function cardMenu(entry: LibraryEntry) {
+  const draft = isDraft(entry)
+  return [
+    draft
+      ? []
+      : [
+          { label: t('widget.install.menu'), icon: 'i-lucide-monitor-smartphone', onSelect: () => widgetInstall.start({ entry, title: entry.title }) },
+          { label: t('widget.publishDoors.post'), icon: COMMUNITY_ICON, onSelect: () => postEntry(entry) },
+          { label: t('widget.publishDoors.sell'), icon: 'i-lucide-store', onSelect: () => openPublish(entry) }
+        ],
+    [{ label: t('library.deleteSavedWidget'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { pendingDelete.value = entry } }]
+  ].filter((group) => group.length)
+}
+
 function folderMenu(entry: LibraryEntry) {
   return [
     folders.value.map((f) => ({
@@ -777,80 +792,48 @@ function createWidget() {
                 </span>
               </template>
               <template v-else>
-                <!-- Destructive and one-way actions stay faded until the pointer is
-                     on the line, but keep their box: revealing them by reflow would
-                     shift the buttons out from under the cursor on approach. -->
-                <UButton
-                  icon="i-lucide-trash-2"
-                  color="error"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  :aria-label="$t('library.deleteSavedWidget')"
-                  @click.stop="pendingDelete = card.entry"
-                />
-                <UDropdownMenu :items="folderMenu(card.entry)" size="xs">
+                <!-- One clear action, the rest in a menu. Six bare 12px icons in a row
+                     (delete, folders, install, post, sell, add) read as noise and were
+                     hard to hit. Add / Resume is the labelled main action; filing has
+                     its own button; everything else — delete last — is under ⋯. -->
+                <div class="flex w-full items-center gap-0.5">
+                  <UDropdownMenu :items="folderMenu(card.entry)" size="xs">
+                    <UButton
+                      icon="i-lucide-folder-input"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      square
+                      class="lib-card-secondary"
+                      :aria-label="$t('library.org.folders')"
+                      data-testid="card-folders"
+                      @click.stop
+                    />
+                  </UDropdownMenu>
+                  <UDropdownMenu :items="cardMenu(card.entry)" size="xs" :content="{ align: 'start' }">
+                    <UButton
+                      icon="i-lucide-ellipsis"
+                      color="neutral"
+                      variant="ghost"
+                      size="xs"
+                      square
+                      class="lib-card-secondary"
+                      :aria-label="t('library.cardMore')"
+                      data-testid="card-more"
+                      @click.stop
+                    />
+                  </UDropdownMenu>
                   <UButton
-                    icon="i-lucide-folder-input"
-                    color="neutral"
-                    variant="ghost"
-                    size="3xs"
-                    square
-                    class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                    :aria-label="$t('library.org.folders')"
-                    data-testid="card-folders"
-                    @click.stop
+                    :icon="isDraft(card.entry) ? 'i-lucide-play' : 'i-lucide-plus'"
+                    :label="isDraft(card.entry) ? t('library.resumeShort') : t('library.addShort')"
+                    color="primary"
+                    variant="solid"
+                    size="xs"
+                    class="ml-auto rounded-full px-2.5"
+                    :aria-label="isDraft(card.entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
+                    @click.stop="deployFromLibrary(card.entry)"
                   />
-                </UDropdownMenu>
-                <UButton
-                  v-if="!isDraft(card.entry)"
-                  icon="i-lucide-monitor-smartphone"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  :aria-label="t('widget.install.menu')"
-                  @click.stop="widgetInstall.start({ entry: card.entry, title: card.entry.title })"
-                />
-                <!-- The two publish doors, as in the widget header: post it to the
-                     community for free, or sell it on the Marketplace. -->
-                <template v-if="!isDraft(card.entry)">
-                  <UTooltip :text="t('widget.publishDoors.post')">
-                    <UButton
-                      :icon="COMMUNITY_ICON"
-                      color="neutral"
-                      variant="ghost"
-                      size="3xs"
-                      square
-                      class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                      :aria-label="t('widget.publishDoors.post')"
-                      @click.stop="postEntry(card.entry)"
-                    />
-                  </UTooltip>
-                  <UTooltip :text="t('widget.publishDoors.sell')">
-                    <UButton
-                      icon="i-lucide-store"
-                      color="neutral"
-                      variant="ghost"
-                      size="3xs"
-                      square
-                      class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                      :aria-label="t('widget.publishDoors.sell')"
-                      @click.stop="openPublish(card.entry)"
-                    />
-                  </UTooltip>
-                </template>
-                <UButton
-                  :icon="isDraft(card.entry) ? 'i-lucide-play' : 'i-lucide-plus'"
-                  color="neutral"
-                  variant="soft"
-                  size="3xs"
-                  square
-                  :aria-label="isDraft(card.entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
-                  @click.stop="deployFromLibrary(card.entry)"
-                />
+                </div>
               </template>
             </template>
           </LibraryRow>

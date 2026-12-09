@@ -1,5 +1,8 @@
 {
   "library": {
+    "addShort": "追加",
+    "resumeShort": "再開",
+    "cardMore": "その他の操作",
     "title": "ウィジェット",
     "close": "ウィジェットを閉じる",
     "tabOnCanvas": "キャンバス上",
