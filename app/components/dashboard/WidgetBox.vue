@@ -629,7 +629,7 @@ const {
          restored with role/tabindex/Enter. -->
     <div
       v-if="isTiled"
-      class="widget-tile group/tile flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 p-1.5 text-center"
+      class="widget-tile group/tile flex select-none h-full w-full cursor-pointer flex-col items-center justify-center gap-1 p-1.5 text-center"
       role="button"
       tabindex="0"
       :aria-label="$t('widget.openTile')"
