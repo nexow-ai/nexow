@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.106.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.106.0...v0.106.1-dev.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **account:** keep the accounts-on-device header on one line ([7630493](https://github.com/nexow-ai/nexow/commit/7630493c76fa1b97daf8d4aa7d456c17870c2244))
+* **i18n:** speak the app language in relative times ([2ff5768](https://github.com/nexow-ai/nexow/commit/2ff57685fb3b3c144a00f7cfca1f402bf5d3d609))
+* **release:** keep pipeline entries and raw links out of the what's new card ([8524a82](https://github.com/nexow-ai/nexow/commit/8524a825369354957a924fc8182d62a58ff81b4e))
+* **ssr:** read the calls setting in script so server-rendered pages render ([a704cf4](https://github.com/nexow-ai/nexow/commit/a704cf4971c59f06349d79ecbde0a493ad1bcf6a))
+* **ui:** show a pointer on buttons and keep panel badges inside their tab ([e065403](https://github.com/nexow-ai/nexow/commit/e065403931d4743f44074288261551276852c46f))
+
+
+### Features
+
+* **app-lock:** give the PIN dialog the app's own look ([237b2d3](https://github.com/nexow-ai/nexow/commit/237b2d3a48216f482db517fe70e075703d964242))
+* **canvas:** dock collapsed tiles when arranging the layout ([48e771e](https://github.com/nexow-ai/nexow/commit/48e771e59484167025baae6a7a129111229f5475))
+* **community:** calmer filters, clearer invites and livelier rooms ([9fccc91](https://github.com/nexow-ai/nexow/commit/9fccc919688558abaa801404ad2ea480a8aff659))
+* **copilot:** tidy the composer controls and thread tabs ([e11163b](https://github.com/nexow-ai/nexow/commit/e11163baefd3068c91e006fe3abd73f8e4b2e79b))
+* **profile:** let the visitor's theme dress a profile with no theme ([845903b](https://github.com/nexow-ai/nexow/commit/845903bc7d1d2c7e69547b1df079fc1d6c46cf4e))
+* **settings:** rebuild the security, device and general tabs as readable cards ([816dcd2](https://github.com/nexow-ai/nexow/commit/816dcd2c432d39b6c563a24f0abd4d3e7bcb4415))
+
 # [0.106.0](https://github.com/nexow-ai/nexow/compare/v0.105.0...v0.106.0) (2026-12-09)
 
 
