@@ -406,6 +406,10 @@ function onTilePointerDown(e: PointerEvent) {
   if (isSelectToggleClick(e)) {
     selection.toggle(props.widget.id)
     e.preventDefault()
+    // The tile sits INSIDE the box, whose own pointerdown (onWidgetPointerDown)
+    // toggles too: left to bubble, the press selected the tile and deselected it
+    // again in the same event, so a ⌘- or Shift-click on a tile did nothing.
+    e.stopPropagation()
     return
   }
   tilePressAt = { x: e.clientX, y: e.clientY }
@@ -418,6 +422,8 @@ function onTilePointerDown(e: PointerEvent) {
 function onTileClick(e: MouseEvent) {
   const from = tilePressAt
   tilePressAt = null
+  // A selecting press is not an "open": the click that ends it must not unfold the tile.
+  if (isSelectToggleClick(e)) return
   if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) return
   toggleTile()
 }
