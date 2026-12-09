@@ -33,6 +33,7 @@
       "reasoningDeep": "Approfondi",
       "reasoningDeepHint": "Raisonner davantage sur les questions complexes",
       "label": "Contrôles",
+      "tools": "Outils",
       "contextTip": "{level} · {used} / {limit} de contexte ({pct} %)",
       "compact": "Compacter",
       "compactHint": "Résumer les anciens échanges pour libérer du contexte"
@@ -49,6 +50,10 @@
     "example2": "Résume les widgets de mon tableau de bord",
     "example3": "Interroge ma base de données pour les dernières lignes",
     "example4": "Crée un widget comparant BTC et ETH sur un graphique",
+    "placeholder1": "Crée-moi un widget météo",
+    "placeholder2": "Résume ce qu'il y a sur cet écran",
+    "placeholder3": "Trouve les actus tech du jour",
+    "placeholder4": "Organise mon tableau de bord",
     "tryOne": "En essayer un",
     "answer": "Réponse",
     "chose": "Choisi",

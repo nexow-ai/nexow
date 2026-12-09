@@ -33,6 +33,7 @@
       "reasoningDeep": "Deep",
       "reasoningDeepHint": "Reason harder on complex questions",
       "label": "Controls",
+      "tools": "Tools",
       "contextTip": "{level} · {used} / {limit} context ({pct}%)",
       "compact": "Compact",
       "compactHint": "Summarize older turns to free up context"
@@ -49,6 +50,10 @@
     "example2": "Summarize the widgets on my dashboard",
     "example3": "Query my database for the latest rows",
     "example4": "Build a widget charting BTC vs ETH",
+    "placeholder1": "Build me a widget that tracks the weather",
+    "placeholder2": "Summarize what's on this screen",
+    "placeholder3": "Find today's top tech news",
+    "placeholder4": "Arrange my dashboard",
     "tryOne": "Try one",
     "answer": "Answer",
     "chose": "Chosen",
