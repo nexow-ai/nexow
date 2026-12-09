@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.103.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.103.1-dev.4...v0.103.1-dev.5) (2026-12-09)
+
+
+### Bug Fixes
+
+* **canvas:** select a tiled widget with a modifier click ([ef65645](https://github.com/nexow-ai/nexow/commit/ef656458da7f9aae232a3793f9fe6389b42d73f5))
+
 ## [0.103.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.103.1-dev.3...v0.103.1-dev.4) (2026-12-09)
 
 
