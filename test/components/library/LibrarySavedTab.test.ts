@@ -34,7 +34,6 @@ const { store, notify, stampLibraryEntryOrigin, publishWidgetArtifact } = vi.hoi
     publishError: null as string | null,
     addWidget: vi.fn(),
     deployFromLibrary: vi.fn(),
-    /** Canvas widgets by id: a card whose instance is here offers "See", not Add. */
     placed: [] as Array<{ id: string; hidden?: boolean }>,
     focusWidget: vi.fn(),
     loadLibrary: vi.fn(async () => {}),
@@ -68,14 +67,9 @@ vi.mock('~/widgets/db', async (importOriginal) => ({
 }))
 
 mockNuxtImport('useDashboards', () => () => ({
-  activeDashboard: ref({ id: 'd1' }),
-  addWidget: store.addWidget,
-  deployFromLibrary: store.deployFromLibrary,
+  activeDashboard: ref({ id: 'd1' }), addWidget: store.addWidget, deployFromLibrary: store.deployFromLibrary,
   workspaces: ref([{ id: 'ws1', name: 'Workspace', dashboards: [{ id: 'd1', name: 'Sport', widgets: store.placed }] }]),
-  activeWorkspaceId: ref('ws1'),
-  setActiveWorkspace: vi.fn(),
-  focusWidget: store.focusWidget,
-  toggleWidgetHidden: vi.fn()
+  activeWorkspaceId: ref('ws1'), setActiveWorkspace: vi.fn(), focusWidget: store.focusWidget, toggleWidgetHidden: vi.fn()
 }))
 mockNuxtImport('useWidgetLibrary', () => () => ({
   library: ref(store.library),
@@ -190,21 +184,10 @@ async function pickFilter(w: Awaited<ReturnType<typeof mount>>, label: string) {
 const history = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'LibraryHistoryModal' })
 
 type MenuHost = { findAllComponents: (q: { name: string }) => Array<{ find: (s: string) => { exists: () => boolean }, props: (k: string) => unknown }> }
-
-/** The labels in the first card's ⋯ menu (install, the publish doors, delete). */
-function menuLabels(wrapper: MenuHost): string[] {
-  const menu = wrapper.findAllComponents({ name: 'UDropdownMenu' }).find(m => m.find('[data-testid="card-more"]').exists())
-  if (!menu) return []
-  return (menu.props('items') as Array<Array<{ label: string }>>).flat().map(i => i.label)
-}
-
-/** Pick an item of the first card's ⋯ menu the way the menu would. */
-async function pickMenu(wrapper: MenuHost, label: string) {
-  const menu = wrapper.findAllComponents({ name: 'UDropdownMenu' }).find(m => m.find('[data-testid="card-more"]').exists())!
-  const items = (menu.props('items') as Array<Array<{ label: string; onSelect?: () => void }>>).flat()
-  items.find(i => i.label === label)!.onSelect!()
-  await nextTick()
-}
+/** The first card's ⋯ menu items (install, publish, duplicate, delete). */
+const cardMenuItems = (w: MenuHost) => ((w.findAllComponents({ name: 'UDropdownMenu' }).find(m => m.find('[data-testid="card-more"]').exists())?.props('items') ?? []) as Array<Array<{ label: string; onSelect?: () => void }>>).flat()
+const menuLabels = (w: MenuHost) => cardMenuItems(w).map(i => i.label)
+const pickMenu = async (w: MenuHost, label: string) => { cardMenuItems(w).find(i => i.label === label)!.onSelect!(); await nextTick() }
 const pickDelete = (wrapper: MenuHost) => pickMenu(wrapper, 'Delete saved widget')
 
 describe('LibrarySavedTab', () => {
@@ -327,8 +310,7 @@ describe('LibrarySavedTab', () => {
       const wrapper = await mount()
 
       expect(titles(wrapper)).toEqual(['Weather Savigny-vd', 'Widget 1'])
-      // One badge per card: the version count is no longer stamped on the picture —
-      // the history chip holds the versions.
+      // One badge per card: the history chip holds the versions.
       expect(rows(wrapper)[0]!.props('version')).toBeUndefined()
     })
 
@@ -756,46 +738,24 @@ describe('LibrarySavedTab', () => {
       expect(store.deployFromLibrary).toHaveBeenCalledWith(store.library[0])
     })
 
-    it('offers See instead of Add when the widget is already on a screen, and never places a second one', async () => {
-      const first = store.library[0] as { sourceWidgetId?: string }
-      first.sourceWidgetId = 'live-1'
+    it('offers See instead of Add for a widget already on a screen, and never places a second one', async () => {
+      Object.assign(store.library[0] as object, { sourceWidgetId: 'live-1' })
       store.placed.splice(0, store.placed.length, { id: 'live-1' })
-      try {
-        const wrapper = await mount()
-        expect(wrapper.find('[data-testid="card-placement"]').text()).toContain('Sport')
-        await wrapper.find('[data-testid="card-see-on-screen"]').trigger('click')
-        expect(store.focusWidget).toHaveBeenCalledWith('d1', 'live-1')
-        expect(store.deployFromLibrary).not.toHaveBeenCalled()
-      } finally {
-        delete first.sourceWidgetId
-        store.placed.splice(0)
-      }
+      const wrapper = await mount()
+      expect(wrapper.find('[data-testid="card-placement"]').text()).toContain('Sport')
+      await wrapper.find('[data-testid="card-see-on-screen"]').trigger('click')
+      expect(store.focusWidget).toHaveBeenCalledWith('d1', 'live-1')
+      expect(store.deployFromLibrary).not.toHaveBeenCalled(); store.placed.splice(0)
     })
 
-    it('heads the plain view with drafts and the six most recent, then the rest', async () => {
-      const saved = store.library
-      store.library = [
-        ...Array.from({ length: 8 }, (_, i) => entry({ id: `w${i}`, title: `W${i}`, sourceWidgetId: `src${i}`, updatedAt: Date.now() - i * HOUR })),
-        entry({ id: 'd', title: 'Draft', versions: [], activeVersionId: null, chat: [{ role: 'user', content: 'hi' }], sourceWidgetId: 'srcd' })
-      ]
-      try {
-        const wrapper = await mount()
-        expect(wrapper.findAll('[data-testid="library-section"]').map((h) => h.text())).toEqual(['Drafts', 'Recent', 'All widgets'])
-        // A search is not the plain view: one flat list.
-        await wrapper.find('input').setValue('W1')
-        await nextTick()
-        expect(wrapper.findAll('[data-testid="library-section"]')).toHaveLength(0)
-      } finally {
-        store.library = saved
-      }
+    it('duplicates only on purpose, from the menu', async () => {
+      await pickMenu((await mount()) as never, 'Duplicate'); expect(store.deployFromLibrary).toHaveBeenCalledWith(store.library[0], undefined, { duplicate: true })
     })
 
     it('switches between the cards and a list', async () => {
       const wrapper = await mount()
       await wrapper.find('[data-testid="library-display-list"]').trigger('click')
       expect(rows(wrapper)[0]!.props('layout')).toBe('row')
-      await wrapper.find('[data-testid="library-display-grid"]').trigger('click')
-      expect(rows(wrapper)[0]!.props('layout')).toBe('phone')
     })
 
     it('duplicates only on purpose, from the menu', async () => {

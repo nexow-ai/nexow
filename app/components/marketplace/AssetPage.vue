@@ -499,9 +499,7 @@ onBeforeUnmount(() => {
                         class="size-full"
                       />
                     </div>
-                    <!-- Under the frame, never over it: a corner control sat on the
-                         widget's own top-right button (often its Refresh) and took
-                         the click. -->
+                    <!-- Under the frame: over it, it covered the widget's own top-right button. -->
                     <div class="mt-2 flex items-center justify-center gap-1.5">
                       <UButton
                         icon="i-lucide-play"
@@ -531,7 +529,6 @@ onBeforeUnmount(() => {
                         />
                       </UTooltip>
                     </div>
-
                   </div>
                   <div v-else-if="screenPreview" class="p-2">
                     <MarketplaceListingPicture v-if="screenPreview.thumbnail" :src="screenPreview.thumbnail" :alt="screenPreview.title" />

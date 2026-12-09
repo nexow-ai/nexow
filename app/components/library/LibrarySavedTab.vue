@@ -32,118 +32,14 @@ import {
 } from '~/widgets/libraryOrganisation'
 
 const { t } = useI18n({ useScope: 'global' })
-const { activeDashboard, addWidget, deployFromLibrary, workspaces, activeWorkspaceId, setActiveWorkspace, focusWidget, toggleWidgetHidden } = useDashboards()
-const { isPanelExpanded, collapsePanel, expandPanel } = usePanelExpand()
-const editorTab = useWidgetEditorTab()
+const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
 
-// ---- Where each card's widget is on the canvas ----------------------------------
-// A card follows one canvas instance (entry.sourceWidgetId). When that instance is
-// on a screen, the card's main action is "See on screen" — it used to be Add, which
-// placed a second widget and, with it, a second card for the same thing.
-interface Placement { workspaceId: string; dashboardId: string; screenName: string; hidden: boolean }
-const placements = computed(() => {
-  const map = new Map<string, Placement>()
-  for (const ws of workspaces.value) {
-    for (const d of ws.dashboards) {
-      for (const w of d.widgets) map.set(w.id, { workspaceId: ws.id, dashboardId: d.id, screenName: d.name, hidden: !!w.hidden })
-    }
-  }
-  return map
-})
-function placementOf(entry: LibraryEntry): Placement | null {
-  return entry.sourceWidgetId && !entry.pinned ? placements.value.get(entry.sourceWidgetId) ?? null : null
-}
-
-/** Show the canvas behind a maximized panel (a "See on screen", a drag). */
-function revealCanvas() {
-  if (isPanelExpanded('library')) collapsePanel()
-}
-
-function showOnScreen(entry: LibraryEntry, edit = false) {
-  const where = placementOf(entry)
-  if (!where || !entry.sourceWidgetId) return
-  revealCanvas()
-  if (where.hidden) toggleWidgetHidden(where.dashboardId, entry.sourceWidgetId)
-  if (where.workspaceId !== activeWorkspaceId.value) setActiveWorkspace(where.workspaceId)
-  focusWidget(where.dashboardId, entry.sourceWidgetId)
-  if (edit) editorTab.open(entry.sourceWidgetId, 'prompt')
-}
-
-/** The card's main action: see it where it is, or put it back (the same widget). */
-async function primaryAction(entry: LibraryEntry) {
-  if (placementOf(entry)) {
-    showOnScreen(entry)
-    return
-  }
-  await deployFromLibrary(entry)
-}
-
-async function duplicateEntry(entry: LibraryEntry) {
-  await deployFromLibrary(entry, undefined, { duplicate: true })
-}
-
-/** Edit: open the widget's editor on the canvas, putting it back first if needed. */
-async function editEntry(entry: LibraryEntry) {
-  tryEntry.value = null
-  if (placementOf(entry)) {
-    showOnScreen(entry, true)
-    return
-  }
-  const id = await deployFromLibrary(entry)
-  if (!id || !activeDashboard.value) return
-  revealCanvas()
-  focusWidget(activeDashboard.value.id, id)
-  editorTab.open(id, 'prompt')
-}
-
-// ---- Try it: a card opens on the full-window stage --------------------------------
-const tryEntry = ref<LibraryEntry | null>(null)
-const tryOpen = computed({
-  get: () => !!tryEntry.value,
-  set: (open: boolean) => { if (!open) tryEntry.value = null }
-})
-const tryArtifact = computed(() => {
-  const entry = tryEntry.value
-  if (!entry || !entry.versions.length) return null
-  return { kind: 'widget', title: entry.title, versions: entry.versions, activeVersionId: entry.activeVersionId, meta: entry.meta } as unknown as import('~/types/profileFeed').WidgetArtifact
-})
-
-function onCardClick(event: MouseEvent, entry: LibraryEntry) {
-  if (selecting.value) {
-    toggleSelected(entry.id)
-    return
-  }
-  // The name renames on double-click; a single click there is not "open".
-  if ((event.target as HTMLElement | null)?.closest('[data-library-label]')) return
-  if (isDraft(entry)) {
-    void deployFromLibrary(entry)
-    return
-  }
-  tryEntry.value = entry
-}
-
-// ---- Dragging out of a maximized panel ----------------------------------------------
-// The canvas is under the panel, so there was nowhere to drop. A drag folds the panel
-// to its column (the canvas shows) and the panel comes back when the drag ends.
-let restoreExpandAfterDrag = false
-function onCardDragStart(event: DragEvent, entry: LibraryEntry) {
-  startDrag(event, 'library', entry.id, entry.title)
-  restoreExpandAfterDrag = isPanelExpanded('library')
-  // After the browser has taken its drag image: folding first would snapshot nothing.
-  if (restoreExpandAfterDrag) requestAnimationFrame(() => collapsePanel())
-}
-function onCardDragEnd() {
-  endLibraryDrag()
-  if (restoreExpandAfterDrag) expandPanel('library')
-  restoreExpandAfterDrag = false
-}
 const widgetInstall = useWidgetInstall()
 const {
   library, loadLibrary, renameLibrary, removeFromLibrary,
   setFavorite, keepEntry, setInFolder, pinVersion, redundantCopies, cleanUpRedundantCopies
 } = useWidgetLibrary()
 const { pictureFor, thumbnailFor, isFresh, setThumbnail } = useWidgetThumbnails()
-const { startDrag, endLibraryDrag } = useWidgetDnD()
 // The category column is the first thing a narrow panel drops: the title is what
 // the list is scanned by, and the chips above already say which filter is on.
 // Widgets are phone cards at every panel width (the 9:16 card of Discover and the Store).
@@ -276,28 +172,12 @@ const cards = computed<LibraryCard[]>(() => {
   }
 })
 
-// Sections, on the plain "All" view only (no search, filter, folder or selection):
-// drafts waiting to be finished, the six most recent, then everything else. A flat
-// grid of 200 cards had no starting point.
-const RECENT_COUNT = 6
-type GridItem = { kind: 'header'; key: string; label: string; icon: string } | { kind: 'card'; key: string; card: LibraryCard }
-const gridItems = computed<GridItem[]>(() => {
-  const all = cards.value
-  const plain = view.value === 'all' && !query.value.trim() && !category.value && !selecting.value && sort.value === 'recent'
-  if (!plain || all.length <= RECENT_COUNT) return all.map((card) => ({ kind: 'card' as const, key: card.key, card }))
-  const drafts = all.filter((c) => isDraft(c.entry))
-  const built = all.filter((c) => !isDraft(c.entry))
-  const items: GridItem[] = []
-  const section = (key: string, label: string, icon: string, list: LibraryCard[]) => {
-    if (!list.length) return
-    items.push({ kind: 'header', key: `h:${key}`, label, icon })
-    for (const card of list) items.push({ kind: 'card', key: card.key, card })
-  }
-  section('drafts', t('library.sections.drafts'), 'i-lucide-message-square-dashed', drafts)
-  section('recent', t('library.sections.recent'), 'i-lucide-clock', built.slice(0, RECENT_COUNT))
-  section('rest', t('library.sections.all'), 'i-lucide-library', built.slice(RECENT_COUNT))
-  return items
-})
+// Sections (Drafts, Recent, All widgets) on the plain "All" view only.
+const gridItems = computed(() => sectionLibraryCards(cards.value, {
+  plain: view.value === 'all' && !query.value.trim() && !category.value && !selecting.value && sort.value === 'recent',
+  isDraft,
+  labels: { drafts: t('library.sections.drafts'), recent: t('library.sections.recent'), all: t('library.sections.all') }
+}))
 
 /** Site per listed widget, resolved once per list change rather than once per
  *  render: reading it means scanning the entry's code. */
@@ -443,6 +323,11 @@ function toggleSelected(id: string) {
   if (!next.delete(id)) next.add(id)
   selected.value = next
 }
+
+const {
+  placementOf, showOnScreen, primaryAction, duplicateEntry, editEntry,
+  tryEntry, tryOpen, tryArtifact, onCardClick, onCardDragStart, onCardDragEnd
+} = useLibraryCardCanvas({ isDraft, selecting, toggleSelected })
 
 const visibleEntries = computed(() => cards.value.map((c) => c.entry))
 
@@ -951,61 +836,14 @@ function createWidget() {
                 </span>
               </template>
               <template v-else>
-                <!-- One clear action, the rest in a menu. Six bare 12px icons in a row
-                     (delete, folders, install, post, sell, add) read as noise and were
-                     hard to hit. Add / Resume is the labelled main action; filing has
-                     its own button; everything else — delete last — is under ⋯. -->
-                <div class="flex w-full items-center gap-0.5">
-                  <UDropdownMenu :items="folderMenu(card.entry)" size="xs">
-                    <UButton
-                      icon="i-lucide-folder-input"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      square
-                      class="lib-card-secondary"
-                      :aria-label="$t('library.org.folders')"
-                      data-testid="card-folders"
-                      @click.stop
-                    />
-                  </UDropdownMenu>
-                  <UDropdownMenu :items="cardMenu(card.entry)" size="xs" :content="{ align: 'start' }">
-                    <UButton
-                      icon="i-lucide-ellipsis"
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      square
-                      class="lib-card-secondary"
-                      :aria-label="t('library.cardMore')"
-                      data-testid="card-more"
-                      @click.stop
-                    />
-                  </UDropdownMenu>
-                  <UButton
-                    v-if="placementOf(card.entry)"
-                    icon="i-lucide-locate-fixed"
-                    :label="t('library.seeOnScreen')"
-                    color="primary"
-                    variant="solid"
-                    size="xs"
-                    class="ml-auto rounded-full px-2.5"
-                    :aria-label="t('library.seeOnScreenOf', { screen: placementOf(card.entry)!.screenName })"
-                    data-testid="card-see-on-screen"
-                    @click.stop="showOnScreen(card.entry)"
-                  />
-                  <UButton
-                    v-else
-                    :icon="isDraft(card.entry) ? 'i-lucide-play' : 'i-lucide-plus'"
-                    :label="isDraft(card.entry) ? t('library.resumeShort') : t('library.addShort')"
-                    color="primary"
-                    variant="solid"
-                    size="xs"
-                    class="ml-auto rounded-full px-2.5"
-                    :aria-label="isDraft(card.entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
-                    @click.stop="primaryAction(card.entry)"
-                  />
-                </div>
+                <LibraryCardActions
+                  :folder-items="folderMenu(card.entry)"
+                  :menu-items="cardMenu(card.entry)"
+                  :screen-name="placementOf(card.entry)?.screenName ?? null"
+                  :draft="isDraft(card.entry)"
+                  @see="showOnScreen(card.entry)"
+                  @primary="primaryAction(card.entry)"
+                />
               </template>
             </template>
           </LibraryRow>
@@ -1105,45 +943,15 @@ function createWidget() {
     @publish="onPublish"
   />
   <!-- A card, opened: the widget running full window, with the card's actions. -->
-  <CommunityWidgetTryStage
+  <LibraryEntryTryStage
     v-if="tryEntry && tryArtifact"
     v-model:open="tryOpen"
-    :title="tryEntry.title"
+    :entry="tryEntry"
     :artifact="tryArtifact"
-    :preview-id="`${tryEntry.id}:library`"
-  >
-    <template #actions>
-      <UButton
-        icon="i-lucide-pencil"
-        :label="t('library.edit')"
-        color="neutral"
-        variant="outline"
-        size="sm"
-        class="hidden sm:inline-flex"
-        data-testid="try-edit"
-        @click="editEntry(tryEntry)"
-      />
-      <UDropdownMenu :items="cardMenu(tryEntry)" size="sm" :content="{ align: 'end' }">
-        <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm" square :aria-label="t('library.cardMore')" />
-      </UDropdownMenu>
-      <UButton
-        v-if="placementOf(tryEntry)"
-        icon="i-lucide-locate-fixed"
-        :label="t('library.seeOnScreenOf', { screen: placementOf(tryEntry)!.screenName })"
-        color="primary"
-        size="sm"
-        data-testid="try-see-on-screen"
-        @click="() => { const e = tryEntry!; tryEntry = null; showOnScreen(e) }"
-      />
-      <UButton
-        v-else
-        icon="i-lucide-plus"
-        :label="t('community.tryStage.addToScreen')"
-        color="primary"
-        size="sm"
-        data-testid="try-add-to-screen"
-        @click="() => { const e = tryEntry!; tryEntry = null; void primaryAction(e) }"
-      />
-    </template>
-  </CommunityWidgetTryStage>
+    :menu-items="cardMenu(tryEntry)"
+    :screen-name="placementOf(tryEntry)?.screenName ?? null"
+    @edit="editEntry(tryEntry)"
+    @see="() => { const e = tryEntry!; tryEntry = null; showOnScreen(e) }"
+    @primary="() => { const e = tryEntry!; tryEntry = null; void primaryAction(e) }"
+  />
 </template>
