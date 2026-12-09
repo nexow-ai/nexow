@@ -226,22 +226,44 @@ fn answer(mut stream: TcpStream, state: &str) -> Option<Callback> {
         .and_then(|rest| rest.split(' ').next())
         .unwrap_or("");
     let outcome = parse_callback(target, state);
+    let spanish = prefers_spanish(&head);
     let (status, body) = match &outcome {
         Callback::Code(_) => (
             "200 OK",
-            page(
-                "You're signed in",
-                "You can close this tab and go back to Nexow.",
-            ),
+            if spanish {
+                page(
+                    "Has iniciado sesión",
+                    "Vuelve a Nexow: ya está todo listo. Puedes cerrar esta pestaña.",
+                    true,
+                )
+            } else {
+                page(
+                    "You're signed in",
+                    "Go back to Nexow: you're all set. You can close this tab.",
+                    true,
+                )
+            },
         ),
         Callback::Error(message) => (
             "200 OK",
-            page(
-                "Sign-in didn't finish",
-                &format!("{}. Go back to Nexow and try again.", escape_html(message)),
-            ),
+            if spanish {
+                page(
+                    "No se pudo iniciar sesión",
+                    &format!(
+                        "{}. Vuelve a Nexow e inténtalo de nuevo.",
+                        escape_html(message)
+                    ),
+                    false,
+                )
+            } else {
+                page(
+                    "Sign-in didn't finish",
+                    &format!("{}. Go back to Nexow and try again.", escape_html(message)),
+                    false,
+                )
+            },
         ),
-        Callback::Ignore => ("404 Not Found", page("Nexow", "Nothing here.")),
+        Callback::Ignore => ("404 Not Found", page("Nexow", "Nothing here.", false)),
     };
     let response = format!(
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{body}",
@@ -252,15 +274,35 @@ fn answer(mut stream: TcpStream, state: &str) -> Option<Callback> {
     (outcome != Callback::Ignore).then_some(outcome)
 }
 
-fn page(title: &str, text: &str) -> String {
+/// The page the browser tab shows. With `close`, it tries to close itself: browsers allow
+/// that only when the tab has no history to go back to (Google went straight through,
+/// without its account chooser); otherwise the text tells the user to close it.
+fn page(title: &str, text: &str, close: bool) -> String {
+    let script = if close {
+        "<script>window.close()</script>"
+    } else {
+        ""
+    };
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title} · Nexow</title>\
          <meta name=\"viewport\" content=\"width=device-width\"></head>\
          <body style=\"margin:0;min-height:100vh;display:grid;place-items:center;\
          font:16px/1.5 system-ui,sans-serif;background:#0b0b0c;color:#ededed\">\
          <main style=\"text-align:center;padding:24px\"><h1 style=\"font-size:22px;margin:0 0 8px\">{title}</h1>\
-         <p style=\"margin:0;color:#a1a1aa\">{text}</p></main></body></html>"
+         <p style=\"margin:0;color:#a1a1aa\">{text}</p></main>{script}</body></html>"
     )
+}
+
+/// Whether the browser's first language is Spanish (`Accept-Language: es-ES,…`).
+fn prefers_spanish(head: &str) -> bool {
+    head.lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("accept-language")
+                .then(|| value.trim().to_ascii_lowercase())
+        })
+        .is_some_and(|languages| languages.starts_with("es"))
 }
 
 fn escape_html(text: &str) -> String {
@@ -454,10 +496,21 @@ mod tests {
         let ok = get("/callback?state=s1&next=%2F&code=the-code");
         assert!(ok.starts_with("HTTP/1.1 200"));
         assert!(ok.contains("You're signed in"));
+        assert!(ok.contains("window.close()"));
         assert_eq!(
             server.join().unwrap(),
             Some(Callback::Code("the-code".into()))
         );
+    }
+
+    #[test]
+    fn answers_in_spanish_when_the_browser_asks_for_it() {
+        let head = |language: &str| format!("GET / HTTP/1.1\r\n{language}\r\n");
+        assert!(prefers_spanish(&head(
+            "Accept-Language: es-ES,es;q=0.9,en;q=0.8"
+        )));
+        assert!(!prefers_spanish(&head("accept-language: en-US,es;q=0.5")));
+        assert!(!prefers_spanish(&head("Host: x")));
     }
 
     #[test]
