@@ -159,8 +159,11 @@ describe('CommunityPanel', () => {
     const wrapper = await mountSuspended(CommunityPanel)
 
     openCommunityTab(target)
+    // Landing on Messages mounts AccountMessagesTab: on a busy CI runner that took
+    // 1.86 s, past waitFor's 1 s default, so give it the 3 s other panel tests use.
     await vi.waitFor(() =>
-      expect(wrapper.find(`[role="tab"][aria-label="${label}"]`).attributes('aria-selected')).toBe('true')
+      expect(wrapper.find(`[role="tab"][aria-label="${label}"]`).attributes('aria-selected')).toBe('true'),
+    { timeout: 3000 }
     )
   })
 
