@@ -544,6 +544,7 @@
     "close": "Close",
     "unlock": "Unlock",
     "locked": "Locked",
+    "emptyHeroResume": "Back to the conversation",
     "emptyHeroTitle": "Build anything you imagine!",
     "emptyHeroSubtitle": "Pick how you'd like to start this widget.",
     "emptyHeroCreate": "Create my own widget",

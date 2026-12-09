@@ -892,6 +892,7 @@ watch(
       class="widget-body-panel"
       :widget-id="widget.id"
       :disabled="isLocked"
+      :resume="generation.chatMessages.value.length > 0"
       @create-prompt="openPromptFromWelcome"
       @applied="onEmptyHeroApplied"
     />

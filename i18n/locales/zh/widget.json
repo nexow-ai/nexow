@@ -544,6 +544,7 @@
     "close": "关闭",
     "unlock": "解锁",
     "locked": "已锁定",
+    "emptyHeroResume": "回到对话",
     "emptyHeroTitle": "构建你所想象的一切！",
     "emptyHeroSubtitle": "选择你想如何开始这个小组件。",
     "emptyHeroCreate": "创建我自己的小组件",
