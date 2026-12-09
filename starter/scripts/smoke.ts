@@ -11,9 +11,9 @@
  *
  * --capture writes one JSON line per postMessage crossing the bridge, in the format of
  * shared/widget-contract/fixtures/messages.jsonl ({dir, slug, msg}): `in` is REAL
- * sandbox traffic, `out` is this harness's host side. The desktop app's contract tests
- * validate such a file against the wire schema (NEXOW_CONTRACT_CAPTURE, see
- * desktop/crates/contract). Binary values become {"$binary": <bytes>} and strings are
+ * sandbox traffic, `out` is this harness's host side. The Qt desktop app's contract tests
+ * (desktop/crates/contract, removed in desktop 0.2.0) validated such a file against the
+ * wire schema. Binary values become {"$binary": <bytes>} and strings are
  * clipped to 300 characters, which keeps each message's shape and drops the bulk.
  *
  * Widget code is model-authored, and the failures that matter are invisible to a

@@ -1,8 +1,8 @@
 // Generates shared/widget-contract/generated.ts — TypeScript types for the host <->
 // widget sandbox wire protocol — from shared/widget-contract/widget-contract.schema.json.
 //
-// The schema is the language-neutral source of truth: the native desktop app
-// (desktop/crates/contract) generates its Rust types from the same file. This
+// The schema is the language-neutral source of truth (the Qt desktop app, removed in
+// desktop 0.2.0, generated Rust types from the same file). This
 // generator covers only the JSON Schema subset that file uses and THROWS on any
 // other keyword, so a schema edit can never be silently half-translated. Checked in
 // rather than built so vitest, `nuxt typecheck` and the dev server all read the same
