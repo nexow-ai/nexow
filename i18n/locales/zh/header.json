@@ -20,6 +20,8 @@
     "panelButtons": {
       "empty": "面板——右键点击以显示按钮",
       "showLabels": "显示按钮标签",
+      "moveToSidebar": "将按钮移到侧边栏",
+      "moveToHeader": "将按钮移到顶栏",
       "resetOrder": "重置按钮顺序"
     },
     "descriptions": {
@@ -161,6 +163,7 @@
         "offBody": "云同步尚未开始。"
       },
       "retry": "立即重试",
+      "journalUnsafe": "如果此页面关闭，你最近的更改将得不到保护。请保持页面打开直到同步完成，或释放浏览器存储空间。",
       "local": {
         "title": "仅本地",
         "badge": "仅本地",
@@ -226,7 +229,8 @@
         "savedTitle": "已保存到云端",
         "savedBody": "你的更改已同步。"
       }
-    }
+    },
+    "findWidget": "查找小组件"
   },
   "screenshot": {
     "toast": {

@@ -403,6 +403,42 @@
       "widgetVersionHistory": {
         "title": "Restaurer d'anciennes versions générées",
         "description": "Chaque génération réussie ajoute une version. Changez la version active depuis l'éditeur du widget sans perdre l'historique."
+      },
+      "turboBuilds": {
+        "title": "Générez plus vite avec Turbo",
+        "description": "Passez le chat d'un widget en Turbo et une équipe d'agents le construit en parallèle. Il demande d'abord votre accord, car il consomme plus de crédits."
+      },
+      "widgetAppTabs": {
+        "title": "Les widgets sont de vraies applications",
+        "description": "Ouvrez un widget pour découvrir ses onglets Docs, Code, Wires, Stats, Backend et Données — un backend et du stockage, pas juste une image."
+      },
+      "insertWeb": {
+        "title": "Mettez n'importe quel site sur un écran",
+        "description": "Ajoutez un widget et choisissez Site web pour intégrer une page. Les sites qui refusent l'intégration s'ouvrent automatiquement dans un navigateur distant."
+      },
+      "screensLivePictures": {
+        "title": "Les écrans affichent des aperçus en direct",
+        "description": "Widgets → Écrans affiche un aperçu récent de chaque écran, signale ceux qui ont changé et prévisualise un écran au survol de son onglet."
+      },
+      "roomsLive": {
+        "title": "Passez en direct dans un salon",
+        "description": "Les propriétaires de salon peuvent passer en direct depuis Communauté : partager un écran avec le salon, recevoir des réactions et des messages, et épingler un écran pour tout le monde."
+      },
+      "kwamiVoice": {
+        "title": "Parlez à Nexow",
+        "description": "Copilot a un onglet Nexow : parlez et il pilote l'application pour vous — ouvrir des panneaux, déplacer des widgets, créer des choses — le tout à la voix."
+      },
+      "appLock": {
+        "title": "Verrouillez Nexow avec un code PIN",
+        "description": "Paramètres → Sécurité → App Lock demande un code PIN après une période d'inactivité. Il ne protège que cet appareil, et il n'y a aucune récupération possible si vous l'oubliez."
+      },
+      "daoVote": {
+        "title": "Votez dans la DAO",
+        "description": "L'onglet DAO de Communauté est l'endroit où les membres votent sur les propositions concernant Nexow lui-même. Rejoindre et voter se font chacun d'un seul geste."
+      },
+      "phonesAndPcs": {
+        "title": "PC et téléphones cloud",
+        "description": "Dans un emplacement de widget vide, choisissez Insérer un PC ou Ajouter un téléphone pour obtenir un ordinateur cloud ou un appareil Android. Les deux sont facturés en crédits, et un téléphone peut louer un vrai numéro."
       }
     },
     "demos": {
@@ -621,7 +657,33 @@
         "strip": "Une barre de panneaux vide a quand même un menu — clic droit à cet endroit pour ramener les boutons.",
         "toolbar": "Pareil pour la barre d'outils : clic droit dessus pour restaurer toute action masquée."
       },
-      "codegenPrivateKey": {}
+      "codegenPrivateKey": {
+        "setting": "Ajoutez votre propre clé API dans Connecteurs → IA, puis choisissez l'un de ses modèles dans le sélecteur de modèle du générateur. Les générations s'exécutent alors dans ce navigateur et la clé ne le quitte jamais."
+      },
+      "widgetAppTabs": {
+        "tabs": "Ouvrez un widget et regardez ses onglets : Docs, Code, Wires, Stats, Backend et Données."
+      },
+      "insertWeb": {
+        "add": "Ajouter un widget → Site web intègre une page directement sur votre écran."
+      },
+      "screensLivePictures": {
+        "screens": "Chaque écran enregistré reçoit ici un aperçu en direct, pour les distinguer d'un coup d'œil."
+      },
+      "roomsLive": {
+        "rooms": "Ouvrez un salon dans Communauté — les propriétaires y trouveront Passer en direct."
+      },
+      "kwamiVoice": {
+        "talk": "Nexow vit dans un onglet du Copilot. Ouvrez-le et parlez, tout simplement."
+      },
+      "appLock": {
+        "lock": "App Lock se trouve dans l'onglet Sécurité."
+      },
+      "daoVote": {
+        "dao": "Ouvrez Communauté et passez à l'onglet DAO."
+      },
+      "phonesAndPcs": {
+        "box": "Partez d'un emplacement de widget vide — les options PC et téléphone s'y trouvent."
+      }
     }
   }
 }

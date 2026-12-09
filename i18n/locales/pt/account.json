@@ -909,7 +909,8 @@
       },
       "areaBackends": "Backends",
       "emptyBackends": "Ainda não há uso de backends — o gasto de IA dos seus backends de widgets implantados vai aparecer aqui.",
-      "kindBackend": "Backend"
+      "kindBackend": "Backend",
+      "kindMedia": "Imagem e vídeo"
     },
     "viewProfile": "Ver seu perfil",
     "onboarding": {
@@ -1054,7 +1055,19 @@
       "added": "Espaço de trabalho Exemplos adicionado",
       "addFailed": "Não foi possível adicionar os exemplos",
       "addPartial": "Não foi possível adicionar {n} tela | Não foi possível adicionar {n} telas",
-      "adding": "Adicionando {screens} tela · {widgets} widgets… | Adicionando {screens} telas · {widgets} widgets…"
+      "adding": "Adicionando {screens} tela · {widgets} widgets… | Adicionando {screens} telas · {widgets} widgets…",
+      "workspaces": {
+        "trading": "Trading",
+        "crypto": "Cripto e previsões",
+        "money": "Dinheiro",
+        "world": "Mundo e espaço",
+        "outdoors": "Clima e lugares",
+        "reading": "Notícias e redes sociais",
+        "focus": "Foco e aprendizado",
+        "body": "Saúde e esportes",
+        "play": "Jogos e quebra-cabeças",
+        "lab": "Laboratório criativo"
+      }
     },
     "templateCategories": {
       "title": "Do que você gosta?",
@@ -1175,6 +1188,21 @@
         "name": "Experimentos",
         "blurb": "Explore qualquer API pública, consulte o Wikidata, grafique as economias do mundo.",
         "idea": "Algo surpreendente construído em cima de uma API pública que eu nunca ouvi falar."
+      },
+      "space": {
+        "name": "Espaço e céu",
+        "blurb": "Clima espacial, lançamentos, a ISS e asteroides passando por perto.",
+        "idea": "Há chance de aurora hoje à noite? Mostre o índice Kp planetário e o vento solar com um veredito de uma linha."
+      },
+      "planet": {
+        "name": "Observação do planeta",
+        "blurb": "Eventos naturais, a rede elétrica, rios e o mar, ao vivo.",
+        "idea": "Mostre incêndios florestais, tempestades e vulcões ativos em um mapa-múndi, com filtro por tipo."
+      },
+      "curiosity": {
+        "name": "Curiosidade",
+        "blurb": "A Wikipédia enquanto é editada, avistamentos de vida selvagem, estações de bicicletas e arte.",
+        "idea": "Mostre as edições da Wikipédia em tempo real, como bolhas coloridas por idioma."
       }
     },
     "auth": {
@@ -1575,14 +1603,20 @@
         "title": "Para onde vão seus dados e prompts",
         "description": "Duas escolhas separadas: qual IA processa seus prompts e onde seu espaço de trabalho é guardado. Você pode escolher qualquer combinação.",
         "privateTitle": "IA privada — sua própria chave",
+        "privateBody": "Os prompts vão direto deste navegador para o provedor cuja chave você escolheu. Nossos servidores nunca os veem e nunca cobram você por eles.",
         "platformTitle": "IA da plataforma — nossa chave",
+        "platformBody": "Os prompts passam pelo nosso servidor, que chama o modelo na nossa conta e mede o custo em créditos.",
+        "noKey": "O modelo que você escolheu precisa da chave de API neste dispositivo — adicione-a em Conectores → IA.",
         "keyHomeDevice": "Sua chave é criptografada em repouso neste dispositivo e nunca sai dele.",
         "keyHomeVault": "Sua chave é criptografada no cofre da sua conta para chegar aos seus outros dispositivos.",
         "localTitle": "Armazenamento somente no dispositivo",
         "localBody": "Seus widgets, telas e credenciais ficam neste dispositivo. Nada é replicado, então bots, agentes e seus outros dispositivos ficam pausados.",
         "cloudTitle": "Armazenamento na nuvem",
         "cloudBody": "Seu espaço de trabalho é replicado para sua conta, então todo dispositivo, bot e agente vê a mesma coisa. As credenciais são guardadas criptografadas no cofre.",
+        "privateLimit": "Sua própria chave mantém os prompts longe de nós — mas não os esconde do provedor do modelo, que ainda recebe e processa cada solicitação.",
+        "platformLimit": "Com os modelos Nexow, o texto do seu prompt passa pelo nosso servidor a caminho do provedor do modelo. Se isso for importante para você, escolha um modelo com sua própria chave.",
         "pinNudge": "Seja qual for sua escolha, a chave é tão segura quanto o navegador que a guarda — ative o App Lock para selá-la com um PIN.",
+        "manage": "Gerenciar chaves de modelos em Conectores",
         "manageStorage": "Alterar armazenamento (Modo de privacidade)"
       },
       "alerts": {
@@ -1894,6 +1928,28 @@
       "disconnected": "{name} foi desconectado",
       "loadFailed": "Não foi possível carregar seus apps conectados.",
       "disconnectFailed": "Não foi possível desconectar este app. Tente de novo."
+    },
+    "connectAgent": {
+      "title": "Conectar um agente de IA",
+      "intro": "Deixe o Claude Code, o Codex, o Cursor e outros agentes de IA trabalharem com seus widgets e painéis. Cada um entra com a sua conta e depois aparece em Apps conectados.",
+      "open": "Abrir",
+      "copyCommand": "Copiar",
+      "add": "Adicionar",
+      "copyUrl": "Copiar URL",
+      "opening": "Abrindo {name}…",
+      "openingHint": "Nada abriu? Instale o app primeiro ou copie a URL do MCP abaixo.",
+      "commandCopied": "Comando copiado",
+      "urlCopied": "URL do MCP copiada",
+      "copyFailed": "Não foi possível copiar. Selecione a URL e copie manualmente.",
+      "hints": {
+        "claude-code": "Cole em um terminal: ele adiciona o Nexow e abre o login.",
+        "codex": "Cole em um terminal: o Codex CLI, a IDE e o app compartilham a configuração; depois você entra.",
+        "cursor": "Abre o Cursor em um prompt de instalação. Entre quando ele pedir.",
+        "vscode": "Abre o VS Code para adicionar o Nexow ao Copilot. Entre quando ele pedir.",
+        "claude": "Em Connectors: Add custom connector, cole a URL e depois Connect. O Claude Code também passa a ter acesso.",
+        "chatgpt": "No ChatGPT: Plugins, depois +, depois Add custom MCP server. Cole a URL e escolha OAuth.",
+        "gemini": "Cole em um terminal e depois execute /mcp auth {name} no Gemini CLI."
+      }
     },
     "oauthConsent": {
       "pageTitle": "Permitir acesso · Nexow",

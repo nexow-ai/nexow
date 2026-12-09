@@ -26,6 +26,20 @@
       "privacy": "Datenschutzerklärung",
       "accept": "Akzeptieren"
     },
-    "skipToCanvas": "Zu den Widgets springen"
+    "skipToCanvas": "Zu den Widgets springen",
+    "actionConfirm": {
+      "confirm": "Bestätigen",
+      "listening": "Warte auf Ja / Nein",
+      "intro": "Der Copilot ist dabei, das für dich zu erledigen. Bestätige nur, wenn es das ist, worum du gebeten hast."
+    },
+    "ai": {
+      "model": "Modell",
+      "yourKey": "{provider} – dein Schlüssel",
+      "noCredits": "Dein Konto · keine Credits",
+      "addKey": "Eigenen API-Schlüssel hinzufügen…",
+      "perK": "~{n} Credits / 1k Ausgabe-Tokens",
+      "perImage": "~{n} Credits / Bild",
+      "perSecond": "~{n} Credits / Sekunde"
+    }
   }
 }

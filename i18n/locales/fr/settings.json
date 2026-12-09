@@ -166,6 +166,7 @@
         "copilot-toggle-widgets": "Basculer les widgets",
         "copilot-toggle-web": "Basculer la recherche web",
         "copilot-toggle-trading": "Basculer le trading",
+        "copilot-toggle-app": "Activer/désactiver le contrôle de l'application",
         "copilot-toggle-crt": "Basculer le mode CRT",
         "copilot-reasoning-fast": "Raisonnement : rapide",
         "copilot-reasoning-balanced": "Raisonnement : équilibré",
@@ -213,10 +214,20 @@
         "hint": "Le temps de chargement de l’app et sa fluidité, des informations générales sur l’appareil (comme « 5–8 cœurs de CPU ») et une note nettoyée quand quelque chose plante. Aucun compte, aucune adresse, aucun contenu de page. Jamais envoyé en mode confidentialité.",
         "hintOff": "Rien sur les temps de chargement, la fluidité ou les erreurs ne quitte votre navigateur."
       },
+      "ai": {
+        "title": "Modèles d'IA",
+        "hint": "Les modèles avec lesquels démarrent chaque chat, chaque widget et le Copilot. Chacun peut passer à un autre modèle à tout moment depuis son propre sélecteur.",
+        "text": "Texte et agents",
+        "image": "Images",
+        "video": "Vidéo",
+        "keysHint": "Ajoutez vos propres clés API dans Connecteurs → IA pour utiliser aussi leurs modèles — ils fonctionnent sur votre compte et ne consomment aucun crédit.",
+        "openConnectors": "Ajouter une clé"
+      },
       "backup": {
         "title": "Sauvegarde et restauration",
         "hint": "Tout se trouve dans ce navigateur. Exportez un fichier de sauvegarde pour en garder une copie, passer à une autre machine ou récupérer vos données après un effacement des données du site.",
         "includeSecrets": "Inclure les connexions et clés d'API",
+        "includeSecretsWarn": "Les identifiants de vos connecteurs (clés API de modèles comprises) seront inclus, chiffrés avec une phrase secrète que vous choisissez ci-dessous.",
         "passphrasePlaceholder": "Phrase secrète de chiffrement",
         "passphraseConfirmPlaceholder": "Confirmer la phrase secrète",
         "passphraseHint": "Vous aurez besoin de cette phrase secrète pour restaurer la sauvegarde. Elle n'est stockée nulle part et ne peut pas être récupérée.",

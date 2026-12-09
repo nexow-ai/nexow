@@ -909,7 +909,8 @@
       },
       "areaBackends": "Backends",
       "emptyBackends": "Noch keine Backend-Nutzung – KI-Verbrauch deiner bereitgestellten Widget-Backends erscheint hier.",
-      "kindBackend": "Backend"
+      "kindBackend": "Backend",
+      "kindMedia": "Bild & Video"
     },
     "viewProfile": "Dein Profil ansehen",
     "onboarding": {
@@ -1054,7 +1055,19 @@
       "added": "Arbeitsbereich „Beispiele“ hinzugefügt",
       "addFailed": "Die Beispiele konnten nicht hinzugefügt werden",
       "addPartial": "{n} Bildschirm konnte nicht hinzugefügt werden | {n} Bildschirme konnten nicht hinzugefügt werden",
-      "adding": "{screens} Bildschirm · {widgets} Widgets werden hinzugefügt… | {screens} Bildschirme · {widgets} Widgets werden hinzugefügt…"
+      "adding": "{screens} Bildschirm · {widgets} Widgets werden hinzugefügt… | {screens} Bildschirme · {widgets} Widgets werden hinzugefügt…",
+      "workspaces": {
+        "trading": "Trading",
+        "crypto": "Krypto & Prognosen",
+        "money": "Geld",
+        "world": "Welt & Weltraum",
+        "outdoors": "Wetter & Orte",
+        "reading": "News & Social",
+        "focus": "Fokus & Lernen",
+        "body": "Gesundheit & Sport",
+        "play": "Spiele & Rätsel",
+        "lab": "Kreativlabor"
+      }
     },
     "templateCategories": {
       "title": "Was interessiert dich?",
@@ -1175,6 +1188,21 @@
         "name": "Experimente",
         "blurb": "Stöbere in beliebigen öffentlichen APIs, frag Wikidata, stelle die Volkswirtschaften der Welt als Chart dar.",
         "idea": "Etwas Überraschendes, gebaut auf einer öffentlichen API, die ich noch nie gesehen habe."
+      },
+      "space": {
+        "name": "Weltraum & Himmel",
+        "blurb": "Weltraumwetter, Raketenstarts, die ISS und vorbeifliegende Asteroiden.",
+        "idea": "Ist heute Nacht ein Polarlicht wahrscheinlich? Zeige den planetaren Kp-Index und den Sonnenwind mit einem Fazit in einer Zeile."
+      },
+      "planet": {
+        "name": "Planetenwache",
+        "blurb": "Naturereignisse, das Stromnetz, Flüsse und das Meer, live.",
+        "idea": "Zeige aktive Waldbrände, Stürme und Vulkane auf einer Weltkarte, filterbar nach Typ."
+      },
+      "curiosity": {
+        "name": "Neugier",
+        "blurb": "Wikipedia, während sie bearbeitet wird, Tiersichtungen, Fahrradstationen und Kunst.",
+        "idea": "Zeige Wikipedia-Bearbeitungen in Echtzeit als Blasen, eingefärbt nach Sprache."
       }
     },
     "auth": {
@@ -1575,14 +1603,20 @@
         "title": "Wohin deine Daten und Prompts gehen",
         "description": "Zwei getrennte Entscheidungen: welche KI deine Prompts verarbeitet und wo dein Arbeitsbereich gespeichert wird. Du kannst jede Kombination wählen.",
         "privateTitle": "Private KI – dein eigener Schlüssel",
+        "privateBody": "Prompts gehen direkt von diesem Browser an den Anbieter, dessen Schlüssel du gewählt hast. Unsere Server sehen sie nie und berechnen dir nichts dafür.",
         "platformTitle": "Plattform-KI – unser Schlüssel",
+        "platformBody": "Prompts laufen über unseren Server, der das Modell über unser Konto aufruft und die Kosten in Credits abrechnet.",
+        "noKey": "Das gewählte Modell braucht seinen API-Schlüssel auf diesem Gerät – füge ihn unter Konnektoren → KI hinzu.",
         "keyHomeDevice": "Dein Schlüssel ist auf diesem Gerät im Ruhezustand verschlüsselt und verlässt es nie.",
         "keyHomeVault": "Dein Schlüssel ist in deinem Konto-Tresor verschlüsselt, damit er deine anderen Geräte erreicht.",
         "localTitle": "Speicherung nur auf dem Gerät",
         "localBody": "Deine Widgets, Bildschirme und Zugangsdaten liegen auf diesem Gerät. Nichts wird repliziert, daher pausieren Bots, Agents und deine anderen Geräte.",
         "cloudTitle": "Cloud-Speicher",
         "cloudBody": "Dein Arbeitsbereich wird in dein Konto repliziert, damit jedes Gerät, jeder Bot und jeder Agent dasselbe sieht. Zugangsdaten werden verschlüsselt im Tresor gespeichert.",
+        "privateLimit": "Dein eigener Schlüssel hält Prompts von uns fern – er verbirgt sie nicht vor dem Modellanbieter, der weiterhin jede Anfrage erhält und verarbeitet.",
+        "platformLimit": "Bei Nexow-Modellen läuft dein Prompt-Text auf dem Weg zum Modellanbieter über unseren Server. Wähle ein Modell mit deinem eigenen Schlüssel, wenn dir das wichtig ist.",
         "pinNudge": "Egal, wofür du dich entscheidest: Der Schlüssel ist nur so sicher wie der Browser, der ihn hält – aktiviere App Lock, um ihn hinter einer PIN zu versiegeln.",
+        "manage": "Modellschlüssel in Konnektoren verwalten",
         "manageStorage": "Speicher ändern (Privatmodus)"
       },
       "alerts": {
@@ -1894,6 +1928,28 @@
       "disconnected": "{name} wurde getrennt",
       "loadFailed": "Deine verbundenen Apps konnten nicht geladen werden.",
       "disconnectFailed": "Diese App konnte nicht getrennt werden. Versuche es erneut."
+    },
+    "connectAgent": {
+      "title": "KI-Agenten verbinden",
+      "intro": "Lass Claude Code, Codex, Cursor und andere KI-Agenten mit deinen Widgets und Dashboards arbeiten. Jeder meldet sich mit deinem Konto an und erscheint dann unter den verbundenen Apps.",
+      "open": "Öffnen",
+      "copyCommand": "Kopieren",
+      "add": "Hinzufügen",
+      "copyUrl": "URL kopieren",
+      "opening": "{name} wird geöffnet…",
+      "openingHint": "Nichts geöffnet? Installiere zuerst die App oder kopiere die MCP-URL unten.",
+      "commandCopied": "Befehl kopiert",
+      "urlCopied": "MCP-URL kopiert",
+      "copyFailed": "Kopieren fehlgeschlagen. Markiere die URL und kopiere sie von Hand.",
+      "hints": {
+        "claude-code": "Füge ihn in ein Terminal ein: Er fügt Nexow hinzu und öffnet die Anmeldung.",
+        "codex": "Füge ihn in ein Terminal ein: Codex CLI, IDE und App teilen ihn, dann meldest du dich an.",
+        "cursor": "Öffnet Cursor mit einer Installationsabfrage. Melde dich an, wenn du dazu aufgefordert wirst.",
+        "vscode": "Öffnet VS Code, um Nexow für Copilot hinzuzufügen. Melde dich an, wenn du dazu aufgefordert wirst.",
+        "claude": "Unter Connectors: Add custom connector, URL einfügen, dann Connect. Claude Code bekommt ihn ebenfalls.",
+        "chatgpt": "In ChatGPT: Plugins, dann +, dann Add custom MCP server. Füge die URL ein und wähle OAuth.",
+        "gemini": "Füge ihn in ein Terminal ein und führe dann /mcp auth {name} in Gemini CLI aus."
+      }
     },
     "oauthConsent": {
       "pageTitle": "Zugriff erlauben · Nexow",

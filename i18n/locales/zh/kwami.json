@@ -109,6 +109,7 @@
     "stageLabel": "Nexow。双击或按“对话”即可说话；按住空格键说话，按 Esc 打断。",
     "avatar": "头像",
     "avatarDesc": "住在这里的 Nexow",
+    "experimental": "实验性",
     "rendererNeedsUpdate": "需要更新版本的 kwami 库",
     "hintTalk": "双击即可对话",
     "renderers": {
@@ -371,7 +372,64 @@
         "transcribeFailed": "没听懂",
         "speakFailed": "Nexow 无法说话",
         "unknown": "语音连接已断开"
-      }
+      },
+      "widgetConfirmOnScreen": "有小组件正在屏幕上请求你的批准。",
+      "confirmed": "完成。",
+      "cancelled": "已取消。",
+      "sayYesOrNo": "请说“是”或“否”。",
+      "buildReady": "你的 {title} 小组件已准备好。",
+      "buildFailed": "{title} 构建失败——详情见聊天。",
+      "yourWidget": "新的",
+      "listeningChip": "正在聆听 是 / 否",
+      "surfaces": {
+        "kwami": "Nexow",
+        "notifications": "通知",
+        "messages": "消息"
+      },
+      "fast": {
+        "listening": "我在听。",
+        "bye": "回头见。",
+        "closedAll": "已全部关闭。",
+        "closed": "{name} 已关闭。",
+        "undone": "已撤销。",
+        "dark": "深色模式。",
+        "light": "浅色模式。",
+        "tidied": "已整理好。",
+        "zoomFit": "已缩放至适合。",
+        "zoomIn": "已放大。",
+        "zoomOut": "已缩小。"
+      },
+      "orb": {
+        "label": "Nexow",
+        "open": "打开 Nexow",
+        "end": "结束对话",
+        "working": "处理中：{step}",
+        "drag": "拖动以移动"
+      },
+      "dock": {
+        "start": "与 Nexow 对话",
+        "end": "结束与 Nexow 的对话"
+      },
+      "idle": {
+        "label": "自动挂断时间",
+        "never": "从不（打开期间）",
+        "minutes": "{n} 分钟"
+      },
+      "fastPathLabel": "即时指令",
+      "fastPathDesc": "“下一个屏幕”“打开设置”或“停止”这类简单指令会直接在此设备上立即执行，而不经过 Copilot。",
+      "signInNeeded": "这需要你在屏幕上登录。",
+      "turnFailed": "没有成功——详情见聊天。",
+      "wake": {
+        "label": "唤醒词：“Hey Nexow”",
+        "desc": "说“Hey Nexow”即可开始对话，无需点按。仅限此设备，且仅限 Chrome 或 Edge：在等待唤醒词期间，浏览器会把麦克风听到的内容发送给它的语音服务。",
+        "armed": "正在聆听“Hey Nexow”。",
+        "unsupported": "此浏览器没有可用于唤醒词的语音识别。请使用 Chrome 或 Edge，或点按程序坞中的麦克风。",
+        "denied": "此网站的麦克风已被禁用，因此 Nexow 无法聆听自己的名字。",
+        "failed": "语音识别持续失败，唤醒词已停止。请重新开关以再试一次。"
+      },
+      "sayAgain": "我没听清。请再说一次“是”或“否”。",
+      "answerFirst": "我接下来就做。请先对这一项说“是”或“否”。",
+      "stopSpeech": "仅停止语音"
     },
     "soul": {
       "title": "灵魂",
@@ -448,6 +506,46 @@
       },
       "session": "{turns} 轮语音 · 共 {seconds} 秒语音",
       "recent": "最近的轮次"
+    },
+    "settingsTitle": "设置",
+    "live": {
+      "title": "实时",
+      "open": "实时视图",
+      "empty": "与 Nexow 对话——每一轮对话以及它执行的每个操作，都会在这里长成一棵树。",
+      "failed": "实时视图需要 WebGL，而此浏览器无法启动它。",
+      "follow": "跟随",
+      "following": "跟随中",
+      "focus": "以此为中心",
+      "close": "关闭",
+      "input": "输入",
+      "spoken": "语音",
+      "kind": {
+        "group": "交流",
+        "user": "你",
+        "assistant": "Nexow",
+        "action": "操作",
+        "search": "搜索",
+        "error": "错误",
+        "summary": "摘要"
+      },
+      "status": {
+        "running": "运行中",
+        "done": "已完成",
+        "error": "失败"
+      },
+      "group": {
+        "actions": "{n} 个操作 | {n} 个操作",
+        "searches": "{n} 次搜索 | {n} 次搜索",
+        "errors": "{n} 个错误 | {n} 个错误",
+        "expand": "点击以展开此次交流",
+        "collapse": "点击以折叠此次交流",
+        "you": "你的请求",
+        "answer": "Nexow",
+        "took": "耗时 {seconds} 秒",
+        "fold": "折叠此次交流"
+      },
+      "hint": "滚动以浏览 · Ctrl+滚动或双指捏合以缩放 · 拖动以环绕",
+      "scrub": "在对话中穿行"
     }
   }
 }

@@ -489,6 +489,16 @@
       "emptyPosts": "Aucune publication ne correspond à votre recherche.",
       "people": "Personnes",
       "posts": "Publications",
+      "all": "Tout",
+      "widgets": "Widgets",
+      "recent": "Récents",
+      "clearRecent": "Effacer",
+      "removeRecent": "Retirer « {q} » des recherches récentes",
+      "trending": "Tendances",
+      "browseWidgets": "Parcourir les widgets",
+      "seeAll": "Tout voir",
+      "noMatch": "Aucun résultat pour « {q} »",
+      "noMatchHint": "Essayez un autre mot, un nom ou un #tag.",
       "open": "Rechercher",
       "openHint": "Rechercher dans la communauté",
       "close": "Fermer la recherche"
@@ -497,6 +507,11 @@
       "mosaic": "Mosaïque",
       "reels": "Reels",
       "views": "Vues Découvrir",
+      "label": "Filtrer le fil",
+      "onlyWidgets": "Widgets uniquement",
+      "clearTag": "Ne plus filtrer par #{tag}",
+      "emptyCategory": "Aucun widget dans {category} pour le moment.",
+      "emptyWidgets": "Aucun widget ici pour le moment.",
       "clearAll": "Effacer les filtres"
     },
     "explore": {
@@ -505,7 +520,9 @@
       "backToGrid": "Retour à la mosaïque",
       "mute": "Couper le son",
       "unmute": "Activer le son",
-      "reelsEmpty": "Rien à lire pour le moment — les images, vidéos et widgets apparaissent ici."
+      "reelsEmpty": "Rien à lire pour le moment — les images, vidéos et widgets apparaissent ici.",
+      "previous": "Publication précédente",
+      "next": "Publication suivante"
     },
     "time": {
       "now": "à l'instant"
@@ -580,7 +597,9 @@
       },
       "metaGenerating": "Finalisation des détails du widget…",
       "metaDescription": "Que fait ce widget ? (affiché dans la recherche et sur la marketplace)",
-      "metaTags": "tags, séparés, par des virgules"
+      "metaTags": "tags, séparés, par des virgules",
+      "removeMedia": "Retirer {name}",
+      "mediaCount": "{n} / {max}"
     },
     "sharePost": {
       "title": "Partager avec la communauté",
@@ -619,7 +638,9 @@
       "viewProfile": "Voir le profil de {'@'}{name}",
       "messageAuthor": "Envoyer un message à {'@'}{name}",
       "connectAuthor": "Demander à se connecter avec {'@'}{name}",
-      "connectPending": "Demande de connexion en attente avec {'@'}{name}"
+      "connectPending": "Demande de connexion en attente avec {'@'}{name}",
+      "showDocs": "Afficher les docs",
+      "showWidget": "Afficher le widget"
     },
     "actions": {
       "like": "J'aime",
@@ -644,6 +665,7 @@
       "edited": "modifié",
       "empty": "Aucun commentaire pour le moment.",
       "showEarlier": "Afficher les commentaires précédents",
+      "title": "Commentaires",
       "widget": {
         "run": "Exécuter",
         "stop": "Arrêter"
@@ -941,6 +963,17 @@
         "banned": "Vous êtes banni de ce salon.",
         "replyUnavailable": "On ne peut plus répondre à ce message."
       },
+      "card": {
+        "open": "Ouvrir {room}",
+        "kind": {
+          "main": "Main",
+          "public": "Public",
+          "private": "Privé"
+        },
+        "unread": "Nouveaux messages",
+        "changeCover": "Changer la couverture",
+        "coverFailed": "Impossible de changer la couverture."
+      },
       "live": {
         "badge": "EN DIRECT",
         "card": "En direct — touchez pour regarder",
@@ -1038,17 +1071,6 @@
           "recordingLimit": "Limite d’enregistrement atteinte — l’enregistrement s’est arrêté, vous êtes toujours en direct."
         },
         "discover": "En direct maintenant"
-      },
-      "card": {
-        "open": "Ouvrir {room}",
-        "kind": {
-          "main": "Main",
-          "public": "Public",
-          "private": "Privé"
-        },
-        "unread": "Nouveaux messages",
-        "changeCover": "Changer la couverture",
-        "coverFailed": "Impossible de changer la couverture."
       },
       "previews": {
         "image": "📷 Photo",
@@ -1449,7 +1471,9 @@
       "trayLabel": "Réactions rapides",
       "summary": "Aucune réaction | {n} réaction | {n} réactions"
     },
-    "toolbar": {},
+    "toolbar": {
+      "newPost": "Nouvelle publication"
+    },
     "pulse": {
       "label": "En direct",
       "newPosts": "Nouvelles publications | {n} nouvelle publication | {n} nouvelles publications",
@@ -1466,6 +1490,32 @@
       "window": "3 derniers jours",
       "tagsLabel": "Hashtags tendance",
       "people": "Personnes à suivre"
+    },
+    "followCards": {
+      "title": "Profils à suivre",
+      "hide": "Masquer les suggestions",
+      "show": "Afficher les suggestions",
+      "mutualFriends": "{count} amis en commun",
+      "followedBy": "Suivi par {count} personnes que vous suivez",
+      "open": "Ouvrir le profil de {name}",
+      "official": "Compte officiel",
+      "followers": "abonné | abonnés",
+      "recentWidgets": "Widgets récents"
+    },
+    "profileContent": {
+      "photos": "Photos",
+      "videos": "Vidéos",
+      "widgets": "Widgets",
+      "posts": "Publications",
+      "publishedHint": "Publications de widgets visibles pour vous. Les collaborations privées sur les données restent dans Widgets partagés, dans votre boîte de réception.",
+      "empty": "Aucun contenu dans cette collection pour le moment.",
+      "failed": "Impossible de charger cette collection.",
+      "retry": "Réessayer",
+      "loadMore": "Charger plus",
+      "showPost": "Voir la publication et les interactions",
+      "openMedia": "Ouvrir le média",
+      "opening": "Ouverture…",
+      "unavailable": "Ce contenu ne vous est plus accessible."
     },
     "join": {
       "title": "Rejoindre la communauté",

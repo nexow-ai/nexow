@@ -166,6 +166,7 @@
         "copilot-toggle-widgets": "Alternar widgets",
         "copilot-toggle-web": "Alternar busca na web",
         "copilot-toggle-trading": "Alternar trading",
+        "copilot-toggle-app": "Alternar controle do app",
         "copilot-toggle-crt": "Alternar modo CRT",
         "copilot-reasoning-fast": "Raciocínio: rápido",
         "copilot-reasoning-balanced": "Raciocínio: equilibrado",
@@ -213,10 +214,20 @@
         "hint": "Quanto tempo o app levou para carregar e quão fluido ele pareceu, além de dados gerais do dispositivo (como “5–8 núcleos de CPU”) e um aviso sanitizado quando algo quebra. Sem conta, sem endereço, sem conteúdo de página. Nunca é enviado no modo privado.",
         "hintOff": "Nada sobre tempos de carregamento, fluidez ou erros sai do seu navegador."
       },
+      "ai": {
+        "title": "Modelos de IA",
+        "hint": "Os modelos com que todo chat, todo widget e o Copilot começam. Cada um pode trocar de modelo a qualquer momento no próprio seletor.",
+        "text": "Texto e agentes",
+        "image": "Imagens",
+        "video": "Vídeo",
+        "keysHint": "Adicione suas próprias chaves de API em Conectores → IA para usar também os modelos delas — eles rodam na sua conta e não gastam créditos.",
+        "openConnectors": "Adicionar uma chave"
+      },
       "backup": {
         "title": "Backup e restauração",
         "hint": "Tudo fica neste navegador. Exporte um arquivo de backup para guardar uma cópia, mudar para outra máquina ou se recuperar depois de limpar os dados do site.",
         "includeSecrets": "Incluir conexões e chaves de API",
+        "includeSecretsWarn": "As credenciais dos seus conectores (incluindo as chaves de API de modelos) serão incluídas, criptografadas com uma frase secreta que você escolhe abaixo.",
         "passphrasePlaceholder": "Senha de criptografia",
         "passphraseConfirmPlaceholder": "Confirme a senha",
         "passphraseHint": "Você vai precisar desta senha para restaurar o backup. Ela não é guardada em lugar nenhum e não pode ser recuperada.",

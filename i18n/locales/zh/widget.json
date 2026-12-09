@@ -24,6 +24,9 @@
       "modeKeepAliveHint": "保留服务器，可即时恢复。即使空闲也按全价计费。",
       "estimate": "运行时约每小时 {n} 积分。",
       "perHour": "{n}/小时",
+      "username": "用户名（例如 alex）",
+      "password": "密码（至少 {n} 个字符）",
+      "loginHint": "你将在这台 PC 上使用此登录信息。仅限小写字母、数字、- 和 _。",
       "termsAccept": "我将合法使用此 PC，并接受使用费用从我的积分中扣除。",
       "needCredits": "你的积分不足，无法启动 PC。",
       "launch": "启动 PC",
@@ -115,7 +118,9 @@
       "hint": "显示在画布、库中，以及作为其应用图标。",
       "save": "保存图标",
       "cancel": "取消",
-      "failed": "无法保存图标。请重试。"
+      "failed": "无法保存图标。请重试。",
+      "localHint": "目前保存在此设备上，待你登录云端后将上传为应用图标。",
+      "photoNeedsSignIn": "照片图标需要登录云端。请选择表情符号或符号，或者先登录。"
     },
     "headerItems": {
       "title": "标题栏项目",
@@ -180,7 +185,11 @@
       "close": "关闭面板",
       "deleteTitle": "移除此面板？",
       "deleteBody": "“{title}”及其分支历史将被删除。创建它所用的小组件仍保留在其屏幕上。",
-      "deleteConfirm": "移除面板"
+      "deleteConfirm": "移除面板",
+      "hideSuggestion": "隐藏面板建议",
+      "showSuggestion": "显示面板建议",
+      "restorePanel": "恢复面板：{title}",
+      "removePanel": "移除面板：{title}"
     },
     "resizeTop": "从上边缘调整大小",
     "resizeRight": "从右边缘调整大小",
@@ -291,6 +300,9 @@
       "image": "图片",
       "video": "视频",
       "generate": "生成",
+      "generateMenu": "生成图片或视频…",
+      "generateTitle": "生成图片或视频",
+      "generateDescription": "描述一张图片或一段短视频，选择模型，生成完成后会出现在此屏幕上。",
       "generateImage": "图片",
       "generateVideo": "视频",
       "generatePrompt": "提示词",
@@ -299,12 +311,15 @@
       "generateDuration": "时长",
       "generateSeconds": "{n} 秒",
       "generateRun": "生成",
+      "generateQueued": "排队中…",
       "generateInProgress": "正在生成 — 视频可能需要几分钟…",
       "generateSaving": "正在保存到你的屏幕…",
+      "generateStopHint": "关闭只会停止等待。模型仍会继续生成，并照常计费。",
       "generateFailed": "生成失败",
       "generateConnect": "连接 Higgsfield",
       "generateConnectHint": "请在“连接器 → AI”中添加你的 Higgsfield API 密钥 ID 和密钥，以生成图片和视频。",
       "generateKeyUnreadable": "无法在此设备上读取你的 Higgsfield 凭据 — 请在“连接器 → AI”中重新输入。",
+      "generateModels": "在你自己的 Higgsfield 账户上运行：图片使用 Soul，视频使用 Kling 2.5 Turbo Pro。",
       "placeholder": "在此输入…",
       "mediaUnsupported": "此处不支持该文件类型。",
       "playVideo": "播放",
@@ -373,7 +388,9 @@
       "minimap": "小地图",
       "export": "导出画板",
       "exportPng": "图片 (PNG)",
-      "exportPdf": "PDF"
+      "exportPdf": "PDF",
+      "generateCredits": "按模型的实际价格以积分计费——视频的费用远高于图片。",
+      "generateSignIn": "登录后可使用 Nexow 模型生成，或选用使用自己密钥的模型。"
     },
     "camera": {
       "local": "相机仅保留在此浏览器本地。",
@@ -433,6 +450,20 @@
       "signInRequired": "请登录后，通过服务器或远程浏览器加载此网站。",
       "signIn": "登录以继续",
       "blocked": "此网站阻止浏览器嵌入。",
+      "blockedLocked": "在 {tier} 套餐下可用云端浏览器打开。",
+      "seePlans": "查看套餐",
+      "cloudOpening": "正在云端浏览器中打开 {host}…",
+      "cloudOpeningHint": "此小组件会保留自己的登录状态，下次可从你离开的地方继续。",
+      "cloudFallback": "云端浏览器无法访问。正在改为加载页面副本…",
+      "cloudFailed": "无法打开此网站",
+      "cloudFailedHint": "{host} 未能在云端浏览器中加载，也无法以副本加载。",
+      "cloudBusy": "所有云端浏览器都在使用中",
+      "cloudBusyHint": "将自动重试打开 {host}，也可以立即重试。",
+      "retry": "重试",
+      "cloudBrowser": "云端浏览器",
+      "cloudBrowserHint": "在云端的真实浏览器中打开此网站。登录状态会为此小组件保留。",
+      "openCloudBrowser": "在云端浏览器中打开",
+      "closeCloudBrowser": "关闭云端浏览器",
       "opening": "正在打开…",
       "addBrowserbaseKey": "添加 Browserbase 密钥",
       "needsBrowserbase": "请在“连接 → 服务”中添加 Browserbase 密钥以使用远程浏览器。",
@@ -450,10 +481,7 @@
         "notEmbeddable": "它无法在 YouTube 之外播放 — 通常是已结束的直播，或所有者不允许在其他网站播放的视频。",
         "unknown": "YouTube 拒绝播放，且未说明原因。",
         "openOnYoutube": "在 YouTube 上打开"
-      },
-      "cloudBusy": "所有云端浏览器都在使用中",
-      "cloudBusyHint": "将自动重试打开 {host}，也可以立即重试。",
-      "cloudFailedHint": "{host} 未能在云端浏览器中加载，也无法以副本加载。"
+      }
     },
     "site": {
       "lockedTitle": "网站属于 {tier} 的功能",
@@ -771,7 +799,9 @@
       "errorBody": "请检查你的网络连接后重试。",
       "failedTitle": "请求失败",
       "aiUnavailableTitle": "AI 服务不可用",
+      "aiUnavailableBody": "我们这边暂时不可用——未向你扣费。请稍后重试，或在选择器中选用使用自己 API 密钥的模型。",
       "needCreditsTitle": "积分已用完",
+      "needCreditsBody": "此次构建所需的积分超过了你账户的余额。请在 设置 → 账单 中充值，或选用使用自己 API 密钥的模型（连接器 → AI），然后重试。",
       "interruptedTitle": "构建已中断",
       "interruptedBody": "此构建在完成前停止，且未记录原因。重试即可从中断处继续。",
       "emptyReplyTitle": "回复未送达",
@@ -786,6 +816,16 @@
       "viewVersion": "在小组件面板中显示此版本",
       "now": "刚刚",
       "sentAt": "发送于 {time}",
+      "rewind": {
+        "action": "从这里撤销",
+        "title": "从这条消息开始撤销？",
+        "body": "这会从聊天中移除这条消息及其之后的所有内容，并将小组件恢复到之前的版本。期间生成的版本仍保留在历史记录中。",
+        "cancel": "取消",
+        "confirm": "撤销",
+        "edit": "撤销并编辑",
+        "redo": "撤销并重做",
+        "restored": "小组件已恢复到之前的版本"
+      },
       "contextMenu": {
         "copy": "复制",
         "edit": "编辑",
@@ -1092,10 +1132,15 @@
     },
     "needKey": {
       "title": "设置 AI 以进行生成",
+      "body": "选择 AI 生成的运行方式。",
+      "optionKeyTitle": "添加你自己的 API 密钥",
+      "optionKeyHint": "Claude、DeepSeek、Grok 或 OpenRouter——使用你的密钥直接从此浏览器调用。",
+      "cta": "打开 连接器 → AI",
       "optionAuthTitle": "登录 Nexow",
       "optionAuthHint": "使用平台免费 AI 积分 — 无需 API 密钥。",
       "authCta": "登录 / 注册",
       "optionPlatformTitle": "使用平台 AI",
+      "optionPlatformHint": "切换到 Nexow 的模型并使用你的积分——无需 API 密钥。",
       "platformCta": "使用 Nexow AI"
     },
     "tabs": {
@@ -1109,7 +1154,14 @@
       "backend": "后端",
       "data": "数据",
       "noBuildTitle": "尚未构建",
-      "noBuildBody": "在聊天中描述小组件——首个版本构建完成后，此标签页就会显示内容。"
+      "noBuildBody": "在聊天中描述小组件——首个版本构建完成后，此标签页就会显示内容。",
+      "agents": "智能体"
+    },
+    "livePreview": {
+      "empty": "首次构建完成后，你的小组件会显示在这里。",
+      "building": "构建中…",
+      "buildingFrom": "构建中…（显示 {version}）",
+      "viewing": "正在查看 {version}"
     },
     "stats": {
       "preview": "实时预览",
@@ -1392,8 +1444,8 @@
       "uploadFiles": "上传文件（{exts}）",
       "uploadDone": "文件已添加",
       "uploadFailed": "未上传任何内容",
-      "removeFile": "从小组件中移除此文件",
       "saveFailed": "无法保存更改",
+      "removeFile": "从小组件中移除此文件",
       "fileOpFailed": "无法更改文件",
       "newFile": "新建文件",
       "newFilePrompt": "新文件的路径（例如 lib/format.js 或 docs/notes.md）",
@@ -1404,7 +1456,8 @@
       "removeFileConfirm": "从此小组件中移除 {name}？较早的版本仍会保留它。",
       "uploadUnreadable": "这些文件无法作为文本读取",
       "downloadZip": "下载 {name}.zip",
-      "downloadFailed": "无法准备下载"
+      "downloadFailed": "无法准备下载",
+      "wrapLines": "自动换行"
     },
     "docs": {
       "emptyTitle": "暂无文档",
@@ -1424,7 +1477,56 @@
         "寻找那句能说明小组件的话…"
       ],
       "fileEmpty": "此文件为空。",
-      "misplaced": "应放在 {dir}/"
+      "misplaced": "应放在 {dir}/",
+      "edit": "编辑",
+      "writeYourself": "自己撰写",
+      "diagramError": "无法绘制此图表——请检查其 mermaid 语法。",
+      "hero": {
+        "noPicture": "此版本还没有图片。",
+        "noVersion": "首次构建的结果会显示在这里。",
+        "takePicture": "拍摄图片",
+        "retake": "为此版本重新拍摄图片",
+        "pictureFailed": "无法为此版本拍摄图片——它未能及时渲染。",
+        "reading": "旧版本",
+        "changeIcon": "更换图标",
+        "editHint": "双击名称可重命名，点击图标可更换。"
+      },
+      "editor": {
+        "edit": "撰写",
+        "preview": "预览",
+        "save": "保存文档",
+        "cancel": "取消",
+        "discard": "放弃更改",
+        "saved": "文档已保存为新版本。",
+        "saveFailed": "无法保存文档。",
+        "preparing": "正在打开文档…",
+        "uploading": "正在添加文件…",
+        "placeholder": "描述此小组件显示什么、数据来自哪里以及如何使用…",
+        "newPage": "新建页面",
+        "newPagePlaceholder": "页面标题，例如“快速入门”",
+        "add": "添加",
+        "rename": "重命名页面",
+        "deletePage": "删除页面",
+        "pageExists": "已存在同名页面。",
+        "mediaUnsupported": "{name} 无法放入文档——请添加图片或视频。",
+        "toolbar": {
+          "undo": "撤销",
+          "redo": "重做",
+          "style": "文本样式",
+          "paragraph": "正文",
+          "heading": "标题 {level}",
+          "bold": "粗体",
+          "italic": "斜体",
+          "strike": "删除线",
+          "code": "行内代码",
+          "bulletList": "无序列表",
+          "orderedList": "有序列表",
+          "quote": "引用",
+          "codeBlock": "代码块",
+          "media": "添加图片或视频",
+          "diagram": "添加图表（mermaid）"
+        }
+      }
     },
     "matches": {
       "title": "已有小组件与你的想法相符",
@@ -1853,6 +1955,7 @@
       "menuHint": "你也可以从浏览器菜单安装：查找“安装应用”或“添加到主屏幕”。",
       "tryIt": "先试用",
       "backToInstall": "安装",
+      "cachedPill": "已保存的副本：数据可能已过时",
       "offlinePill": "离线：更改可能不会被保存",
       "prepareFailed": "无法准备此小组件。请检查链接和你的网络连接。",
       "confirmBody": "此链接将安装“{title}”，并让此设备登录下方的账户。",
@@ -1947,15 +2050,135 @@
       "resized": "{title} 已调整为 {w} × {h}",
       "pickHint": "按 Enter 连接到 {title}"
     },
+    "wires": {
+      "navigation": "连线图：拖动以平移，拖动节点以排列，+/− 缩放，0 适应窗口",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "fit": "适应",
+      "reset": "重置布局"
+    },
+    "collapseTitle": "折叠为标题",
+    "expandTitle": "展开小组件",
+    "dataCollab": {
+      "sharedWidgets": "共享小组件",
+      "refresh": "刷新",
+      "loading": "加载中…",
+      "failed": "无法更新此协作。请检查网络连接后重试。",
+      "noInvites": "共享小组件和邀请会显示在这里。",
+      "accept": "接受",
+      "open": "打开",
+      "decline": "拒绝",
+      "leave": "退出",
+      "inviteTitle": "邀请好友编辑数据",
+      "permission": "受邀好友可以编辑此小组件的共享数据。他们不能编辑其代码，也不能删除该小组件。你的私人连接不会被共享。",
+      "snapshot": "只共享已保存的数据。开始共享时小组件会重新加载。其共享的代码版本是固定的；修改你的私有代码不会改变好友看到的版本。",
+      "noFriends": "互相关注即可成为好友，然后在这里邀请他们。",
+      "end": "结束数据共享",
+      "endBody": "好友将失去访问权限。最新的共享数据会保留在此小组件中。如果它的个人数据在别处发生了变化，两个版本都会保留，你会看到一份单独的备份。",
+      "close": "关闭",
+      "invite": "发送邀请",
+      "revoke": "撤销访问权限",
+      "apply": "应用最新的共享数据（会重新加载此小组件）",
+      "notices": {
+        "updates": "有可用的共享数据。准备好后再应用；重新加载可能会清除未保存的输入。",
+        "conflict": "有人修改了相同的数据。你的编辑没有覆盖对方的内容。应用最新数据前，请先检查你的草稿。",
+        "revoked": "对此共享小组件的访问权限已结束。",
+        "code_changed": "你的私有小组件代码已更改。此视图中的共享已暂停；共享版本保持不变。结束共享并重新邀请，即可共享新版本。",
+        "error": "无法加载或保存共享数据。请保留你的草稿，联网后重试。"
+      },
+      "status": {
+        "pending": "已邀请",
+        "active": "活跃",
+        "revoked": "已撤销",
+        "left": "已退出"
+      },
+      "unsupportedSource": "此小组件依赖私有文件、后端文件或缺失的文件，无法安全共享。请先让其前端独立，再邀请好友。",
+      "initialConflict": "此小组件已在另一台设备上发生更改。请先刷新其个人数据再邀请好友。未创建任何邀请。",
+      "backupName": "{title} — 共享备份",
+      "backupTitle": "两个版本均已保留",
+      "backupBody": "共享期间，你的个人小组件在别处发生了变化。它已被保留，最终的共享数据保存在一份单独的备份中。",
+      "openBackup": "打开共享备份",
+      "requiresCloud": "发起私密数据协作需要云存储。你的设备正在使用本地存储；未更改任何偏好设置或数据。",
+      "storageSettings": "查看存储设置"
+    },
+    "persistence": {
+      "loadFailed": "无法恢复已保存的小组件数据。",
+      "retry": "重试",
+      "conflict": "你的更改已保存在此设备上。请选择如何解决数据冲突。",
+      "keepLocal": "保留我的更改",
+      "useRemote": "使用云端版本",
+      "confirmRemote": "用云端版本替换此设备上的更改？",
+      "cancel": "取消"
+    },
+    "mobile": {
+      "preparing": "正在准备离线访问…",
+      "notReady": "离线访问尚未就绪。你已保存的数据仍会保留。请在联网时重试。",
+      "offline": "离线 · 你已保存的数据可用。实时服务可能需要联网。",
+      "opening": "正在打开已保存的小组件…",
+      "openFailed": "无法打开此小组件",
+      "external": "所需的某个库无法离线使用。你已保存的信息仍会保留。",
+      "openInApp": "请在 Nexow 移动应用中打开此小组件。"
+    },
     "htmlImport": {
       "added": "已从 HTML 添加“{title}”",
       "failed": "无法将此 HTML 页面添加为小组件"
     },
-    "livePreview": {
-      "empty": "首次构建完成后，你的小组件会显示在这里。",
-      "building": "构建中…",
-      "buildingFrom": "构建中…（显示 {version}）",
-      "viewing": "正在查看 {version}"
+    "autoTrade": {
+      "title": "允许自动交易？",
+      "allow": "允许自动交易",
+      "stop": "停止自动交易",
+      "stopped": "此小组件的自动交易已关闭。它的下一笔订单会先征求你的同意。",
+      "untitled": "此小组件",
+      "remember": "此小组件不再询问",
+      "risk": "{widget} 将在不事先询问的情况下，在你已连接的账户上下达并平掉真实订单——既在此处，也在 Nexow 关闭、其智能体在云端运行时。市场瞬息万变，自动决策可能造成亏损，甚至超出你的预期；每一笔订单都由你负责。每笔交易都会显示通知并保存在 账户 → 通知 中，你可以随时通过交易通知或该小组件的“智能体”和“后端”标签将其关闭。",
+      "cap": "每次智能体运行最多可下达 {n} 笔订单。",
+      "saveFailed": "无法保存自动交易的选择——此小组件会继续询问。",
+      "strip": "此小组件的智能体可以交易：请批准交易与风险提示以放行。",
+      "held": "它的智能体可以交易——在你接受交易与风险提示之前，它们会一直等待。",
+      "section": "自动交易",
+      "on": "已开启——此小组件无需询问即可交易，在此处和云端均如此。每笔交易都会通知并保存在 账户 → 通知 中。",
+      "off": "已关闭——它的智能体会分析并汇报，但在你允许自动交易之前不会下单。",
+      "whileAway": "Nexow 关闭期间，你的小组件交易了 {n} 次——请查看 账户 → 通知。",
+      "notice": {
+        "order": "{who}：{side} {size}{symbol}",
+        "close": "{who}：已平仓 {symbol}",
+        "closeSide": "{who}：已平仓 {side} {symbol}",
+        "someone": "某个小组件",
+        "side": {
+          "buy": "买入",
+          "sell": "卖出",
+          "long": "多头",
+          "short": "空头"
+        },
+        "status": {
+          "filled": "已成交",
+          "pending": "待处理",
+          "accepted": "已接受",
+          "cancelled": "已取消",
+          "rejected": "已拒绝",
+          "unknown": "未知",
+          "sent": "已发送"
+        },
+        "cloud": "云端",
+        "auto": "自动"
+      }
+    },
+    "agents": {
+      "emptyTitle": "还没有智能体",
+      "emptyBody": "任何小组件都可以使用你的积分在云端运行 AI 智能体，即使 Nexow 已关闭：可以是单个智能体，也可以是相互咨询的团队——盯盘、决策，并在你允许时进行交易。在聊天中提出即可，例如“添加一个分析师智能体和一个每 15 分钟运行一次的交易员智能体”。",
+      "notLive": "后端尚未部署：部署后智能体才会在云端运行（“后端”标签）。",
+      "runNow": "立即运行",
+      "every": "每 {schedule}",
+      "onRequest": "按需",
+      "tradingTool": "交易",
+      "consults": "咨询：{names}",
+      "memory": "记忆",
+      "clearMemory": "清除",
+      "memoryEmpty": "尚未记住任何内容。",
+      "editHint": "智能体是小组件代码的一部分：在聊天中提出要求即可添加、修改或移除。",
+      "noRuns": "尚无运行记录。",
+      "tokens": "{n} token",
+      "consulted": "询问了 {name}"
     }
   }
 }

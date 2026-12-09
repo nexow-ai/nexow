@@ -72,6 +72,24 @@
       "radius": "Rayon",
       "app": "App",
       "widgetsLabel": "Widgets",
+      "layoutTitle": "Disposition",
+      "layoutHint": "L'emplacement de l'en-tête et de la barre des espaces de travail, et lequel des deux porte les espaces de travail. Les téléphones utilisent les lignes mobiles ; la barre des espaces de travail et l'inversion sont réservées au bureau.",
+      "layout": {
+        "headerDesktop": "En-tête · bureau",
+        "headerMobile": "En-tête · mobile",
+        "directionDesktop": "Sens · bureau",
+        "directionMobile": "Sens · mobile",
+        "rail": "Barre des espaces de travail",
+        "top": "Haut",
+        "bottom": "Bas",
+        "ltr": "Logo à gauche",
+        "rtl": "Logo à droite",
+        "left": "Gauche",
+        "right": "Droite",
+        "headerTabs": "Onglets de l'en-tête",
+        "screens": "Écrans",
+        "workspaces": "Espaces de travail"
+      },
       "densityTitle": "Densité",
       "density": {
         "comfortable": "Confortable",
@@ -83,6 +101,12 @@
         "full": "Complet",
         "short": "Icône",
         "none": "Aucun"
+      },
+      "skeletonMotionTitle": "Indicateurs de chargement",
+      "skeletonMotionHint": "Squelettes affichés pendant le chargement des panneaux, widgets et listes.",
+      "skeletonMotion": {
+        "animated": "Animés",
+        "static": "Statiques"
       },
       "splashLoaderTitle": "Indicateur de chargement",
       "splashLoaderHint": "Affiché pendant le chargement de l'app à la première visite. Le style et les couleurs prennent effet au prochain rechargement.",
