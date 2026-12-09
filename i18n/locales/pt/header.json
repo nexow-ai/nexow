@@ -20,6 +20,8 @@
     "panelButtons": {
       "empty": "Painéis — clique direito para mostrar botões",
       "showLabels": "Mostrar rótulos dos botões",
+      "moveToSidebar": "Mover botões para a barra lateral",
+      "moveToHeader": "Mover botões para o cabeçalho",
       "resetOrder": "Redefinir ordem dos botões"
     },
     "descriptions": {
@@ -161,6 +163,7 @@
         "offBody": "A sincronização na nuvem ainda não começou."
       },
       "retry": "Tentar agora",
+      "journalUnsafe": "Suas alterações recentes não estão protegidas se esta página for fechada. Mantenha-a aberta até terminarem de sincronizar ou libere espaço de armazenamento do navegador.",
       "local": {
         "title": "Somente local",
         "badge": "Somente local",
@@ -227,8 +230,7 @@
         "savedBody": "Suas mudanças estão sincronizadas."
       }
     },
-    "pages": "Páginas",
-    "pageSignIn": "Entre para usar {name}."
+    "findWidget": "Encontrar um widget"
   },
   "screenshot": {
     "toast": {

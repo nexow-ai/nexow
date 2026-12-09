@@ -13,9 +13,6 @@
       "openingProfile": "Profil wird geöffnet...",
       "openingPost": "Beitrag wird geöffnet...",
       "openingCommunity": "Community wird geöffnet...",
-      "openFullCommunity": "Vollständige Community öffnen",
-      "openFeedDiscover": "Feed-Ansicht öffnen",
-      "openElsewhere": "In neuem Tab öffnen",
       "openInCommunity": "In Community öffnen"
     },
     "profilePeek": {
@@ -492,6 +489,16 @@
       "emptyPosts": "Keine Beiträge passen zu deiner Suche.",
       "people": "Personen",
       "posts": "Beiträge",
+      "all": "Alle",
+      "widgets": "Widgets",
+      "recent": "Zuletzt",
+      "clearRecent": "Löschen",
+      "removeRecent": "„{q}“ aus den letzten Suchen entfernen",
+      "trending": "Im Trend",
+      "browseWidgets": "Widgets durchstöbern",
+      "seeAll": "Alle ansehen",
+      "noMatch": "Keine Treffer für „{q}“",
+      "noMatchHint": "Versuche ein anderes Wort, einen Namen oder einen #Tag.",
       "open": "Suchen",
       "openHint": "Community durchsuchen",
       "close": "Suche schließen"
@@ -500,6 +507,11 @@
       "mosaic": "Mosaik",
       "reels": "Reels",
       "views": "Entdecken-Ansichten",
+      "label": "Feed filtern",
+      "onlyWidgets": "Nur Widgets",
+      "clearTag": "Nicht mehr nach #{tag} filtern",
+      "emptyCategory": "Noch keine Widgets in {category}.",
+      "emptyWidgets": "Hier gibt es noch keine Widgets.",
       "clearAll": "Filter zurücksetzen"
     },
     "explore": {
@@ -508,7 +520,9 @@
       "backToGrid": "Zurück zum Mosaik",
       "mute": "Stummschalten",
       "unmute": "Ton einschalten",
-      "reelsEmpty": "Noch nichts zum Abspielen – Bilder, Videos und Widgets erscheinen hier."
+      "reelsEmpty": "Noch nichts zum Abspielen – Bilder, Videos und Widgets erscheinen hier.",
+      "previous": "Vorheriger Beitrag",
+      "next": "Nächster Beitrag"
     },
     "time": {
       "now": "jetzt"
@@ -583,7 +597,9 @@
       },
       "metaGenerating": "Widget-Details werden vervollständigt…",
       "metaDescription": "Was macht dieses Widget? (wird in der Suche und im Marktplatz angezeigt)",
-      "metaTags": "Tags, durch, Kommas, getrennt"
+      "metaTags": "Tags, durch, Kommas, getrennt",
+      "removeMedia": "{name} entfernen",
+      "mediaCount": "{n} / {max}"
     },
     "sharePost": {
       "title": "In der Community teilen",
@@ -622,7 +638,9 @@
       "viewProfile": "Profil von {'@'}{name} ansehen",
       "messageAuthor": "{'@'}{name} eine Nachricht senden",
       "connectAuthor": "Anfrage zur Vernetzung mit {'@'}{name} senden",
-      "connectPending": "Vernetzungsanfrage an {'@'}{name} ausstehend"
+      "connectPending": "Vernetzungsanfrage an {'@'}{name} ausstehend",
+      "showDocs": "Docs anzeigen",
+      "showWidget": "Widget anzeigen"
     },
     "actions": {
       "like": "Gefällt mir",
@@ -647,6 +665,7 @@
       "edited": "bearbeitet",
       "empty": "Noch keine Kommentare.",
       "showEarlier": "Frühere Kommentare anzeigen",
+      "title": "Kommentare",
       "widget": {
         "run": "Ausführen",
         "stop": "Stoppen"
@@ -666,7 +685,9 @@
       "addMedia": "Fotos oder Videos hinzufügen",
       "uploadingMedia": "Medien werden hochgeladen: {percent} %",
       "mediaUnavailable": "Dieses Medium konnte nicht geladen werden.",
-      "retryMedia": "Medien neu laden"
+      "retryMedia": "Medien neu laden",
+      "newComments": "Neue Kommentare | {n} neuer Kommentar | {n} neue Kommentare",
+      "incoming": "Ein neuer Kommentar trifft ein"
     },
     "people": {
       "searchPlaceholder": "Personen nach Name oder {'@'}Handle suchen",
@@ -942,6 +963,17 @@
         "banned": "Du bist aus diesem Raum gesperrt.",
         "replyUnavailable": "Auf diese Nachricht kann man nicht mehr antworten."
       },
+      "card": {
+        "open": "{room} öffnen",
+        "kind": {
+          "main": "Main",
+          "public": "Öffentlich",
+          "private": "Privat"
+        },
+        "unread": "Neue Nachrichten",
+        "changeCover": "Titelbild ändern",
+        "coverFailed": "Das Titelbild konnte nicht geändert werden."
+      },
       "live": {
         "badge": "LIVE",
         "card": "Jetzt live — zum Ansehen tippen",
@@ -1039,17 +1071,6 @@
           "recordingLimit": "Aufnahmelimit erreicht — die Aufnahme wurde gestoppt, du bist weiterhin live."
         },
         "discover": "Jetzt live"
-      },
-      "card": {
-        "open": "{room} öffnen",
-        "kind": {
-          "main": "Main",
-          "public": "Öffentlich",
-          "private": "Privat"
-        },
-        "unread": "Neue Nachrichten",
-        "changeCover": "Titelbild ändern",
-        "coverFailed": "Das Titelbild konnte nicht geändert werden."
       },
       "previews": {
         "image": "📷 Foto",
@@ -1408,7 +1429,9 @@
     "publicPage": {
       "dashboard": "Dashboard",
       "title": "Community",
-      "description": "Entdecke, was die Nexow-Community baut und teilt."
+      "description": "Entdecke, was die Nexow-Community baut und teilt.",
+      "openApp": "Nexow öffnen",
+      "sections": "Community-Ansichten"
     },
     "feedDiscover": {
       "title": "Feed entdecken",
@@ -1448,7 +1471,9 @@
       "trayLabel": "Schnellreaktionen",
       "summary": "Keine Reaktionen | {n} Reaktion | {n} Reaktionen"
     },
-    "toolbar": {},
+    "toolbar": {
+      "newPost": "Neuer Beitrag"
+    },
     "pulse": {
       "label": "Live",
       "newPosts": "Neue Beiträge | {n} neuer Beitrag | {n} neue Beiträge",
@@ -1466,10 +1491,31 @@
       "tagsLabel": "Trend-Hashtags",
       "people": "Personen zum Folgen"
     },
-    "sections": {
-      "label": "Community-Ansichten",
-      "explore": "Entdecken",
-      "feed": "Feed"
+    "followCards": {
+      "title": "Profile zum Folgen",
+      "hide": "Vorschläge ausblenden",
+      "show": "Vorschläge anzeigen",
+      "mutualFriends": "{count} gemeinsame Freunde",
+      "followedBy": "Gefolgt von {count} Personen, denen du folgst",
+      "open": "Profil von {name} öffnen",
+      "official": "Offizielles Konto",
+      "followers": "Follower | Follower",
+      "recentWidgets": "Neueste Widgets"
+    },
+    "profileContent": {
+      "photos": "Fotos",
+      "videos": "Videos",
+      "widgets": "Widgets",
+      "posts": "Beiträge",
+      "publishedHint": "Veröffentlichte Widget-Beiträge, die für dich sichtbar sind. Private Daten-Zusammenarbeit bleibt unter „Geteilte Widgets“ in deinem Posteingang.",
+      "empty": "Noch keine Inhalte in dieser Sammlung.",
+      "failed": "Diese Sammlung konnte nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "loadMore": "Mehr laden",
+      "showPost": "Beitrag und Interaktionen ansehen",
+      "openMedia": "Medium öffnen",
+      "opening": "Wird geöffnet…",
+      "unavailable": "Dieser Inhalt ist für dich nicht mehr verfügbar."
     },
     "join": {
       "title": "Werde Teil der Community",

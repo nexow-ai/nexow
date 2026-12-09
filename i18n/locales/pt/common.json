@@ -27,6 +27,19 @@
       "accept": "Aceitar"
     },
     "skipToCanvas": "Pular para os widgets",
-    "openAsPage": "Abrir como página"
+    "actionConfirm": {
+      "confirm": "Confirmar",
+      "listening": "Ouvindo sim / não",
+      "intro": "O Copilot está prestes a fazer isto por você. Confirme apenas se for o que você pediu."
+    },
+    "ai": {
+      "model": "Modelo",
+      "yourKey": "{provider} — sua chave",
+      "noCredits": "Sua conta · sem créditos",
+      "addKey": "Adicionar sua própria chave de API…",
+      "perK": "~{n} créditos / 1 mil tokens de saída",
+      "perImage": "~{n} créditos / imagem",
+      "perSecond": "~{n} créditos / segundo"
+    }
   }
 }

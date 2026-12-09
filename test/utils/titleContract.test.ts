@@ -4,6 +4,7 @@ import {
   sanitizeTitle,
   isUsableTitle,
   titleFromPrompt,
+  TITLE_REQUEST_OPTIONS,
   resolveWidgetTitle,
   TITLE_MODEL,
   TITLE_SYSTEM_PROMPT
@@ -74,6 +75,15 @@ describe('titleContract.sanitizeTitle', () => {
     expect(TITLE_SYSTEM_PROMPT.length).toBeGreaterThan(0)
   })
 
+  it('asks for the title in the request language, capitalised as that language does', () => {
+    expect(TITLE_SYSTEM_PROMPT).toMatch(/language of the description/i)
+    expect(TITLE_SYSTEM_PROMPT).toContain('Contador de clics')
+  })
+
+  it('sends every naming call with thinking off', () => {
+    expect(TITLE_REQUEST_OPTIONS).toEqual({ thinking: { type: 'disabled' } })
+  })
+
   it('tells the model to name the box rather than judge whether it can be built', () => {
     expect(TITLE_SYSTEM_PROMPT).toMatch(/never reply with a refusal/i)
   })
@@ -100,8 +110,17 @@ describe('titleContract.titleFromPrompt', () => {
   })
 
   it('drops the request lead-in in French and Spanish, accents included', () => {
-    expect(titleFromPrompt('crée un graphique du prix du bitcoin')).toBe('Graphique Du Prix Du Bitcoin')
-    expect(titleFromPrompt('muestra el precio de bitcoin')).toBe('Precio De Bitcoin')
+    expect(titleFromPrompt('crée un graphique du prix du bitcoin')).toBe('Graphique du Prix du Bitcoin')
+    expect(titleFromPrompt('muestra el precio de bitcoin')).toBe('Precio de Bitcoin')
+  })
+
+  it('drops a Spanish verb that carries its pronoun, and keeps joining words lower-case', () => {
+    // The widget that came out named "Hazme Un Contador De Clics" in production.
+    expect(titleFromPrompt('Hazme un contador de clics sencillo: un botón grande que suma 1'))
+      .toBe('Contador de Clics Sencillo')
+    expect(titleFromPrompt('créame un tablero de tareas')).toBe('Tablero de Tareas')
+    expect(titleFromPrompt('muéstrame el precio del oro')).toBe('Precio del Oro')
+    expect(titleFromPrompt('price of gold and silver')).toBe('Price of Gold and Silver')
   })
 
   it('preserves short all-caps tickers and normalises shouted words', () => {

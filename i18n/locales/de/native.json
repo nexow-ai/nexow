@@ -10,6 +10,24 @@
       "stepsIos": "Tippe in Safari auf die Teilen-Schaltfläche und wähle dann „Zum Home-Bildschirm“.",
       "stepsMenu": "In diesem Browser gibt es keine Ein-Tipp-Installation – öffne sein Menü und suche nach „App installieren“."
     },
+    "apps": {
+      "mobileTitle": "Hol dir die Nexow-App",
+      "mobileHint": "Die native Nexow-App für dein Telefon, mit deinen Widgets direkt auf dem Home-Bildschirm.",
+      "appStore": "Laden im App Store",
+      "playStore": "Jetzt bei Google Play",
+      "mobileSoonAppStore": "Demnächst im App Store.",
+      "mobileSoonPlayStore": "Demnächst bei Google Play.",
+      "desktopTitle": "Nexow für den Desktop",
+      "desktopHint": "Nutze Nexow als native App auf deinem Computer.",
+      "download": "Für {os} herunterladen",
+      "downloadGeneric": "Herunterladen",
+      "desktopSoon": "Für {os} noch nicht verfügbar.",
+      "os": {
+        "mac": "macOS",
+        "windows": "Windows",
+        "linux": "Linux"
+      }
+    },
     "notifications": {
       "title": "Benachrichtigungen",
       "push": "Push-Benachrichtigungen",

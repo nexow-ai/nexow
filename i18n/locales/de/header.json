@@ -20,6 +20,8 @@
     "panelButtons": {
       "empty": "Panels – Rechtsklick, um Schaltflächen anzuzeigen",
       "showLabels": "Schaltflächenbeschriftungen anzeigen",
+      "moveToSidebar": "Buttons in die Seitenleiste verschieben",
+      "moveToHeader": "Buttons in die Kopfzeile verschieben",
       "resetOrder": "Reihenfolge der Schaltflächen zurücksetzen"
     },
     "descriptions": {
@@ -161,6 +163,7 @@
         "offBody": "Der Cloud-Sync wurde noch nicht gestartet."
       },
       "retry": "Jetzt erneut versuchen",
+      "journalUnsafe": "Deine letzten Änderungen sind nicht geschützt, falls diese Seite geschlossen wird. Lass sie offen, bis die Synchronisierung abgeschlossen ist, oder gib Browser-Speicher frei.",
       "local": {
         "title": "Nur lokal",
         "badge": "Nur lokal",
@@ -227,8 +230,7 @@
         "savedBody": "Deine Änderungen sind synchronisiert."
       }
     },
-    "pages": "Seiten",
-    "pageSignIn": "Melde dich an, um {name} zu nutzen."
+    "findWidget": "Widget finden"
   },
   "screenshot": {
     "toast": {

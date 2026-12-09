@@ -32,7 +32,6 @@
       "listening": "Listening for yes / no",
       "intro": "The Copilot is about to do this for you. Confirm only if it is what you asked for."
     },
-    "openAsPage": "Open as a page",
     "ai": {
       "model": "Model",
       "yourKey": "{provider} — your key",

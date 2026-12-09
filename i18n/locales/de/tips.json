@@ -403,6 +403,42 @@
       "widgetVersionHistory": {
         "title": "Frühere Codegen-Versionen wiederherstellen",
         "description": "Jede erfolgreiche Generierung fügt eine Version hinzu. Wechsle im Widget-Editor die aktive Version, ohne den Verlauf zu verlieren."
+      },
+      "turboBuilds": {
+        "title": "Schneller bauen mit Turbo",
+        "description": "Schalte einen Widget-Chat auf Turbo, und ein Team von Agenten baut es parallel. Es fragt zuerst nach deiner Zustimmung, da es mehr Credits verbraucht."
+      },
+      "widgetAppTabs": {
+        "title": "Widgets sind vollwertige Apps",
+        "description": "Öffne ein Widget und entdecke seine Tabs Docs, Code, Wires, Stats, Backend und Daten – ein Backend und Speicher, nicht nur ein Bild."
+      },
+      "insertWeb": {
+        "title": "Bring jede Website auf einen Bildschirm",
+        "description": "Füge ein Widget hinzu und wähle Website, um eine Seite einzubetten. Seiten, die das Einbetten verweigern, öffnen sich automatisch in einem Remote-Browser."
+      },
+      "screensLivePictures": {
+        "title": "Bildschirme zeigen Live-Bilder",
+        "description": "Widgets → Bildschirme zeigt ein aktuelles Bild jedes Bildschirms, markiert die geänderten und zeigt eine Vorschau, wenn du über seinen Tab fährst."
+      },
+      "roomsLive": {
+        "title": "Geh in einem Raum live",
+        "description": "Raum-Inhaber können aus der Community live gehen: einen Bildschirm mit dem Raum teilen, Reaktionen und Chat empfangen und einen Bildschirm für alle anheften."
+      },
+      "kwamiVoice": {
+        "title": "Sprich mit Nexow",
+        "description": "Copilot hat einen Nexow-Tab: Sprich, und es steuert die App für dich – Panels öffnen, Widgets verschieben, Dinge bauen – alles per Stimme."
+      },
+      "appLock": {
+        "title": "Sperre Nexow mit einer PIN",
+        "description": "Einstellungen → Sicherheit → App Lock fragt nach Inaktivität nach einer PIN. Sie schützt nur dieses Gerät, und es gibt keine Wiederherstellung, wenn du sie vergisst."
+      },
+      "daoVote": {
+        "title": "Stimme in der DAO ab",
+        "description": "Im DAO-Tab der Community stimmen Mitglieder über Vorschläge zu Nexow selbst ab. Beitreten und Abstimmen brauchen je nur einen Tipp."
+      },
+      "phonesAndPcs": {
+        "title": "Cloud-PCs und -Telefone",
+        "description": "Wähle in einem leeren Widget-Feld PC einfügen oder Ein Telefon hinzufügen für einen Cloud-Computer oder ein Android-Gerät. Beide werden in Credits abgerechnet, und ein Telefon kann eine echte Nummer mieten."
       }
     },
     "demos": {
@@ -621,7 +657,33 @@
         "strip": "Auch eine leere Panel-Leiste hat ein Menü – klicke mit rechts auf die Stelle, um Schaltflächen zurückzuholen.",
         "toolbar": "Genauso bei der Symbolleiste: Rechtsklick darauf stellt jede ausgeblendete Aktion wieder her."
       },
-      "codegenPrivateKey": {}
+      "codegenPrivateKey": {
+        "setting": "Füge unter Konnektoren → KI deinen eigenen API-Schlüssel hinzu und wähle dann eines seiner Modelle in der Modellauswahl des Builders. Builds laufen dann in diesem Browser, und der Schlüssel verlässt ihn nie."
+      },
+      "widgetAppTabs": {
+        "tabs": "Öffne ein Widget und sieh dir seine Tabs an: Docs, Code, Wires, Stats, Backend und Daten."
+      },
+      "insertWeb": {
+        "add": "Widget hinzufügen → Website bettet eine Seite direkt auf deinem Bildschirm ein."
+      },
+      "screensLivePictures": {
+        "screens": "Jeder gespeicherte Bildschirm bekommt hier ein Live-Bild, damit du sie auf einen Blick unterscheiden kannst."
+      },
+      "roomsLive": {
+        "rooms": "Öffne einen Raum in der Community – Inhaber finden dort Live gehen."
+      },
+      "kwamiVoice": {
+        "talk": "Nexow lebt in einem Tab des Copilot. Öffne ihn und sprich einfach."
+      },
+      "appLock": {
+        "lock": "App Lock findest du im Tab Sicherheit."
+      },
+      "daoVote": {
+        "dao": "Öffne die Community und wechsle zum DAO-Tab."
+      },
+      "phonesAndPcs": {
+        "box": "Starte in einem leeren Widget-Feld – die Optionen für PC und Telefon sind gleich dort."
+      }
     }
   }
 }

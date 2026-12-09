@@ -741,6 +741,15 @@ describe('WidgetBox', () => {
     expect(view.get('w1')).toBe('ui')
   })
 
+  // The tile sits inside the box and both toggle the selection: left to bubble, one
+  // modifier press selected and deselected in the same event.
+  it.each([{ shiftKey: true }, { ctrlKey: true }])('a modifier click on a tile selects it once and does not open it (%o)', async (mod) => {
+    const wrapper = await mount({ widget: { tiled: true, tileRestore: { fw: 0.3, fh: 0.3 } } })
+    for (const type of ['pointerdown', 'click']) await wrapper.find('.widget-tile').trigger(type, { button: 0, ...mod })
+    expect([useWidgetSelection().selectedIds.value, wrapper.emitted('update') ?? []]).toEqual([['w1'], []])
+    useWidgetSelection().clear()
+  })
+
   it('a tiled widget opens up when a menu action needs its body', async () => {
     const view = useWidgetView()
     view.set('w1', 'ui')

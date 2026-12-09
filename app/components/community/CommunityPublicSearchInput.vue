@@ -32,6 +32,13 @@ function focus() {
 }
 
 defineExpose({ focus })
+
+// The placeholder is set once mounted, not during server render / hydration: the
+// server renders in the source language and the reader's own arrives with the
+// client. Text nodes follow that switch; an attribute that hydration found already
+// present is never patched, so the field stayed in English.
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
 </script>
 
 <template>
@@ -42,7 +49,7 @@ defineExpose({ focus })
       size="xs"
       :class="inputClass"
       :ui="{ base: 'rounded-full' }"
-      :placeholder="placeholder"
+      :placeholder="mounted ? placeholder : ''"
       :loading="loading"
       @update:model-value="emit('update:modelValue', String($event ?? ''))"
       @focus="emit('focus')"

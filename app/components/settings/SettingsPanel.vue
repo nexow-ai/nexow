@@ -10,15 +10,13 @@ const { t } = useI18n({ useScope: 'global' })
 const { settingsOpen, settingsTab: tab } = useSettings()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
-// A page of the app shell (/settings) instead of a side panel — see usePanelPage.
-const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
-// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+// Wide — maximized, or dragged wide (usePanelWide): the tabs become a list down the left.
 const { el: panelColumn, wide: panelWide } = usePanelWide()
 /** On screen: open as a side panel, or always as a page. */
-const settingsOpenShown = computed(() => pagePanel || settingsOpen.value)
+const settingsOpenShown = computed(() => settingsOpen.value)
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
-const expanded = computed(() => !pagePanel && settingsOpen.value && isPanelExpanded('settings'))
+const expanded = computed(() => settingsOpen.value && isPanelExpanded('settings'))
 const panelInfo = usePanelInfoMenu('settings')
 const { recording, kbdsFor, isCustomized, resetOne, resetAll: resetShortcuts } = useShortcutConfig()
 
@@ -199,22 +197,22 @@ const securitySeen = seenFlag('security')
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-transparent' : [
+    :class="[
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       settingsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="pagePanel ? undefined : { width: settingsOpen ? widthFor('settings') + 'px' : '0px' }"
+    :style="{ width: settingsOpen ? widthFor('settings') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable && !expanded && !pagePanel" :panel-id="'settings'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'settings'" />
     <UiPanelInfoMenu :panel-id="'settings'" />
     <div
       class="flex flex-col"
       ref="panelColumn"
-      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide, 'panel-wide--nav': panelWide && !pagePanel }]"
-      :style="expanded || pagePanel ? undefined : { width: widthFor('settings') + 'px' }"
+      :class="[expanded ? 'chrome-panel-expanded' : 'h-full', { 'panel-wide': panelWide, 'panel-wide--nav': panelWide }]"
+      :style="expanded ? undefined : { width: widthFor('settings') + 'px' }"
     >
       <header class="chrome-panel-header">
         <UiPanelTitle icon="i-lucide-settings" :title="$t('settings.title')" panel-id="settings" />
@@ -231,7 +229,6 @@ const securitySeen = seenFlag('security')
           />
           <UiPanelExpandButton :panel-id="'settings'" />
           <UButton
-            v-if="!pagePanel"
             icon="i-lucide-x"
             color="neutral"
             variant="ghost"
@@ -243,7 +240,7 @@ const securitySeen = seenFlag('security')
         </div>
       </header>
 
-      <UiPanelTabs v-model="tab" :items="tabItems" :vertical="panelWide && !pagePanel" />
+      <UiPanelTabs v-model="tab" :items="tabItems" :vertical="panelWide" />
 
       <!-- Tab content. Themes owns its own scroller (its Save / Revert bar is
            pinned under it) and so does Performance (its sub-tabs, then one

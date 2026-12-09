@@ -47,6 +47,19 @@
         "insufficientCredits": "Créditos insuficientes para o primeiro mês e alguns minutos de uso.",
         "insufficientCreditsDevice": "Créditos insuficientes para alguns minutos de uso.",
         "generic": "Não foi possível criar o telefone. Tente de novo."
+      },
+      "instant": "Instantâneo",
+      "virtualNote": "Alguns apps recusam códigos de verificação enviados para números virtuais.",
+      "countriesErrorDevice": "Não é possível carregar os números agora — o dispositivo Android funciona sem um.",
+      "reason": {
+        "sold_out": "Esgotado",
+        "bundle_pending": "Aguardando aprovação",
+        "bundle_required": "Em breve",
+        "no_price": "Indisponível"
+      },
+      "tags": {
+        "persistent": "Mantém seus apps",
+        "googlePlay": "Google Play"
       }
     },
     "locked": {
@@ -129,7 +142,13 @@
         "start_timeout": "O dispositivo demorou demais para iniciar.",
         "device_lost": "O dispositivo foi perdido pelo provedor.",
         "save_failed": "Não foi possível salvar o dispositivo.",
-        "generic": "O telefone encontrou um problema."
+        "generic": "O telefone encontrou um problema.",
+        "image_missing": "A imagem do dispositivo sumiu. Tente de novo para reconstruí-la.",
+        "recipe_missing": "A definição do dispositivo sumiu. Tente de novo para reconstruí-la.",
+        "instance_missing": "O dispositivo em execução desapareceu.",
+        "device_lost_before_online": "O dispositivo não terminou de iniciar. Nada foi perdido.",
+        "save_timeout": "O salvamento demorou demais, então o dispositivo foi parado.",
+        "provider_capacity": "O provedor de dispositivos não está aceitando novos dispositivos agora (a conta dele não tem capacidade livre). A equipe foi alertada — tente de novo mais tarde."
       },
       "copilotDriving": "O Copilot está usando este telefone"
     },
@@ -176,14 +195,17 @@
       "deleteBody": "Libera o número e destrói o dispositivo. Isso não pode ser desfeito.",
       "deleteBodyDevice": "Destrói o dispositivo e tudo o que há nele. Isso não pode ser desfeito.",
       "deleteConfirm": "Excluir telefone",
-      "deleteFailed": "Não foi possível excluir o telefone."
+      "deleteFailed": "Não foi possível excluir o telefone.",
+      "lastSaved": "Salvo pela última vez em {date}"
     },
     "menu": {
       "powerOn": "Ligar",
       "powerOff": "Desligar",
       "copyNumber": "Copiar número",
       "fit": "Ajustar ao tamanho do telefone",
-      "delete": "Excluir telefone"
+      "delete": "Excluir telefone",
+      "restart": "Reiniciar",
+      "retry": "Tentar de novo"
     },
     "close": {
       "title": "Fechar este widget de telefone?",
@@ -191,7 +213,9 @@
       "bodyDevice": "O dispositivo mantém seus apps e dados até você excluí-lo. Você pode trazê-lo de volta pela Biblioteca.",
       "keep": "Fechar widget, manter telefone",
       "delete": "Excluir telefone",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "removeWidget": "Remover widget",
+      "deleteForever": "Excluir para sempre"
     },
     "privacy": {
       "blocked": "Exclua seus telefones antes de ativar o modo privacidade."
@@ -199,6 +223,97 @@
     "share": {
       "refused": "Telefones não podem ser compartilhados nem publicados."
     },
-    "powerFailed": "Não foi possível alterar o estado de energia."
+    "powerFailed": "Não foi possível alterar o estado de energia.",
+    "controls": {
+      "back": "Voltar",
+      "home": "Início",
+      "recents": "Apps recentes",
+      "more": "Mais",
+      "inbox": "Mensagens",
+      "rotate": "Girar",
+      "volumeUp": "Aumentar volume",
+      "volumeDown": "Diminuir volume",
+      "mute": "Silenciar som",
+      "unmute": "Ativar som",
+      "screenshot": "Captura de tela",
+      "paste": "Colar da área de transferência",
+      "type": "Digitar texto…",
+      "upload": "Enviar um arquivo ou APK…",
+      "fullscreen": "Tela cheia",
+      "exitFullscreen": "Sair da tela cheia",
+      "restart": "Reiniciar (salvar e inicializar)",
+      "powerOff": "Desligar (salva)",
+      "lock": "Bloquear / ativar a tela"
+    },
+    "screen": {
+      "retrying": "Houve um imprevisto — tentando de novo sozinho…",
+      "startsWhenReady": "Ele inicia assim que estiver pronto.",
+      "setupHint": "Isso costuma levar alguns segundos.",
+      "startWhenReady": "Iniciar quando estiver pronto",
+      "pending": "Iniciando…",
+      "waitingSlot": {
+        "title": "Aguardando um dispositivo livre",
+        "body": "Todos os telefones na nuvem estão ocupados. O Nexow continua tentando a cada minuto.",
+        "provider": "O provedor de dispositivos não está aceitando novos dispositivos agora — não é um pico momentâneo, precisa de uma correção do nosso lado. O Nexow continua tentando."
+      },
+      "cancel": "Cancelar",
+      "booting": "Inicializando o Android…",
+      "bootingHint": "Geralmente cerca de um minuto.",
+      "saving": {
+        "title": "Salvando seu telefone…",
+        "body": "Apps, contas e arquivos são mantidos para a próxima vez.",
+        "idle": "Ninguém o usou por {minutes} minutos, então ele está sendo salvo e desligado. Nada se perde.",
+        "restartQueued": "Ele inicia de novo assim que for salvo.",
+        "cancelRestart": "Não reiniciar",
+        "restart": "Ligar de novo após salvar"
+      },
+      "off": {
+        "phone": "Telefone",
+        "device": "Dispositivo Android",
+        "lastSaved": "Salvo {when}",
+        "persists": "Apps e dados são mantidos enquanto ele está desligado.",
+        "idle": "Desligado após {minutes} minutos de inatividade — tudo foi salvo.",
+        "sessionCap": "Desligado ao atingir o limite da sessão — tudo foi salvo."
+      },
+      "provider": {
+        "title": "O dispositivo parou inesperadamente",
+        "bootFailed": "Ele não terminou de iniciar. Nada foi perdido — ligue-o para tentar de novo.",
+        "saveFailed": "Não foi possível salvá-lo. As alterações desde o último salvamento podem ter sido perdidas."
+      },
+      "suspendedUntil": "O número será liberado em {date}, a menos que o aluguel seja pago.",
+      "delete": "Excluir",
+      "details": "Detalhes",
+      "close": "Fechar",
+      "reconnecting": "Reconectando…",
+      "streamErrorHint": "O telefone continua ligado. Reconectar não o reinicia."
+    },
+    "actionErrors": {
+      "insufficient_credits": "Créditos insuficientes para usar o telefone — recarregue primeiro.",
+      "online_limit": "Seu plano permite um telefone ligado por vez. Desligue o outro primeiro.",
+      "no_slots": "Nenhum dispositivo na nuvem está livre agora. Tente de novo em um minuto.",
+      "plan_required": "Os telefones exigem um plano superior.",
+      "rent_unpaid": "O aluguel do número não foi pago — recarregue para recuperá-lo.",
+      "not_ready": "O telefone está ocupado agora. Tente de novo em instantes.",
+      "not_found": "Este telefone não existe mais."
+    },
+    "retryFailed": "Não foi possível tentar de novo com o telefone.",
+    "upload": {
+      "drop": "Solte para enviar ao telefone",
+      "sending": "Enviando {name}…",
+      "done": "{name} está no telefone (APKs são instalados, outros arquivos vão para Downloads).",
+      "failed": "Não foi possível enviar {name}."
+    },
+    "idle": {
+      "title": "Ainda está usando este telefone?",
+      "body": "Se não, ele é salvo e desligado em cerca de {minutes} minutos, para você não ser cobrado à toa.",
+      "keep": "Continuar usando"
+    },
+    "typing": {
+      "placeholder": "Texto para digitar no telefone…",
+      "send": "Enviar"
+    },
+    "inbox": {
+      "copyCode": "Copiar código {code}"
+    }
   }
 }

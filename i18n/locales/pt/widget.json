@@ -24,6 +24,9 @@
       "modeKeepAliveHint": "Mantém o servidor para retomar na hora. Custa a tarifa cheia mesmo ocioso.",
       "estimate": "Cerca de {n} créditos por hora em execução.",
       "perHour": "{n}/h",
+      "username": "Nome de usuário (ex.: alex)",
+      "password": "Senha (mín. {n} caracteres)",
+      "loginHint": "Você vai usar este login no PC. Apenas letras minúsculas, dígitos, - e _.",
       "termsAccept": "Vou usar este PC de forma legal e aceito que o uso seja cobrado dos meus créditos.",
       "needCredits": "Você não tem créditos suficientes para iniciar um PC.",
       "launch": "Iniciar PC",
@@ -115,7 +118,9 @@
       "hint": "Mostrado no canvas, na biblioteca e como ícone do app.",
       "save": "Salvar ícone",
       "cancel": "Cancelar",
-      "failed": "Não foi possível salvar o ícone. Tente de novo."
+      "failed": "Não foi possível salvar o ícone. Tente de novo.",
+      "localHint": "Salvo neste dispositivo por enquanto, e enviado como ícone do app assim que você entrar na nuvem.",
+      "photoNeedsSignIn": "Um ícone com foto precisa de login na nuvem. Escolha um emoji ou um símbolo, ou entre."
     },
     "headerItems": {
       "title": "Itens do cabeçalho",
@@ -180,7 +185,11 @@
       "close": "Fechar painel",
       "deleteTitle": "Remover este painel?",
       "deleteBody": "“{title}” e seu histórico de fork serão excluídos. O widget que deu origem a ele continua na tela.",
-      "deleteConfirm": "Remover painel"
+      "deleteConfirm": "Remover painel",
+      "hideSuggestion": "Ocultar sugestão de painel",
+      "showSuggestion": "Mostrar sugestão de painel",
+      "restorePanel": "Restaurar painel: {title}",
+      "removePanel": "Remover painel: {title}"
     },
     "resizeTop": "Redimensionar pela borda superior",
     "resizeRight": "Redimensionar pela borda direita",
@@ -291,6 +300,9 @@
       "image": "Imagem",
       "video": "Vídeo",
       "generate": "Gerar",
+      "generateMenu": "Gerar imagem ou vídeo…",
+      "generateTitle": "Gerar uma imagem ou um vídeo",
+      "generateDescription": "Descreva uma imagem ou um vídeo curto, escolha um modelo, e o resultado chega a esta tela quando estiver pronto.",
       "generateImage": "Imagem",
       "generateVideo": "Vídeo",
       "generatePrompt": "Prompt",
@@ -299,12 +311,15 @@
       "generateDuration": "Duração",
       "generateSeconds": "{n} s",
       "generateRun": "Gerar",
+      "generateQueued": "Na fila…",
       "generateInProgress": "Gerando — vídeos podem levar alguns minutos…",
       "generateSaving": "Salvando na sua tela…",
+      "generateStopHint": "Fechar interrompe a espera. O modelo continua gerando e a cobrança é mantida.",
       "generateFailed": "Falha na geração",
       "generateConnect": "Conectar Higgsfield",
       "generateConnectHint": "Adicione o ID e o segredo da sua chave de API da Higgsfield em Conectores → IA para gerar imagens e vídeos.",
       "generateKeyUnreadable": "Sua credencial da Higgsfield não pode ser lida neste dispositivo — digite-a de novo em Conectores → IA.",
+      "generateModels": "Roda na sua própria conta Higgsfield: imagens usam o Soul, vídeos o Kling 2.5 Turbo Pro.",
       "placeholder": "Digite aqui…",
       "mediaUnsupported": "Esse tipo de arquivo não é compatível aqui.",
       "playVideo": "Reproduzir",
@@ -373,7 +388,9 @@
       "minimap": "Minimapa",
       "export": "Exportar quadro",
       "exportPng": "Como imagem (PNG)",
-      "exportPdf": "Como PDF"
+      "exportPdf": "Como PDF",
+      "generateCredits": "Cobrado em créditos pelo preço real do modelo — um vídeo custa muito mais que uma imagem.",
+      "generateSignIn": "Entre para gerar com os modelos Nexow ou escolha um modelo com sua própria chave."
     },
     "camera": {
       "local": "A câmera fica local neste navegador.",
@@ -433,6 +450,20 @@
       "signInRequired": "Entre para carregar este site pelo servidor ou por um navegador remoto.",
       "signIn": "Entre para continuar",
       "blocked": "Este site bloqueia embeds no navegador.",
+      "blockedLocked": "Abre em um navegador na nuvem no plano {tier}.",
+      "seePlans": "Ver planos",
+      "cloudOpening": "Abrindo {host} em um navegador na nuvem…",
+      "cloudOpeningHint": "Este widget mantém os próprios logins, então da próxima vez ele continua de onde você parou.",
+      "cloudFallback": "O navegador na nuvem não conseguiu entrar. Carregando uma cópia da página…",
+      "cloudFailed": "Não foi possível abrir este site",
+      "cloudFailedHint": "{host} não carregou no navegador na nuvem nem como cópia.",
+      "cloudBusy": "Todos os navegadores na nuvem estão ocupados",
+      "cloudBusyHint": "A abertura de {host} será repetida automaticamente — ou tente agora.",
+      "retry": "Tentar de novo",
+      "cloudBrowser": "Navegador na nuvem",
+      "cloudBrowserHint": "Abra este site em um navegador de verdade na nuvem. Os logins são mantidos para este widget.",
+      "openCloudBrowser": "Abrir no navegador na nuvem",
+      "closeCloudBrowser": "Fechar navegador na nuvem",
       "opening": "Abrindo…",
       "addBrowserbaseKey": "Adicionar chave do Browserbase",
       "needsBrowserbase": "Adicione uma chave do Browserbase em Conexões → Serviços para usar o navegador remoto.",
@@ -450,10 +481,7 @@
         "notEmbeddable": "Ele não pode ser reproduzido fora do YouTube — geralmente uma transmissão ao vivo que terminou ou um vídeo que o dono não libera em outros sites.",
         "unknown": "O YouTube se recusou a reproduzi-lo sem dizer o motivo.",
         "openOnYoutube": "Abrir no YouTube"
-      },
-      "cloudBusy": "Todos os navegadores na nuvem estão ocupados",
-      "cloudBusyHint": "A abertura de {host} será repetida automaticamente — ou tente agora.",
-      "cloudFailedHint": "{host} não carregou no navegador na nuvem nem como cópia."
+      }
     },
     "site": {
       "lockedTitle": "Sites fazem parte do {tier}",
@@ -771,7 +799,9 @@
       "errorBody": "Verifique sua conexão e tente de novo.",
       "failedTitle": "A requisição falhou",
       "aiUnavailableTitle": "Serviço de IA indisponível",
+      "aiUnavailableBody": "Temporariamente indisponível do nosso lado — você não foi cobrado. Tente de novo em instantes ou escolha no seletor um modelo com sua própria chave de API.",
       "needCreditsTitle": "Sem créditos",
+      "needCreditsBody": "Esta construção precisa de mais créditos do que restam na sua conta. Recarregue em Configurações → Cobrança ou escolha um modelo com sua própria chave de API (Conectores → IA) e tente de novo.",
       "interruptedTitle": "Construção interrompida",
       "interruptedBody": "Esta construção parou antes de terminar e nenhum motivo foi registrado. Tente de novo para continuar de onde parou.",
       "emptyReplyTitle": "A resposta nunca chegou",
@@ -786,6 +816,16 @@
       "viewVersion": "Mostrar esta versão no painel do widget",
       "now": "agora",
       "sentAt": "Enviado {time}",
+      "rewind": {
+        "action": "Desfazer a partir daqui",
+        "title": "Desfazer a partir desta mensagem?",
+        "body": "Isto remove do chat esta mensagem e tudo o que veio depois dela, e devolve o widget à versão que ele tinha antes. As versões criadas continuam no histórico.",
+        "cancel": "Cancelar",
+        "confirm": "Desfazer",
+        "edit": "Desfazer e editar",
+        "redo": "Desfazer e refazer",
+        "restored": "Widget devolvido à versão anterior"
+      },
       "contextMenu": {
         "copy": "Copiar",
         "edit": "Editar",
@@ -1086,16 +1126,33 @@
         },
         "slice": "Continuado em um novo worker · parte {n}",
         "sliceResumed": "Retomado após uma interrupção · parte {n}",
-        "sliceRetried": "Tentado de novo — continuando do trabalho salvo · parte {n}"
+        "sliceRetried": "Tentado de novo — continuando do trabalho salvo · parte {n}",
+        "work": {
+          "working": "Trabalhando",
+          "done": "Trabalho concluído",
+          "files": "{count} arquivo alterado | {count} arquivos alterados",
+          "lines": "+{count} linhas",
+          "read": "{count} leitura | {count} leituras",
+          "tested": "{count} verificação | {count} verificações",
+          "searched": "{count} busca | {count} buscas",
+          "steps": "{count} etapa | {count} etapas",
+          "show": "Mostrar detalhes",
+          "hide": "Ocultar detalhes"
+        }
       },
       "viaCopilot": "Enviado pelo Copilot"
     },
     "needKey": {
       "title": "Configure a IA para gerar",
+      "body": "Escolha como você quer alimentar a geração por IA.",
+      "optionKeyTitle": "Adicionar sua própria chave de API",
+      "optionKeyHint": "Claude, DeepSeek, Grok ou OpenRouter — chamados direto deste navegador com a sua chave.",
+      "cta": "Abrir Conectores → IA",
       "optionAuthTitle": "Entre no Nexow",
       "optionAuthHint": "Use créditos de IA gratuitos da plataforma — sem precisar de chave de API.",
       "authCta": "Entrar / Cadastrar",
       "optionPlatformTitle": "Usar a IA da plataforma",
+      "optionPlatformHint": "Mude para os modelos do Nexow usando seus créditos — sem precisar de chave de API.",
       "platformCta": "Usar a IA do Nexow"
     },
     "tabs": {
@@ -1109,7 +1166,14 @@
       "backend": "Backend",
       "data": "Dados",
       "noBuildTitle": "Nada gerado ainda",
-      "noBuildBody": "Descreva o widget no chat — esta aba é preenchida quando a primeira versão for gerada."
+      "noBuildBody": "Descreva o widget no chat — esta aba é preenchida quando a primeira versão for gerada.",
+      "agents": "Agentes"
+    },
+    "livePreview": {
+      "empty": "Seu widget aparece aqui quando a primeira versão for gerada.",
+      "building": "Gerando…",
+      "buildingFrom": "Gerando… (mostrando {version})",
+      "viewing": "Vendo {version}"
     },
     "stats": {
       "preview": "Prévia ao vivo",
@@ -1392,8 +1456,8 @@
       "uploadFiles": "Enviar arquivos ({exts})",
       "uploadDone": "Arquivos adicionados",
       "uploadFailed": "Nada foi enviado",
-      "removeFile": "Remover este arquivo do widget",
       "saveFailed": "Não foi possível salvar as alterações",
+      "removeFile": "Remover este arquivo do widget",
       "fileOpFailed": "Não foi possível alterar os arquivos",
       "newFile": "Novo arquivo",
       "newFilePrompt": "Caminho do novo arquivo (ex.: lib/format.js ou docs/notes.md)",
@@ -1404,7 +1468,8 @@
       "removeFileConfirm": "Remover {name} deste widget? As versões anteriores o mantêm.",
       "uploadUnreadable": "Não foi possível ler esses arquivos como texto",
       "downloadZip": "Baixar {name}.zip",
-      "downloadFailed": "Não foi possível preparar o download"
+      "downloadFailed": "Não foi possível preparar o download",
+      "wrapLines": "Quebrar linhas"
     },
     "docs": {
       "emptyTitle": "Ainda sem docs",
@@ -1424,7 +1489,56 @@
         "Procurando a frase que explica o widget…"
       ],
       "fileEmpty": "Este arquivo está vazio.",
-      "misplaced": "pertence a {dir}/"
+      "misplaced": "pertence a {dir}/",
+      "edit": "Editar",
+      "writeYourself": "Escreva você mesmo",
+      "diagramError": "Não foi possível desenhar este diagrama — verifique a sintaxe mermaid.",
+      "hero": {
+        "noPicture": "Ainda não há imagem desta versão.",
+        "noVersion": "A primeira construção vai aparecer aqui.",
+        "takePicture": "Tirar imagem",
+        "retake": "Tirar uma nova imagem desta versão",
+        "pictureFailed": "Não foi possível tirar uma imagem desta versão — ela não renderizou a tempo.",
+        "reading": "Versão antiga",
+        "changeIcon": "Alterar ícone",
+        "editHint": "Clique duas vezes no nome para renomear, clique no ícone para alterá-lo."
+      },
+      "editor": {
+        "edit": "Escrever",
+        "preview": "Prévia",
+        "save": "Salvar docs",
+        "cancel": "Cancelar",
+        "discard": "Descartar alterações",
+        "saved": "Docs salvos como uma nova versão.",
+        "saveFailed": "Não foi possível salvar os docs.",
+        "preparing": "Abrindo os docs…",
+        "uploading": "Adicionando arquivos…",
+        "placeholder": "Descreva o que este widget mostra, de onde vêm os dados e como usá-lo…",
+        "newPage": "Nova página",
+        "newPagePlaceholder": "Título da página, ex.: Primeiros passos",
+        "add": "Adicionar",
+        "rename": "Renomear página",
+        "deletePage": "Excluir página",
+        "pageExists": "Já existe uma página com esse nome.",
+        "mediaUnsupported": "{name} não pode entrar nos docs — adicione imagens ou vídeos.",
+        "toolbar": {
+          "undo": "Desfazer",
+          "redo": "Refazer",
+          "style": "Estilo de texto",
+          "paragraph": "Parágrafo",
+          "heading": "Título {level}",
+          "bold": "Negrito",
+          "italic": "Itálico",
+          "strike": "Tachado",
+          "code": "Código em linha",
+          "bulletList": "Lista com marcadores",
+          "orderedList": "Lista numerada",
+          "quote": "Citação",
+          "codeBlock": "Bloco de código",
+          "media": "Adicionar imagem ou vídeo",
+          "diagram": "Adicionar um diagrama (mermaid)"
+        }
+      }
     },
     "matches": {
       "title": "Widgets existentes combinam com sua ideia",
@@ -1853,6 +1967,7 @@
       "menuHint": "Você também pode instalar pelo menu do navegador: procure “Instalar app” ou “Adicionar à tela inicial”.",
       "tryIt": "Experimente primeiro",
       "backToInstall": "Instalar",
+      "cachedPill": "Cópia salva: os dados podem estar desatualizados",
       "offlinePill": "Offline: as alterações podem não ser salvas",
       "prepareFailed": "Não foi possível preparar este widget. Verifique o link e sua conexão.",
       "confirmBody": "Este link instala “{title}” e conecta este dispositivo à conta abaixo.",
@@ -1947,15 +2062,135 @@
       "resized": "{title} redimensionado para {w} por {h}",
       "pickHint": "Pressione Enter para conectar a {title}"
     },
+    "wires": {
+      "navigation": "Mapa de ligações: arraste para mover, arraste um nó para organizar, +/− para zoom, 0 para ajustar",
+      "zoomIn": "Aumentar zoom",
+      "zoomOut": "Diminuir zoom",
+      "fit": "Ajustar",
+      "reset": "Redefinir layout"
+    },
+    "collapseTitle": "Recolher para o título",
+    "expandTitle": "Expandir widget",
+    "dataCollab": {
+      "sharedWidgets": "Widgets compartilhados",
+      "refresh": "Atualizar",
+      "loading": "Carregando…",
+      "failed": "Não foi possível atualizar esta colaboração. Verifique sua conexão e tente de novo.",
+      "noInvites": "Widgets compartilhados e convites aparecem aqui.",
+      "accept": "Aceitar",
+      "open": "Abrir",
+      "decline": "Recusar",
+      "leave": "Sair",
+      "inviteTitle": "Convidar amigos para editar dados",
+      "permission": "Os amigos convidados podem editar os dados compartilhados deste widget. Eles não podem editar o código nem excluir o widget. Suas conexões privadas não são compartilhadas.",
+      "snapshot": "Somente os dados salvos são compartilhados. O widget recarrega quando você começa a compartilhar. A versão compartilhada do código é fixa; alterar seu código privado não altera a versão dos seus amigos.",
+      "noFriends": "Sigam um ao outro para se tornarem amigos e depois convide-os aqui.",
+      "end": "Encerrar compartilhamento de dados",
+      "endBody": "Os amigos perderão o acesso. Os dados compartilhados mais recentes ficam neste widget. Se os dados pessoais dele mudaram em outro lugar, as duas versões são mantidas e você verá um backup separado.",
+      "close": "Fechar",
+      "invite": "Enviar convites",
+      "revoke": "Revogar acesso",
+      "apply": "Aplicar os dados compartilhados mais recentes (recarrega este widget)",
+      "notices": {
+        "updates": "Há dados compartilhados disponíveis. Aplique-os quando quiser; entradas não salvas podem ser apagadas ao recarregar.",
+        "conflict": "Alguém alterou os mesmos dados. Sua edição não foi salva por cima da dele. Revise seu rascunho antes de aplicar os dados mais recentes.",
+        "revoked": "O acesso a este widget compartilhado foi encerrado.",
+        "code_changed": "O código privado do seu widget mudou. O compartilhamento está pausado nesta visualização; a versão compartilhada permanece inalterada. Encerre o compartilhamento e convide de novo para compartilhar a nova versão.",
+        "error": "Não foi possível carregar ou salvar os dados compartilhados. Guarde seu rascunho e tente de novo quando estiver conectado."
+      },
+      "status": {
+        "pending": "Convidado",
+        "active": "Ativo",
+        "revoked": "Revogado",
+        "left": "Saiu"
+      },
+      "unsupportedSource": "Este widget depende de arquivos privados, de backend ou ausentes e não pode ser compartilhado com segurança. Torne o frontend dele independente antes de convidar amigos.",
+      "initialConflict": "Este widget mudou em outro dispositivo. Atualize os dados pessoais dele antes de convidar amigos. Nenhum convite foi criado.",
+      "backupName": "{title} — backup compartilhado",
+      "backupTitle": "As duas versões foram mantidas",
+      "backupBody": "Seu widget pessoal mudou em outro lugar durante o compartilhamento. Ele foi preservado, e os dados compartilhados finais estão salvos em um backup separado.",
+      "openBackup": "Abrir backup compartilhado",
+      "requiresCloud": "Hospedar uma colaboração de dados privada exige armazenamento na nuvem. Seu dispositivo está usando armazenamento local; nenhuma preferência nem dado foi alterado.",
+      "storageSettings": "Revisar configurações de armazenamento"
+    },
+    "persistence": {
+      "loadFailed": "Não foi possível restaurar os dados salvos do widget.",
+      "retry": "Tentar de novo",
+      "conflict": "Suas alterações estão salvas neste dispositivo. Escolha como resolver o conflito de dados.",
+      "keepLocal": "Manter minhas alterações",
+      "useRemote": "Usar a versão da nuvem",
+      "confirmRemote": "Substituir as alterações deste dispositivo pela versão da nuvem?",
+      "cancel": "Cancelar"
+    },
+    "mobile": {
+      "preparing": "Preparando acesso offline…",
+      "notReady": "O acesso offline ainda não está pronto. Seus dados salvos foram mantidos. Tente de novo quando estiver conectado.",
+      "offline": "Offline · Seus dados salvos estão disponíveis. Serviços ao vivo podem precisar de conexão.",
+      "opening": "Abrindo widget salvo…",
+      "openFailed": "Não foi possível abrir este widget",
+      "external": "Uma biblioteca necessária não está disponível offline. Suas informações salvas foram mantidas.",
+      "openInApp": "Abra este widget no app Nexow para celular."
+    },
     "htmlImport": {
       "added": "“{title}” adicionado a partir do HTML",
       "failed": "Não foi possível adicionar essa página HTML como widget"
     },
-    "livePreview": {
-      "empty": "Seu widget aparece aqui quando a primeira versão for gerada.",
-      "building": "Gerando…",
-      "buildingFrom": "Gerando… (mostrando {version})",
-      "viewing": "Vendo {version}"
+    "autoTrade": {
+      "title": "Permitir negociação automática?",
+      "allow": "Permitir negociação automática",
+      "stop": "Parar negociação automática",
+      "stopped": "A negociação automática está desativada para este widget. A próxima ordem dele vai perguntar antes.",
+      "untitled": "Este widget",
+      "remember": "Não perguntar de novo para este widget",
+      "risk": "{widget} vai abrir e fechar ordens REAIS nas suas contas conectadas sem perguntar antes — aqui e na nuvem, quando os agentes dele rodarem com o Nexow fechado. Os mercados se movem rápido e decisões automatizadas podem perder dinheiro, inclusive mais do que você espera; você é responsável por cada ordem. Cada operação mostra uma notificação e fica guardada em Conta → Avisos, e você pode desativar isto a qualquer momento por uma notificação de operação ou pelas abas Agentes e Backend do widget.",
+      "cap": "Cada execução de agente pode abrir no máximo {n} ordem(ns).",
+      "saveFailed": "Não foi possível salvar a escolha de negociação automática — este widget vai continuar perguntando.",
+      "strip": "Os agentes deste widget podem negociar: aprove o aviso de negociação e risco para liberá-los.",
+      "held": "Os agentes dele podem negociar — eles aguardam até você aceitar o aviso de negociação e risco.",
+      "section": "Negociação automática",
+      "on": "ATIVADA — este widget negocia sem perguntar, aqui e na nuvem. Cada operação é notificada e fica guardada em Conta → Avisos.",
+      "off": "Desativada — os agentes dele analisam e relatam, mas não abrem ordens até você permitir a negociação automática.",
+      "whileAway": "Seus widgets negociaram {n} vez(es) enquanto o Nexow estava fechado — veja Conta → Avisos.",
+      "notice": {
+        "order": "{who}: {side} {size}{symbol}",
+        "close": "{who}: fechou {symbol}",
+        "closeSide": "{who}: fechou {side} {symbol}",
+        "someone": "Um widget",
+        "side": {
+          "buy": "COMPRA",
+          "sell": "VENDA",
+          "long": "long",
+          "short": "short"
+        },
+        "status": {
+          "filled": "executada",
+          "pending": "pendente",
+          "accepted": "aceita",
+          "cancelled": "cancelada",
+          "rejected": "rejeitada",
+          "unknown": "desconhecido",
+          "sent": "enviada"
+        },
+        "cloud": "nuvem",
+        "auto": "auto"
+      }
+    },
+    "agents": {
+      "emptyTitle": "Ainda não há agentes",
+      "emptyBody": "Qualquer widget pode rodar agentes de IA na nuvem, com seus créditos, mesmo com o Nexow fechado: um agente ou uma equipe que se consulta — acompanhando mercados, decidindo e, se você permitir, negociando. Peça no chat, por exemplo: \"adicione um agente analista e um agente trader que rode a cada 15 minutos\".",
+      "notLive": "O backend não está implantado: os agentes rodam na nuvem assim que estiver (aba Backend).",
+      "runNow": "Executar agora",
+      "every": "a cada {schedule}",
+      "onRequest": "sob demanda",
+      "tradingTool": "trading",
+      "consults": "Consulta: {names}",
+      "memory": "Memória",
+      "clearMemory": "Limpar",
+      "memoryEmpty": "Nada memorizado ainda.",
+      "editHint": "Os agentes fazem parte do código do widget: peça no chat para adicionar, alterar ou remover.",
+      "noRuns": "Nenhuma execução ainda.",
+      "tokens": "{n} tokens",
+      "consulted": "perguntou a {name}"
     }
   }
 }

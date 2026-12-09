@@ -13,7 +13,10 @@ import { iconInstructions, parseIconLine, parseIconPending, type WidgetIconPendi
 export const TITLE_SYSTEM_PROMPT = [
   'You name dashboard widgets. Given a description of a widget, reply with a short,',
   'human-friendly title for it — a few words at most (ideally 2–4, never more than 5).',
-  'Use Title Case. Do not add quotes, punctuation, a trailing period, or any',
+  'Write it in the language of the description. In English use Title Case; in any other',
+  'language capitalise it as that language does (Spanish: "Contador de clics", not',
+  '"Contador De Clics"). Name the thing, never the request: no "make me", "hazme",',
+  '"create" or the like. Do not add quotes, punctuation, a trailing period, or any',
   'explanation. Reply with the title only.',
   'You are labelling a card, not deciding whether it can be built: always answer with',
   'a title naming the subject, even when the description looks impossible, unclear or',
@@ -34,6 +37,15 @@ export const NAME_AND_ICON_SYSTEM_PROMPT = [
 
 /** Room for the title line plus the icon line. */
 export const NAME_AND_ICON_MAX_TOKENS = 64
+
+/**
+ * Every naming call sends this. Claude Haiku 5.5 thinks by default (adaptive) when a
+ * request leaves `thinking` out, and on a 32–64 token budget that thinking used every
+ * token: the reply came back with no text, so each widget fell back to its prompt's own
+ * words ("Hazme Un Contador De Clics"). Naming is a one-line job; the planner turns
+ * thinking off on the same model for the same reason (turnPlanner.ts).
+ */
+export const TITLE_REQUEST_OPTIONS = { thinking: { type: 'disabled' } } as const
 
 /** The fast/cheap model used for the trivial title task. */
 export const TITLE_MODEL = 'anthropic/claude-haiku-5.5'
@@ -131,9 +143,13 @@ const PROMPT_LEAD_INS = new Set([
   'faire', 'ajoute', 'ajouter', 'genere', 'generer', 'montre', 'montrer',
   'affiche', 'afficher', 'donne', 'donner', 'nouveau', 'nouvelle', 'qui',
   'avec', 'pour', 'moi',
-  // Spanish
+  // Spanish — the verb often carries its pronoun ("hazme", "créame", "muéstrame")
   'el', 'los', 'las', 'crea', 'crear', 'haz', 'hacer', 'muestra', 'mostrar',
-  'dame', 'quiero', 'nuevo', 'nueva', 'que', 'con', 'para'
+  'dame', 'quiero', 'nuevo', 'nueva', 'que', 'con', 'para', 'hazme', 'hazmelo',
+  'hacerme', 'creame', 'crearme', 'muestrame', 'mostrarme', 'ponme', 'pon',
+  'genera', 'generame', 'disena', 'disename', 'construye', 'construyeme',
+  'programame', 'anade', 'agrega', 'necesito', 'quisiera',
+  'puedes', 'podrias', 'por', 'favor', 'porfa', 'mi', 'mis', 'unos', 'unas'
 ])
 
 /** Lowercase and strip accents/punctuation so "Crée," matches its entry. */
@@ -144,6 +160,13 @@ function fold(word: string): string {
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, '')
 }
+
+/** Joining words a title keeps lower-case after its first word (en/fr/es). */
+const TITLE_JOINERS = new Set([
+  'a', 'an', 'and', 'of', 'the', 'to', 'for', 'in', 'on', 'or', 'with', 'vs',
+  'de', 'del', 'la', 'el', 'los', 'las', 'y', 'e', 'o', 'u', 'en', 'con', 'para', 'por', 'al',
+  'du', 'des', 'le', 'les', 'et', 'pour', 'avec', 'au', 'aux', 'sur'
+])
 
 /** Title Case one word, leaving short all-caps tokens (BTC, ETH, P&L) alone. */
 function titleCaseWord(word: string): string {
@@ -161,6 +184,14 @@ function titleCaseWord(word: string): string {
 export function titleFromPrompt(prompt: string): string {
   const firstLine = prompt.trim().split(/\r?\n/)[0] ?? ''
   const sentence = (firstLine.split(/[.;!?]/)[0] ?? '').trim() || firstLine.trim()
+  // "Hazme un contador de clics: un botón grande…" — before a colon is the subject, after
+  // it the details. Only when the part before names two words or more, so
+  // "BTC: price chart" still reads the whole line.
+  const head = sentence.includes(':') ? titleFromSentence(sentence.split(':')[0] ?? '') : ''
+  return head.split(' ').length >= 2 ? head : titleFromSentence(sentence)
+}
+
+function titleFromSentence(sentence: string): string {
   const words = sentence.replace(/[`"'*_#[\]{}()<>]/g, ' ').split(/\s+/).filter(Boolean)
 
   let start = 0
@@ -171,7 +202,9 @@ export function titleFromPrompt(prompt: string): string {
     // Keep %, &, / and +- inside a token (P&L, 24h, EUR/USD); drop the rest.
     const clean = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%&/+-]+$/gu, '')
     if (!clean) continue
-    kept.push(titleCaseWord(clean))
+    // Small joining words stay lower-case inside a title, in any of these languages:
+    // "Contador de Clics", "Price of Gold" — never "Contador De Clics".
+    kept.push(kept.length > 0 && TITLE_JOINERS.has(fold(clean)) ? clean.toLocaleLowerCase() : titleCaseWord(clean))
     if (kept.length === 5) break
   }
 

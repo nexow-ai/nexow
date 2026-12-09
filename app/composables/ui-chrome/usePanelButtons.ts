@@ -1,8 +1,8 @@
-// One button per panel, for every surface that lists the panels: the header strip and
-// the workspace rail on the canvas (HeaderPanels), and the navigation column of the
-// app shell on the full-page views (ShellNav). The catalogue, its order and what is
-// hidden come from usePanels; this adds what a button needs on top — its translated
-// name, its shortcut, whether its panel is open, and how to toggle it.
+// One button per panel, for every surface that lists the panels: the header strip,
+// the workspace rail and the dock on the canvas (HeaderPanels). The catalogue, its
+// order and what is hidden come from usePanels; this adds what a button needs on top —
+// its translated name, its shortcut, whether its panel is open, how to toggle it, and
+// what is waiting behind it.
 //
 // It exists so that those surfaces cannot drift apart. A panel added, renamed or
 // reordered in usePanels (and given a case here) shows up everywhere at once; nothing

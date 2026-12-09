@@ -12,7 +12,7 @@
 import type { WidgetApiSpec } from '~/widgets/apiSpec'
 import { useApiKey } from '~/composables/codegen/useApiKey'
 import { useBuilderProvider } from '~/composables/codegen/useBuilderProvider'
-import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, parseIconFromReply, parseNameAndIcon, titleFromPrompt } from '~/codegen/titleContract'
+import { NAME_AND_ICON_MAX_TOKENS, NAME_AND_ICON_SYSTEM_PROMPT, TITLE_MODEL, TITLE_REQUEST_OPTIONS, parseIconFromReply, parseNameAndIcon, titleFromPrompt } from '~/codegen/titleContract'
 import type { WidgetIconPending } from '~/widgets/iconChoice'
 import {
   runWidgetToolLoop,
@@ -528,6 +528,7 @@ export async function generateNameAndIcon(prompt: string, opts: { widgetId?: str
         {
           model: TITLE_MODEL,
           max_tokens: NAME_AND_ICON_MAX_TOKENS,
+          ...TITLE_REQUEST_OPTIONS,
           system: NAME_AND_ICON_SYSTEM_PROMPT,
           messages: [{ role: 'user', content: text }]
         },

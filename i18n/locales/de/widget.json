@@ -24,6 +24,9 @@
       "modeKeepAliveHint": "Behält den Server, damit er sofort fortsetzt. Kostet auch im Leerlauf den vollen Tarif.",
       "estimate": "Etwa {n} Credits pro Stunde im Betrieb.",
       "perHour": "{n}/Std.",
+      "username": "Benutzername (z. B. alex)",
+      "password": "Passwort (mind. {n} Zeichen)",
+      "loginHint": "Mit diesen Zugangsdaten meldest du dich am PC an. Nur Kleinbuchstaben, Ziffern, - und _.",
       "termsAccept": "Ich nutze diesen PC rechtmäßig und akzeptiere, dass die Nutzung von meinen Credits abgerechnet wird.",
       "needCredits": "Du hast nicht genug Credits, um einen PC zu starten.",
       "launch": "PC starten",
@@ -115,7 +118,9 @@
       "hint": "Wird auf dem Canvas, in der Bibliothek und als App-Symbol angezeigt.",
       "save": "Symbol speichern",
       "cancel": "Abbrechen",
-      "failed": "Das Symbol konnte nicht gespeichert werden. Versuche es erneut."
+      "failed": "Das Symbol konnte nicht gespeichert werden. Versuche es erneut.",
+      "localHint": "Vorerst auf diesem Gerät gespeichert und als App-Symbol hochgeladen, sobald du dich bei der Cloud anmeldest.",
+      "photoNeedsSignIn": "Ein Foto-Symbol erfordert die Cloud-Anmeldung. Wähle ein Emoji oder ein Symbol oder melde dich an."
     },
     "headerItems": {
       "title": "Kopfzeilen-Elemente",
@@ -180,7 +185,11 @@
       "close": "Panel schließen",
       "deleteTitle": "Dieses Panel entfernen?",
       "deleteBody": "„{title}“ und sein geforkter Verlauf werden gelöscht. Das Widget, aus dem es entstand, bleibt auf seinem Bildschirm.",
-      "deleteConfirm": "Panel entfernen"
+      "deleteConfirm": "Panel entfernen",
+      "hideSuggestion": "Panel-Vorschlag ausblenden",
+      "showSuggestion": "Panel-Vorschlag anzeigen",
+      "restorePanel": "Panel wiederherstellen: {title}",
+      "removePanel": "Panel entfernen: {title}"
     },
     "resizeTop": "Größe am oberen Rand ändern",
     "resizeRight": "Größe am rechten Rand ändern",
@@ -291,6 +300,9 @@
       "image": "Bild",
       "video": "Video",
       "generate": "Generieren",
+      "generateMenu": "Bild oder Video generieren…",
+      "generateTitle": "Ein Bild oder Video generieren",
+      "generateDescription": "Beschreibe ein Bild oder ein kurzes Video, wähle ein Modell, und es landet auf diesem Bildschirm, sobald es fertig ist.",
       "generateImage": "Bild",
       "generateVideo": "Video",
       "generatePrompt": "Prompt",
@@ -299,12 +311,15 @@
       "generateDuration": "Länge",
       "generateSeconds": "{n} s",
       "generateRun": "Generieren",
+      "generateQueued": "In der Warteschlange…",
       "generateInProgress": "Wird generiert – Videos können ein paar Minuten dauern …",
       "generateSaving": "Wird auf deinem Bildschirm gespeichert …",
+      "generateStopHint": "Schließen beendet das Warten. Das Modell generiert weiter und wird trotzdem berechnet.",
       "generateFailed": "Generierung fehlgeschlagen",
       "generateConnect": "Higgsfield verbinden",
       "generateConnectHint": "Füge deine Higgsfield-API-Schlüssel-ID und dein Secret unter Verbindungen → KI hinzu, um Bilder und Videos zu generieren.",
       "generateKeyUnreadable": "Deine Higgsfield-Zugangsdaten können auf diesem Gerät nicht gelesen werden – gib sie unter Verbindungen → KI erneut ein.",
+      "generateModels": "Läuft über dein eigenes Higgsfield-Konto: Bilder nutzen Soul, Videos Kling 2.5 Turbo Pro.",
       "placeholder": "Hier tippen …",
       "mediaUnsupported": "Dieser Dateityp wird hier nicht unterstützt.",
       "playVideo": "Abspielen",
@@ -373,7 +388,9 @@
       "minimap": "Minikarte",
       "export": "Board exportieren",
       "exportPng": "Als Bild (PNG)",
-      "exportPdf": "Als PDF"
+      "exportPdf": "Als PDF",
+      "generateCredits": "In Credits zum echten Preis des Modells berechnet – ein Video kostet deutlich mehr als ein Bild.",
+      "generateSignIn": "Melde dich an, um mit Nexow-Modellen zu generieren, oder wähle ein Modell mit deinem eigenen Schlüssel."
     },
     "camera": {
       "local": "Die Kamera bleibt lokal in diesem Browser.",
@@ -433,6 +450,20 @@
       "signInRequired": "Melde dich an, um diese Website über den Server oder einen Remote-Browser zu laden.",
       "signIn": "Anmelden, um fortzufahren",
       "blocked": "Diese Website blockiert Browser-Einbettungen.",
+      "blockedLocked": "Mit dem Tarif {tier} öffnet es sich in einem Remote-Browser.",
+      "seePlans": "Tarife ansehen",
+      "cloudOpening": "{host} wird in einem Remote-Browser geöffnet…",
+      "cloudOpeningHint": "Dieses Widget behält seine eigenen Anmeldungen, sodass es beim nächsten Mal dort weitermacht, wo du aufgehört hast.",
+      "cloudFallback": "Der Remote-Browser kam nicht hinein. Stattdessen wird eine Kopie der Seite geladen…",
+      "cloudFailed": "Diese Website konnte nicht geöffnet werden",
+      "cloudFailedHint": "{host} wurde weder im Cloud-Browser noch als Kopie geladen.",
+      "cloudBusy": "Alle Cloud-Browser sind belegt",
+      "cloudBusyHint": "{host} wird automatisch erneut geöffnet – oder versuche es jetzt erneut.",
+      "retry": "Erneut versuchen",
+      "cloudBrowser": "Remote-Browser",
+      "cloudBrowserHint": "Öffne diese Website in einem echten Browser in der Cloud. Anmeldungen bleiben für dieses Widget erhalten.",
+      "openCloudBrowser": "Im Remote-Browser öffnen",
+      "closeCloudBrowser": "Remote-Browser schließen",
       "opening": "Öffnet …",
       "addBrowserbaseKey": "Browserbase-Schlüssel hinzufügen",
       "needsBrowserbase": "Füge unter Verbindungen → Dienste einen Browserbase-Schlüssel hinzu, um den Remote-Browser zu nutzen.",
@@ -450,10 +481,7 @@
         "notEmbeddable": "Es lässt sich nicht außerhalb von YouTube abspielen – meist ein beendeter Livestream oder ein Video, das sein Besitzer von anderen Seiten fernhält.",
         "unknown": "YouTube hat die Wiedergabe verweigert, ohne einen Grund zu nennen.",
         "openOnYoutube": "Auf YouTube öffnen"
-      },
-      "cloudBusy": "Alle Cloud-Browser sind belegt",
-      "cloudBusyHint": "{host} wird automatisch erneut geöffnet – oder versuche es jetzt erneut.",
-      "cloudFailedHint": "{host} wurde weder im Cloud-Browser noch als Kopie geladen."
+      }
     },
     "site": {
       "lockedTitle": "Websites gehören zu {tier}",
@@ -771,7 +799,9 @@
       "errorBody": "Prüfe deine Verbindung und versuche es erneut.",
       "failedTitle": "Die Anfrage ist fehlgeschlagen",
       "aiUnavailableTitle": "KI-Dienst nicht verfügbar",
+      "aiUnavailableBody": "Auf unserer Seite vorübergehend nicht verfügbar – dir wurde nichts berechnet. Versuche es gleich noch einmal oder wähle in der Auswahl ein Modell mit deinem eigenen API-Schlüssel.",
       "needCreditsTitle": "Keine Credits mehr",
+      "needCreditsBody": "Dieser Build braucht mehr Credits, als auf deinem Konto übrig sind. Lade unter Einstellungen → Abrechnung auf oder wähle ein Modell mit deinem eigenen API-Schlüssel (Konnektoren → KI) und versuche es dann erneut.",
       "interruptedTitle": "Build unterbrochen",
       "interruptedBody": "Dieser Build wurde vor dem Abschluss gestoppt, ohne dass ein Grund erfasst wurde. Versuche es erneut, um dort weiterzumachen, wo er aufgehört hat.",
       "emptyReplyTitle": "Die Antwort ist nie angekommen",
@@ -786,6 +816,16 @@
       "viewVersion": "Diese Version im Widget-Panel anzeigen",
       "now": "jetzt",
       "sentAt": "Gesendet {time}",
+      "rewind": {
+        "action": "Ab hier rückgängig machen",
+        "title": "Ab dieser Nachricht rückgängig machen?",
+        "body": "Das entfernt diese Nachricht und alles danach aus dem Chat und setzt das Widget auf die Version zurück, die es davor hatte. Erstellte Versionen bleiben im Verlauf.",
+        "cancel": "Abbrechen",
+        "confirm": "Rückgängig",
+        "edit": "Rückgängig & bearbeiten",
+        "redo": "Rückgängig & wiederholen",
+        "restored": "Widget auf seine frühere Version zurückgesetzt"
+      },
       "contextMenu": {
         "copy": "Kopieren",
         "edit": "Bearbeiten",
@@ -1086,16 +1126,33 @@
         },
         "slice": "In einem frischen Worker fortgesetzt · Teil {n}",
         "sliceResumed": "Nach einer Unterbrechung fortgesetzt · Teil {n}",
-        "sliceRetried": "Erneut versucht – setzt beim gespeicherten Stand fort · Teil {n}"
+        "sliceRetried": "Erneut versucht – setzt beim gespeicherten Stand fort · Teil {n}",
+        "work": {
+          "working": "In Arbeit",
+          "done": "Arbeit erledigt",
+          "files": "{count} Datei geändert | {count} Dateien geändert",
+          "lines": "+{count} Zeilen",
+          "read": "{count} Lesevorgang | {count} Lesevorgänge",
+          "tested": "{count} Prüfung | {count} Prüfungen",
+          "searched": "{count} Suche | {count} Suchen",
+          "steps": "{count} Schritt | {count} Schritte",
+          "show": "Details anzeigen",
+          "hide": "Details ausblenden"
+        }
       },
       "viaCopilot": "Von Copilot gesendet"
     },
     "needKey": {
       "title": "KI zum Generieren einrichten",
+      "body": "Wähle, womit die KI-Generierung laufen soll.",
+      "optionKeyTitle": "Eigenen API-Schlüssel hinzufügen",
+      "optionKeyHint": "Claude, DeepSeek, Grok oder OpenRouter – direkt aus diesem Browser mit deinem Schlüssel aufgerufen.",
+      "cta": "Konnektoren → KI öffnen",
       "optionAuthTitle": "Bei Nexow anmelden",
       "optionAuthHint": "Nutze kostenlose Plattform-KI-Credits – kein API-Schlüssel nötig.",
       "authCta": "Anmelden / Registrieren",
       "optionPlatformTitle": "Plattform-KI nutzen",
+      "optionPlatformHint": "Wechsle zu den Modellen von Nexow mit deinen Credits – kein API-Schlüssel nötig.",
       "platformCta": "Nexow-KI nutzen"
     },
     "tabs": {
@@ -1109,7 +1166,14 @@
       "backend": "Backend",
       "data": "Daten",
       "noBuildTitle": "Noch nichts gebaut",
-      "noBuildBody": "Beschreibe das Widget im Chat – dieser Tab füllt sich, sobald die erste Version gebaut ist."
+      "noBuildBody": "Beschreibe das Widget im Chat – dieser Tab füllt sich, sobald die erste Version gebaut ist.",
+      "agents": "Agenten"
+    },
+    "livePreview": {
+      "empty": "Dein Widget erscheint hier, sobald der erste Build fertig ist.",
+      "building": "Wird gebaut…",
+      "buildingFrom": "Wird gebaut… (zeigt {version})",
+      "viewing": "Ansicht: {version}"
     },
     "stats": {
       "preview": "Live-Vorschau",
@@ -1392,8 +1456,8 @@
       "uploadFiles": "Dateien hochladen ({exts})",
       "uploadDone": "Dateien hinzugefügt",
       "uploadFailed": "Nichts wurde hochgeladen",
-      "removeFile": "Diese Datei aus dem Widget entfernen",
       "saveFailed": "Änderungen konnten nicht gespeichert werden",
+      "removeFile": "Diese Datei aus dem Widget entfernen",
       "fileOpFailed": "Dateien konnten nicht geändert werden",
       "newFile": "Neue Datei",
       "newFilePrompt": "Pfad der neuen Datei (z. B. lib/format.js oder docs/notes.md)",
@@ -1404,7 +1468,8 @@
       "removeFileConfirm": "{name} aus diesem Widget entfernen? Frühere Versionen behalten sie.",
       "uploadUnreadable": "Diese Dateien konnten nicht als Text gelesen werden",
       "downloadZip": "{name}.zip herunterladen",
-      "downloadFailed": "Der Download konnte nicht vorbereitet werden"
+      "downloadFailed": "Der Download konnte nicht vorbereitet werden",
+      "wrapLines": "Zeilen umbrechen"
     },
     "docs": {
       "emptyTitle": "Noch keine Docs",
@@ -1424,7 +1489,56 @@
         "Sucht den Satz, der das Widget erklärt …"
       ],
       "fileEmpty": "Diese Datei ist leer.",
-      "misplaced": "gehört nach {dir}/"
+      "misplaced": "gehört nach {dir}/",
+      "edit": "Bearbeiten",
+      "writeYourself": "Selbst schreiben",
+      "diagramError": "Dieses Diagramm konnte nicht gezeichnet werden – prüfe seine mermaid-Syntax.",
+      "hero": {
+        "noPicture": "Noch kein Bild dieser Version.",
+        "noVersion": "Der erste Build erscheint hier.",
+        "takePicture": "Bild aufnehmen",
+        "retake": "Ein neues Bild dieser Version aufnehmen",
+        "pictureFailed": "Von dieser Version konnte kein Bild aufgenommen werden – sie wurde nicht rechtzeitig gerendert.",
+        "reading": "Ältere Version",
+        "changeIcon": "Symbol ändern",
+        "editHint": "Doppelklicke auf den Namen, um ihn umzubenennen, klicke auf das Symbol, um es zu ändern."
+      },
+      "editor": {
+        "edit": "Schreiben",
+        "preview": "Vorschau",
+        "save": "Docs speichern",
+        "cancel": "Abbrechen",
+        "discard": "Änderungen verwerfen",
+        "saved": "Docs als neue Version gespeichert.",
+        "saveFailed": "Die Docs konnten nicht gespeichert werden.",
+        "preparing": "Docs werden geöffnet…",
+        "uploading": "Dateien werden hinzugefügt…",
+        "placeholder": "Beschreibe, was dieses Widget zeigt, woher seine Daten kommen und wie man es benutzt…",
+        "newPage": "Neue Seite",
+        "newPagePlaceholder": "Seitentitel, z. B. Erste Schritte",
+        "add": "Hinzufügen",
+        "rename": "Seite umbenennen",
+        "deletePage": "Seite löschen",
+        "pageExists": "Eine Seite mit diesem Namen existiert bereits.",
+        "mediaUnsupported": "{name} kann nicht in die Docs – füge Bilder oder Videos hinzu.",
+        "toolbar": {
+          "undo": "Rückgängig",
+          "redo": "Wiederholen",
+          "style": "Textstil",
+          "paragraph": "Absatz",
+          "heading": "Überschrift {level}",
+          "bold": "Fett",
+          "italic": "Kursiv",
+          "strike": "Durchgestrichen",
+          "code": "Inline-Code",
+          "bulletList": "Aufzählungsliste",
+          "orderedList": "Nummerierte Liste",
+          "quote": "Zitat",
+          "codeBlock": "Codeblock",
+          "media": "Bild oder Video hinzufügen",
+          "diagram": "Diagramm hinzufügen (mermaid)"
+        }
+      }
     },
     "matches": {
       "title": "Vorhandene Widgets passen zu deiner Idee",
@@ -1853,6 +1967,7 @@
       "menuHint": "Du kannst auch über das Menü deines Browsers installieren: Suche nach „App installieren“ oder „Zum Startbildschirm hinzufügen“.",
       "tryIt": "Erst ausprobieren",
       "backToInstall": "Installieren",
+      "cachedPill": "Gespeicherte Kopie: Daten sind möglicherweise veraltet",
       "offlinePill": "Offline: Änderungen werden möglicherweise nicht gespeichert",
       "prepareFailed": "Dieses Widget konnte nicht vorbereitet werden. Prüfe den Link und deine Verbindung.",
       "confirmBody": "Dieser Link installiert „{title}“ und meldet dieses Gerät beim unten genannten Konto an.",
@@ -1947,15 +2062,135 @@
       "resized": "{title} auf {w} × {h} geändert",
       "pickHint": "Drücke Enter, um mit {title} zu verbinden"
     },
+    "wires": {
+      "navigation": "Verdrahtungskarte: Ziehen zum Verschieben, einen Knoten ziehen zum Anordnen, +/− zum Zoomen, 0 zum Einpassen",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "fit": "Einpassen",
+      "reset": "Layout zurücksetzen"
+    },
+    "collapseTitle": "Auf Titel einklappen",
+    "expandTitle": "Widget ausklappen",
+    "dataCollab": {
+      "sharedWidgets": "Geteilte Widgets",
+      "refresh": "Aktualisieren",
+      "loading": "Wird geladen…",
+      "failed": "Diese Zusammenarbeit konnte nicht aktualisiert werden. Prüfe deine Verbindung und versuche es erneut.",
+      "noInvites": "Geteilte Widgets und Einladungen erscheinen hier.",
+      "accept": "Annehmen",
+      "open": "Öffnen",
+      "decline": "Ablehnen",
+      "leave": "Verlassen",
+      "inviteTitle": "Freunde zum Bearbeiten der Daten einladen",
+      "permission": "Eingeladene Freunde können die geteilten Daten dieses Widgets bearbeiten. Sie können weder seinen Code bearbeiten noch das Widget löschen. Deine privaten Verbindungen werden nicht geteilt.",
+      "snapshot": "Nur gespeicherte Daten werden geteilt. Das Widget lädt neu, wenn du mit dem Teilen beginnst. Seine geteilte Code-Version ist fest; Änderungen an deinem privaten Code ändern nicht die Version deiner Freunde.",
+      "noFriends": "Folgt euch gegenseitig, um Freunde zu werden, und lade sie dann hier ein.",
+      "end": "Teilen der Daten beenden",
+      "endBody": "Freunde verlieren den Zugriff. Die zuletzt geteilten Daten bleiben in diesem Widget. Falls sich seine persönlichen Daten anderswo geändert haben, bleiben beide Versionen erhalten und du siehst ein separates Backup.",
+      "close": "Schließen",
+      "invite": "Einladungen senden",
+      "revoke": "Zugriff widerrufen",
+      "apply": "Neueste geteilte Daten anwenden (lädt dieses Widget neu)",
+      "notices": {
+        "updates": "Geteilte Daten sind verfügbar. Wende sie an, wenn du bereit bist; ungespeicherte Eingaben können durch das Neuladen verloren gehen.",
+        "conflict": "Jemand hat dieselben Daten geändert. Deine Änderung wurde nicht über die andere gespeichert. Prüfe deinen Entwurf, bevor du die neuesten Daten anwendest.",
+        "revoked": "Der Zugriff auf dieses geteilte Widget wurde beendet.",
+        "code_changed": "Der Code deines privaten Widgets hat sich geändert. Das Teilen ist in dieser Ansicht pausiert; die geteilte Version bleibt unverändert. Beende das Teilen und lade erneut ein, um die neue Version zu teilen.",
+        "error": "Geteilte Daten konnten nicht geladen oder gespeichert werden. Behalte deinen Entwurf und versuche es erneut, sobald du verbunden bist."
+      },
+      "status": {
+        "pending": "Eingeladen",
+        "active": "Aktiv",
+        "revoked": "Widerrufen",
+        "left": "Verlassen"
+      },
+      "unsupportedSource": "Dieses Widget hängt von privaten, Backend- oder fehlenden Dateien ab und kann nicht sicher geteilt werden. Mache sein Frontend unabhängig, bevor du Freunde einlädst.",
+      "initialConflict": "Dieses Widget wurde auf einem anderen Gerät geändert. Aktualisiere seine persönlichen Daten, bevor du Freunde einlädst. Es wurde keine Einladung erstellt.",
+      "backupName": "{title} – geteiltes Backup",
+      "backupTitle": "Beide Versionen wurden behalten",
+      "backupBody": "Dein persönliches Widget hat sich während des Teilens anderswo geändert. Es wurde bewahrt, und die endgültigen geteilten Daten sind in einem separaten Backup gespeichert.",
+      "openBackup": "Geteiltes Backup öffnen",
+      "requiresCloud": "Das Hosten einer privaten Daten-Zusammenarbeit erfordert Cloud-Speicher. Dein Gerät nutzt lokalen Speicher; es wurden weder Einstellungen noch Daten geändert.",
+      "storageSettings": "Speichereinstellungen prüfen"
+    },
+    "persistence": {
+      "loadFailed": "Gespeicherte Widget-Daten konnten nicht wiederhergestellt werden.",
+      "retry": "Erneut versuchen",
+      "conflict": "Deine Änderungen sind auf diesem Gerät gespeichert. Wähle, wie der Datenkonflikt gelöst werden soll.",
+      "keepLocal": "Meine Änderungen behalten",
+      "useRemote": "Cloud-Version verwenden",
+      "confirmRemote": "Die Änderungen auf diesem Gerät durch die Cloud-Version ersetzen?",
+      "cancel": "Abbrechen"
+    },
+    "mobile": {
+      "preparing": "Offline-Zugriff wird vorbereitet…",
+      "notReady": "Der Offline-Zugriff ist noch nicht bereit. Deine gespeicherten Daten bleiben erhalten. Versuche es erneut, sobald du verbunden bist.",
+      "offline": "Offline · Deine gespeicherten Daten sind verfügbar. Live-Dienste benötigen möglicherweise eine Verbindung.",
+      "opening": "Gespeichertes Widget wird geöffnet…",
+      "openFailed": "Dieses Widget konnte nicht geöffnet werden",
+      "external": "Eine benötigte Bibliothek ist offline nicht verfügbar. Deine gespeicherten Informationen bleiben erhalten.",
+      "openInApp": "Öffne dieses Widget in der mobilen Nexow-App."
+    },
     "htmlImport": {
       "added": "„{title}“ aus der HTML-Seite hinzugefügt",
       "failed": "Diese HTML-Seite konnte nicht als Widget hinzugefügt werden"
     },
-    "livePreview": {
-      "empty": "Dein Widget erscheint hier, sobald der erste Build fertig ist.",
-      "building": "Wird gebaut…",
-      "buildingFrom": "Wird gebaut… (zeigt {version})",
-      "viewing": "Ansicht: {version}"
+    "autoTrade": {
+      "title": "Auto-Trading erlauben?",
+      "allow": "Auto-Trading erlauben",
+      "stop": "Auto-Trading stoppen",
+      "stopped": "Auto-Trading ist für dieses Widget aus. Seine nächste Order fragt zuerst nach.",
+      "untitled": "Dieses Widget",
+      "remember": "Für dieses Widget nicht mehr fragen",
+      "risk": "{widget} platziert und schließt ECHTE Orders auf deinen verbundenen Konten, ohne dich vorher zu fragen – hier und in der Cloud, wenn seine Agenten laufen, während Nexow geschlossen ist. Märkte bewegen sich schnell, und automatisierte Entscheidungen können Geld verlieren, auch mehr, als du erwartest; du bist für jede Order verantwortlich. Jeder Trade zeigt eine Mitteilung und wird unter Konto → Hinweise aufbewahrt, und du kannst das jederzeit über eine Trade-Mitteilung oder die Tabs Agenten und Backend des Widgets ausschalten.",
+      "cap": "Jeder Agentenlauf darf höchstens {n} Order(s) platzieren.",
+      "saveFailed": "Die Auto-Trading-Auswahl konnte nicht gespeichert werden – dieses Widget fragt weiterhin nach.",
+      "strip": "Die Agenten dieses Widgets können traden: Bestätige den Trading- und Risikohinweis, um es ihnen zu erlauben.",
+      "held": "Seine Agenten können traden – sie warten, bis du den Trading- und Risikohinweis akzeptierst.",
+      "section": "Auto-Trading",
+      "on": "AN – dieses Widget tradet ohne Nachfrage, hier und in der Cloud. Jeder Trade wird gemeldet und unter Konto → Hinweise aufbewahrt.",
+      "off": "Aus – seine Agenten analysieren und berichten, platzieren aber keine Orders, bis du Auto-Trading erlaubst.",
+      "whileAway": "Deine Widgets haben {n} Mal getradet, während Nexow geschlossen war – siehe Konto → Hinweise.",
+      "notice": {
+        "order": "{who}: {side} {size}{symbol}",
+        "close": "{who}: {symbol} geschlossen",
+        "closeSide": "{who}: {side} {symbol} geschlossen",
+        "someone": "Ein Widget",
+        "side": {
+          "buy": "KAUF",
+          "sell": "VERKAUF",
+          "long": "long",
+          "short": "short"
+        },
+        "status": {
+          "filled": "ausgeführt",
+          "pending": "ausstehend",
+          "accepted": "angenommen",
+          "cancelled": "storniert",
+          "rejected": "abgelehnt",
+          "unknown": "unbekannt",
+          "sent": "gesendet"
+        },
+        "cloud": "Cloud",
+        "auto": "auto"
+      }
+    },
+    "agents": {
+      "emptyTitle": "Noch keine Agenten",
+      "emptyBody": "Jedes Widget kann KI-Agenten in der Cloud laufen lassen, auf deine Credits, auch wenn Nexow geschlossen ist: ein Agent oder ein Team, das sich gegenseitig berät – Märkte beobachten, entscheiden und, wenn du es erlaubst, traden. Frag im Chat, z. B. „füge einen Analysten- und einen Trader-Agenten hinzu, der alle 15 Minuten läuft“.",
+      "notLive": "Das Backend ist nicht bereitgestellt: Agenten laufen in der Cloud, sobald es das ist (Backend-Tab).",
+      "runNow": "Jetzt ausführen",
+      "every": "alle {schedule}",
+      "onRequest": "auf Anfrage",
+      "tradingTool": "Trading",
+      "consults": "Berät sich mit: {names}",
+      "memory": "Gedächtnis",
+      "clearMemory": "Leeren",
+      "memoryEmpty": "Noch nichts gemerkt.",
+      "editHint": "Agenten sind Teil des Widget-Codes: Frag im Chat, um sie hinzuzufügen, zu ändern oder zu entfernen.",
+      "noRuns": "Noch keine Läufe.",
+      "tokens": "{n} Tokens",
+      "consulted": "hat {name} gefragt"
     }
   }
 }

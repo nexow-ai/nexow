@@ -108,6 +108,13 @@ describe('POST /api/widgets/title', () => {
     expect(result).toEqual({ title: 'BTC Candles' })
   })
 
+  it('turns thinking off, so the small budget is spent on the name', async () => {
+    // Haiku 5.5 thinks by default; on a 64-token budget that left no text, and every
+    // widget fell back to its prompt's own words ("Hazme Un Contador De Clics").
+    await handler(fakeEvent())
+    expect((sdkState.createArgs as { thinking?: unknown }).thinking).toEqual({ type: 'disabled' })
+  })
+
   it('returns the camelCase token usage alongside the title when the SDK reports it', async () => {
     sdkState.response = {
       content: [{ type: 'text', text: 'BTC Candles' }],

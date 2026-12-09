@@ -4,6 +4,7 @@
     "close": "关闭市场",
     "views": {
       "browse": "浏览",
+      "templates": "模板",
       "store": "商店",
       "openStore": "你的商店——上架商品、购买记录、版税",
       "backToBrowse": "返回市场"
@@ -19,6 +20,42 @@
     "filtersLabel": "筛选",
     "card": {
       "published": "发布于 · {time}"
+    },
+    "templates": {
+      "search": "搜索模板…",
+      "loading": "正在加载模板",
+      "open": "打开 {title}",
+      "install": "安装",
+      "installing": "正在安装…",
+      "installed": "{title} 已安装到 {screen}",
+      "installFailed": "无法安装 {title}。",
+      "target": {
+        "title": "安装 {title}",
+        "body": "选择要放置的屏幕。打开模板查看或试用不会添加任何内容。",
+        "current": "当前屏幕",
+        "confirm": "安装到 {screen}",
+        "cancel": "取消",
+        "none": "目前没有屏幕可以放置小组件——请先解锁一个屏幕或添加新屏幕。"
+      },
+      "loadFailed": "无法加载模板",
+      "loadFailedBody": "请检查网络连接后重试。",
+      "retry": "重试",
+      "empty": "还没有模板",
+      "emptyBody": "现成的小组件会显示在这里。",
+      "categories": {
+        "productivity": "效率",
+        "habits-health": "习惯与健康",
+        "journal": "日记",
+        "money": "理财",
+        "markets": "行情",
+        "games": "游戏",
+        "sport": "体育",
+        "news": "新闻",
+        "weather-world": "天气与世界",
+        "learning": "学习",
+        "tools": "工具",
+        "fun": "趣味"
+      }
     },
     "filters": {
       "search": "搜索小组件、标签、创作者…",
@@ -99,6 +136,8 @@
       "descriptionLabel": "描述",
       "descriptionPlaceholder": "这个仪表盘能帮助做什么？",
       "categoryLabel": "类别",
+      "categorySuggested": "建议",
+      "categorySuggesting": "正在建议…",
       "tagsLabel": "标签",
       "tagsPlaceholder": "标签，用逗号分隔",
       "shareToFeed": "分享到社区",
@@ -417,7 +456,8 @@
       },
       "isFork": "复刻自另一个小组件",
       "forkCount": "{n} 个基于此构建",
-      "activity": "动态"
+      "activity": "动态",
+      "docs": "文档"
     },
     "seller": {
       "title": "设置销售",
@@ -563,6 +603,16 @@
         "trading": "交易"
       },
       "noTools": "无"
+    },
+    "listingPage": {
+      "open": "在 Nexow 中打开",
+      "free": "免费",
+      "by": "作者：{author}",
+      "installs": "{count} 次安装",
+      "notFoundTitle": "未找到商品 · Nexow",
+      "notFoundBody": "此商品已被移除，或链接有误。",
+      "home": "前往 Nexow",
+      "fallbackDescription": "{title}，{author} 在 Nexow 市场上发布的小组件。"
     }
   }
 }

@@ -5,13 +5,11 @@ import { getVenue } from '~/connections/connectionCatalog'
 const { connectionsOpen, selectedVenueId, connectionsTab, connectionsSearch } = useConnectionsPanel()
 const { widthFor, overlayActive, panelResizable, isResizing } = usePanelBehavior()
 const { isPanelExpanded } = usePanelExpand()
-// A page of the app shell (/connectors) instead of a side panel — see usePanelPage.
-const { page: pagePanel, columnClass: pageColumnClass } = usePanelPage()
-// Two columns once the column is wide enough — page, maximized or dragged wide (usePanelWide).
+// Wide — maximized, or dragged wide (usePanelWide): the tabs become a list down the left.
 const { el: panelColumn, wide: panelWide } = usePanelWide()
 // Maximized: this panel's column is lifted into a fullscreen sheet over the app
 // (see `.chrome-panel-expanded`). Same DOM, repositioned — never a remount.
-const expanded = computed(() => !pagePanel && connectionsOpen.value && isPanelExpanded('connectors'))
+const expanded = computed(() => connectionsOpen.value && isPanelExpanded('connectors'))
 const panelInfo = usePanelInfoMenu('connectors')
 const { t } = useI18n({ useScope: 'global' })
 
@@ -39,29 +37,28 @@ watch(connectionsSearch, (q) => {
 <template>
   <aside
     class="relative h-full shrink-0 overflow-hidden"
-    :class="pagePanel ? 'w-full bg-transparent' : [
+    :class="[
       !expanded && overlayActive ? 'bg-default/80 backdrop-blur' : 'bg-default',
       connectionsOpen ? 'border-l border-default' : '',
       'transition-[background-color,backdrop-filter] duration-200 ease-out',
       isResizing ? '' : 'transition-[width] duration-200 ease-out'
     ]"
-    :style="pagePanel ? undefined : { width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
+    :style="{ width: connectionsOpen ? widthFor('connectors') + 'px' : '0px' }"
     @contextmenu.prevent="panelInfo.onContextMenu"
   >
-    <UiPanelResizeHandle v-if="panelResizable && !expanded && !pagePanel" :panel-id="'connectors'" />
+    <UiPanelResizeHandle v-if="panelResizable && !expanded" :panel-id="'connectors'" />
     <UiPanelInfoMenu :panel-id="'connectors'" />
     <div
       class="flex flex-col"
       ref="panelColumn"
-      :class="[expanded ? 'chrome-panel-expanded' : ['h-full', pageColumnClass], { 'panel-wide': panelWide, 'panel-wide--nav': panelWide && !pagePanel }]"
-      :style="expanded || pagePanel ? undefined : { width: widthFor('connectors') + 'px' }"
+      :class="[expanded ? 'chrome-panel-expanded' : 'h-full', { 'panel-wide': panelWide, 'panel-wide--nav': panelWide }]"
+      :style="expanded ? undefined : { width: widthFor('connectors') + 'px' }"
     >
       <header class="chrome-panel-header">
         <UiPanelTitle icon="i-lucide-plug" :title="$t('connections.title')" panel-id="connectors" />
         <div class="flex items-center gap-1">
           <UiPanelExpandButton :panel-id="'connectors'" />
           <UButton
-            v-if="!pagePanel"
             icon="i-lucide-x"
             color="neutral"
             variant="ghost"
@@ -75,15 +72,14 @@ watch(connectionsSearch, (q) => {
 
       <!-- Connected venues across every tab, as logo squares — the same disclosure
            the Account panel keeps its on-device accounts under. Hidden while empty. -->
-      <ConnectionsConnectedShelf v-if="!(panelWide && !pagePanel)" class="panel-page-aside" />
+      <ConnectionsConnectedShelf v-if="!panelWide" />
 
-      <div :class="pagePanel ? 'px-[var(--page-inset)] pb-1 pt-3' : 'px-2 pb-1 pt-2'">
+      <div class="px-2 pb-1 pt-2">
         <UInput
           v-model="connectionsSearch"
           icon="i-lucide-search"
-          :size="pagePanel ? 'md' : 'xs'"
+          size="xs"
           class="w-full"
-          :class="pagePanel ? 'max-w-xl' : ''"
           :placeholder="connectionsTab === 'apis' ? $t('connections.apis.search') : $t('connections.catalog.search')"
           :ui="{ trailing: 'pe-1' }"
         >
@@ -103,9 +99,9 @@ watch(connectionsSearch, (q) => {
 
       <!-- Not flush: the search box sits between these tabs and the title bar, so
            the row keeps a rule of its own rather than hanging off the chrome's. -->
-      <UiPanelTabs v-model="connectionsTab" :items="tabItems" :vertical="panelWide && !pagePanel" :flush="false">
+      <UiPanelTabs v-model="connectionsTab" :items="tabItems" :vertical="panelWide" :flush="false">
         <!-- Wide, the tabs are a list down the left and the shelf leads it. -->
-        <template v-if="panelWide && !pagePanel" #leading>
+        <template v-if="panelWide" #leading>
           <ConnectionsConnectedShelf class="-mx-3 -mt-3 mb-2 border-b border-default" />
         </template>
       </UiPanelTabs>

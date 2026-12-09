@@ -4,6 +4,7 @@
     "close": "Fechar marketplace",
     "views": {
       "browse": "Explorar",
+      "templates": "Modelos",
       "store": "Loja",
       "openStore": "Sua loja — anúncios, compras, royalties",
       "backToBrowse": "Voltar ao marketplace"
@@ -19,6 +20,42 @@
     "filtersLabel": "Filtros",
     "card": {
       "published": "Publicado · {time}"
+    },
+    "templates": {
+      "search": "Buscar modelos…",
+      "loading": "Carregando modelos",
+      "open": "Abrir {title}",
+      "install": "Instalar",
+      "installing": "Instalando…",
+      "installed": "{title} instalado em {screen}",
+      "installFailed": "Não foi possível instalar {title}.",
+      "target": {
+        "title": "Instalar {title}",
+        "body": "Escolha a tela em que ele vai ficar. Abrir um modelo para olhar ou testar não adiciona nada.",
+        "current": "Tela atual",
+        "confirm": "Instalar em {screen}",
+        "cancel": "Cancelar",
+        "none": "Nenhuma tela pode receber um widget agora — desbloqueie uma ou adicione uma tela primeiro."
+      },
+      "loadFailed": "Não foi possível carregar os modelos",
+      "loadFailedBody": "Verifique sua conexão e tente de novo.",
+      "retry": "Tentar de novo",
+      "empty": "Ainda não há modelos",
+      "emptyBody": "Widgets prontos para usar vão aparecer aqui.",
+      "categories": {
+        "productivity": "Produtividade",
+        "habits-health": "Hábitos e saúde",
+        "journal": "Diário",
+        "money": "Dinheiro",
+        "markets": "Mercados",
+        "games": "Jogos",
+        "sport": "Esporte",
+        "news": "Notícias",
+        "weather-world": "Clima e mundo",
+        "learning": "Aprendizado",
+        "tools": "Ferramentas",
+        "fun": "Diversão"
+      }
     },
     "filters": {
       "search": "Pesquise widgets, tags, criadores…",
@@ -99,6 +136,8 @@
       "descriptionLabel": "Descrição",
       "descriptionPlaceholder": "Com o que este painel ajuda?",
       "categoryLabel": "Categoria",
+      "categorySuggested": "Sugerida",
+      "categorySuggesting": "Sugerindo…",
       "tagsLabel": "Tags",
       "tagsPlaceholder": "tags, separadas por vírgula",
       "shareToFeed": "Compartilhar na comunidade",
@@ -417,7 +456,8 @@
       },
       "isFork": "Fork de outro widget",
       "forkCount": "{n} construídos a partir deste",
-      "activity": "Atividade"
+      "activity": "Atividade",
+      "docs": "Docs"
     },
     "seller": {
       "title": "Configurar vendas",
@@ -563,6 +603,16 @@
         "trading": "Trading"
       },
       "noTools": "nenhuma"
+    },
+    "listingPage": {
+      "open": "Abrir no Nexow",
+      "free": "Grátis",
+      "by": "por {author}",
+      "installs": "{count} instalações",
+      "notFoundTitle": "Anúncio não encontrado · Nexow",
+      "notFoundBody": "Este anúncio foi removido ou o link está errado.",
+      "home": "Ir para o Nexow",
+      "fallbackDescription": "{title}, um widget de {author} no marketplace do Nexow."
     }
   }
 }

@@ -4,6 +4,7 @@
     "close": "Fermer le marketplace",
     "views": {
       "browse": "Parcourir",
+      "templates": "Modèles",
       "store": "Boutique",
       "openStore": "Votre boutique — annonces, achats, redevances",
       "backToBrowse": "Retour au marketplace"
@@ -19,6 +20,42 @@
     "filtersLabel": "Filtres",
     "card": {
       "published": "Publié · {time}"
+    },
+    "templates": {
+      "search": "Rechercher des modèles…",
+      "loading": "Chargement des modèles",
+      "open": "Ouvrir {title}",
+      "install": "Installer",
+      "installing": "Installation…",
+      "installed": "{title} installé sur {screen}",
+      "installFailed": "Impossible d'installer {title}.",
+      "target": {
+        "title": "Installer {title}",
+        "body": "Choisissez l'écran de destination. Ouvrir un modèle pour le regarder ou l'essayer n'ajoute rien.",
+        "current": "Écran actuel",
+        "confirm": "Installer sur {screen}",
+        "cancel": "Annuler",
+        "none": "Aucun écran ne peut accueillir de widget pour l'instant — déverrouillez-en un ou ajoutez d'abord un écran."
+      },
+      "loadFailed": "Impossible de charger les modèles",
+      "loadFailedBody": "Vérifiez votre connexion et réessayez.",
+      "retry": "Réessayer",
+      "empty": "Aucun modèle pour le moment",
+      "emptyBody": "Les widgets prêts à l'emploi apparaîtront ici.",
+      "categories": {
+        "productivity": "Productivité",
+        "habits-health": "Habitudes et santé",
+        "journal": "Journal",
+        "money": "Argent",
+        "markets": "Marchés",
+        "games": "Jeux",
+        "sport": "Sport",
+        "news": "Actualités",
+        "weather-world": "Météo et monde",
+        "learning": "Apprentissage",
+        "tools": "Outils",
+        "fun": "Divertissement"
+      }
     },
     "filters": {
       "search": "Rechercher des widgets, tags, créateurs…",
@@ -99,6 +136,8 @@
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "À quoi sert ce tableau de bord ?",
       "categoryLabel": "Catégorie",
+      "categorySuggested": "Suggérée",
+      "categorySuggesting": "Suggestion…",
       "tagsLabel": "Tags",
       "tagsPlaceholder": "tags, séparés par des virgules",
       "shareToFeed": "Partager avec la communauté",
@@ -417,7 +456,8 @@
       },
       "isFork": "Forké d'un autre widget",
       "forkCount": "{n} construits dessus",
-      "activity": "Activité"
+      "activity": "Activité",
+      "docs": "Docs"
     },
     "seller": {
       "title": "Configurer la vente",
@@ -563,6 +603,16 @@
         "trading": "Trading"
       },
       "noTools": "aucun"
+    },
+    "listingPage": {
+      "open": "Ouvrir dans Nexow",
+      "free": "Gratuit",
+      "by": "par {author}",
+      "installs": "{count} installations",
+      "notFoundTitle": "Fiche introuvable · Nexow",
+      "notFoundBody": "Cette fiche a été retirée, ou le lien est incorrect.",
+      "home": "Aller sur Nexow",
+      "fallbackDescription": "{title}, un widget de {author} sur la marketplace Nexow."
     }
   }
 }

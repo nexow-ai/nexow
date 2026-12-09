@@ -20,6 +20,8 @@
     "panelButtons": {
       "empty": "Panneaux — clic droit pour afficher les boutons",
       "showLabels": "Afficher les libellés des boutons",
+      "moveToSidebar": "Déplacer les boutons dans la barre latérale",
+      "moveToHeader": "Déplacer les boutons dans l'en-tête",
       "resetOrder": "Réinitialiser l'ordre des boutons"
     },
     "descriptions": {
@@ -161,6 +163,7 @@
         "offBody": "La synchronisation cloud n'a pas encore démarré."
       },
       "retry": "Réessayer maintenant",
+      "journalUnsafe": "Vos modifications récentes ne sont pas protégées si cette page se ferme. Gardez-la ouverte jusqu'à la fin de la synchronisation, ou libérez de l'espace de stockage du navigateur.",
       "local": {
         "title": "Local uniquement",
         "badge": "Local uniquement",
@@ -227,8 +230,7 @@
         "savedBody": "Vos modifications sont synchronisées."
       }
     },
-    "pages": "Pages",
-    "pageSignIn": "Connectez-vous pour utiliser {name}."
+    "findWidget": "Trouver un widget"
   },
   "screenshot": {
     "toast": {
