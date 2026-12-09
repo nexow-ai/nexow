@@ -34,13 +34,19 @@ describe('the promotion suite in CI', () => {
   })
 
   // The dev → stg PR is the last gate: once it merges, stg deploys and is cloned onto
-  // main by a GITHUB_TOKEN push, which starts no workflow. So the suite runs on PRs into
-  // stg (and main), never on feature PRs into dev or on branch pushes.
+  // main by a GITHUB_TOKEN push, which starts no workflow. So the suite runs for
+  // commits headed into stg (and main), never on feature PRs into dev or on branch
+  // pushes. The target comes from `Detect web changes`, which reads it from the
+  // pull_request event or from the dispatch release.yml sends for a release commit.
   it('runs on PRs into stg and main, with coverage and no per-shard floor', () => {
-    expect(tests).toContain("github.event_name == 'pull_request'")
-    expect(tests).toContain("(github.base_ref == 'stg' || github.base_ref == 'main')")
-    expect(tests).not.toMatch(/github\.base_ref == 'dev'/)
+    expect(tests).toContain("(needs.changes.outputs.base == 'stg' || needs.changes.outputs.base == 'main')")
+    expect(tests).not.toMatch(/outputs\.base == 'dev'/)
     expect(tests).not.toContain("github.event_name == 'push'")
+    const changes = job('changes')
+    expect(changes).toContain('base: ${{ github.base_ref || inputs.base }}')
+    expect(changes).not.toContain("github.event_name == 'push'")
+    // A dispatch only ever asks for the stg depth.
+    expect(ci).toMatch(/workflow_dispatch:\n\s+inputs:\n\s+base:[\s\S]*?options: \[stg\]/)
     expect(tests).toContain('--reporter=blob')
     expect(tests).toContain('--coverage')
     for (const metric of ['lines', 'functions', 'statements', 'branches']) {
