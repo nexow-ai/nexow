@@ -24,6 +24,9 @@ import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
 import { parseDmAttachments } from '~/utils/community/dmMedia'
 import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
 
+/** Whether calls are set up on this server; read in script, not from the template (SSR). */
+const callsOn = callsConfigured()
+
 const props = defineProps<{ peer: RelationPerson, crt?: boolean }>()
 const emit = defineEmits<{ back: [] }>()
 
@@ -266,7 +269,7 @@ onBeforeUnmount(stopRealtime)
           {{ statusText }}
         </span>
       </div>
-      <template v-if="allowed && callsConfigured()">
+      <template v-if="allowed && callsOn">
         <UButton
           icon="i-lucide-phone"
           color="neutral"
