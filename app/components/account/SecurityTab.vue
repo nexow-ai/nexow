@@ -15,6 +15,11 @@
 //   5. Advanced     the two paid guards, each gated by the SERVER, not by the UI.
 //   6. Recovery     undo for anything that replaced this device's data.
 //
+// Layout: ONE readable column (max-w-3xl), never the wrapping two-column
+// .panel-page-sections grid — the sections here have wildly different heights, so
+// side by side they left big holes. Each control is an AccountSecurityControl card
+// (icon, title, status, one sentence, action on top, explanation folded away).
+//
 // The old snapshot-sync controls (auto-sync / realtime / secret-sync toggles) are
 // gone — replication is continuous and credentialed via the vault.
 import { nextTick, onMounted, ref } from 'vue'
@@ -150,56 +155,59 @@ async function dismissRecovery(id?: string): Promise<void> {
 </script>
 
 <template>
-  <div class="panel-page-sections flex flex-col gap-5">
+  <div class="security-tab mx-auto flex w-full max-w-3xl flex-col gap-8 px-1 pb-6 pt-1">
     <!-- 1 — Where this account stands, and the single most useful next step. -->
     <AccountSecurityPostureCard @focus="focusSection" />
 
     <!-- 2 — Signing in -->
-    <section ref="signInEl" class="flex scroll-mt-2 flex-col gap-2.5">
-      <div class="flex items-center gap-1.5">
-        <UIcon name="i-lucide-log-in" class="size-3.5 text-muted" />
-        <span class="text-xs font-medium text-muted">{{ t('account.security.sections.signIn') }}</span>
-      </div>
+    <section ref="signInEl" class="flex scroll-mt-2 flex-col gap-3">
+      <h2 class="section-heading">
+        <UIcon name="i-lucide-log-in" class="size-4 text-muted" />
+        {{ t('account.security.sections.signIn') }}
+      </h2>
 
-      <div class="flex flex-col gap-2 rounded-md border border-default p-3">
-        <UFormField :label="t('account.security.emailLabel')">
-          <UInput :model-value="auth.email.value ?? ''" readonly size="sm" class="w-full" />
-        </UFormField>
-        <UButton
-          v-if="auth.hasPassword.value"
-          :label="t('account.security.changePassword')"
-          icon="i-lucide-key-round"
-          color="neutral"
-          variant="subtle"
-          size="xs"
-          class="self-start"
-          @click="openAuth('set-password')"
-        />
-        <p v-else class="flex items-start gap-1.5 text-[11px] text-dimmed">
-          <UIcon name="i-lucide-fingerprint" class="mt-0.5 size-3 shrink-0" />
-          <span>{{ t('account.security.oauthOnly') }}</span>
-        </p>
-      </div>
+      <AccountSecurityControl
+        icon="i-lucide-mail"
+        :title="t('account.security.emailLabel')"
+      >
+        <template #summary>
+          <p class="mt-0.5 truncate text-sm text-muted" data-testid="security-email">{{ auth.email.value ?? '' }}</p>
+          <p v-if="!auth.hasPassword.value" class="mt-1 flex items-start gap-1.5 text-xs text-dimmed">
+            <UIcon name="i-lucide-fingerprint" class="mt-0.5 size-3.5 shrink-0" />
+            <span>{{ t('account.security.oauthOnly') }}</span>
+          </p>
+        </template>
+        <template v-if="auth.hasPassword.value" #actions>
+          <UButton
+            :label="t('account.security.changePassword')"
+            icon="i-lucide-key-round"
+            color="neutral"
+            variant="subtle"
+            size="sm"
+            @click="openAuth('set-password')"
+          />
+        </template>
+      </AccountSecurityControl>
 
       <!-- Two-factor authentication -->
       <AccountMfaSection />
     </section>
 
     <!-- 3 — This device -->
-    <section ref="deviceEl" class="flex scroll-mt-2 flex-col gap-2.5">
-      <div class="flex items-center gap-1.5">
-        <UIcon name="i-lucide-monitor-smartphone" class="size-3.5 text-muted" />
-        <span class="text-xs font-medium text-muted">{{ t('account.security.sections.device') }}</span>
-      </div>
+    <section ref="deviceEl" class="flex scroll-mt-2 flex-col gap-3">
+      <h2 class="section-heading">
+        <UIcon name="i-lucide-monitor-smartphone" class="size-4 text-muted" />
+        {{ t('account.security.sections.device') }}
+      </h2>
       <AccountAppLockSection />
     </section>
 
     <!-- 4 — Data & AI -->
-    <section ref="dataEl" class="flex scroll-mt-2 flex-col gap-2.5">
-      <div class="flex items-center gap-1.5">
-        <UIcon name="i-lucide-database" class="size-3.5 text-muted" />
-        <span class="text-xs font-medium text-muted">{{ t('account.security.sections.data') }}</span>
-      </div>
+    <section ref="dataEl" class="flex scroll-mt-2 flex-col gap-3">
+      <h2 class="section-heading">
+        <UIcon name="i-lucide-database" class="size-4 text-muted" />
+        {{ t('account.security.sections.data') }}
+      </h2>
       <AccountSecurityAiKeyCard />
       <!-- Apps the user let in through /docs/oauth/consent (Claude's connector). -->
       <AccountSecurityConnectedApps />
@@ -209,50 +217,52 @@ async function dismissRecovery(id?: string): Promise<void> {
 
     <!-- 5 — Advanced guards (paid, and enforced server-side) -->
     <section ref="advancedEl" class="flex scroll-mt-2 flex-col gap-3">
-      <div class="flex items-center gap-1.5">
-        <UIcon name="i-lucide-shield-plus" class="size-3.5 text-muted" />
-        <span class="text-xs font-medium text-muted">{{ t('account.security.sections.advanced') }}</span>
+      <div>
+        <h2 class="section-heading">
+          <UIcon name="i-lucide-shield-plus" class="size-4 text-muted" />
+          {{ t('account.security.sections.advanced') }}
+        </h2>
+        <p class="mt-1 text-xs leading-relaxed text-dimmed">{{ t('account.security.sections.advancedHint') }}</p>
       </div>
-      <p class="-mt-1 text-[11px] leading-relaxed text-dimmed">{{ t('account.security.sections.advancedHint') }}</p>
       <AccountSecurityAlertsSection />
       <AccountSecurityLocationGuard />
     </section>
 
     <!-- 6 — Recovery -->
-    <section class="flex flex-col gap-2.5">
-      <div class="flex items-center gap-1.5">
-        <UIcon name="i-lucide-history" class="size-3.5 text-muted" />
-        <span class="text-xs font-medium text-muted">{{ t('account.security.sections.recovery') }}</span>
-      </div>
+    <section class="flex flex-col gap-3">
+      <h2 class="section-heading">
+        <UIcon name="i-lucide-history" class="size-4 text-muted" />
+        {{ t('account.security.sections.recovery') }}
+      </h2>
 
       <!-- A previous restore started and never finished — this device may be half-replaced. -->
       <div
         v-if="importTorn"
-        class="flex items-start gap-2 rounded-md border border-error/40 bg-error/5 p-3"
+        class="flex items-start gap-3 rounded-xl border border-error/40 bg-error/5 p-4"
       >
-        <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-4 shrink-0 text-error" />
+        <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-5 shrink-0 text-error" />
         <div class="min-w-0">
-          <p class="text-xs font-medium text-highlighted">{{ t('account.security.recovery.tornTitle') }}</p>
-          <p class="text-[11px] text-dimmed">{{ t('account.security.recovery.tornBody') }}</p>
+          <p class="text-sm font-semibold text-highlighted">{{ t('account.security.recovery.tornTitle') }}</p>
+          <p class="text-sm text-muted">{{ t('account.security.recovery.tornBody') }}</p>
         </div>
       </div>
 
       <!-- Undo history: everything that replaced this device's data, newest first. -->
       <div
         v-if="recoveries.length"
-        class="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/5 p-3"
+        class="flex flex-col gap-3 rounded-xl border border-warning/40 bg-warning/5 p-4"
       >
-        <div class="flex items-start gap-2">
-          <UIcon name="i-lucide-history" class="mt-0.5 size-4 shrink-0 text-warning" />
+        <div class="flex items-start gap-3">
+          <UIcon name="i-lucide-history" class="mt-0.5 size-5 shrink-0 text-warning" />
           <div class="min-w-0 flex-1">
-            <p class="text-xs font-medium text-highlighted">{{ t('account.security.recovery.title') }}</p>
-            <p class="text-[11px] text-dimmed">{{ t('account.security.recovery.intro') }}</p>
+            <p class="text-sm font-semibold text-highlighted">{{ t('account.security.recovery.title') }}</p>
+            <p class="text-sm text-muted">{{ t('account.security.recovery.intro') }}</p>
           </div>
           <UButton
             :label="t('account.security.recovery.dismissAll')"
             color="neutral"
             variant="ghost"
-            size="3xs"
+            size="xs"
             :disabled="!!restoring"
             @click="dismissRecovery()"
           />
@@ -262,13 +272,13 @@ async function dismissRecovery(id?: string): Promise<void> {
           <li
             v-for="s in recoveries"
             :key="s.id"
-            class="flex items-center gap-2 rounded-md border border-default bg-default/50 p-2"
+            class="flex items-center gap-2 rounded-lg border border-default bg-default/50 px-3 py-2"
           >
             <div class="min-w-0 flex-1">
-              <p class="truncate text-[11px] font-medium text-highlighted">
+              <p class="truncate text-sm font-medium text-highlighted">
                 {{ t(`account.security.recovery.reason.${s.reason}`) }}
               </p>
-              <p class="truncate text-[11px] text-dimmed">
+              <p class="truncate text-xs text-muted">
                 {{ snapshotTime(s.savedAt) }}<template v-if="snapshotContents(s)"> · {{ snapshotContents(s) }}</template>
               </p>
             </div>
@@ -276,7 +286,7 @@ async function dismissRecovery(id?: string): Promise<void> {
               icon="i-lucide-x"
               color="neutral"
               variant="ghost"
-              size="3xs"
+              size="xs"
               :disabled="!!restoring"
               :aria-label="t('account.security.recovery.dismiss')"
               @click="dismissRecovery(s.id)"
@@ -286,7 +296,7 @@ async function dismissRecovery(id?: string): Promise<void> {
               icon="i-lucide-rotate-ccw"
               color="warning"
               variant="subtle"
-              size="3xs"
+              size="xs"
               :loading="restoring === s.id"
               :disabled="!!restoring && restoring !== s.id"
               @click="restoreSnapshot(s.id)"
@@ -295,9 +305,20 @@ async function dismissRecovery(id?: string): Promise<void> {
         </ul>
       </div>
 
-      <p v-else-if="!importTorn" class="rounded-md border border-dashed border-default p-3 text-center text-[11px] text-dimmed">
+      <p v-else-if="!importTorn" class="rounded-xl border border-dashed border-default p-4 text-center text-sm text-dimmed">
         {{ t('account.security.recovery.empty') }}
       </p>
     </section>
   </div>
 </template>
+
+<style scoped>
+.section-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ui-text-highlighted);
+}
+</style>

@@ -62,7 +62,7 @@ function onClick() {
       :aria-label="label"
       @click="onClick"
     >
-      <UIcon :name="listening ? 'i-lucide-mic' : 'i-lucide-mic-off'" :class="size === 'sm' ? 'size-4' : 'size-3.5'" />
+      <UIcon :name="voiceError === 'denied' ? 'i-lucide-mic-off' : 'i-lucide-mic'" :class="size === 'sm' ? 'size-4' : 'size-3.5'" />
       <span v-if="listening" class="voice-pulse" aria-hidden="true" />
     </button>
   </UTooltip>

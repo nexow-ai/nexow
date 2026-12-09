@@ -11,7 +11,7 @@ import {
   type FracGeom
 } from '~/utils/dashboard/layout'
 import { clampCanvasZoom } from '~/utils/dashboard/zoom'
-import { autoLayout, frameBesideBoard, isStandingBoard, zoomFrame, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
+import { autoLayout, dockTiles, frameBesideBoard, isStandingBoard, zoomFrame, type LayoutBox, type LayoutStyle } from '~/utils/dashboard/autoLayout'
 import { focusCanvas } from '~/widgets/dashboards/canvas/useCanvasViewport'
 import { boardElementHasContent, type BoardElement } from '~/utils/dashboard/boardElement'
 import { markArranging } from '~/composables/widgets/useLayoutChoreography'
@@ -139,21 +139,24 @@ export function createLayoutOps(ctx: LayoutOpsCtx) {
     // composed in their own area clear of it. A few loose annotations still tile along.
     const standing = isStandingBoard(all)
     const board = standing ? [] : all
+    // Collapsed tiles are lined up as a dock along the top of the screen instead
+    // of going through the arranger, which would inflate each to MIN_PX and
+    // quietly undo the collapse. A locked tile stays put like any locked box.
+    const tiles: LayoutBox[] = free
+      .filter((w) => w.tiled && !w.locked && !w.floating)
+      .map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, hidden: w.hidden }))
+    const tileIds = new Set(tiles.map((t) => t.id))
     const boxes: LayoutBox[] = [
-      // A tiled widget is pinned like a locked one: it's an app-icon square, and
-      // the arranger would inflate it to MIN_PX like any other box, quietly
-      // undoing the collapse. It still acts as an obstacle, so nothing lands
-      // on top of it.
       // Windows overlay the composition; they are neither moved nor obstacles,
       // so the tiles underneath still meet edge to edge.
-      ...free.filter((w) => !w.floating).map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked || w.tiled, hidden: w.hidden })),
+      ...free.filter((w) => !w.floating && !tileIds.has(w.id)).map((w) => ({ id: w.id, fx: w.fx, fy: w.fy, fw: w.fw, fh: w.fh, locked: w.locked || w.tiled, hidden: w.hidden })),
       ...groups.map((g) => ({ id: g.id, fx: g.fx, fy: g.fy, fw: g.fw, fh: g.fh, locked: g.locked })),
       ...board.map((e) => ({ id: e.id, fx: e.fx, fy: e.fy, fw: e.fw, fh: e.fh, locked: e.locked }))
     ]
     // The toolbar tool refuses a one-box screen (arranging it would just inflate a
     // single card the user sized by hand). The Copilot's tidy WANTS that: a screen
     // whose only widget it just generated should be filled by it, not framed by gaps.
-    if (boxes.length < (opts?.single ? 1 : 2)) return 0
+    if (boxes.length + tiles.length < (opts?.single ? 1 : 2)) return 0
 
     const byId = new Map<string, Widget | Group | BoardElement>()
     for (const w of free) byId.set(w.id, w)
@@ -168,7 +171,8 @@ export function createLayoutOps(ctx: LayoutOpsCtx) {
     // twice the unzoomed viewport, at 200% to half of it — so the arrangement meets
     // all four corners the user is looking at, not the 100% frame.
     const { frame, beside } = frameBesideBoard(zoomFrame(clampCanvasZoom(d.zoom)), standing ? all : [])
-    const moved = autoLayout(boxes, bounds(), style, frame).filter((p) => {
+    const dock = dockTiles(tiles, bounds(), frame)
+    const moved = [...dock.placed, ...autoLayout(boxes, bounds(), style, dock.rest)].filter((p) => {
       const target = byId.get(p.id)
       return !!target && !same(target, p)
     })

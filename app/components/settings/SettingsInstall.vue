@@ -45,29 +45,29 @@ if ($pwa) {
 </script>
 
 <template>
-  <!-- items-start, not items-center: in a narrow panel the copy wraps to several
-       lines and a vertically centred icon detaches from the title it belongs to. -->
-  <section class="install mb-3 flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
-    <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-      <UIcon :name="isInstalled ? 'i-lucide-check' : 'i-lucide-download'" class="size-5" />
+  <!-- A column card (icon + title, copy, action pinned to the bottom) so it lines up
+       with the native-app card beside it at equal height in Settings → Device. -->
+  <section class="install flex h-full flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
+    <div class="flex items-center gap-3">
+      <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+        <UIcon :name="isInstalled ? 'i-lucide-check' : 'i-lucide-download'" class="size-5" />
+      </div>
+      <p class="min-w-0 text-sm font-semibold text-highlighted">{{ t('native.install.title') }}</p>
     </div>
-    <div class="min-w-0 flex-1">
-      <p class="text-sm font-semibold text-highlighted">{{ t('native.install.title') }}</p>
-      <p class="mt-0.5 text-xs leading-relaxed text-dimmed">
-        {{ isInstalled ? t('native.install.installed') : t('native.install.hint') }}
-      </p>
-      <p v-if="manualSteps" class="mt-1.5 flex items-start gap-1 text-xs leading-relaxed text-muted">
-        <UIcon name="i-lucide-info" class="mt-0.5 size-3.5 shrink-0" />
-        <span>{{ manualSteps }}</span>
-      </p>
-    </div>
+    <p class="text-sm leading-snug text-muted">
+      {{ isInstalled ? t('native.install.installed') : t('native.install.hint') }}
+    </p>
+    <p v-if="manualSteps" class="flex items-start gap-1.5 text-xs leading-relaxed text-muted">
+      <UIcon name="i-lucide-info" class="mt-0.5 size-3.5 shrink-0" />
+      <span>{{ manualSteps }}</span>
+    </p>
     <UButton
       v-if="canInstall"
       :label="t('native.install.button')"
       icon="i-lucide-download"
       size="md"
       color="primary"
-      class="shrink-0"
+      class="mt-auto self-start"
       @click="install"
     />
   </section>

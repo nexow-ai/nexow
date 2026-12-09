@@ -59,77 +59,22 @@ async function confirmDisable(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2.5 rounded-md border border-default p-3">
-    <div class="flex items-start gap-2">
-      <UIcon name="i-lucide-smartphone" class="mt-0.5 size-4 shrink-0 text-muted" />
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2">
-          <p class="text-xs font-medium text-highlighted">{{ t('account.mfa.title') }}</p>
-          <UBadge :color="mfa.enrolled.value ? 'success' : 'neutral'" variant="subtle" size="sm">
-            {{ mfa.enrolled.value ? t('account.mfa.statusOn') : t('account.mfa.statusOff') }}
-          </UBadge>
-        </div>
-        <p class="mt-0.5 text-[11px] leading-relaxed text-dimmed">{{ t('account.mfa.description') }}</p>
-      </div>
-    </div>
-
-    <!-- What it does and does not cover, in one line each. -->
-    <ul class="flex flex-col gap-1 rounded-md border border-default bg-default/40 p-2.5">
-      <li class="flex items-start gap-1.5 text-[11px] text-dimmed">
-        <UIcon name="i-lucide-check" class="mt-0.5 size-3 shrink-0 text-success" />
-        <span>{{ t('account.mfa.covers.signIn') }}</span>
-      </li>
-      <li class="flex items-start gap-1.5 text-[11px] text-dimmed">
-        <UIcon name="i-lucide-check" class="mt-0.5 size-3 shrink-0 text-success" />
-        <span>{{ t('account.mfa.covers.vault') }}</span>
-      </li>
-      <li class="flex items-start gap-1.5 text-[11px] text-dimmed">
-        <UIcon name="i-lucide-minus" class="mt-0.5 size-3 shrink-0 text-dimmed" />
-        <span>{{ t('account.mfa.covers.notDevice') }}</span>
-      </li>
-    </ul>
-
-    <!-- Recovery codes: only meaningful once a factor exists. -->
-    <div
-      v-if="mfa.enrolled.value"
-      class="flex items-center justify-between gap-2 rounded-md border p-2.5"
-      :class="recoveryExhausted ? 'border-warning/40 bg-warning/5' : 'border-default bg-default/40'"
-    >
-      <div class="min-w-0">
-        <p class="flex items-center gap-1.5 text-[11px] font-medium text-highlighted">
-          <UIcon name="i-lucide-life-buoy" class="size-3 shrink-0" :class="recoveryExhausted ? 'text-warning' : 'text-muted'" />
-          {{ t('account.mfa.recovery.title') }}
-        </p>
-        <p class="text-[11px] text-dimmed">
-          {{ recoveryExhausted
-            ? t('account.mfa.recovery.none')
-            : t('account.mfa.recovery.remaining', { n: recovery.remaining, total: recovery.total }) }}
-        </p>
-      </div>
-      <UButton
-        :label="recovery.remaining ? t('account.mfa.recovery.regenerate') : t('account.mfa.recovery.generate')"
-        icon="i-lucide-list-restart"
-        :color="recoveryExhausted ? 'warning' : 'neutral'"
-        variant="subtle"
-        size="3xs"
-        :loading="generating"
-        @click="generateCodes()"
-      />
-    </div>
-
-    <p v-else class="flex items-start gap-1.5 text-[11px] text-dimmed">
-      <UIcon name="i-lucide-info" class="mt-0.5 size-3 shrink-0 text-muted" />
-      <span>{{ t('account.mfa.recovery.explainer') }}</span>
-    </p>
-
-    <div class="flex flex-wrap items-center gap-1.5">
+  <AccountSecurityControl
+    icon="i-lucide-smartphone"
+    :title="t('account.mfa.title')"
+    :summary="t('account.mfa.summary')"
+    :active="mfa.enrolled.value"
+    :status="mfa.enrolled.value
+      ? { label: t('account.mfa.statusOn'), color: 'success' }
+      : { label: t('account.mfa.statusOff'), color: 'neutral' }"
+  >
+    <template #actions>
       <UButton
         v-if="!mfa.enrolled.value"
         :label="t('account.mfa.enable')"
         icon="i-lucide-shield-check"
         color="primary"
-        variant="subtle"
-        size="xs"
+        size="sm"
         :disabled="mfa.busy.value"
         @click="enrolOpen = true"
       />
@@ -139,11 +84,67 @@ async function confirmDisable(): Promise<void> {
         icon="i-lucide-shield-off"
         color="error"
         variant="ghost"
-        size="xs"
+        size="sm"
         :disabled="mfa.busy.value"
         @click="disableOpen = true"
       />
+    </template>
+
+    <!-- Recovery codes: only meaningful once a factor exists, and the one piece of
+         live state here worth keeping in view (an exhausted set is a lock-out). -->
+    <div
+      v-if="mfa.enrolled.value"
+      class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border px-3 py-2.5"
+      :class="recoveryExhausted ? 'border-warning/40 bg-warning/5' : 'border-default bg-default/40'"
+    >
+      <div class="flex min-w-0 flex-1 basis-56 items-start gap-2">
+        <UIcon
+          name="i-lucide-life-buoy"
+          class="mt-0.5 size-4 shrink-0"
+          :class="recoveryExhausted ? 'text-warning' : 'text-muted'"
+        />
+        <div class="min-w-0">
+          <p class="text-sm font-medium text-highlighted">{{ t('account.mfa.recovery.title') }}</p>
+          <p class="text-xs text-muted">
+            {{ recoveryExhausted
+              ? t('account.mfa.recovery.none')
+              : t('account.mfa.recovery.remaining', { n: recovery.remaining, total: recovery.total }) }}
+          </p>
+        </div>
+      </div>
+      <UButton
+        :label="recovery.remaining ? t('account.mfa.recovery.regenerate') : t('account.mfa.recovery.generate')"
+        icon="i-lucide-list-restart"
+        :color="recoveryExhausted ? 'warning' : 'neutral'"
+        variant="subtle"
+        size="xs"
+        :loading="generating"
+        @click="generateCodes()"
+      />
     </div>
+
+    <template #details>
+      <p>{{ t('account.mfa.description') }}</p>
+      <!-- What it does and does not cover, in one line each. -->
+      <ul class="flex flex-col gap-1">
+        <li class="flex items-start gap-1.5">
+          <UIcon name="i-lucide-check" class="mt-0.5 size-3.5 shrink-0 text-success" />
+          <span>{{ t('account.mfa.covers.signIn') }}</span>
+        </li>
+        <li class="flex items-start gap-1.5">
+          <UIcon name="i-lucide-check" class="mt-0.5 size-3.5 shrink-0 text-success" />
+          <span>{{ t('account.mfa.covers.vault') }}</span>
+        </li>
+        <li class="flex items-start gap-1.5">
+          <UIcon name="i-lucide-minus" class="mt-0.5 size-3.5 shrink-0 text-dimmed" />
+          <span>{{ t('account.mfa.covers.notDevice') }}</span>
+        </li>
+      </ul>
+      <p v-if="!mfa.enrolled.value" class="flex items-start gap-1.5">
+        <UIcon name="i-lucide-life-buoy" class="mt-0.5 size-3.5 shrink-0" />
+        <span>{{ t('account.mfa.recovery.explainer') }}</span>
+      </p>
+    </template>
 
     <AccountMfaEnrollDialog v-model:open="enrolOpen" @done="onEnrolled" />
 
@@ -158,5 +159,5 @@ async function confirmDisable(): Promise<void> {
     />
 
     <AccountRecoveryCodesDialog v-model:open="codesOpen" :codes="generatedCodes" />
-  </div>
+  </AccountSecurityControl>
 </template>

@@ -5,10 +5,14 @@ import { NEXOW_SOCIALS } from '~/utils/socials'
 </script>
 
 <template>
-  <section class="mb-3">
-    <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('settings.general.socials.title') }}</div>
-    <p class="px-1 pb-2 text-xs text-dimmed">{{ $t('settings.general.socials.hint') }}</p>
-    <nav class="flex flex-wrap items-center gap-1 px-1" :aria-label="$t('settings.general.socials.title')">
+  <section class="flex flex-col gap-2">
+    <h3 class="settings-heading">
+      <UIcon name="i-lucide-at-sign" class="size-4 text-muted" />
+      {{ $t('settings.general.socials.title') }}
+    </h3>
+    <div class="settings-card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <p class="min-w-0 flex-1 basis-56 text-sm text-muted">{{ $t('settings.general.socials.hint') }}</p>
+    <nav class="flex flex-wrap items-center gap-1" :aria-label="$t('settings.general.socials.title')">
       <a
         v-for="social in NEXOW_SOCIALS"
         :key="social.id"
@@ -39,5 +43,6 @@ import { NEXOW_SOCIALS } from '~/utils/socials'
         </svg>
       </a>
     </nav>
+    </div>
   </section>
 </template>

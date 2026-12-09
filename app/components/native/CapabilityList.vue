@@ -10,6 +10,9 @@
 // Support and permission are separate columns of the same answer: "Available"
 // means the API exists, "Blocked" means the user said no to it, "Install first"
 // means iOS will expose it once the app is on the home screen.
+//
+// Drawn as a grid of chips (icon + name, then a status pill: coloured dot + word)
+// per group, so it scans at a glance instead of reading like a long flat list.
 
 import {
   NATIVE_GROUP_ORDER,
@@ -42,6 +45,16 @@ const LABEL: Record<Status, string> = {
   unsupported: 'native.capabilities.unsupported'
 }
 
+/** The pill's dot. Background-only, so the word keeps the one text tone. */
+const DOT: Record<Status, string> = {
+  granted: 'bg-success',
+  supported: 'bg-success',
+  prompt: 'bg-(--ui-text-muted)',
+  denied: 'bg-error',
+  install: 'bg-warning',
+  unsupported: 'bg-(--ui-text-dimmed)'
+}
+
 const TONE: Record<Status, string> = {
   granted: 'text-success',
   supported: 'text-success',
@@ -66,28 +79,37 @@ const groups = computed(() =>
 </script>
 
 <template>
-  <div class="flex flex-col gap-2.5">
-    <div v-for="g in groups" :key="g.group" class="flex flex-col gap-1">
-      <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ g.label }}</span>
-      <div
-        v-for="item in g.items"
-        :key="item.id"
-        class="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 odd:bg-elevated/40"
-      >
-        <span class="flex min-w-0 items-center gap-1.5">
-          <UIcon
-            :name="item.icon"
-            class="size-3.5 shrink-0"
-            :class="item.status === 'unsupported' ? 'text-dimmed' : 'text-muted'"
-          />
-          <span class="truncate text-xs" :class="item.status === 'unsupported' ? 'text-dimmed' : 'text-muted'">
-            {{ item.label }}
+  <div class="flex flex-col gap-4">
+    <div v-for="g in groups" :key="g.group" class="flex flex-col gap-2">
+      <span class="text-[11px] font-semibold uppercase tracking-wide text-dimmed">{{ g.label }}</span>
+      <ul class="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
+        <li
+          v-for="item in g.items"
+          :key="item.id"
+          class="cap-chip flex flex-col gap-1.5 rounded-lg border border-default px-3 py-2"
+          :class="item.status === 'unsupported' ? 'bg-transparent' : 'bg-elevated/40'"
+          :data-capability="item.id"
+          :data-status="item.status"
+        >
+          <span class="flex min-w-0 items-center gap-2">
+            <UIcon
+              :name="item.icon"
+              class="size-4 shrink-0"
+              :class="item.status === 'unsupported' ? 'text-dimmed' : 'text-muted'"
+            />
+            <span
+              class="truncate text-sm"
+              :class="item.status === 'unsupported' ? 'text-dimmed' : 'text-highlighted'"
+            >
+              {{ item.label }}
+            </span>
           </span>
-        </span>
-        <span class="shrink-0 text-[10px] font-medium" :class="TONE[item.status]">
-          {{ t(LABEL[item.status]) }}
-        </span>
-      </div>
+          <span class="cap-status inline-flex items-center gap-1.5 text-xs font-medium" :class="TONE[item.status]">
+            <span class="size-1.5 shrink-0 rounded-full" :class="DOT[item.status]" aria-hidden="true" />
+            {{ t(LABEL[item.status]) }}
+          </span>
+        </li>
+      </ul>
     </div>
   </div>
 </template>

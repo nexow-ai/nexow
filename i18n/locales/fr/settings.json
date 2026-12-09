@@ -186,6 +186,12 @@
       }
     },
     "general": {
+      "sections": {
+        "display": "Langue et affichage",
+        "workspace": "Espace de travail",
+        "help": "Aide et découverte",
+        "privacy": "Confidentialité"
+      },
       "language": {
         "title": "Langue",
         "hint": "Change la langue de l'application. D'autres langues arrivent bientôt."

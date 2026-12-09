@@ -592,13 +592,13 @@ watch(
             :variant="wide ? 'subtle' : (overlay === 'search' ? 'soft' : 'ghost')"
             size="xs"
             :square="!wide"
-            :class="wide ? 'w-64 justify-start' : ''"
+            :class="wide ? 'h-5 w-64 justify-start py-0' : ''"
             :aria-label="t('community.search.openHint')"
             data-testid="community-search-open"
             @click="overlay === 'search' ? closeOverlay() : openSearch()"
           >
             <template v-if="wide" #trailing>
-              <UKbd value="/" size="sm" class="ml-auto" />
+              <UKbd value="/" size="sm" class="ml-auto h-3.5 min-w-3.5 text-[10px]" />
             </template>
           </UButton>
           <UDropdownMenu :items="createItems" :content="{ align: 'end' }">
@@ -608,6 +608,7 @@ watch(
               color="primary"
               variant="soft"
               size="xs"
+              class="h-5 py-0"
               data-testid="community-create"
             />
           </UDropdownMenu>

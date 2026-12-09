@@ -33,6 +33,7 @@
       "reasoningDeep": "深い",
       "reasoningDeepHint": "複雑な質問により深く推論します",
       "label": "コントロール",
+      "tools": "ツール",
       "contextTip": "{level} · コンテキスト {used} / {limit}（{pct}%）",
       "compact": "圧縮",
       "compactHint": "古いやり取りを要約して、コンテキストを空けます"
@@ -49,6 +50,10 @@
     "example2": "ダッシュボードのウィジェットを要約して",
     "example3": "データベースから最新の行を照会して",
     "example4": "BTCとETHを比較するチャートのウィジェットを作って",
+    "placeholder1": "天気のウィジェットを作って",
+    "placeholder2": "この画面の内容を要約して",
+    "placeholder3": "今日のテックニュースを探して",
+    "placeholder4": "ダッシュボードを整理して",
     "tryOne": "試してみる",
     "answer": "回答",
     "chose": "選択済み",

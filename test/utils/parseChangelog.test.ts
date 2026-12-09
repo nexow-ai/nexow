@@ -33,6 +33,12 @@ describe('formatChangelogBullet', () => {
       '* **account:** add bots tab ([937c268](https://github.com/nexow-ai/nexow/commit/937c268))'
     )).toBe('account — add bots tab')
   })
+
+  it('drops the "closes #…" links semantic-release appends after the commit', () => {
+    expect(formatChangelogBullet(
+      '* **ci:** promote stg ([6412ea1](https://github.com/x/commit/6412ea1)), closes [#443](https://github.com/x/issues/443)'
+    )).toBe('ci — promote stg')
+  })
 })
 
 describe('pickDiverseHighlights', () => {
@@ -51,9 +57,20 @@ describe('pickDiverseHighlights', () => {
 })
 
 describe('parseChangelogHighlights', () => {
-  it('returns bug fixes when a patch release has no features', () => {
-    expect(parseChangelogHighlights(SAMPLE, '0.4.0-dev.5')).toEqual([
-      'build — raise Node heap limit for Cloudflare Nitro bundling'
+  it('shows nothing for a release made only of pipeline changes', () => {
+    expect(parseChangelogHighlights(SAMPLE, '0.4.0-dev.5')).toEqual([])
+  })
+
+  it('returns user-facing bug fixes when a patch release has no features, minus the pipeline ones', () => {
+    const md = `# [1.0.1](x) (2026-12-09)
+
+### Bug Fixes
+
+* **ci:** promote stg to main only after the promotion PR's suite is green ([6412ea1](https://github.com/nexow-ai/nexow/commit/6412ea1)), closes [#443](https://github.com/nexow-ai/nexow/issues/443)
+* **canvas:** select a tiled widget with a modifier click ([ef65645](https://github.com/nexow-ai/nexow/commit/ef65645))
+`
+    expect(parseChangelogHighlights(md, '1.0.1')).toEqual([
+      'canvas — select a tiled widget with a modifier click'
     ])
   })
 

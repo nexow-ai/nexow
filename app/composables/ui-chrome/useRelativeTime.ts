@@ -59,11 +59,20 @@ export function useRelativeTime(
   } = {}
 ) {
   const now = useNowTick()
+  // Most callers pass no locale; they still want the app's language ("3j",
+  // "20 nov."), not the browser default. Read once from the Nuxt i18n instance
+  // when it is there (it isn't in some unit tests).
+  let appLocale: { value: string } | undefined
+  try {
+    appLocale = (useNuxtApp().$i18n as { locale?: { value: string } } | undefined)?.locale
+  } catch {
+    appLocale = undefined
+  }
 
   function relativeTime(value: string | number | null | undefined): string {
     return formatRelativeTime(value, now.value, {
       now: toValue(nowLabel),
-      locale: options.locale ? toValue(options.locale) : undefined,
+      locale: (options.locale ? toValue(options.locale) : undefined) ?? appLocale?.value,
       coarsest: options.coarsest
     })
   }

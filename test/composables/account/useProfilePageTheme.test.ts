@@ -3,9 +3,9 @@
 // It works by writing a module-level override the global appearance apply layer
 // reads, which makes the teardown the dangerous part: if the override survives
 // the page, a stranger's colours stay bolted to the whole app until reload. The
-// three-valued contract is the thing to protect — `undefined` means "not on a
-// profile page" (viewer keeps their own theme), `null` means "on a profile page
-// whose owner set no theme", and an object is the owner's theme source. The
+// contract is the thing to protect — `undefined` means the viewer keeps their own
+// theme (not on a profile page, or the owner never chose one), and an object is
+// the owner's theme source. The
 // watcher is `immediate` on purpose so the first paint is never the wrong theme.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -45,11 +45,17 @@ describe('useProfilePageTheme', () => {
     expect(profilePageThemeOverride.value).toEqual(ADA)
   })
 
-  it('distinguishes "owner set no theme" (null) from "not on a profile page" (undefined)', async () => {
+  it('leaves the visitor\'s own theme on a profile whose owner chose none', async () => {
     const wrapper = await mountSuspended(ProfilePage, { props: { src: null } })
-    expect(profilePageThemeOverride.value).toBeNull()
-    expect(profilePageThemeOverride.value).not.toBeUndefined()
+    expect(profilePageThemeOverride.value).toBeUndefined()
 
+    await wrapper.setProps({ src: { profile_theme: null, profile_theme_preset: null } })
+    expect(profilePageThemeOverride.value).toBeUndefined()
+    await wrapper.setProps({ src: { profile_theme: null, profile_theme_preset: 'not-a-preset' } })
+    expect(profilePageThemeOverride.value).toBeUndefined()
+
+    await wrapper.setProps({ src: BOB })
+    expect(profilePageThemeOverride.value).toEqual(BOB)
     await wrapper.setProps({ active: false })
     expect(profilePageThemeOverride.value).toBeUndefined()
   })
@@ -60,7 +66,7 @@ describe('useProfilePageTheme', () => {
     expect(profilePageThemeOverride.value).toEqual(BOB)
 
     await wrapper.setProps({ src: null })
-    expect(profilePageThemeOverride.value).toBeNull()
+    expect(profilePageThemeOverride.value).toBeUndefined()
   })
 
   it('re-applies the owner theme when the page becomes active again', async () => {

@@ -58,6 +58,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** The fallback the formatter draws past its last rung: day + short month, plus
+ *  the year when it is not this one. */
+function shortDate(ms: number, locale?: string) {
+  const d = new Date(ms)
+  const sameYear = d.getFullYear() === new Date().getFullYear()
+  return d.toLocaleDateString(locale, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 describe('the shared clock', () => {
   it('re-renders a mounted label as time passes, with nothing else changing', async () => {
     const at = ref<string | number | null | undefined>(Date.now())
@@ -195,7 +203,7 @@ describe('relativeTime binding', () => {
 
     expect(dayScale.api.relativeTime(then)).toBe('1d')
     // CommentNode uses 'hour': a comment older than a day gets a date, not "1d".
-    expect(hourScale.api.relativeTime(then)).toBe(new Date(then).toLocaleDateString())
+    expect(hourScale.api.relativeTime(then)).toBe(shortDate(then))
 
     dayScale.wrapper.unmount()
     hourScale.wrapper.unmount()
@@ -207,12 +215,12 @@ describe('relativeTime binding', () => {
     const locale = ref('de-DE')
     const { api, wrapper } = await mountLabel(at, ref('just now'), { locale: () => locale.value })
 
-    expect(api.relativeTime(then)).toBe(new Date(then).toLocaleDateString('de-DE'))
+    expect(api.relativeTime(then)).toBe(shortDate(then, 'de-DE'))
     // Dropping the option would silently fall back to the runtime default.
-    expect(api.relativeTime(then)).not.toBe(new Date(then).toLocaleDateString('en-US'))
+    expect(api.relativeTime(then)).not.toBe(shortDate(then, 'en-US'))
 
     locale.value = 'en-US'
-    expect(api.relativeTime(then)).toBe(new Date(then).toLocaleDateString('en-US'))
+    expect(api.relativeTime(then)).toBe(shortDate(then, 'en-US'))
 
     wrapper.unmount()
   })

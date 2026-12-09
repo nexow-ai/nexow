@@ -9,7 +9,7 @@ import { useChatRooms, type ChatRoomSummary } from '~/composables/community/useC
 import { useChatMediaUpload } from '~/composables/community/useChatMediaUpload'
 import { useGridColumns } from '~/composables/marketplace/useGridColumns'
 
-const emit = defineEmits<{ open: [room: ChatRoomSummary] }>()
+const emit = defineEmits<{ open: [room: ChatRoomSummary]; browse: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 const auth = useAuth()
@@ -59,6 +59,23 @@ async function changeCover(room: ChatRoomSummary, file: File) {
           @open="emit('open', room)"
           @change-cover="(file: File) => changeCover(room, file)"
         />
+      </li>
+      <!-- The grid's last tile says there is more out there: your rooms are only
+           the ones you joined, and the public directory sat behind a small grey
+           button in the corner that nobody noticed. -->
+      <li>
+        <button
+          type="button"
+          class="group/discover flex aspect-[9/16] w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-default p-4 text-center transition-colors hover:border-primary/60 hover:bg-primary/5"
+          data-testid="rooms-discover-tile"
+          @click="emit('browse')"
+        >
+          <span class="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary transition-transform group-hover/discover:scale-110">
+            <UIcon name="i-lucide-compass" class="size-6" />
+          </span>
+          <span class="text-sm font-semibold text-highlighted">{{ t('community.chat.directory.discoverTitle') }}</span>
+          <span class="text-xs text-muted">{{ t('community.chat.directory.discoverHint') }}</span>
+        </button>
       </li>
     </ul>
   </div>

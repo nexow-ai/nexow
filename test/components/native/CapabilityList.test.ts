@@ -40,9 +40,7 @@ const mount = () => mountSuspended(CapabilityList)
 
 /** The status text rendered for one capability id. */
 function statusOf(wrapper: Awaited<ReturnType<typeof mount>>, id: NativeCapabilityId): string {
-  const rows = wrapper.findAll('.odd\\:bg-elevated\\/40, div.flex.items-center.justify-between')
-  const index = ALL_IDS.indexOf(id)
-  return rows[index]!.findAll('span').at(-1)!.text()
+  return wrapper.find(`[data-capability="${id}"] .cap-status`).text()
 }
 
 describe('CapabilityList', () => {

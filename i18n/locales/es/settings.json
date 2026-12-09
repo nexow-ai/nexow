@@ -186,6 +186,12 @@
       }
     },
     "general": {
+      "sections": {
+        "display": "Idioma y visualización",
+        "workspace": "Espacio de trabajo",
+        "help": "Ayuda y descubrimiento",
+        "privacy": "Privacidad"
+      },
       "language": {
         "title": "Idioma",
         "hint": "Cambia el idioma de la aplicación. Pronto habrá más idiomas."

@@ -67,36 +67,35 @@ const view = computed(() => {
 </script>
 
 <template>
-  <!-- Quieter than the PWA card above it (neutral, not primary): installing the PWA
-       stays the headline, this is the alternative. items-start keeps the icon with
-       the title when the copy wraps in a narrow panel. -->
+  <!-- Quieter than the PWA card beside it (neutral, not primary): installing the PWA
+       stays the headline, this is the alternative. Same column shape as that card,
+       with the action pinned to the bottom, so the two sit at equal height. -->
   <section
     v-if="view"
-    class="native-app mb-3 flex items-start gap-3 rounded-xl border border-default bg-elevated/50 p-3"
+    class="native-app flex h-full flex-col gap-3 rounded-xl border border-default bg-elevated/50 p-4"
   >
-    <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-elevated text-highlighted">
-      <UIcon :name="view.icon" class="size-5" />
+    <div class="flex items-center gap-3">
+      <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-elevated text-highlighted">
+        <UIcon :name="view.icon" class="size-5" />
+      </div>
+      <p class="min-w-0 text-sm font-semibold text-highlighted">{{ view.title }}</p>
     </div>
-    <div class="min-w-0 flex-1">
-      <p class="text-sm font-semibold text-highlighted">{{ view.title }}</p>
-      <p class="mt-0.5 text-xs leading-relaxed text-dimmed">{{ view.hint }}</p>
-      <!-- Under the copy, not beside it: store labels are long for a narrow panel. -->
-      <UButton
-        v-if="view.url"
-        :to="view.url"
-        target="_blank"
-        external
-        :label="view.button"
-        :icon="view.buttonIcon"
-        size="sm"
-        color="neutral"
-        variant="solid"
-        class="mt-2"
-      />
-      <p v-else-if="view.unavailable" class="mt-1.5 flex items-start gap-1 text-xs leading-relaxed text-muted">
-        <UIcon name="i-lucide-clock" class="mt-0.5 size-3.5 shrink-0" />
-        <span>{{ view.unavailable }}</span>
-      </p>
-    </div>
+    <p class="text-sm leading-snug text-muted">{{ view.hint }}</p>
+    <UButton
+      v-if="view.url"
+      :to="view.url"
+      target="_blank"
+      external
+      :label="view.button"
+      :icon="view.buttonIcon"
+      size="md"
+      color="neutral"
+      variant="solid"
+      class="mt-auto self-start"
+    />
+    <p v-else-if="view.unavailable" class="mt-auto flex items-start gap-1.5 text-xs leading-relaxed text-muted">
+      <UIcon name="i-lucide-clock" class="mt-0.5 size-3.5 shrink-0" />
+      <span>{{ view.unavailable }}</span>
+    </p>
   </section>
 </template>

@@ -146,7 +146,8 @@
         "network": "连接类型",
         "backgroundSync": "后台同步",
         "periodicSync": "定期后台同步"
-      }
+      },
+      "summary": "此浏览器支持 {total} 项中的 {n} 项"
     }
   }
 }

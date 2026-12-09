@@ -881,7 +881,9 @@
           "live": "Live",
           "new": "Neu"
         },
-        "browseShort": "Durchsuchen"
+        "browseShort": "Entdecken",
+        "discoverTitle": "Räume entdecken",
+        "discoverHint": "Öffentliche Räume zu jedem Thema — tritt denen bei, die dir gefallen."
       },
       "create": {
         "title": "Neuer Raum",
@@ -1364,7 +1366,10 @@
       "openApp": "Nexow öffnen"
     },
     "widgetInvite": {
-      "sentence": "{name} hat dich zum Widget {widget} eingeladen",
+      "sentence": "{name} hat dir ein Widget geschickt",
+      "pendingHint": "Privates Widget · noch nicht hinzugefügt",
+      "showMore": "{n} weitere Widget-Einladung | {n} weitere Widget-Einladungen",
+      "showFewer": "Weniger anzeigen",
       "from": "Privat gesendet von {name}",
       "sentTo": "An {name} gesendet · noch nicht hinzugefügt",
       "added": "Zu deinen Widgets hinzugefügt",
@@ -1375,7 +1380,7 @@
       "error": "Diese Einladung konnte nicht geladen werden",
       "add": "Zu meinem Bildschirm hinzufügen",
       "open": "Auf meinem Bildschirm zeigen",
-      "preview": "Öffnen",
+      "preview": "Vorschau",
       "decline": "Ablehnen",
       "declineFailed": "Diese Einladung konnte nicht abgelehnt werden.",
       "addedToast": "{title} ist auf deinem Bildschirm",

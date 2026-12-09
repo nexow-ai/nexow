@@ -146,7 +146,8 @@
         "network": "接続の種類",
         "backgroundSync": "バックグラウンド同期",
         "periodicSync": "定期的なバックグラウンド同期"
-      }
+      },
+      "summary": "このブラウザで {total} 件中 {n} 件が利用可能"
     }
   }
 }

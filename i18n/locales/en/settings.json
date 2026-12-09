@@ -186,6 +186,12 @@
       }
     },
     "general": {
+      "sections": {
+        "display": "Language and display",
+        "workspace": "Workspace",
+        "help": "Help and discovery",
+        "privacy": "Privacy"
+      },
       "language": {
         "title": "Language",
         "hint": "Changes the app language. More languages coming soon."
