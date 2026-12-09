@@ -24,6 +24,7 @@
 import type {
   GroupLibraryEntry,
   LibraryEntry,
+  LibraryEntryOrganisation,
   RecycledWidget,
   ScreenLibraryEntry,
   ScreenResumeSource,
@@ -51,7 +52,7 @@ import type { UsageEvent } from '~/account/usageDb'
 import { buildNoticeEvent, MAX_NOTICE_EVENTS, type NoticeEvent, type NoticeInput } from '~/account/noticeEvent'
 import { MAX_DRAFT_CHARS, MAX_LOGS, newId, pruneVersions } from '~/widgets/db/prune'
 import { MAX_WIDGET_DATA_CALLS, type WidgetDataCall } from '~/widgets/dataSignature'
-import { applyLibraryHistoryPatch, type LibraryHistoryPatch } from '~/widgets/db/libraryMerge'
+import { applyLibraryHistoryPatch, applyLibraryOrganisation, applyLibraryRefresh, type LibraryHistoryPatch } from '~/widgets/db/libraryMerge'
 import { hashWidgetFiles } from '~/widgets/db/codeHash'
 import { commitFields, versionFiles } from '~/widgets/files'
 import { newLineage, resolveCommitLineage, type WidgetLineage } from '~/widgets/lineage'
@@ -573,6 +574,7 @@ export async function saveToLibrary(input: {
   runtimeData?: WidgetRuntimeData
   dataSession?: WidgetDataArchiveBinding
   resumeSource?: true
+  pinned?: true
 }): Promise<LibraryEntry> {
   const now = Date.now()
   const entry: LibraryEntry = {
@@ -591,6 +593,7 @@ export async function saveToLibrary(input: {
     ...(input.icon ? { icon: clone(input.icon) } : {}),
     ...(input.sourceWidgetId ? { sourceWidgetId: input.sourceWidgetId } : {}),
     ...(input.resumeSource ? { resumeSource: true as const } : {}),
+    ...(input.pinned ? { pinned: true as const } : {}),
     ...(input.dataSession ? { dataSession: clone(input.dataSession) }
       : input.runtimeData ? { runtimeData: clone(input.runtimeData) } : {})
   }
@@ -623,6 +626,24 @@ export async function mergeLibraryEntryHistory(id: string, patch: LibraryHistory
   const merged = applyLibraryHistoryPatch(clone(entry), clone(patch))
   if (!merged) return
   enqueueDoc('library', id, merged)
+}
+
+/** Refresh a widget's LIVING card in place — see the IndexedDB twin. */
+export async function refreshLibraryEntry(
+  id: string,
+  patch: LibraryHistoryPatch & { title?: string; versions: WidgetVersion[]; activeVersionId: string | null }
+): Promise<void> {
+  const entry = cacheGet<LibraryEntry>('library', id)
+  if (!entry) return
+  enqueueDoc('library', id, applyLibraryRefresh(clone(entry), clone(patch)))
+}
+
+/** Star, file in folders or pin an entry — see the IndexedDB twin. */
+export async function organizeLibraryEntry(id: string, patch: LibraryEntryOrganisation): Promise<void> {
+  const entry = cacheGet<LibraryEntry>('library', id)
+  if (!entry) return
+  const next = applyLibraryOrganisation(clone(entry), clone(patch))
+  if (next) enqueueDoc('library', id, next)
 }
 
 export async function getLibrary(): Promise<LibraryEntry[]> {
