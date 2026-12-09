@@ -1,5 +1,6 @@
 #include "webengine_init.h"
 
+#include <QtCore/QByteArray>
 #include <QtGui/QGuiApplication>
 #include <QtQuick/QQuickWindow>
 #include <QtQuick/QSGRendererInterface>
@@ -15,6 +16,17 @@ void initialize_web_engine()
     // picks another backend, for diagnosing.
     if (qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND"))
         QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+
+    // OpenGL alone still lets parts of the page (the header, single widgets) blink out
+    // while it updates: 448 partial flashes in 40 s on a Windows 11 / NVIDIA PC, against
+    // 0 with Chromium compositing in software, which hands Qt each frame whole. Rasterizing
+    // stays on the GPU. A gpu-compositing flag already in QTWEBENGINE_CHROMIUM_FLAGS wins,
+    // for diagnosing.
+    QByteArray flags = qgetenv("QTWEBENGINE_CHROMIUM_FLAGS");
+    if (!flags.contains("gpu-compositing")) {
+        flags = (flags + " --disable-gpu-compositing").trimmed();
+        qputenv("QTWEBENGINE_CHROMIUM_FLAGS", flags);
+    }
 #endif
     QtWebEngineQuick::initialize();
 }
