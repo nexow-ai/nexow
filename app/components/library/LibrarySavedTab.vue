@@ -176,7 +176,7 @@ const cards = computed<LibraryCard[]>(() => {
 const gridItems = computed(() => sectionLibraryCards(cards.value, {
   plain: view.value === 'all' && !query.value.trim() && !category.value && !selecting.value && sort.value === 'recent',
   isDraft,
-  labels: { drafts: t('library.sections.drafts'), recent: t('library.sections.recent'), all: t('library.sections.all') }
+  labels: { drafts: t('library.sections.drafts'), recent: t('library.sections.recent'), all: t('library.sections.all'), closed: t('library.sections.closed') }
 }))
 
 /** Site per listed widget, resolved once per list change rather than once per

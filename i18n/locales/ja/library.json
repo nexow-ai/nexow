@@ -14,6 +14,7 @@
       "list": "リスト"
     },
     "sections": {
+      "closed": "最近閉じたもの",
       "drafts": "下書き",
       "recent": "最近",
       "all": "すべてのウィジェット"

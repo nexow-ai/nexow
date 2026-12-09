@@ -7,6 +7,7 @@
       "list": "Lista"
     },
     "sections": {
+      "closed": "Cerrados recientemente",
       "drafts": "Borradores",
       "recent": "Recientes",
       "all": "Todos los widgets"

@@ -14,6 +14,7 @@
       "list": "列表"
     },
     "sections": {
+      "closed": "最近关闭",
       "drafts": "草稿",
       "recent": "最近",
       "all": "全部小组件"

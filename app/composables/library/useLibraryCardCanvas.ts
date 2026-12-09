@@ -120,11 +120,15 @@ export type LibraryGridItem<C> = { kind: 'header'; key: string; label: string; i
  */
 export function sectionLibraryCards<C extends { key: string; entry: LibraryEntry }>(
   cards: C[],
-  opts: { plain: boolean; isDraft: (entry: LibraryEntry) => boolean; labels: { drafts: string; recent: string; all: string } }
+  opts: { plain: boolean; isDraft: (entry: LibraryEntry) => boolean; labels: { drafts: string; recent: string; all: string; closed: string } }
 ): LibraryGridItem<C>[] {
   if (!opts.plain || cards.length <= RECENT_COUNT) return cards.map((card) => ({ kind: 'card' as const, key: card.key, card }))
   const drafts = cards.filter((c) => opts.isDraft(c.entry))
-  const built = cards.filter((c) => !opts.isDraft(c.entry))
+  // Widgets closed off a screen are archived here (resumeSource), not deleted. They
+  // used to fill "Recent" right after a clean-up; they get a section of their own,
+  // last, so Recent is what was saved or built.
+  const closed = cards.filter((c) => !opts.isDraft(c.entry) && c.entry.resumeSource)
+  const built = cards.filter((c) => !opts.isDraft(c.entry) && !c.entry.resumeSource)
   const items: LibraryGridItem<C>[] = []
   const section = (key: string, label: string, icon: string, list: C[]) => {
     if (!list.length) return
@@ -134,5 +138,6 @@ export function sectionLibraryCards<C extends { key: string; entry: LibraryEntry
   section('drafts', opts.labels.drafts, 'i-lucide-message-square-dashed', drafts)
   section('recent', opts.labels.recent, 'i-lucide-clock', built.slice(0, RECENT_COUNT))
   section('rest', opts.labels.all, 'i-lucide-library', built.slice(RECENT_COUNT))
+  section('closed', opts.labels.closed, 'i-lucide-archive', closed)
   return items
 }
