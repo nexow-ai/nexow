@@ -13,6 +13,27 @@ sees `window.__NEXOW_DESKTOP__` and gets no access to Tauri's IPC.
 
 Settings → This device offers it to desktop visitors and hides the offer inside the app itself.
 
+## Updates
+
+Everything in the web app reaches the desktop app on its own: the window loads x.nexow.ai, so
+a web deploy is all it takes. Only the app itself (`desktop/`) needs a new version, and since
+0.3.0 it updates itself (`desktop/src/update.rs`):
+
+- 20 seconds after launch, and every 6 hours, it reads
+  `https://github.com/nexow-ai/nexow-desktop/releases/latest/download/latest.json`.
+- When that names a newer version, it downloads that version's `Nexow.exe` and checks its
+  signature against the public key in `desktop/tauri.conf.json`. Only a release signed with
+  the matching private key gets in.
+- It swaps the file in place (the running `Nexow.exe` becomes `Nexow.exe.old`). The new
+  version starts the next time Nexow opens; nothing restarts under the user.
+
+CI signs each tagged build with the `TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets and writes `latest.json` next to the zip. The
+private key and its password also live outside the repo on the maintainer's PC
+(`%USERPROFILE%\.tauri\nexow-desktop.key`). **Losing that key means installed apps can no
+longer update**: keep a backup. Versions before 0.3.0 have no updater and need one manual
+download.
+
 ## Why Tauri, Windows only
 
 Until 0.1.0 the app was Qt 6 (Qt WebEngine inside Qt Quick) for macOS, Windows and Linux. On
@@ -58,7 +79,7 @@ and on `desktop-v*` tags). To build by hand on a Windows PC:
 
 3. The result is `desktop\target\release\Nexow.exe`, ready to run.
 
-`cargo test` runs the sign-in and marker tests; `cargo clippy --all-targets -- -D warnings` is
+`cargo test` runs the sign-in, marker and update tests; `cargo clippy --all-targets -- -D warnings` is
 what CI checks. To point the app at another deploy: `Nexow.exe --url https://…` or
 `NEXOW_DESKTOP_URL`. Logs go to `%LOCALAPPDATA%\ai.nexow.desktop\logs\Nexow.log`.
 
@@ -74,5 +95,6 @@ what CI checks. To point the app at another deploy: `Nexow.exe --url https://…
    desktop/scripts/publish-public-release.sh desktop-v<version>
    ```
 
-   It copies the Windows zip (and the macOS and Linux 0.1.0 files) to a public release marked
-   latest, with `SHA256SUMS.txt`.
+   It copies the Windows zip, `Nexow.exe` and `latest.json` (and the macOS and Linux 0.1.0
+   files) to a public release marked latest, with `SHA256SUMS.txt`. From that moment every
+   installed app picks the new version up on its next check.

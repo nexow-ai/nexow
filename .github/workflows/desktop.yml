@@ -7,6 +7,11 @@ name: Desktop
 #   Windows  Nexow-windows-x64.zip   Nexow.exe, portable (WebView2 ships with Windows 10/11)
 #                                    UNSIGNED: SmartScreen warns on first run
 #
+# A tag also signs Nexow.exe for the app's self-updater (src/update.rs) with the
+# TAURI_SIGNING_PRIVATE_KEY(_PASSWORD) secrets, and writes latest.json, which names the
+# version and its signature. Both go to the release next to the zip; the app reads
+# latest.json from the public repo's latest release.
+#
 # A tag publishes an internal GitHub prerelease here (private repo). Visitors download
 # from the PUBLIC repo nexow-ai/nexow-desktop: desktop/scripts/publish-public-release.sh
 # copies the release there (CI's GITHUB_TOKEN cannot write to another repo), and Settings'
@@ -73,10 +78,26 @@ jobs:
           New-Item -ItemType Directory -Force target/windows | Out-Null
           Compress-Archive -Path target/release/Nexow.exe -DestinationPath target/windows/Nexow-windows-x64.zip -Force
 
+      - name: Sign for the updater
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          Copy-Item target/release/Nexow.exe target/windows/Nexow.exe
+          npx --yes @tauri-apps/cli@2 signer sign target/windows/Nexow.exe
+          if (-not (Test-Path target/windows/Nexow.exe.sig)) { throw "signing produced no Nexow.exe.sig" }
+          python scripts/updater-manifest.py "$env:GITHUB_REF_NAME" target/windows/Nexow.exe.sig target/windows/latest.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: nexow-desktop-windows
-          path: desktop/target/windows/Nexow-windows-x64.zip
+          path: |
+            desktop/target/windows/Nexow-windows-x64.zip
+            desktop/target/windows/Nexow.exe
+            desktop/target/windows/latest.json
+          if-no-files-found: ignore
           retention-days: ${{ startsWith(github.ref, 'refs/tags/desktop-v') && 30 || 7 }}
 
   release:
@@ -107,7 +128,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.ref_name }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" release/Nexow-windows-x64.zip \
+          for f in Nexow-windows-x64.zip Nexow.exe latest.json; do
+            [ -s "release/$f" ] || { echo "::error::release/$f is missing"; exit 1; }
+          done
+          gh release create "${GITHUB_REF_NAME}" release/Nexow-windows-x64.zip release/Nexow.exe release/latest.json \
             --prerelease \
             --title "Nexow desktop ${VERSION#desktop-v}" \
             --notes "Nexow desktop ${VERSION#desktop-v} (internal). Visitors get it from nexow-ai/nexow-desktop: run desktop/scripts/publish-public-release.sh ${GITHUB_REF_NAME}."
