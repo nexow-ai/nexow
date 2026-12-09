@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.103.0](https://github.com/nexow-ai/nexow/compare/v0.102.0...v0.103.0) (2026-12-09)
+
+
+### Features
+
+* **library:** guardar en la biblioteca un widget del lienzo ([f8a19c4](https://github.com/nexow-ai/nexow/commit/f8a19c4747aef465d6a973e84dfbd6f30555b344))
+
 ## [0.102.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.102.0...v0.102.1-dev.1) (2026-12-09)
 
 
