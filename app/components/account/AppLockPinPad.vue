@@ -21,8 +21,11 @@ const props = withDefaults(
     verifying?: boolean
     /** Smaller keys for dialogs (the lock screen uses the full size). */
     compact?: boolean
+    /** 'glass': white on the lock screen's dark frosted glass. 'theme': the app's
+     *  own surface and accent, for the PIN dialogs opened from Settings. */
+    tone?: 'glass' | 'theme'
   }>(),
-  { disabled: false, verifying: false, compact: false }
+  { disabled: false, verifying: false, compact: false, tone: 'glass' }
 )
 
 const emit = defineEmits<{ submit: [pin: string] }>()
@@ -116,14 +119,34 @@ onBeforeUnmount(() => {
 })
 
 const keyClass = computed(() => [
-  'flex items-center justify-center rounded-full border border-neutral-400/20 bg-neutral-400/[0.05]',
-  'font-light text-white/90 tabular-nums select-none',
-  'transition-all duration-150 ease-out',
-  'hover:border-neutral-300/35 hover:bg-neutral-400/[0.14] active:scale-90 active:bg-neutral-300/25',
-  'focus-visible:outline focus-visible:outline-1 focus-visible:outline-neutral-300/40',
+  'flex items-center justify-center rounded-full tabular-nums select-none',
+  'transition-all duration-150 ease-out active:scale-90',
   'disabled:pointer-events-none disabled:opacity-30',
+  props.tone === 'theme'
+    ? [
+        'border border-default bg-elevated/60 font-normal text-highlighted',
+        'hover:border-accented hover:bg-elevated active:bg-accented',
+        'focus-visible:outline-2 focus-visible:outline-primary/60'
+      ]
+    : [
+        'border border-neutral-400/20 bg-neutral-400/[0.05] font-light text-white/90',
+        'hover:border-neutral-300/35 hover:bg-neutral-400/[0.14] active:bg-neutral-300/25',
+        'focus-visible:outline focus-visible:outline-1 focus-visible:outline-neutral-300/40'
+      ],
   props.compact ? 'size-12 text-lg' : 'size-16 text-xl'
 ])
+
+/** One of the four dots: shaking (wrong), filled, or waiting. */
+function dotClass(i: number): string {
+  if (shaking.value) return 'border-red-400 bg-red-400/90 shadow-[0_0_14px_rgba(248,113,113,0.55)]'
+  const filled = i <= digits.value.length
+  if (props.tone === 'theme') {
+    return filled ? 'scale-110 border-primary bg-primary' : 'border-accented bg-transparent'
+  }
+  return filled
+    ? 'scale-110 border-neutral-200 bg-neutral-200 shadow-[0_0_12px_rgba(163,163,163,0.45)]'
+    : 'border-neutral-400/35 bg-neutral-400/10'
+}
 </script>
 
 <template>
@@ -138,13 +161,7 @@ const keyClass = computed(() => [
         v-for="i in 4"
         :key="i"
         class="size-3 rounded-full border transition-all duration-150 ease-out"
-        :class="
-          shaking
-            ? 'border-red-400 bg-red-400/90 shadow-[0_0_14px_rgba(248,113,113,0.55)]'
-            : i <= digits.length
-              ? 'scale-110 border-neutral-200 bg-neutral-200 shadow-[0_0_12px_rgba(163,163,163,0.45)]'
-              : 'border-neutral-400/35 bg-neutral-400/10'
-        "
+        :class="dotClass(i)"
       />
     </div>
 

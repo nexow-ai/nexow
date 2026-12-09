@@ -183,29 +183,26 @@ const busy = computed(() => verifying.value || appLock.busy.value)
         aria-modal="true"
         :aria-label="title"
       >
-        <div class="absolute inset-0 bg-black/55 backdrop-blur-md" @click="close()" />
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" @click="close()" />
         <div
-          class="relative mx-4 w-full max-w-[19rem] rounded-3xl border border-neutral-400/20 bg-neutral-950/85 px-7 pb-7 pt-8 shadow-2xl shadow-black/50 ring-1 ring-black/40 backdrop-blur-2xl"
+          class="relative mx-4 w-full max-w-[19rem] rounded-3xl border border-default bg-default px-7 pb-6 pt-8 shadow-2xl shadow-black/25"
         >
-          <div
-            class="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-neutral-300/35 to-transparent"
-          />
           <div class="flex flex-col items-center">
-            <div class="flex size-11 items-center justify-center rounded-xl border border-neutral-400/20 bg-neutral-400/[0.07]">
+            <div class="flex size-11 items-center justify-center rounded-full bg-primary/10">
               <UIcon
                 :name="mode === 'disable' ? 'i-lucide-lock-open' : 'i-lucide-lock-keyhole'"
-                class="size-5 text-white/85"
+                class="size-5 text-primary"
               />
             </div>
-            <h2 class="mt-4 text-base font-semibold tracking-tight text-white">{{ title }}</h2>
+            <h2 class="mt-4 text-base font-semibold tracking-tight text-highlighted">{{ title }}</h2>
             <p
               class="mt-1 min-h-4 text-center text-xs transition-colors duration-200"
               :class="
                 coolingDown
-                  ? 'text-amber-300/90'
+                  ? 'text-warning'
                   : error === 'wrong' || error === 'mismatch' || error === 'failed'
-                    ? 'text-red-300/90'
-                    : 'text-white/55'
+                    ? 'text-error'
+                    : 'text-muted'
               "
               aria-live="polite"
             >
@@ -216,6 +213,7 @@ const busy = computed(() => verifying.value || appLock.busy.value)
               ref="pad"
               class="mt-5"
               compact
+              tone="theme"
               :disabled="coolingDown"
               :verifying="busy"
               @submit="onSubmit"
@@ -223,7 +221,7 @@ const busy = computed(() => verifying.value || appLock.busy.value)
 
             <button
               type="button"
-              class="mt-5 rounded-md px-3 py-1.5 text-xs text-white/50 transition-colors hover:text-white/80 disabled:opacity-40"
+              class="mt-5 rounded-md px-3 py-1.5 text-sm text-muted transition-colors hover:bg-elevated hover:text-highlighted disabled:opacity-40"
               :disabled="busy"
               @click="close()"
             >
