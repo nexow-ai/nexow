@@ -1,6 +1,6 @@
 {
   "library": {
-    "onCanvasDisplay": { "phone": "卡片", "tile": "磁贴" },
+    "onCanvasDisplay": { "phone": "卡片", "tile": "磁贴", "row": "列表" },
     "onCanvasSearch": "搜索屏幕上的小组件…",
     "onCanvasNoResults": "你的屏幕上没有与“{query}”匹配的小组件。",
     "open": "打开",

@@ -1,6 +1,6 @@
 {
   "library": {
-    "onCanvasDisplay": { "phone": "カード", "tile": "タイル" },
+    "onCanvasDisplay": { "phone": "カード", "tile": "タイル", "row": "リスト" },
     "onCanvasSearch": "画面上のウィジェットを検索…",
     "onCanvasNoResults": "「{query}」に一致するウィジェットは画面上にありません。",
     "open": "開く",

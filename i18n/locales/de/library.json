@@ -1,6 +1,6 @@
 {
   "library": {
-    "onCanvasDisplay": { "phone": "Karten", "tile": "Kacheln" },
+    "onCanvasDisplay": { "phone": "Karten", "tile": "Kacheln", "row": "Liste" },
     "onCanvasSearch": "Widgets auf deinen Bildschirmen suchen…",
     "onCanvasNoResults": "Kein Widget auf deinen Bildschirmen passt zu „{query}“.",
     "open": "Öffnen",

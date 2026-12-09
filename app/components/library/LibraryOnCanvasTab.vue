@@ -39,8 +39,11 @@ const { pictureFor, isFresh } = useWidgetThumbnails()
 const { embedUrlFor } = useWidgetEmbeds()
 // Widgets are phone cards at every panel width (the 9:16 card of Discover and the Store).
 const { phoneGridClass, gridClass } = useLibraryLayout()
-// Cards (the 9:16 phone a widget wears) or tiles (a wider cell, more per screen).
-const display = usePersistedStringState<'phone' | 'tile'>('nexow-on-canvas-display', 'phone')
+// Cards (the 9:16 phone a widget wears), tiles (a wider cell, more per screen) or a
+// list (one dense line each, the most per screen).
+const display = usePersistedStringState<'phone' | 'tile' | 'row'>('nexow-on-canvas-display', 'phone')
+const displayIcon = { phone: 'i-lucide-smartphone', tile: 'i-lucide-layout-grid', row: 'i-lucide-list' } as const
+const widgetsClass = computed(() => display.value === 'row' ? 'flex flex-col gap-0.5' : display.value === 'tile' ? gridClass.value : phoneGridClass.value)
 
 interface WidgetRow {
   widgetId: string
@@ -246,7 +249,7 @@ function headerDropClass(key: string): string {
         data-testid="on-canvas-search"
       />
       <div class="flex shrink-0 items-center rounded-md border border-default p-0.5">
-        <UTooltip v-for="d in (['phone', 'tile'] as const)" :key="d" :text="t(`library.onCanvasDisplay.${d}`)">
+        <UTooltip v-for="d in (['phone', 'tile', 'row'] as const)" :key="d" :text="t(`library.onCanvasDisplay.${d}`)">
           <button
             type="button"
             class="flex size-6 items-center justify-center rounded transition-colors"
@@ -256,7 +259,7 @@ function headerDropClass(key: string): string {
             :data-testid="`on-canvas-display-${d}`"
             @click="display = d"
           >
-            <UIcon :name="d === 'phone' ? 'i-lucide-smartphone' : 'i-lucide-layout-grid'" class="size-3.5" />
+            <UIcon :name="displayIcon[d]" class="size-3.5" />
           </button>
         </UTooltip>
       </div>
@@ -362,7 +365,7 @@ function headerDropClass(key: string): string {
             <span class="shrink-0 text-[10px] tabular-nums text-dimmed">{{ screen.widgets.length }}</span>
           </div>
 
-          <div v-if="!screenCollapsed(screen.dashboardId)" class="pb-1 pl-2" :class="display === 'tile' ? gridClass : phoneGridClass">
+          <div v-if="!screenCollapsed(screen.dashboardId)" class="pb-1 pl-2" :class="widgetsClass">
             <LibraryRow
               v-for="w in screen.widgets"
               :key="w.widgetId"

@@ -472,5 +472,7 @@ describe('LibraryOnCanvasTab search', () => {
     expect(wrapper.find('.lib-phone, [data-layout="phone"]').exists() || wrapper.html().includes('lib-phone')).toBe(true)
     await wrapper.find('[data-testid="on-canvas-display-tile"]').trigger('click')
     expect(wrapper.find('[data-testid="on-canvas-display-tile"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.find('[data-testid="on-canvas-display-row"]').trigger('click')
+    expect(wrapper.find('[data-testid="on-canvas-display-row"]').attributes('aria-pressed')).toBe('true')
   })
 })

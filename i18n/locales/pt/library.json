@@ -1,6 +1,6 @@
 {
   "library": {
-    "onCanvasDisplay": { "phone": "Cartões", "tile": "Blocos" },
+    "onCanvasDisplay": { "phone": "Cartões", "tile": "Blocos", "row": "Lista" },
     "onCanvasSearch": "Pesquisar widgets nas suas telas…",
     "onCanvasNoResults": "Nenhum widget das suas telas corresponde a “{query}”.",
     "open": "Abrir",
