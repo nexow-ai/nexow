@@ -25,6 +25,18 @@
   --font-roboto-mono: "Roboto Mono", ui-monospace, monospace;
 }
 
+/* Tailwind v4's preflight gives buttons the default arrow, so a whole clickable
+   card (a room, a widget tile) showed no sign of being clickable under a mouse.
+   Layered as base: any component that sets its own cursor (grab handles, resize
+   edges) still wins. */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  summary {
+    cursor: pointer;
+  }
+}
+
 html,
 body,
 #__nuxt {
