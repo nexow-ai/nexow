@@ -1,10 +1,34 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import CommunityPanel from '~/components/community/CommunityPanel.vue'
 import { useCommunity } from '~/composables/ui-chrome/useCommunity'
 import { usePanelExpand } from '~/composables/ui-chrome/usePanelExpand'
 
+// The places mount real tabs that call Supabase, and the test env points it at
+// localhost:54321, where nothing listens. @nuxtjs/supabase retries each refused call
+// with a console.warn and a delay, so on CI the retries were still logging when the
+// file's worker closed: vitest counted each pending log as an unhandled error and
+// failed the shard. Answer Supabase at once with a 503 instead: the tabs take the
+// same error path, with no retry and nothing left running after the last test.
+const realFetch = globalThis.fetch
+const SUPABASE_PATH = /\/(rest|auth|storage|functions|realtime)\/v1\//
+
 describe('CommunityPanel', () => {
+  beforeAll(() => {
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (!SUPABASE_PATH.test(url)) return realFetch(input, init)
+      return Promise.resolve(new Response(JSON.stringify({ message: 'Supabase is offline in tests' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json' }
+      }))
+    }) as typeof fetch
+  })
+
+  afterAll(() => {
+    globalThis.fetch = realFetch
+  })
+
   beforeEach(() => {
     if (typeof globalThis.history === 'undefined') {
       vi.stubGlobal('history', window.history)
