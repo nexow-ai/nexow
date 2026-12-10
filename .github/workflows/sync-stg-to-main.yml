@@ -68,6 +68,18 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Checkout keeps no credentials (persist-credentials: false), so every git
+          # call that reaches the remote needs this — the promotion PR's head fetch
+          # below ran before it was set and failed the first gated promote.
+          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          # A dispatch promotes the current stg, whatever ref it was started from:
+          # from main, github.sha is main's own head, which no dev → stg PR merged.
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            git fetch origin stg
+            SHA="$(git rev-parse origin/stg)"
+          fi
+
           # Prefer the merge-commit subject — listing PRs for a SHA needs
           # pull-requests scope and 403'd this job on the first promote.
           subject="$(git log -1 --pretty=%s "$SHA")"
