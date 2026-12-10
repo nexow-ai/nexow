@@ -1,6 +1,6 @@
 # Cat Facts
 
-Facts about cats. Official API of catfact.ninja.
+A random cat fact from the Cat Facts API. Official API of catfact.ninja.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

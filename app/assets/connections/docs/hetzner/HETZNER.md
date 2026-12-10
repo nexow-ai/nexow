@@ -1,6 +1,6 @@
 # Hetzner Cloud
 
-Hetzner Cloud servers. Official API of hetzner.com.
+The list of your Hetzner Cloud servers. Official API of hetzner.com.
 
 **Keyed, read-only.** The user connects their own Hetzner Cloud credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'hetzner', path, params })` — `path` is the REST path on `https://api.hetzner.cloud`, `params` the query string. `history()` / `subscribe()` throw.
 
