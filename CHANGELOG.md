@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.108.0](https://github.com/nexow-ai/nexow/compare/v0.107.0...v0.108.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ci:** authenticate the stg to main sync before it fetches ([9a3327f](https://github.com/nexow-ai/nexow/commit/9a3327fdbfb22344641bb5349a36d0c13269c4c6))
+* **connections:** clearer API connector blurbs and a unique SEC name ([#465](https://github.com/nexow-ai/nexow/issues/465)) ([fdf5b9e](https://github.com/nexow-ai/nexow/commit/fdf5b9ed2daac677b0c67bbd9aa9adb69c25a80a))
+
+
+### Features
+
+* **connections:** add 364 official API connectors (565 venues) ([#461](https://github.com/nexow-ai/nexow/issues/461)) ([a397dd5](https://github.com/nexow-ai/nexow/commit/a397dd510be233e57d6da86f7cc8f435ff4ef117))
+
 ## [0.107.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.107.1-dev.3...v0.107.1-dev.4) (2026-12-10)
 
 
