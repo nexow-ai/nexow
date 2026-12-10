@@ -1,6 +1,6 @@
 # Dog CEO
 
-Dog photos by breed. Official API of dog.ceo.
+A random dog photo of the breed you choose. Official API of dog.ceo.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

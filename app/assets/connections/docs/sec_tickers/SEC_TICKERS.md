@@ -1,6 +1,6 @@
-# SEC EDGAR
+# SEC EDGAR Submissions
 
-Official data on US listed companies. Official API of sec.gov.
+Filing history summary of a US listed company, from the SEC. Official API of sec.gov.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

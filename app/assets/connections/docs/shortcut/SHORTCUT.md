@@ -1,6 +1,6 @@
 # Shortcut
 
-Search Shortcut stories. Official API of shortcut.com.
+Search the stories in your Shortcut workspace. Official API of shortcut.com.
 
 **Keyed, read-only.** The user connects their own Shortcut credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'shortcut', path, params })` — `path` is the REST path on `https://api.app.shortcut.com`, `params` the query string. `history()` / `subscribe()` throw.
 
