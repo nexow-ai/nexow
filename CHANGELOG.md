@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.107.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.107.1-dev.3...v0.107.1-dev.4) (2026-12-10)
+
+
+### Bug Fixes
+
+* **connections:** clearer API connector blurbs and a unique SEC name ([#465](https://github.com/nexow-ai/nexow/issues/465)) ([fdf5b9e](https://github.com/nexow-ai/nexow/commit/fdf5b9ed2daac677b0c67bbd9aa9adb69c25a80a))
+
 ## [0.107.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.107.1-dev.2...v0.107.1-dev.3) (2026-12-10)
 
 ## [0.107.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.107.1-dev.1...v0.107.1-dev.2) (2026-12-10)
