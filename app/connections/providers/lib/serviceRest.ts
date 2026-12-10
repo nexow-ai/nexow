@@ -41,6 +41,7 @@ export function serviceRestBody(
     tenant: (meta?.tenantId || '').trim() || undefined,
     refreshToken: (meta?.refreshToken || '').trim() || undefined,
     issuer: (meta?.issuer || '').trim() || undefined,
+    account: (meta?.account || '').trim() || undefined,
     path,
     params
   }
