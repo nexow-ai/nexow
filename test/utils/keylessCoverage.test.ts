@@ -24,6 +24,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { PROVIDERS } from '~/connections/providers'
+import apiConnectors from '~/assets/connections/api_connectors.json'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 
@@ -33,8 +34,21 @@ const LIVE_FILES = [
   'test/live/live-social.test.ts',
   'test/live/live-openData.test.ts',
   'test/live/live-wallets.test.ts',
-  'test/live/live-serverside.test.ts'
+  'test/live/live-serverside.test.ts',
+  'test/live/live-apiConnectors.test.ts'
 ]
+
+/**
+ * The keyless API connectors are covered by DATA, not by name: live-apiConnectors.test.ts
+ * iterates every keyless entry of api_connectors.json and calls each of its actions. So an
+ * entry there counts as covered — provided that file still reads the JSON.
+ */
+const DATA_DRIVEN_LIVE = { file: 'test/live/live-apiConnectors.test.ts', reads: 'api_connectors.json' }
+const API_CONNECTOR_KEYLESS = new Set(
+  (apiConnectors as unknown as { connectors: { id: string; auth?: unknown }[] }).connectors
+    .filter((c) => !c.auth)
+    .map((c) => c.id)
+)
 
 /**
  * Keyless venues that CANNOT be verified by an unattended live test, with the
@@ -75,8 +89,10 @@ function liveSuiteSource(): string {
 describe('keyless connector coverage', () => {
   it('every keyless venue is named by the live suite (or explicitly exempted)', () => {
     const source = liveSuiteSource()
+    const dataDriven = readFileSync(`${root}/${DATA_DRIVEN_LIVE.file}`, 'utf8').includes(DATA_DRIVEN_LIVE.reads)
     const missing = keylessVenueIds().filter((id) => {
       if (id in UNVERIFIABLE) return false
+      if (dataDriven && API_CONNECTOR_KEYLESS.has(id)) return false
       // A venue counts as covered when the live suite mentions it — every test
       // imports that adapter's own mappers, so the venue's name appears in the
       // import path or the describe title. This is deliberately a TRIPWIRE for

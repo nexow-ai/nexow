@@ -69,6 +69,7 @@ export type Capability =
   | 'web_search'
   | 'open_data'
   | 'observability'
+  | 'work_apps'
   | 'payments'
   | 'wallet_tracking'
   | 'ai_text'
@@ -190,6 +191,7 @@ export const CAPABILITIES: Capability[] = [
   'web_search',
   'open_data',
   'observability',
+  'work_apps',
   'wallet_tracking',
   'ai_text',
   'ai_image',
@@ -208,7 +210,8 @@ export const SERVICE_CAPABILITIES_SET = new Set<Capability>([
   'web_scraping',
   'web_search',
   'open_data',
-  'observability'
+  'observability',
+  'work_apps'
 ])
 
 /** Capabilities exclusive to wallet venues (watch-only address tracking). */
@@ -299,6 +302,7 @@ export const CAPABILITY_BADGES: Record<Capability, { labelKey: string; class: st
     labelKey: 'connections.catalog.capabilities.observability',
     class: 'bg-primary/15 text-primary'
   },
+  work_apps: { labelKey: 'connections.catalog.capabilities.work_apps', class: 'bg-primary/15 text-primary' },
   payments: { labelKey: 'connections.catalog.capabilities.payments', class: 'bg-success/15 text-success' },
   wallet_tracking: { labelKey: 'connections.catalog.capabilities.wallet_tracking', class: 'bg-success/15 text-success' },
   ai_text: { labelKey: 'connections.catalog.capabilities.ai_text', class: 'bg-primary/15 text-primary' },
@@ -346,6 +350,11 @@ const AI_MODALITY_CAPABILITY: Record<AiModality, Capability> = {
   video: 'ai_video'
 }
 
+/** Provider types of the API connectors whose venues serve data (public or keyed). */
+const API_DATA_VENUE_TYPES = new Set(['finance_data', 'sports_data', 'travel_data', 'science_data', 'health_data', 'entertainment', 'culture_data', 'language_service', 'jobs_service', 'company_data', 'developer_tools'])
+/** Provider types of the API connectors that are the user's own business tools. */
+const API_WORK_VENUE_TYPES = new Set(['commerce_service', 'accounting_service', 'crm_service', 'marketing_service', 'content_service', 'communication_service', 'project_management', 'hr_service', 'cloud_service', 'ai_service'])
+
 function deriveCapabilities(v: RawVenue): Capability[] {
   if (v.kind === 'db') return [dbCapability(resolveDbType(v))]
   if (v.kind === 'social') {
@@ -371,6 +380,10 @@ function deriveCapabilities(v: RawVenue): Capability[] {
     // keyless open-data services above — even though (unlike those) it's keyed
     // and per-connection.
     if (v.venue_type === 'custom_api_service') return ['open_data']
+    // The API connectors (api_connectors.json): public or keyed DATA is open data; the
+    // user's own business tools (CRM, accounting, projects…) are work apps.
+    if (API_DATA_VENUE_TYPES.has(v.venue_type)) return ['open_data']
+    if (API_WORK_VENUE_TYPES.has(v.venue_type)) return ['work_apps']
     return []
   }
   if (v.kind === 'wallet') return ['wallet_tracking']
@@ -422,6 +435,7 @@ export const CAPABILITY_ICONS: Record<Capability, string> = {
   web_search: 'i-lucide-scan-search',
   open_data: 'i-lucide-database-zap',
   observability: 'i-lucide-activity',
+  work_apps: 'i-lucide-briefcase',
   payments: 'i-lucide-credit-card',
   wallet_tracking: 'i-lucide-wallet',
   ai_text: 'i-lucide-message-square-text',
@@ -513,6 +527,27 @@ export const VENUE_TYPE_ICONS: Record<string, string> = {
   knowledge_service: 'i-lucide-book-open',
   news_service: 'i-lucide-newspaper',
   observability: 'i-lucide-activity',
+  finance_data: 'i-lucide-trending-up',
+  sports_data: 'i-lucide-trophy',
+  travel_data: 'i-lucide-plane',
+  science_data: 'i-lucide-atom',
+  health_data: 'i-lucide-heart-pulse',
+  entertainment: 'i-lucide-gamepad-2',
+  culture_data: 'i-lucide-palette',
+  language_service: 'i-lucide-languages',
+  jobs_service: 'i-lucide-briefcase-business',
+  company_data: 'i-lucide-building',
+  developer_tools: 'i-lucide-code-xml',
+  commerce_service: 'i-lucide-shopping-cart',
+  accounting_service: 'i-lucide-receipt',
+  crm_service: 'i-lucide-contact',
+  marketing_service: 'i-lucide-megaphone',
+  content_service: 'i-lucide-layout-template',
+  communication_service: 'i-lucide-message-circle',
+  project_management: 'i-lucide-kanban',
+  hr_service: 'i-lucide-id-card',
+  cloud_service: 'i-lucide-cloud',
+  ai_service: 'i-lucide-bot',
   custom_api_service: 'i-lucide-plug',
   wallet: 'i-lucide-wallet',
   llm_provider: 'i-lucide-sparkles',
@@ -550,6 +585,27 @@ const VENUE_TYPE_ORDER = [
   'knowledge_service',
   'news_service',
   'observability',
+  'finance_data',
+  'sports_data',
+  'travel_data',
+  'science_data',
+  'health_data',
+  'entertainment',
+  'culture_data',
+  'language_service',
+  'jobs_service',
+  'company_data',
+  'developer_tools',
+  'commerce_service',
+  'accounting_service',
+  'crm_service',
+  'marketing_service',
+  'content_service',
+  'communication_service',
+  'project_management',
+  'hr_service',
+  'cloud_service',
+  'ai_service',
   'custom_api_service',
   'llm_provider',
   'model_router',
@@ -908,7 +964,29 @@ const SERVICE_VENUE_TYPE_IDS = new Set([
   // Both are `kind: 'service'` venues (ACLED, Custom API). A venue type missing
   // from its tab's set is unreachable by the Provider-type filter there.
   'data_service',
-  'custom_api_service'
+  'custom_api_service',
+  // The API connectors' own types (api_connectors.json).
+  'finance_data',
+  'sports_data',
+  'travel_data',
+  'science_data',
+  'health_data',
+  'entertainment',
+  'culture_data',
+  'language_service',
+  'jobs_service',
+  'company_data',
+  'developer_tools',
+  'commerce_service',
+  'accounting_service',
+  'crm_service',
+  'marketing_service',
+  'content_service',
+  'communication_service',
+  'project_management',
+  'hr_service',
+  'cloud_service',
+  'ai_service'
 ])
 
 /** Provider types that belong to the Data tab — user-owned stores plus the BI /

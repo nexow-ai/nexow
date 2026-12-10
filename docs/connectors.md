@@ -18,6 +18,37 @@ doc status. It complements, not replaces, two deeper docs:
 See also [architecture.md § 13 Connector data flow](./architecture.md#13-connector-data-flow)
 for the widget → bridge → adapter → (direct or proxy) → venue diagram.
 
+## API connectors (364 official REST APIs, 2026-12-10)
+
+Most of the catalog (565 venues in all) is the **API connectors**: one official REST
+API per venue, declared as DATA in `app/assets/connections/api_connectors.json` rather
+than one adapter file each. 160 are keyless public APIs (Wiktionary, OpenAlex, TfL,
+PokéAPI…), 204 are the user's own tools read with their key (Pipedrive, Zendesk, Holded,
+Vercel…). Every one is **read-only**. One entry feeds five places:
+
+| What | Where |
+|---|---|
+| The definition (actions, params, auth, allowed paths) | `app/assets/connections/api_connectors.json` |
+| The browser adapters (open-data for keyless, services proxy for keyed) | `app/connections/providers/apiConnectors.ts` + the generated `apiConnectorIndex.ts` |
+| The proxy spec: host, credential placement, GET prefixes, read-only POSTs | `server/utils/apiConnectorSpecs.ts` (merged into `SERVICE_REST`) |
+| The catalog row (type, logo, links, connect form) | `connections_venues.json` |
+| The model's reference doc (endpoints, calls, a live response sample) | `docs/<id>/<ID>.md` |
+
+Keyless ones are read with `ctx.data.http({ url })`; keyed ones with
+`ctx.data.venueGet({ provider, path, params })`, `{account}` in a path being filled
+server-side with the connection's account (subdomain, store hash…). Provider types:
+`finance_data`, `sports_data`, `travel_data`, `science_data`, `health_data`,
+`entertainment`, `culture_data`, `language_service`, `jobs_service`, `company_data`,
+`developer_tools` (capability `open_data`) and `commerce_service`, `accounting_service`,
+`crm_service`, `marketing_service`, `content_service`, `communication_service`,
+`project_management`, `hr_service`, `cloud_service`, `ai_service` (capability `work_apps`).
+
+Checks: `test/utils/apiConnectors.test.ts` (the five places agree, every one has a logo,
+official site and doc), `test/server/apiConnectorSpecs.test.ts` (the credential can't
+be swapped or redirected, nothing but the listed reads is reachable) and
+`test/live/live-apiConnectors.test.ts` (every keyless action answers through the real
+open-HTTP proxy). The tables below predate them and list the hand-written adapters.
+
 ## Where the code lives
 
 ```
