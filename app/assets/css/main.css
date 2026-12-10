@@ -25,6 +25,18 @@
   --font-roboto-mono: "Roboto Mono", ui-monospace, monospace;
 }
 
+/* Tailwind v4's preflight gives buttons the default arrow, so a whole clickable
+   card (a room, a widget tile) showed no sign of being clickable under a mouse.
+   Layered as base: any component that sets its own cursor (grab handles, resize
+   edges) still wins. */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  summary {
+    cursor: pointer;
+  }
+}
+
 html,
 body,
 #__nuxt {
@@ -1608,4 +1620,23 @@ button.phone-badge:hover {
  * padding centres a 48rem column, so the scrollbar stays at the column's edge. */
 .copilot-wide-measure {
   padding-inline: max(0.75rem, calc((100% - 48rem) / 2));
+}
+
+/* Settings pages: a heading per group over one card of rows (SettingsOptionRow).
+   Shared by General, This device and the other settings tabs. */
+.settings-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ui-text-highlighted);
+}
+
+.settings-card {
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ui-border);
+  background: color-mix(in oklch, var(--ui-bg-elevated) 30%, transparent);
 }

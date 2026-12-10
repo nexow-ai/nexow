@@ -108,11 +108,11 @@ async function toggleStepUp(next: boolean): Promise<void> {
 <template>
   <ThemesTierGate tier="sponsor" :title="t('account.security.location.title')">
     <div class="flex flex-col gap-3">
-      <p class="text-[11px] leading-relaxed text-dimmed">{{ t('account.security.location.description') }}</p>
+      <p class="text-xs leading-relaxed text-dimmed">{{ t('account.security.location.description') }}</p>
 
       <p
         v-if="dormant"
-        class="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/5 p-2 text-[11px] text-dimmed"
+        class="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/5 p-2 text-xs text-dimmed"
       >
         <UIcon name="i-lucide-pause" class="mt-0.5 size-3 shrink-0 text-warning" />
         <span>{{ t('account.security.location.dormant') }}</span>
@@ -121,7 +121,7 @@ async function toggleStepUp(next: boolean): Promise<void> {
       <!-- Prerequisite, stated before the control rather than as an error after it. -->
       <p
         v-else-if="!mfa.enrolled.value"
-        class="flex items-start gap-1.5 rounded-md border border-default bg-default/40 p-2 text-[11px] text-dimmed"
+        class="flex items-start gap-1.5 rounded-md border border-default bg-default/40 p-2 text-xs text-dimmed"
       >
         <UIcon name="i-lucide-smartphone" class="mt-0.5 size-3 shrink-0 text-muted" />
         <span>{{ t('account.security.location.needsMfa') }}</span>
@@ -130,7 +130,7 @@ async function toggleStepUp(next: boolean): Promise<void> {
       <!-- The allow-list -->
       <div class="flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] font-medium text-highlighted">
+          <span class="text-xs font-medium text-highlighted">
             {{ armed ? t('account.security.location.armed') : t('account.security.location.off') }}
           </span>
           <UButton
@@ -149,7 +149,7 @@ async function toggleStepUp(next: boolean): Promise<void> {
           <li
             v-for="code in allowed"
             :key="code"
-            class="flex items-center gap-1 rounded-full border border-default bg-elevated/60 py-0.5 pe-1 ps-2 text-[11px] text-highlighted"
+            class="flex items-center gap-1 rounded-full border border-default bg-elevated/60 py-0.5 pe-1 ps-2 text-xs text-highlighted"
           >
             <span>{{ countryFlagEmoji(code) }} {{ countryName(code) ?? code }}</span>
             <UButton
@@ -185,7 +185,7 @@ async function toggleStepUp(next: boolean): Promise<void> {
           @update:model-value="addCountry"
         />
 
-        <p class="flex items-start gap-1.5 text-[11px] text-dimmed">
+        <p class="flex items-start gap-1.5 text-xs text-dimmed">
           <UIcon name="i-lucide-info" class="mt-0.5 size-3 shrink-0" />
           <span>{{ t('account.security.location.failOpen') }}</span>
         </p>
@@ -194,8 +194,8 @@ async function toggleStepUp(next: boolean): Promise<void> {
       <!-- Vault step-up -->
       <div class="flex items-start justify-between gap-2 border-t border-default pt-2.5">
         <div class="min-w-0">
-          <span class="text-xs text-highlighted">{{ t('account.security.stepUp.label') }}</span>
-          <p class="text-[11px] text-dimmed">{{ t('account.security.stepUp.hint') }}</p>
+          <span class="text-sm font-medium text-highlighted">{{ t('account.security.stepUp.label') }}</span>
+          <p class="text-xs text-dimmed">{{ t('account.security.stepUp.hint') }}</p>
         </div>
         <USwitch
           :model-value="stepUp"

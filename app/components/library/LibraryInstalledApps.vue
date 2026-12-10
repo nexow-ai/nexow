@@ -69,42 +69,49 @@ async function confirmRemove(): Promise<void> {
       <span class="text-[10px] text-dimmed">· {{ rows.length }}</span>
     </button>
 
-    <div v-if="open" class="flex max-h-48 flex-col gap-1 overflow-y-auto">
-      <div v-for="row in rows" :key="row.id" class="group flex items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-elevated">
-        <img :src="row.icon" alt="" class="size-9 shrink-0 rounded-[22%] object-cover">
-        <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium text-highlighted">{{ row.name }}</p>
-          <p class="text-xs text-muted">{{ placedIds.has(row.id) ? t('library.apps.onCanvas') : t('library.apps.offCanvas') }}</p>
-        </div>
-        <div class="flex shrink-0 items-center gap-0.5">
-          <UButton
-            icon="i-lucide-trash-2"
-            color="error"
-            variant="ghost"
-            size="3xs"
-            square
-            class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-            :aria-label="t('library.apps.remove')"
-            @click="pendingRemove = row"
+    <!-- A row of app icons, the way a home screen shows them: three tall lines per
+         app took the top of the library. Its actions come with the pointer. -->
+    <div v-if="open" class="flex gap-1 overflow-x-auto px-0.5 pb-0.5">
+      <div
+        v-for="row in rows"
+        :key="row.id"
+        class="group relative flex w-20 shrink-0 flex-col items-center gap-1 rounded-xl p-1.5 text-center transition-colors hover:bg-elevated"
+      >
+        <button
+          type="button"
+          class="relative rounded-[22%] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+          :aria-label="t('library.apps.edit')"
+          @click="edit(row)"
+        >
+          <img :src="row.icon" alt="" class="size-11 rounded-[22%] object-cover shadow-sm">
+          <span
+            v-if="placedIds.has(row.id)"
+            class="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-success ring-2 ring-default"
+            :title="t('library.apps.onCanvas')"
           />
+        </button>
+        <p class="w-full truncate text-[11px] font-medium text-highlighted">{{ row.name }}</p>
+        <div class="absolute right-0.5 top-0.5 flex flex-col gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
           <UButton
             v-if="!placedIds.has(row.id)"
             icon="i-lucide-plus"
-            color="neutral"
-            variant="ghost"
+            color="primary"
+            variant="solid"
             size="3xs"
             square
+            class="rounded-full"
             :aria-label="t('library.apps.addToCanvas')"
             @click="placeOwnWidget(row.id)"
           />
           <UButton
-            icon="i-lucide-pencil"
-            color="neutral"
+            icon="i-lucide-trash-2"
+            color="error"
             variant="soft"
             size="3xs"
             square
-            :aria-label="t('library.apps.edit')"
-            @click="edit(row)"
+            class="rounded-full"
+            :aria-label="t('library.apps.remove')"
+            @click="pendingRemove = row"
           />
         </div>
       </div>

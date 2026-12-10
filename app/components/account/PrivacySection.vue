@@ -142,10 +142,12 @@ async function retryWipe() {
 
 <template>
   <!-- Anchored: the "Where your data goes" card (SecurityAiKeyCard) links here. -->
-  <section id="account-privacy-section" class="flex scroll-mt-2 flex-col gap-3">
-    <div class="flex items-center gap-1.5">
-      <UIcon name="i-lucide-shield" class="size-3.5 text-muted" />
-      <span class="text-xs font-medium text-muted">{{ t('account.privacy.title') }}</span>
+  <section id="account-privacy-section" class="flex scroll-mt-2 flex-col gap-3 rounded-xl border border-default bg-elevated/30 p-4">
+    <div class="flex items-center gap-3">
+      <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-elevated text-muted">
+        <UIcon name="i-lucide-shield" class="size-[18px]" />
+      </div>
+      <span class="text-sm font-semibold text-highlighted">{{ t('account.privacy.title') }}</span>
     </div>
 
     <!-- Current mode -->
@@ -156,10 +158,10 @@ async function retryWipe() {
         :class="isPrivate ? 'text-warning' : 'text-primary'"
       />
       <div class="min-w-0">
-        <p class="text-xs font-medium text-highlighted">
+        <p class="text-sm font-medium text-highlighted">
           {{ isPrivate ? t('account.privacy.modeLocal') : t('account.privacy.modeCloud') }}
         </p>
-        <p class="text-[11px] text-dimmed">
+        <p class="text-xs text-dimmed">
           {{ isPrivate ? t('account.privacy.statusLocal') : t('account.privacy.statusCloud') }}
         </p>
       </div>
@@ -168,8 +170,8 @@ async function retryWipe() {
     <!-- Default audience for new posts -->
     <div class="flex flex-col gap-2 rounded-md border border-default bg-default/50 p-3">
       <div class="min-w-0">
-        <p class="text-xs font-medium text-highlighted">{{ t('account.privacy.postDefault.title') }}</p>
-        <p class="text-[11px] text-dimmed">{{ t('account.privacy.postDefault.desc') }}</p>
+        <p class="text-sm font-medium text-highlighted">{{ t('account.privacy.postDefault.title') }}</p>
+        <p class="text-xs text-dimmed">{{ t('account.privacy.postDefault.desc') }}</p>
       </div>
       <UiSegmentedControl
         :model-value="defaultVisibility"
@@ -182,26 +184,26 @@ async function retryWipe() {
     <!-- The trade, spelled out -->
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <div class="rounded-md border border-default p-2.5">
-        <p class="flex items-center gap-1 text-[11px] font-medium text-highlighted">
+        <p class="flex items-center gap-1 text-xs font-medium text-highlighted">
           <UIcon name="i-lucide-cloud" class="size-3 shrink-0" />
           {{ t('account.privacy.trade.cloudTitle') }}
         </p>
-        <p class="pt-1 text-[11px] text-dimmed">{{ t('account.privacy.trade.cloudBody') }}</p>
+        <p class="pt-1 text-xs text-dimmed">{{ t('account.privacy.trade.cloudBody') }}</p>
       </div>
       <div class="rounded-md border border-default p-2.5">
-        <p class="flex items-center gap-1 text-[11px] font-medium text-highlighted">
+        <p class="flex items-center gap-1 text-xs font-medium text-highlighted">
           <UIcon name="i-lucide-shield" class="size-3 shrink-0" />
           {{ t('account.privacy.trade.localTitle') }}
         </p>
-        <p class="pt-1 text-[11px] text-dimmed">{{ t('account.privacy.trade.localBody') }}</p>
+        <p class="pt-1 text-xs text-dimmed">{{ t('account.privacy.trade.localBody') }}</p>
       </div>
     </div>
 
     <!-- The switch -->
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
-        <span class="text-xs text-highlighted">{{ t('account.privacy.switchLabel') }}</span>
-        <p class="text-[11px] text-dimmed">{{ t('account.privacy.switchHint') }}</p>
+        <span class="text-sm font-medium text-highlighted">{{ t('account.privacy.switchLabel') }}</span>
+        <p class="text-xs text-dimmed">{{ t('account.privacy.switchHint') }}</p>
       </div>
       <USwitch
         :model-value="isPrivate"
@@ -219,8 +221,8 @@ async function retryWipe() {
     >
       <UIcon name="i-lucide-loader-circle" class="mt-0.5 size-4 shrink-0 animate-spin text-primary" />
       <div class="min-w-0">
-        <p class="text-xs font-medium text-highlighted">{{ t('account.privacy.progress') }}</p>
-        <p v-if="step" class="text-[11px] text-dimmed">{{ t(`account.privacy.steps.${step}`) }}</p>
+        <p class="text-sm font-medium text-highlighted">{{ t('account.privacy.progress') }}</p>
+        <p v-if="step" class="text-xs text-dimmed">{{ t(`account.privacy.steps.${step}`) }}</p>
       </div>
     </div>
 
@@ -231,10 +233,10 @@ async function retryWipe() {
     >
       <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-4 shrink-0 text-error" />
       <div class="min-w-0">
-        <p class="text-xs font-medium text-highlighted">
+        <p class="text-sm font-medium text-highlighted">
           {{ t('account.privacy.error', { message: error }) }}
         </p>
-        <p class="text-[11px] text-dimmed">
+        <p class="text-xs text-dimmed">
           {{ errorNothingLost ? t('account.privacy.errorNothingLost') : t('account.privacy.errorBotsRemoved') }}
         </p>
       </div>
@@ -245,8 +247,8 @@ async function retryWipe() {
       <div class="flex items-start gap-2 rounded-md border border-success/40 bg-success/5 p-3">
         <UIcon name="i-lucide-shield-check" class="mt-0.5 size-4 shrink-0 text-success" />
         <div class="min-w-0 flex flex-col gap-1">
-          <p class="text-xs font-medium text-highlighted">{{ t('account.privacy.done.activated') }}</p>
-          <p v-if="activated.botsStashed" class="text-[11px] text-dimmed">
+          <p class="text-sm font-medium text-highlighted">{{ t('account.privacy.done.activated') }}</p>
+          <p v-if="activated.botsStashed" class="text-xs text-dimmed">
             {{ t('account.privacy.done.botsStashed', activated.botsStashed) }}
             {{ t('account.privacy.done.botsCreds') }}
           </p>
@@ -257,7 +259,7 @@ async function retryWipe() {
         class="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 p-3"
       >
         <UIcon name="i-lucide-key-round" class="mt-0.5 size-4 shrink-0 text-warning" />
-        <p class="text-[11px] text-dimmed">
+        <p class="text-xs text-dimmed">
           {{ t('account.privacy.done.undecryptable', { names: activated.undecryptable.join(', ') }) }}
         </p>
       </div>
@@ -267,7 +269,7 @@ async function retryWipe() {
       >
         <UIcon name="i-lucide-cloud-alert" class="mt-0.5 size-4 shrink-0 text-warning" />
         <div class="min-w-0 flex-1">
-          <p class="text-[11px] text-dimmed">
+          <p class="text-xs text-dimmed">
             {{ t('account.privacy.done.cloudWipeFailed', { message: activated.cloudWipeError }) }}
           </p>
         </div>
@@ -287,7 +289,7 @@ async function retryWipe() {
       <div class="flex items-start gap-2 rounded-md border border-success/40 bg-success/5 p-3">
         <UIcon name="i-lucide-cloud-check" class="mt-0.5 size-4 shrink-0 text-success" />
         <div class="min-w-0 flex flex-col gap-1">
-          <p class="text-xs font-medium text-highlighted">{{ t('account.privacy.done.deactivated') }}</p>
+          <p class="text-sm font-medium text-highlighted">{{ t('account.privacy.done.deactivated') }}</p>
         </div>
       </div>
     </div>

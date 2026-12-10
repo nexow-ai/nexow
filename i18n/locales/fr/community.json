@@ -1,5 +1,11 @@
 {
   "community": {
+    "tryStage": {
+      "added": "Ajouté",
+      "addToScreen": "Ajouter à mon écran",
+      "tryIt": "Essayer en grand",
+      "fullListing": "Voir la fiche complète"
+    },
     "title": "Communauté",
     "close": "Fermer la communauté",
     "link": {
@@ -881,7 +887,9 @@
           "live": "En direct",
           "new": "Nouveaux"
         },
-        "browseShort": "Parcourir"
+        "browseShort": "Découvrir",
+        "discoverTitle": "Découvrir des salons",
+        "discoverHint": "Des salons publics sur tous les sujets — rejoignez ceux qui vous plaisent."
       },
       "create": {
         "title": "Nouveau salon",
@@ -1364,7 +1372,10 @@
       "openApp": "Ouvrir Nexow"
     },
     "widgetInvite": {
-      "sentence": "{name} vous a invité sur le widget {widget}",
+      "sentence": "{name} vous a envoyé un widget",
+      "pendingHint": "Widget privé · pas encore ajouté",
+      "showMore": "{n} autre invitation à un widget | {n} autres invitations à des widgets",
+      "showFewer": "Afficher moins",
       "from": "Envoyé en privé par {name}",
       "sentTo": "Envoyé à {name} · pas encore ajouté",
       "added": "Ajouté à vos widgets",
@@ -1375,7 +1386,7 @@
       "error": "Impossible de charger cette invitation",
       "add": "Ajouter à mon écran",
       "open": "Voir sur mon écran",
-      "preview": "Ouvrir",
+      "preview": "Aperçu",
       "decline": "Refuser",
       "declineFailed": "Impossible de refuser cette invitation.",
       "addedToast": "{title} est sur votre écran",

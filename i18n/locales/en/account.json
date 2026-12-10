@@ -1597,6 +1597,14 @@
           "alerts": "Security alerts",
           "locationGuard": "Location guard",
           "vaultStepUp": "Vault step-up"
+        },
+        "title": "Security score",
+        "cta": "Set it up",
+        "extras": "Extra hardening — paid plans",
+        "state": {
+          "on": "On",
+          "off": "Off",
+          "na": "Needs 2FA first"
         }
       },
       "ai": {
@@ -1617,7 +1625,10 @@
         "platformLimit": "Nexow models mean your prompt text passes through our server on its way to the model provider. Pick a model on your own key if that matters to you.",
         "pinNudge": "Whichever you pick, the key is only as safe as the browser holding it — turn on App Lock to seal it behind a PIN.",
         "manage": "Manage model keys in Connectors",
-        "manageStorage": "Change storage (Privacy mode)"
+        "manageStorage": "Change storage (Privacy mode)",
+        "summary": "Which AI reads your prompts, and where your workspace is stored.",
+        "axisAi": "AI processing",
+        "axisStorage": "Storage"
       },
       "alerts": {
         "title": "Security alerts",
@@ -1664,7 +1675,8 @@
         "recovery_generated": "New recovery codes generated",
         "password_changed": "Password changed",
         "policy_changed": "Security settings changed"
-      }
+      },
+      "howItWorks": "How it works"
     },
     "appLock": {
       "title": "App Lock",
@@ -1731,7 +1743,8 @@
         "step3": "While locked, everything sealed under it is just ciphertext — the lock screen is not a curtain over the app, it is the missing key."
       },
       "scope": "It covers this device only. Your account password and two-factor code are what protect the cloud copy; the PIN protects the browser someone is sitting in front of.",
-      "throttle": "Wrong PINs are throttled with a growing cooldown that survives a reload, so the keypad cannot be hammered."
+      "throttle": "Wrong PINs are throttled with a growing cooldown that survives a reload, so the keypad cannot be hammered.",
+      "summary": "A 4-digit PIN that locks Nexow on this device and seals your stored keys."
     },
     "privacy": {
       "title": "Privacy",
@@ -1860,7 +1873,8 @@
         "whatTheyDo": "Each code works once, and spending one removes two-factor authentication from your account rather than signing you in. You can then set it up again on your new device.",
         "fileHeader": "Nexow recovery codes — each one works once. Spending a code removes two-factor authentication from your account.",
         "fileFooter": "Generating a new set makes every code above stop working."
-      }
+      },
+      "summary": "A code from your authenticator app at every sign-in, on top of your password."
     },
     "deletion": {
       "dangerTitle": "Danger zone",

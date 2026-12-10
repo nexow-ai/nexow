@@ -26,10 +26,10 @@ onMounted(revealActive)
 <template>
   <nav
     v-if="tabs.length"
-    class="copilot-tabs flex shrink-0 items-stretch gap-1 border-b border-default px-2 pt-1.5"
+    class="copilot-tabs flex shrink-0 items-center gap-1 border-b border-default px-2 py-1"
     :aria-label="$t('copilot.threads.label')"
   >
-    <div ref="stripEl" class="copilot-tabs-strip flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto">
+    <div ref="stripEl" class="copilot-tabs-strip flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
       <UTooltip
         v-for="tab in tabs"
         :key="tab.id"
@@ -87,6 +87,9 @@ onMounted(revealActive)
   display: none;
 }
 
+/* Threads are chips, not folder tabs: the panel's own Nexow/Chat/History row
+   above is already a row of tabs, and a second row of outlined tabs under it
+   never met the line beneath and read as clutter. */
 .copilot-tab {
   display: flex;
   align-items: center;
@@ -94,12 +97,10 @@ onMounted(revealActive)
   min-width: 0;
   flex-shrink: 0;
   gap: 0.125rem;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 0.375rem 0.375rem 0 0;
-  padding-inline: 0.35rem;
+  border-radius: 9999px;
+  padding-inline: 0.55rem 0.3rem;
   color: var(--ui-text-dimmed);
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  transition: background 0.15s, color 0.15s;
 }
 
 .copilot-tab:hover {
@@ -108,7 +109,6 @@ onMounted(revealActive)
 }
 
 .copilot-tab--active {
-  border-color: var(--ui-border);
   background: var(--ui-bg-elevated);
   color: var(--ui-text-highlighted);
 }
@@ -118,7 +118,7 @@ onMounted(revealActive)
   min-width: 0;
   align-items: center;
   gap: 0.3rem;
-  padding-block: 0.3rem;
+  padding-block: 0.2rem;
   font-size: 11px;
   font-weight: 550;
   color: inherit;
@@ -177,8 +177,7 @@ onMounted(revealActive)
 
 /* CRT skin: the active thread glows like the rest of the terminal chrome. */
 .copilot-crt .copilot-tab--active {
-  border-color: color-mix(in oklch, var(--ui-primary) 45%, transparent);
-  box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--ui-primary) 35%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 45%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

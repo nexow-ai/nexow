@@ -21,10 +21,10 @@ const { t } = useI18n({ useScope: 'global' })
 
 const input = ref('')
 const copilotPlaceholders = computed(() => [
-  'Analyze market trends for me',
-  'Help me optimize my portfolio',
-  'What should I trade today?',
-  'Explain this market pattern'
+  t('copilot.placeholder1'),
+  t('copilot.placeholder2'),
+  t('copilot.placeholder3'),
+  t('copilot.placeholder4')
 ])
 
 // Plain ref, not useTemplateRef: the latter throws under mountSuspended in tests.
@@ -599,8 +599,10 @@ onBeforeUnmount(() => {
     <!-- Kwami's voice session, while one is live (talk from here or the Kwami tab). -->
     <KwamiVoiceBar class="mx-3 shrink-0" />
 
-    <div v-if="!stick" class="flex justify-center py-1">
-      <button type="button" class="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary" @click="scrollToBottom()" data-testid="copilot-jump-latest">
+    <!-- Floats over the bottom of the thread instead of taking a row of its own,
+         so it never pushes the composer down or crops the last message. -->
+    <div v-if="!stick" class="relative z-10 h-0">
+      <button type="button" class="absolute bottom-2 left-1/2 inline-flex -translate-x-1/2 items-center whitespace-nowrap gap-1 rounded-full border border-primary/20 bg-default/90 px-3 py-1 text-xs font-medium text-primary shadow-sm backdrop-blur" @click="scrollToBottom()" data-testid="copilot-jump-latest">
         <UIcon name="i-lucide-arrow-down" class="size-3" />
         {{ hasNewMessages ? t('copilot.newMessagesBelow') : t('copilot.latestMessages') }}
       </button>

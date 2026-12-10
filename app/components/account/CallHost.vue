@@ -11,8 +11,13 @@ const auth = useAuth()
 const call = useCall()
 const { incoming, start: startRings, stop: stopRings, drop } = useIncomingCalls()
 
+// Read once in script rather than called from the template: the template's
+// `$setup.callsConfigured()` came back undefined under SSR and took every
+// server-rendered page (public profiles, /community) down with a 500.
+const callsOn = callsConfigured()
+
 watch(() => auth.userId.value, (uid) => {
-  if (uid && callsConfigured()) startRings()
+  if (uid && callsOn) startRings()
   else stopRings()
 }, { immediate: true })
 
@@ -77,7 +82,7 @@ const ringing = computed(() => incoming.value.filter(() => !call.busy.value))
 </script>
 
 <template>
-  <div v-if="callsConfigured()">
+  <div v-if="callsOn">
     <!-- Incoming rings -->
     <div v-if="ringing.length" class="fixed right-3 top-3 z-[70] flex w-72 flex-col gap-2" role="alertdialog" :aria-label="t('account.messages.calls.incoming')">
       <div v-for="c in ringing" :key="c.callId" class="flex items-center gap-2.5 rounded-xl border border-default bg-default p-2.5 shadow-lg">

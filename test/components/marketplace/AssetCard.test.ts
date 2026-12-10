@@ -8,7 +8,8 @@
 // when there is no picture to draw, and the paywall's hard rule that a priced,
 // unowned listing offers Buy and never a disabled (or working) Add.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import AssetCard from '~/components/marketplace/AssetCard.vue'
 import type { CatalogueAsset } from '~/composables/marketplace/useMarketplaceAssets'
@@ -201,9 +202,28 @@ describe('MarketplaceAssetCard paywall', () => {
     expect(wrapper.emitted('buy')).toBeUndefined()
   })
 
-  it('says Free on a free listing so silence never has to mean anything', async () => {
+  it('says Free on a free listing, quietly — no corner badge, with the details', async () => {
     const wrapper = await mount()
-    expect(wrapper.text()).toContain('Free')
+    expect(wrapper.find('[data-testid="asset-card-free"]').text()).toBe('Free')
+    expect(wrapper.find('[data-testid="asset-card-price"]').exists()).toBe(false)
+  })
+
+  it('never runs a widget without a picture until the pointer rests on it', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = await mount({}, widget)
+      expect(wrapper.find('[data-testid="asset-card-still"]').exists()).toBe(true)
+      expect(wrapper.findComponent({ name: 'CommunityWidgetPreview' }).exists()).toBe(false)
+      await wrapper.find('[data-testid="asset-card"]').trigger('pointerenter')
+      vi.advanceTimersByTime(300)
+      await nextTick()
+      expect(wrapper.findComponent({ name: 'CommunityWidgetPreview' }).exists()).toBe(true)
+      await wrapper.find('[data-testid="asset-card"]').trigger('pointerleave')
+      await nextTick()
+      expect(wrapper.findComponent({ name: 'CommunityWidgetPreview' }).exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

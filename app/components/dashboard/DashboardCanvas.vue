@@ -813,6 +813,13 @@ function onSwapBoxes(sourceId: string, targetId: string) {
     @generate="generateFromPalette"
   />
 
+  <!-- Tiles strewn about: a one-time offer to arrange them (never moves anything itself). -->
+  <DashboardTidySuggestion
+    v-if="active && workspaceActive && !reflow"
+    :dashboard="props.dashboard"
+    :locked="locked"
+  />
+
   <!-- Find, the presenter's bar, the pen's palette, the minimap — over the screen on display. -->
   <DashboardBoardTools
     v-if="active && workspaceActive && !reflow"

@@ -5,6 +5,7 @@
 import { titleFromPrompt } from '~/codegen/titleContract'
 import type { ComputedRef, Ref } from 'vue'
 import {
+  bindLibraryEntrySource,
   getLibrary,
   getWidgetRecord,
   createWidgetRecord,
@@ -257,7 +258,14 @@ export function createDeployOps(ctx: DeployOpsCtx) {
 
   /** Reopen a closed source with its current data. Manually saved templates and
    * recovery from a deleted private source create independent copies. */
-  async function deployFromLibrary(entry: LibraryEntry, at?: { x: number; y: number }) {
+  async function deployFromLibrary(
+    entry: LibraryEntry,
+    at?: { x: number; y: number },
+    /** `duplicate`: an explicit "Duplicate" — a second, independent widget with its
+     *  own card. Otherwise the entry IS the widget being put back, so the new
+     *  instance takes over the entry instead of growing a second card. */
+    opts?: { duplicate?: boolean }
+  ): Promise<string | undefined> {
     const operation = beginWidgetDataOperation()
     try {
       const sourceWidgetId = entry.dataSession?.sourceWidgetId ?? entry.sourceWidgetId
@@ -270,7 +278,7 @@ export function createDeployOps(ctx: DeployOpsCtx) {
           operation.assert()
           if (result === 'blocked' || result === 'missing') throw new Error('The original widget could not be placed. Its archive has been kept.')
           if (original.shared) rerender.rerender(original.widgetId)
-          return
+          return original.widgetId
         }
         notify({ level: 'info', title: 'Restoring an archived copy', description: 'The original widget was deleted. This recovery copy uses the data saved in its archive.' })
       }
@@ -286,7 +294,7 @@ export function createDeployOps(ctx: DeployOpsCtx) {
       // to the LIBRARY path — an installed or community-added widget carries no chat to
       // inherit, because publishing never puts one on the wire.
       const resumeChat = entry.chat?.length ? entry.chat : undefined
-      await placeCopy(
+      const placedId = await placeCopy(
         entry.title,
         entry.versions,
         entry.activeVersionId,
@@ -301,6 +309,10 @@ export function createDeployOps(ctx: DeployOpsCtx) {
         entry.icon,
         entry.runtimeData
       )
+      // A pinned entry is a version frozen on purpose: it stays a template. Any other
+      // entry follows the instance it was just put back as.
+      if (placedId && !opts?.duplicate && !entry.pinned) await bindLibraryEntrySource(entry.id, placedId)
+      return placedId
     } catch (error) {
       notify({ level: 'error', title: 'Widget could not be restored', description: error instanceof Error ? error.message : 'Its archive has been kept. Try again.' })
       throw error

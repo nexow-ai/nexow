@@ -1,5 +1,38 @@
 {
   "library": {
+    "onCanvasDisplay": { "phone": "Cartes", "tile": "Tuiles", "row": "Liste" },
+    "onCanvasSearch": "Rechercher un widget sur vos écrans…",
+    "onCanvasNoResults": "Aucun widget de vos écrans ne correspond à « {query} ».",
+    "open": "Ouvrir",
+    "openWidget": "Ouvrir ce widget en grand",
+    "selectShort": "Sélectionner",
+    "selectDone": "Terminé",
+    "goTo": "Aller",
+    "saveFromCanvas": {
+      "action": "Enregistrer dans la bibliothèque",
+      "already": "Déjà enregistré sous « {title} »",
+      "nothing": "Ce widget n'a encore rien à enregistrer",
+      "failed": "Impossible d'enregistrer ce widget dans la bibliothèque",
+      "open": "Voir dans la bibliothèque"
+    },
+    "display": {
+      "label": "Affichage",
+      "grid": "Grille",
+      "list": "Liste"
+    },
+    "sections": {
+      "closed": "Fermés récemment",
+      "drafts": "Brouillons",
+      "recent": "Récents",
+      "all": "Tous les widgets"
+    },
+    "seeOnScreen": "Voir",
+    "seeOnScreenOf": "Voir sur {screen}",
+    "duplicate": "Dupliquer",
+    "edit": "Modifier",
+    "addShort": "Ajouter",
+    "resumeShort": "Reprendre",
+    "cardMore": "Plus d'actions",
     "title": "Widgets",
     "close": "Fermer les widgets",
     "tabOnCanvas": "Sur le canevas",

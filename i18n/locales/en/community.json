@@ -1,5 +1,11 @@
 {
   "community": {
+    "tryStage": {
+      "added": "Added",
+      "addToScreen": "Add to my screen",
+      "tryIt": "Try it full size",
+      "fullListing": "See the full listing"
+    },
     "title": "Community",
     "close": "Close community",
     "link": {
@@ -881,7 +887,9 @@
           "live": "Live",
           "new": "New"
         },
-        "browseShort": "Browse"
+        "browseShort": "Discover",
+        "discoverTitle": "Discover rooms",
+        "discoverHint": "Public rooms on every topic — join the ones you like."
       },
       "create": {
         "title": "New room",
@@ -1364,7 +1372,10 @@
       "openApp": "Open Nexow"
     },
     "widgetInvite": {
-      "sentence": "{name} invited you to the widget {widget}",
+      "sentence": "{name} sent you a widget",
+      "pendingHint": "Private widget · not added yet",
+      "showMore": "{n} more widget invitation | {n} more widget invitations",
+      "showFewer": "Show fewer",
       "from": "Sent privately by {name}",
       "sentTo": "Sent to {name} · not added yet",
       "added": "Added to your widgets",
@@ -1375,7 +1386,7 @@
       "error": "Couldn't load this invitation",
       "add": "Add to my screen",
       "open": "Show on my screen",
-      "preview": "Open",
+      "preview": "Preview",
       "decline": "Decline",
       "declineFailed": "Couldn't decline this invitation.",
       "addedToast": "{title} is on your screen",

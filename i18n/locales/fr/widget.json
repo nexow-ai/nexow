@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "Vos tuiles sont éparpillées",
+      "action": "Organiser",
+      "dismiss": "Pas maintenant"
+    },
     "pc": {
       "shareRefused": "Les PC ne peuvent être ni partagés ni publiés.",
       "pickerTitle": "Lancer un PC",
@@ -544,6 +549,7 @@
     "close": "Fermer",
     "unlock": "Déverrouiller",
     "locked": "Verrouillé",
+    "emptyHeroResume": "Reprendre la conversation",
     "emptyHeroTitle": "Créez tout ce que vous imaginez !",
     "emptyHeroSubtitle": "Choisissez comment vous voulez démarrer ce widget.",
     "emptyHeroCreate": "Créer mon propre widget",

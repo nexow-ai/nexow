@@ -145,10 +145,15 @@ async function send() {
 // "Open post" pops the full interactive card (media, widget, reactions,
 // comments) in place — the inbox stays where it is.
 const modalPostId = ref<string | null>(null)
+/** The open post came from a comment, reply or mention: its comments open with it. */
+const modalFromComment = ref(false)
 
 function openPost(n: CommunityNotification) {
   void store.markOneRead(n)
-  if (n.post_id) modalPostId.value = n.post_id
+  if (n.post_id) {
+    modalFromComment.value = ['comment', 'reply', 'mention'].includes(n.type)
+    modalPostId.value = n.post_id
+  }
 }
 
 function removeNotification(n: CommunityNotification) {
@@ -320,6 +325,6 @@ function onActorClick(n: CommunityNotification) {
       </li>
     </ul>
 
-    <CommunityPostModal v-model:post-id="modalPostId" />
+    <CommunityPostModal v-model:post-id="modalPostId" :start-with-comments="modalFromComment" />
   </div>
 </template>

@@ -146,7 +146,8 @@
         "network": "Type de connexion",
         "backgroundSync": "Synchronisation en arrière-plan",
         "periodicSync": "Synchronisation périodique en arrière-plan"
-      }
+      },
+      "summary": "{n} sur {total} disponibles dans ce navigateur"
     }
   }
 }

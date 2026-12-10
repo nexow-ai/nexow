@@ -22,6 +22,11 @@ type AuthorRow = Database['public']['Tables']['profiles']['Row']
 
 const postId = defineModel<string | null>('postId', { default: null })
 
+const props = withDefaults(defineProps<{
+  /** Opened from a comment (a reply or mention notification): the comments open with it. */
+  startWithComments?: boolean
+}>(), { startWithComments: false })
+
 const { t } = useI18n({ useScope: 'global' })
 const supabase = useSupabaseClient<Database>()
 const { openMarketItem } = useMarketplacePanel()
@@ -50,7 +55,7 @@ watch(postId, async (id) => {
     if (listingId) {
       // Hand off to the marketplace page and clear this modal so it doesn't
       // flash an empty/loading shell underneath.
-      openMarketItem(listingId)
+      openMarketItem(listingId, { try: row.kind === 'widget', comments: props.startWithComments })
       postId.value = null
       return
     }
@@ -96,6 +101,7 @@ const open = computed({
     :author-profile-theme="author?.profile_theme"
     :dismissible="lightboxDepth === 0"
     :loading="loading"
+    :start-with-comments="startWithComments"
     @delete="postId = null"
   />
 </template>

@@ -84,12 +84,13 @@ const shapeItems = computed(() => [
   <div ref="root" class="discover-toolbar flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
     <div
       v-if="authed"
-      class="min-w-0 max-w-md flex-1 basis-56 rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default"
+      class="min-w-0 shrink-0 rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default"
       :aria-label="t('community.feed.scopeLabel')"
       data-testid="discover-scope"
     >
+      <!-- Sized to its labels rather than stretched: stretched, the three segments
+           left uneven holes around short names like "Friends". -->
       <UiSegmentedControl
-        fill
         pill
         :model-value="scope"
         :items="scopeItems"
@@ -97,7 +98,9 @@ const shapeItems = computed(() => [
       />
     </div>
 
-    <div v-if="!hideViews || $slots.filters" class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+    <!-- Who (left) and how (right): the view, the widget filter and the tile shape
+         gather at the far edge, so the row reads as two groups, not four. -->
+    <div v-if="!hideViews || $slots.filters" class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1.5">
       <div
         v-if="!hideViews"
         class="rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default"

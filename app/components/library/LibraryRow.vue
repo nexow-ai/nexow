@@ -25,7 +25,6 @@
 // is what keeps a wide panel of uncaptured widgets a library rather than six grey
 // boxes. Both shapes carry the same props, slots and events, so a tab only swaps
 // the container class and passes `layout` down.
-import { textTileBackground } from '~/utils/community/postVisual'
 
 const props = withDefaults(
   defineProps<{
@@ -92,9 +91,6 @@ const canDrag = computed(() => props.draggable && !label.value?.editing)
 // belongs to stays readable; floating-ui flips it when the panel is docked
 // against that edge.
 const previewContent = { side: 'right' as const, align: 'center' as const, sideOffset: 10 }
-
-/** A phone card with no capture: generated art keyed on the widget's name. */
-const generatedArt = computed(() => textTileBackground(props.title || 'widget'))
 </script>
 
 <template>
@@ -132,8 +128,7 @@ const generatedArt = computed(() => textTileBackground(props.title || 'widget'))
          which opens the site's preview — its capture would be a blank sandbox). -->
     <div
       v-else
-      class="absolute inset-0 flex items-center justify-center pb-10"
-      :style="{ background: generatedArt }"
+      class="lib-phone__still absolute inset-0 flex items-center justify-center pb-10"
       data-testid="library-phone-art"
     >
       <span class="lib-phone__light" aria-hidden="true" />
@@ -186,6 +181,7 @@ const generatedArt = computed(() => textTileBackground(props.title || 'widget'))
         :model-value="title"
         :editable="editable"
         class="min-w-0"
+        data-library-label
         label-class="block truncate text-xs font-semibold text-white drop-shadow-sm"
         input-class="w-full bg-transparent text-xs font-semibold text-white outline-none"
         @update:model-value="emit('rename', $event)"
@@ -404,6 +400,30 @@ const generatedArt = computed(() => textTileBackground(props.title || 'widget'))
 }
 
 /* The glyph (or a site's mark) in a frosted disc over the generated art. */
+/* No capture: the theme's own surface and a tinted mark, not a generated gradient —
+   a library of rainbow placeholders was the loudest thing in the panel. */
+.lib-phone__still {
+  background:
+    radial-gradient(70% 50% at 50% 35%, color-mix(in oklch, var(--ui-primary) 12%, transparent), transparent 70%),
+    var(--ui-bg-elevated);
+}
+
+.lib-phone__still .lib-phone__light {
+  display: none;
+}
+
+.lib-phone__still .lib-phone__mark {
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--ui-primary) 25%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.lib-phone__still .lib-phone__mark :deep(.text-white) {
+  color: var(--ui-primary);
+}
+
 .lib-phone__mark {
   position: relative;
   display: flex;
@@ -448,6 +468,31 @@ button.lib-phone__mark:focus-visible {
 
 .lib-phone__actions :deep(button:hover) {
   background: rgb(255 255 255 / 0.16);
+}
+
+/* The main action keeps its own primary fill on the glass. */
+.lib-phone__actions :deep(button.bg-primary),
+.lib-phone__actions :deep(button.bg-primary:hover) {
+  color: var(--ui-bg);
+  background: var(--ui-primary);
+}
+
+/* Secondary buttons fade in with the pointer (always there on touch), but keep their
+   box so nothing shifts under the cursor on approach. */
+.lib-phone__actions :deep(.lib-card-secondary) {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.lib-phone:hover .lib-phone__actions :deep(.lib-card-secondary),
+.lib-phone:focus-within .lib-phone__actions :deep(.lib-card-secondary) {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .lib-phone__actions :deep(.lib-card-secondary) {
+    opacity: 1;
+  }
 }
 
 /* ── Tile ────────────────────────────────────────────────────────────────── */

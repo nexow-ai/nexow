@@ -1,5 +1,6 @@
 {
   "header": {
+    "panelSwitcher": "Bereich wechseln",
     "addWidget": "Widget hinzufügen",
     "toggleColorMode": "Farbmodus umschalten",
     "autohideHeader": "Kopfleiste automatisch ausblenden",

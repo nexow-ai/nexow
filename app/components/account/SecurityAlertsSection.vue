@@ -77,12 +77,12 @@ async function toggle(next: boolean): Promise<void> {
 <template>
   <ThemesTierGate tier="supporter" :title="t('account.security.alerts.title')">
     <div class="flex flex-col gap-2.5">
-      <p class="text-[11px] leading-relaxed text-dimmed">{{ t('account.security.alerts.description') }}</p>
+      <p class="text-xs leading-relaxed text-dimmed">{{ t('account.security.alerts.description') }}</p>
 
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0">
-          <span class="text-xs text-highlighted">{{ t('account.security.alerts.switchLabel') }}</span>
-          <p class="text-[11px] text-dimmed">{{ t('account.security.alerts.switchHint') }}</p>
+          <span class="text-sm font-medium text-highlighted">{{ t('account.security.alerts.switchLabel') }}</span>
+          <p class="text-xs text-dimmed">{{ t('account.security.alerts.switchHint') }}</p>
         </div>
         <USwitch
           :model-value="enabled"
@@ -95,7 +95,7 @@ async function toggle(next: boolean): Promise<void> {
 
       <p
         v-if="dormant"
-        class="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/5 p-2 text-[11px] text-dimmed"
+        class="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/5 p-2 text-xs text-dimmed"
       >
         <UIcon name="i-lucide-pause" class="mt-0.5 size-3 shrink-0 text-warning" />
         <span>{{ t('account.security.alerts.dormant') }}</span>
@@ -115,17 +115,17 @@ async function toggle(next: boolean): Promise<void> {
               :class="SEVERITY_CLASS[event.severity]"
             />
             <div class="min-w-0 flex-1">
-              <p class="truncate text-[11px] font-medium text-highlighted">
+              <p class="truncate text-xs font-medium text-highlighted">
                 {{ t(`account.security.events.${event.kind}`) }}
               </p>
-              <p class="truncate text-[11px] text-dimmed">
+              <p class="truncate text-xs text-dimmed">
                 {{ when(event.occurredAt) }}<template v-if="where(event)"> · {{ where(event) }}</template>
               </p>
             </div>
           </li>
         </ul>
 
-        <p v-else class="rounded-md border border-dashed border-default p-3 text-center text-[11px] text-dimmed">
+        <p v-else class="rounded-md border border-dashed border-default p-3 text-center text-xs text-dimmed">
           {{ t('account.security.alerts.empty') }}
         </p>
 

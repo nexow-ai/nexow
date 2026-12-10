@@ -1,5 +1,11 @@
 {
   "community": {
+    "tryStage": {
+      "added": "追加済み",
+      "addToScreen": "自分の画面に追加",
+      "tryIt": "大きく試す",
+      "fullListing": "詳細ページを見る"
+    },
     "title": "コミュニティ",
     "close": "コミュニティを閉じる",
     "link": {
@@ -881,7 +887,9 @@
           "live": "ライブ中",
           "new": "新着"
         },
-        "browseShort": "探す"
+        "browseShort": "見つける",
+        "discoverTitle": "ルームを見つける",
+        "discoverHint": "あらゆるテーマの公開ルーム。気になるルームに参加しましょう。"
       },
       "create": {
         "title": "新しいルーム",
@@ -1364,7 +1372,10 @@
       "openApp": "Nexow を開く"
     },
     "widgetInvite": {
-      "sentence": "{name} さんがウィジェット {widget} に招待しました",
+      "sentence": "{name} さんがウィジェットを送りました",
+      "pendingHint": "非公開ウィジェット · まだ追加していません",
+      "showMore": "ほかにウィジェットの招待が {n} 件 | ほかにウィジェットの招待が {n} 件",
+      "showFewer": "表示を減らす",
       "from": "{name} さんから非公開で送信",
       "sentTo": "{name} さんに送信済み · 未追加",
       "added": "ウィジェットに追加しました",
@@ -1375,7 +1386,7 @@
       "error": "この招待を読み込めませんでした",
       "add": "自分の画面に追加",
       "open": "自分の画面で表示",
-      "preview": "開く",
+      "preview": "プレビュー",
       "decline": "辞退",
       "declineFailed": "この招待を辞退できませんでした。",
       "addedToast": "{title} を画面に追加しました",

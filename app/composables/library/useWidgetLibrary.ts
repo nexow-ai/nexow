@@ -570,7 +570,14 @@ export function useWidgetLibrary() {
     return ids.length
   }
 
-  async function removeFromLibrary(id: string) {
+  /**
+   * `dropClosedSource`: the caller knows the entry's widget is on no screen. A closed
+   * widget's own record is kept so its entry can reopen it (see archiveWidget), so
+   * deleting only the entry left an orphan record that the next recoverOrphans pass
+   * archived straight back — the "deleted three times, it keeps coming back" card. The
+   * record goes with the entry. Only when nothing on a screen is that widget.
+   */
+  async function removeFromLibrary(id: string, opts?: { dropClosedSource?: boolean }) {
     // A PC widget's machine persists across a widget delete + Library archive; permanently
     // deleting its Library entry is the ONE place it is destroyed. Tear the VM down
     // best-effort BEFORE dropping the entry — resolved by the vmId in the widget code. The
@@ -586,6 +593,11 @@ export function useWidgetLibrary() {
       }
     }
     await deleteLibraryEntry(id)
+    // Another entry still pointing at the same source (a saved version) keeps it alive.
+    const source = entry?.resumeSource ? entry.sourceWidgetId : undefined
+    if (opts?.dropClosedSource && source && !library.value.some((x) => x.id !== id && x.sourceWidgetId === source)) {
+      await deleteWidgetRecord(source).catch(() => {})
+    }
     const idx = library.value.findIndex((x) => x.id === id)
     if (idx !== -1) library.value.splice(idx, 1)
     broadcastStoreChange('library')

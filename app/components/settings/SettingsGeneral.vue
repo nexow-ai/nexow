@@ -69,290 +69,235 @@ const selectedLocale = computed({
 </script>
 
 <template>
-  <div class="panel-page-sections p-2">
-    <!-- Language -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('settings.general.language.title') }}</div>
-      <div class="px-1">
-        <USelect v-model="selectedLocale" :items="localeItems" size="xs" class="w-full" />
-        <p class="pt-1.5 text-xs text-dimmed">{{ $t('settings.general.language.hint') }}</p>
-      </div>
-    </section>
-
-    <!-- Guided tour: meet NEXO again (AccountOnboardingTour hosts the flow) -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('account.onboarding.replay.title') }}</div>
-      <div class="flex items-start justify-between gap-2 px-1">
-        <p class="min-w-0 text-xs text-dimmed">{{ t('account.onboarding.replay.hint') }}</p>
-        <UButton
-          :label="t('account.onboarding.replay.action')"
-          icon="i-lucide-bot"
-          size="xs"
-          color="neutral"
-          variant="soft"
-          class="shrink-0"
-          @click="replayTour"
-        />
-      </div>
-    </section>
-
-    <!-- The built-in examples, by category, with the chats that built them -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('account.starterPack.settingsTitle') }}</div>
-      <div class="flex items-start justify-between gap-2 px-1">
-        <p class="min-w-0 text-xs text-dimmed">{{ t('account.starterPack.settingsHint') }}</p>
-        <UButton
-          :label="t('account.starterPack.settingsAction')"
-          icon="i-lucide-sparkles"
-          size="xs"
-          color="neutral"
-          variant="soft"
-          class="shrink-0"
-          :loading="seedingExamples"
-          @click="openExamples"
-        />
-      </div>
-      <LazyAccountTemplateCategoriesModal v-if="examplesMounted" v-model:open="examplesOpen" @added="onExamplesAdded" />
-    </section>
-
-    <!-- Product tips: periodic toasts; can be turned off from a tip, reactivated here -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.tips.title') }}</div>
-      <div class="flex items-start justify-between gap-2 px-1">
-        <div class="min-w-0">
-          <span class="text-xs text-muted">{{ t('settings.general.tips.enabled') }}</span>
-          <p class="text-xs text-dimmed">
-            {{ tipsEnabled ? t('settings.general.tips.hint') : t('settings.general.tips.reactivate') }}
-          </p>
-        </div>
-        <USwitch v-model="tipsEnabled" size="sm" class="mt-0.5 shrink-0" />
-      </div>
-    </section>
-
-    <!-- Links inside widgets. A per-device behaviour switch, not part of the theme
-         snapshot — installing someone's theme must not change what your links do. -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.links.title') }}</div>
-      <div class="flex items-start justify-between gap-2 px-1">
-        <div class="min-w-0">
-          <span class="text-xs text-muted">{{ t('settings.general.links.openAsWidget') }}</span>
-          <p class="text-xs text-dimmed">
-            {{ linkOpensWidget ? t('settings.general.links.hint') : t('settings.general.links.offHint') }}
-          </p>
-        </div>
-        <USwitch
-          v-model="linkOpensWidget"
-          size="sm"
-          class="mt-0.5 shrink-0"
-          :aria-label="t('settings.general.links.openAsWidget')"
-        />
-      </div>
-    </section>
-
-    <!-- Color mode; the full look (colors, fonts, radius, …) is themed in the Themes tab -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.mode') }}</div>
-      <div class="px-1">
-        <UiSegmentedControl
-          :model-value="prefs.mode"
-          :items="colorModeItems"
-          @update:model-value="setColorMode($event as 'light' | 'dark' | 'system')"
-        />
-        <div class="flex items-start justify-between gap-2 pt-2">
-          <p class="min-w-0 text-xs text-dimmed">{{ t('settings.appearance.themesMoved') }}</p>
-          <UButton
-            :label="t('settings.appearance.openThemesPanel')"
-            icon="i-lucide-swatch-book"
-            size="xs"
-            color="neutral"
-            variant="subtle"
-            class="shrink-0"
-            @click="openThemes()"
+  <!-- One column of grouped cards, the same shape as Security and This device:
+       a heading per group, one row per setting (name + one line on the left,
+       its control on the right). It used to be a two-column wall of tiny text
+       with the switches floating above their own titles. -->
+  <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 p-2">
+    <!-- Language and display -->
+    <section class="flex flex-col gap-2">
+      <h3 class="settings-heading">
+        <UIcon name="i-lucide-languages" class="size-4 text-muted" />
+        {{ t('settings.general.sections.display') }}
+      </h3>
+      <div class="settings-card divide-y divide-default">
+        <SettingsOptionRow :title="$t('settings.general.language.title')" :description="$t('settings.general.language.hint')">
+          <USelect v-model="selectedLocale" :items="localeItems" size="sm" class="w-44" />
+        </SettingsOptionRow>
+        <!-- Color mode; the full look (colors, fonts, radius, …) is themed in the Themes tab -->
+        <SettingsOptionRow :title="t('settings.appearance.mode')" :description="t('settings.appearance.themesMoved')">
+          <template #note>
+            <UButton
+              :label="t('settings.appearance.openThemesPanel')"
+              icon="i-lucide-swatch-book"
+              size="xs"
+              color="primary"
+              variant="link"
+              class="-ms-1.5 mt-1 px-1.5"
+              @click="openThemes()"
+            />
+          </template>
+          <UiSegmentedControl
+            :model-value="prefs.mode"
+            :items="colorModeItems"
+            @update:model-value="setColorMode($event as 'light' | 'dark' | 'system')"
           />
-        </div>
-      </div>
-    </section>
-
-    <!-- Interface zoom: whole-app scale, ±25% steps (browser-zoom equivalent) -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.zoom.title') }}</div>
-      <div class="flex items-start justify-between gap-2 px-1">
-        <div class="min-w-0">
-          <span class="text-xs text-muted">{{ t('settings.appearance.zoom.label') }}</span>
-          <p class="text-xs text-dimmed">{{ t('settings.appearance.zoom.hint') }}</p>
-        </div>
-        <div class="mt-0.5 flex shrink-0 items-center gap-0.5">
-          <UTooltip :text="t('settings.appearance.zoom.zoomOut')" :kbds="fixedShortcutKbds('zoom-out')">
-            <UButton
-              icon="i-lucide-minus"
-              size="xs"
-              color="neutral"
-              variant="subtle"
-              square
-              :disabled="!canZoomOut"
-              :aria-label="t('settings.appearance.zoom.zoomOut')"
-              @click="zoomOut"
-            />
-          </UTooltip>
-          <UTooltip :text="t('settings.appearance.zoom.reset')" :kbds="fixedShortcutKbds('zoom-reset')">
-            <UButton
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              class="min-w-12 tabular-nums"
-              :aria-label="t('settings.appearance.zoom.reset')"
-              @click="resetZoom"
-            >
-              {{ uiZoomLabel }}
-            </UButton>
-          </UTooltip>
-          <UTooltip :text="t('settings.appearance.zoom.zoomIn')" :kbds="fixedShortcutKbds('zoom-in')">
-            <UButton
-              icon="i-lucide-plus"
-              size="xs"
-              color="neutral"
-              variant="subtle"
-              square
-              :disabled="!canZoomIn"
-              :aria-label="t('settings.appearance.zoom.zoomIn')"
-              @click="zoomIn"
-            />
-          </UTooltip>
-        </div>
-      </div>
-    </section>
-
-    <!-- Canvas (widget interaction behavior) -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.canvas.title') }}</div>
-      <div class="flex flex-col gap-2 px-1">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <span class="text-xs text-muted">{{ t('settings.appearance.canvas.resizeNeighbors') }}</span>
-            <p class="text-xs text-dimmed">{{ t('settings.appearance.canvas.resizeNeighborsHint') }}</p>
+        </SettingsOptionRow>
+        <!-- Interface zoom: whole-app scale (browser-zoom equivalent) -->
+        <SettingsOptionRow :title="t('settings.appearance.zoom.label')" :description="t('settings.appearance.zoom.hint')">
+          <div class="flex items-center gap-0.5">
+            <UTooltip :text="t('settings.appearance.zoom.zoomOut')" :kbds="fixedShortcutKbds('zoom-out')">
+              <UButton
+                icon="i-lucide-minus"
+                size="xs"
+                color="neutral"
+                variant="subtle"
+                square
+                :disabled="!canZoomOut"
+                :aria-label="t('settings.appearance.zoom.zoomOut')"
+                @click="zoomOut"
+              />
+            </UTooltip>
+            <UTooltip :text="t('settings.appearance.zoom.reset')" :kbds="fixedShortcutKbds('zoom-reset')">
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                class="min-w-12 justify-center tabular-nums"
+                :aria-label="t('settings.appearance.zoom.reset')"
+                @click="resetZoom"
+              >
+                {{ uiZoomLabel }}
+              </UButton>
+            </UTooltip>
+            <UTooltip :text="t('settings.appearance.zoom.zoomIn')" :kbds="fixedShortcutKbds('zoom-in')">
+              <UButton
+                icon="i-lucide-plus"
+                size="xs"
+                color="neutral"
+                variant="subtle"
+                square
+                :disabled="!canZoomIn"
+                :aria-label="t('settings.appearance.zoom.zoomIn')"
+                @click="zoomIn"
+              />
+            </UTooltip>
           </div>
-          <USwitch v-model="resizeNeighbors" size="sm" class="mt-0.5 shrink-0" />
-        </div>
+        </SettingsOptionRow>
       </div>
     </section>
 
-    <!-- Panels (behavior: one-at-a-time / overlay / resizable / same-size) -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.appearance.panels.title') }}</div>
-      <div class="flex flex-col gap-2 px-1">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <span class="text-xs text-muted">{{ t('settings.appearance.panels.switcher') }}</span>
-            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.switcherHint') }}</p>
-          </div>
+    <!-- Workspace behaviour: links, canvas, panels, address bar -->
+    <section class="flex flex-col gap-2">
+      <h3 class="settings-heading">
+        <UIcon name="i-lucide-layout-dashboard" class="size-4 text-muted" />
+        {{ t('settings.general.sections.workspace') }}
+      </h3>
+      <div class="settings-card divide-y divide-default">
+        <!-- A per-device behaviour switch, not part of the theme snapshot — installing
+             someone's theme must not change what your links do. -->
+        <SettingsOptionRow
+          :title="t('settings.general.links.openAsWidget')"
+          :description="linkOpensWidget ? t('settings.general.links.hint') : t('settings.general.links.offHint')"
+        >
+          <USwitch v-model="linkOpensWidget" :aria-label="t('settings.general.links.openAsWidget')" />
+        </SettingsOptionRow>
+        <SettingsOptionRow :title="t('settings.appearance.canvas.resizeNeighbors')" :description="t('settings.appearance.canvas.resizeNeighborsHint')">
+          <USwitch v-model="resizeNeighbors" :aria-label="t('settings.appearance.canvas.resizeNeighbors')" />
+        </SettingsOptionRow>
+        <SettingsOptionRow :title="t('settings.appearance.panels.switcher')" :description="t('settings.appearance.panels.switcherHint')">
           <!-- Forced on + locked on small screens; the tooltip explains why. -->
           <UTooltip
             :text="t('settings.appearance.panels.switcherLocked')"
             :disabled="!switcherLocked"
             :content="{ side: 'left' }"
           >
-            <span class="mt-0.5 inline-flex shrink-0">
+            <span class="inline-flex">
               <USwitch
                 :model-value="switcherActive"
                 :disabled="switcherLocked"
-                size="sm"
+                :aria-label="t('settings.appearance.panels.switcher')"
                 @update:model-value="panelSwitcher = $event"
               />
             </span>
           </UTooltip>
-        </div>
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <span class="text-xs text-muted">{{ t('settings.appearance.panels.overlay') }}</span>
-            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.overlayHint') }}</p>
-          </div>
+        </SettingsOptionRow>
+        <SettingsOptionRow :title="t('settings.appearance.panels.overlay')" :description="t('settings.appearance.panels.overlayHint')">
           <UTooltip
             :text="t('settings.appearance.panels.overlayLocked')"
             :disabled="!overlayLocked"
             :content="{ side: 'left' }"
           >
-            <span class="mt-0.5 inline-flex shrink-0">
+            <span class="inline-flex">
               <USwitch
                 :model-value="overlayActive"
                 :disabled="overlayLocked"
-                size="sm"
+                :aria-label="t('settings.appearance.panels.overlay')"
                 @update:model-value="panelOverlay = $event"
               />
             </span>
           </UTooltip>
-        </div>
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <span class="text-xs text-muted">{{ t('settings.appearance.panels.resizable') }}</span>
-            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.resizableHint') }}</p>
-          </div>
-          <USwitch v-model="panelResizable" size="sm" class="mt-0.5 shrink-0" />
-        </div>
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <span class="text-xs text-muted">{{ t('settings.appearance.panels.sameSize') }}</span>
-            <p class="text-xs text-dimmed">{{ t('settings.appearance.panels.sameSizeHint') }}</p>
-          </div>
-          <USwitch v-model="panelSameSize" size="sm" class="mt-0.5 shrink-0" />
-        </div>
-      </div>
-    </section>
-
-    <!-- Address bar: mirror the app's location as query params, or keep it clean -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.urlSync.title') }}</div>
-      <div class="flex items-start justify-between gap-2 px-1">
-        <div class="min-w-0">
-          <span class="text-xs text-muted">{{ t('settings.general.urlSync.enabled') }}</span>
-          <p class="text-xs text-dimmed">
-            {{ urlSync ? t('settings.general.urlSync.hint') : t('settings.general.urlSync.hintOff') }}
-          </p>
-        </div>
-        <USwitch v-model="urlSync" size="sm" class="mt-0.5 shrink-0" />
-      </div>
-    </section>
-
-    <!-- Anonymous performance samples (boot timings, Web Vitals, device buckets). On by default
-         but gated on the cookie notice and off in privacy mode; see docs/performance-telemetry.md. -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.performance.title') }}</div>
-      <div class="flex items-start justify-between gap-2 px-1">
-        <div class="min-w-0">
-          <span class="text-xs text-muted">{{ t('settings.general.performance.enabled') }}</span>
-          <p class="text-xs text-dimmed">
-            {{ sharePerformance ? t('settings.general.performance.hint') : t('settings.general.performance.hintOff') }}
-          </p>
-        </div>
-        <USwitch
-          v-model="sharePerformance"
-          size="sm"
-          class="mt-0.5 shrink-0"
-          :aria-label="t('settings.general.performance.enabled')"
-        />
+        </SettingsOptionRow>
+        <SettingsOptionRow :title="t('settings.appearance.panels.resizable')" :description="t('settings.appearance.panels.resizableHint')">
+          <USwitch v-model="panelResizable" :aria-label="t('settings.appearance.panels.resizable')" />
+        </SettingsOptionRow>
+        <SettingsOptionRow :title="t('settings.appearance.panels.sameSize')" :description="t('settings.appearance.panels.sameSizeHint')">
+          <USwitch v-model="panelSameSize" :aria-label="t('settings.appearance.panels.sameSize')" />
+        </SettingsOptionRow>
+        <!-- Address bar: mirror the app's location as query params, or keep it clean -->
+        <SettingsOptionRow
+          :title="t('settings.general.urlSync.enabled')"
+          :description="urlSync ? t('settings.general.urlSync.hint') : t('settings.general.urlSync.hintOff')"
+        >
+          <USwitch v-model="urlSync" :aria-label="t('settings.general.urlSync.enabled')" />
+        </SettingsOptionRow>
       </div>
     </section>
 
     <!-- Default AI models (text / image / video); every surface can switch from them. -->
-    <section class="mb-3">
-      <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ t('settings.general.ai.title') }}</div>
-      <p class="px-1 pb-2 text-xs text-dimmed">{{ t('settings.general.ai.hint') }}</p>
-      <div class="flex flex-col gap-2 px-1">
-        <div v-for="category in (['text', 'image', 'video'] as const)" :key="category" class="flex items-center justify-between gap-2">
-          <span class="text-xs text-highlighted">{{ t(`settings.general.ai.${category}`) }}</span>
-          <AiModelSelect v-model="aiDefaults[category].value" :category="category" class="w-56 max-w-[60%]" />
-        </div>
+    <section class="flex flex-col gap-2">
+      <h3 class="settings-heading">
+        <UIcon name="i-lucide-sparkles" class="size-4 text-muted" />
+        {{ t('settings.general.ai.title') }}
+      </h3>
+      <p class="px-1 text-sm text-muted">{{ t('settings.general.ai.hint') }}</p>
+      <div class="settings-card divide-y divide-default">
+        <SettingsOptionRow
+          v-for="category in (['text', 'image', 'video'] as const)"
+          :key="category"
+          :title="t(`settings.general.ai.${category}`)"
+        >
+          <AiModelSelect v-model="aiDefaults[category].value" :category="category" class="w-56" />
+        </SettingsOptionRow>
+        <SettingsOptionRow :title="t('settings.general.ai.openConnectors')" :description="t('settings.general.ai.keysHint')">
+          <UButton
+            :label="t('settings.general.ai.openConnectors')"
+            icon="i-lucide-key-round"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            @click="openConnectorsTab('ai')"
+          />
+        </SettingsOptionRow>
       </div>
-      <div class="mt-2 flex items-start justify-between gap-2 px-1">
-        <p class="min-w-0 text-[11px] text-dimmed">{{ t('settings.general.ai.keysHint') }}</p>
-        <UButton
-          :label="t('settings.general.ai.openConnectors')"
-          icon="i-lucide-key-round"
-          size="xs"
-          color="neutral"
-          variant="subtle"
-          class="shrink-0"
-          @click="openConnectorsTab('ai')"
-        />
+    </section>
+
+    <!-- Help and discovery: the tour, the examples, the tips -->
+    <section class="flex flex-col gap-2">
+      <h3 class="settings-heading">
+        <UIcon name="i-lucide-life-buoy" class="size-4 text-muted" />
+        {{ t('settings.general.sections.help') }}
+      </h3>
+      <div class="settings-card divide-y divide-default">
+        <!-- Guided tour: meet NEXO again (AccountOnboardingTour hosts the flow) -->
+        <SettingsOptionRow :title="t('account.onboarding.replay.title')" :description="t('account.onboarding.replay.hint')">
+          <UButton
+            :label="t('account.onboarding.replay.action')"
+            icon="i-lucide-bot"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            @click="replayTour"
+          />
+        </SettingsOptionRow>
+        <!-- The built-in examples, by category, with the chats that built them -->
+        <SettingsOptionRow :title="t('account.starterPack.settingsTitle')" :description="t('account.starterPack.settingsHint')">
+          <UButton
+            :label="t('account.starterPack.settingsAction')"
+            icon="i-lucide-sparkles"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            :loading="seedingExamples"
+            @click="openExamples"
+          />
+        </SettingsOptionRow>
+        <!-- Product tips: periodic toasts; can be turned off from a tip, reactivated here -->
+        <SettingsOptionRow
+          :title="t('settings.general.tips.enabled')"
+          :description="tipsEnabled ? t('settings.general.tips.hint') : t('settings.general.tips.reactivate')"
+        >
+          <USwitch v-model="tipsEnabled" :aria-label="t('settings.general.tips.enabled')" />
+        </SettingsOptionRow>
+      </div>
+      <LazyAccountTemplateCategoriesModal v-if="examplesMounted" v-model:open="examplesOpen" @added="onExamplesAdded" />
+    </section>
+
+    <!-- Privacy: anonymous performance samples (boot timings, Web Vitals, device buckets).
+         On by default but gated on the cookie notice and off in privacy mode; see
+         docs/performance-telemetry.md. -->
+    <section class="flex flex-col gap-2">
+      <h3 class="settings-heading">
+        <UIcon name="i-lucide-shield" class="size-4 text-muted" />
+        {{ t('settings.general.sections.privacy') }}
+      </h3>
+      <div class="settings-card divide-y divide-default">
+        <SettingsOptionRow
+          :title="t('settings.general.performance.enabled')"
+          :description="sharePerformance ? t('settings.general.performance.hint') : t('settings.general.performance.hintOff')"
+        >
+          <USwitch v-model="sharePerformance" :aria-label="t('settings.general.performance.enabled')" />
+        </SettingsOptionRow>
       </div>
     </section>
 

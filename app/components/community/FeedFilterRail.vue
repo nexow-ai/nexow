@@ -138,6 +138,27 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
   mask-image: linear-gradient(to left, transparent, black 1.5rem);
 }
 
+/* Quiet at rest: a dozen chips each in its own hue, every one boxed, made the
+   rail the loudest thing on the page. Here only the picked chip takes colour;
+   the rest are plain labels with a grey icon until hovered. */
+.rail-scroller :deep(.category-chip:not(.is-pressed)) {
+  background: transparent;
+  box-shadow: none;
+}
+
+.rail-scroller :deep(.category-chip:not(.is-pressed):hover) {
+  background: color-mix(in oklch, var(--ui-bg-elevated) 80%, transparent);
+}
+
+.rail-scroller :deep(.category-chip:not(.is-pressed) .category-chip-icon) {
+  color: var(--ui-text-dimmed);
+  transition: color 0.15s ease;
+}
+
+.rail-scroller :deep(.category-chip:not(.is-pressed):hover .category-chip-icon) {
+  color: var(--chip);
+}
+
 .feed-filter-rail.fade-start.fade-end .rail-scroller {
   mask-image: linear-gradient(to right, transparent, black 1.5rem, black calc(100% - 1.5rem), transparent);
 }

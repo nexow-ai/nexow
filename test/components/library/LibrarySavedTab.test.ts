@@ -12,7 +12,7 @@
 //     conversation are opt-in.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { useState } from '#app'
 import LibrarySavedTab from '~/components/library/LibrarySavedTab.vue'
@@ -34,6 +34,8 @@ const { store, notify, stampLibraryEntryOrigin, publishWidgetArtifact } = vi.hoi
     publishError: null as string | null,
     addWidget: vi.fn(),
     deployFromLibrary: vi.fn(),
+    placed: [] as Array<{ id: string; hidden?: boolean }>,
+    focusWidget: vi.fn(),
     loadLibrary: vi.fn(async () => {}),
     renameLibrary: vi.fn(),
     removeFromLibrary: vi.fn(async () => {}),
@@ -65,9 +67,9 @@ vi.mock('~/widgets/db', async (importOriginal) => ({
 }))
 
 mockNuxtImport('useDashboards', () => () => ({
-  activeDashboard: ref({ id: 'd1' }),
-  addWidget: store.addWidget,
-  deployFromLibrary: store.deployFromLibrary
+  activeDashboard: ref({ id: 'd1' }), addWidget: store.addWidget, deployFromLibrary: store.deployFromLibrary,
+  workspaces: ref([{ id: 'ws1', name: 'Workspace', dashboards: [{ id: 'd1', name: 'Sport', widgets: store.placed }] }]),
+  activeWorkspaceId: ref('ws1'), setActiveWorkspace: vi.fn(), focusWidget: store.focusWidget, toggleWidgetHidden: vi.fn()
 }))
 mockNuxtImport('useWidgetLibrary', () => () => ({
   library: ref(store.library),
@@ -180,6 +182,13 @@ async function pickFilter(w: Awaited<ReturnType<typeof mount>>, label: string) {
   await w.vm.$nextTick()
 }
 const history = (w: Awaited<ReturnType<typeof mount>>) => w.findComponent({ name: 'LibraryHistoryModal' })
+
+type MenuHost = { findAllComponents: (q: { name: string }) => Array<{ find: (s: string) => { exists: () => boolean }, props: (k: string) => unknown }> }
+/** The first card's ⋯ menu items (install, publish, duplicate, delete). */
+const cardMenuItems = (w: MenuHost) => ((w.findAllComponents({ name: 'UDropdownMenu' }).find(m => m.find('[data-testid="card-more"]').exists())?.props('items') ?? []) as Array<Array<{ label: string; onSelect?: () => void }>>).flat()
+const menuLabels = (w: MenuHost) => cardMenuItems(w).map(i => i.label)
+const pickMenu = async (w: MenuHost, label: string) => { cardMenuItems(w).find(i => i.label === label)!.onSelect!(); await nextTick() }
+const pickDelete = (wrapper: MenuHost) => pickMenu(wrapper, 'Delete saved widget')
 
 describe('LibrarySavedTab', () => {
   describe('with an empty library', () => {
@@ -301,7 +310,8 @@ describe('LibrarySavedTab', () => {
       const wrapper = await mount()
 
       expect(titles(wrapper)).toEqual(['Weather Savigny-vd', 'Widget 1'])
-      expect(rows(wrapper)[0]!.props('version')).toBe(2)
+      // One badge per card: the history chip holds the versions.
+      expect(rows(wrapper)[0]!.props('version')).toBeUndefined()
     })
 
     it('says how many older copies sit behind the card', async () => {
@@ -698,8 +708,8 @@ describe('LibrarySavedTab', () => {
     it('cannot be published', async () => {
       const wrapper = await mount()
 
-      expect(wrapper.find('button[aria-label="Sell on Marketplace"]').exists()).toBe(false)
-      expect(wrapper.find('button[aria-label="Post to community"]').exists()).toBe(false)
+      expect(menuLabels(wrapper as never)).not.toContain('Sell on Marketplace')
+      expect(menuLabels(wrapper as never)).not.toContain('Post to community')
     })
 
     it('a built entry offers Add copy and both publish doors', async () => {
@@ -707,8 +717,8 @@ describe('LibrarySavedTab', () => {
       const wrapper = await mount()
 
       expect(wrapper.find('button[aria-label="Add copy to canvas"]').exists()).toBe(true)
-      expect(wrapper.find('button[aria-label="Post to community"]').exists()).toBe(true)
-      expect(wrapper.find('button[aria-label="Sell on Marketplace"]').exists()).toBe(true)
+      expect(menuLabels(wrapper as never)).toContain('Post to community')
+      expect(menuLabels(wrapper as never)).toContain('Sell on Marketplace')
       expect(rows(wrapper)[0]!.props('badge')).toBeUndefined()
     })
   })
@@ -728,6 +738,32 @@ describe('LibrarySavedTab', () => {
       expect(store.deployFromLibrary).toHaveBeenCalledWith(store.library[0])
     })
 
+    it('offers See instead of Add for a widget already on a screen, and never places a second one', async () => {
+      Object.assign(store.library[0] as object, { sourceWidgetId: 'live-1' })
+      store.placed.splice(0, store.placed.length, { id: 'live-1' })
+      const wrapper = await mount()
+      expect(wrapper.find('[data-testid="card-placement"]').text()).toContain('Sport')
+      await wrapper.find('[data-testid="card-see-on-screen"]').trigger('click')
+      expect(store.focusWidget).toHaveBeenCalledWith('d1', 'live-1')
+      expect(store.deployFromLibrary).not.toHaveBeenCalled(); store.placed.splice(0)
+    })
+
+    it('duplicates only on purpose, from the menu', async () => {
+      await pickMenu((await mount()) as never, 'Duplicate'); expect(store.deployFromLibrary).toHaveBeenCalledWith(store.library[0], undefined, { duplicate: true })
+    })
+
+    it('switches between the cards and a list', async () => {
+      const wrapper = await mount()
+      await wrapper.find('[data-testid="library-display-list"]').trigger('click')
+      expect(rows(wrapper)[0]!.props('layout')).toBe('row')
+    })
+
+    it('duplicates only on purpose, from the menu', async () => {
+      const wrapper = await mount()
+      await pickMenu(wrapper as never, 'Duplicate')
+      expect(store.deployFromLibrary).toHaveBeenCalledWith(store.library[0], undefined, { duplicate: true })
+    })
+
     it('drags an entry onto the canvas', async () => {
       const wrapper = await mount()
       const evt = { dataTransfer: {} }
@@ -738,7 +774,7 @@ describe('LibrarySavedTab', () => {
 
     it('asks before deleting, naming the entry', async () => {
       const wrapper = await mount()
-      await wrapper.find('button[aria-label="Delete saved widget"]').trigger('click')
+      await pickDelete(wrapper as never)
 
       const modal = confirmModal(wrapper, 'Delete saved widget?')
       expect(modal.props('open')).toBe(true)
@@ -748,10 +784,10 @@ describe('LibrarySavedTab', () => {
 
     it('deletes once confirmed', async () => {
       const wrapper = await mount()
-      await wrapper.find('button[aria-label="Delete saved widget"]').trigger('click')
+      await pickDelete(wrapper as never)
       confirmModal(wrapper, 'Delete saved widget?').vm.$emit('confirm')
 
-      expect(store.removeFromLibrary).toHaveBeenCalledWith('e1')
+      expect(store.removeFromLibrary).toHaveBeenCalledWith('e1', { dropClosedSource: true })
     })
   })
 
@@ -767,7 +803,7 @@ describe('LibrarySavedTab', () => {
       const wrapper = await mount()
       await enterSelect(wrapper)
 
-      expect(wrapper.find('button[aria-label="Delete saved widget"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="card-more"]').exists()).toBe(false)
       expect(wrapper.text()).toContain('0 selected')
     })
 
@@ -833,8 +869,8 @@ describe('LibrarySavedTab', () => {
       confirmModal(wrapper, 'Delete selected widgets').vm.$emit('confirm')
       await vi.waitFor(() => expect(store.removeFromLibrary).toHaveBeenCalledTimes(2))
 
-      expect(store.removeFromLibrary).toHaveBeenCalledWith('a')
-      expect(store.removeFromLibrary).toHaveBeenCalledWith('b')
+      expect(store.removeFromLibrary).toHaveBeenCalledWith('a', { dropClosedSource: true })
+      expect(store.removeFromLibrary).toHaveBeenCalledWith('b', { dropClosedSource: true })
       await vi.waitFor(() => expect(wrapper.text()).not.toContain('selected'))
     })
 
@@ -853,7 +889,7 @@ describe('LibrarySavedTab', () => {
   describe('publishing', () => {
     /** The marketplace icon: the Sell dialog. */
     const openPublish = async (w: Awaited<ReturnType<typeof mount>>) =>
-      w.find('button[aria-label="Sell on Marketplace"]').trigger('click')
+      pickMenu(w as never, 'Sell on Marketplace')
 
     it('will not open the dialog without an account', async () => {
       store.account = false
@@ -904,7 +940,7 @@ describe('LibrarySavedTab', () => {
       })
       store.library = [photo]
       const wrapper = await mount()
-      await wrapper.find('button[aria-label="Post to community"]').trigger('click')
+      await pickMenu(wrapper as never, 'Post to community')
 
       // With the off-screen capture the post uses when the entry has no picture yet.
       expect(store.postLibraryWidget).toHaveBeenCalledWith(photo, expect.any(Function))

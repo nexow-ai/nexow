@@ -24,6 +24,9 @@ import { useThreadCalls } from '~/composables/community/useThreadCalls'
 import { buildChatRows, dayKey, stickerBody } from '~/utils/community/chatRows'
 import { isImmediateSendPick, type EmojiPickKind, type EmojiPickMeta } from '~/utils/community/emojiPick'
 
+/** Whether calls are set up on this server; read in script, not from the template (SSR). */
+const callsOn = callsConfigured()
+
 const props = defineProps<{ group: DmGroup, crt?: boolean }>()
 const call = useCall()
 const emit = defineEmits<{ back: [] }>()
@@ -214,7 +217,7 @@ watch(() => chat.messages.value.length, () => {
         <UIcon name="i-lucide-users-round" class="dm-glow size-4 text-primary" />
       </span>
       <span class="min-w-0 flex-1 truncate text-sm font-semibold text-highlighted">{{ group.title }}</span>
-      <template v-if="callsConfigured()">
+      <template v-if="callsOn">
         <UButton
           icon="i-lucide-phone"
           color="neutral"

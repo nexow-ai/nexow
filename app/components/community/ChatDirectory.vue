@@ -79,33 +79,42 @@ function onScroll(event: Event) {
         @update:model-value="onInput(String($event ?? ''))"
       />
       <template v-if="sortable">
-        <div class="flex gap-1" role="tablist" :aria-label="t('community.chat.directory.sortLabel')">
-          <UButton
+        <!-- Same language as Discover's filters: the sort is one segmented pill,
+             the categories are quiet labels until one is picked. Boxed and
+             coloured one by one, they were the loudest thing in the panel. -->
+        <div
+          class="flex w-fit gap-0.5 rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default"
+          role="tablist"
+          :aria-label="t('community.chat.directory.sortLabel')"
+        >
+          <button
             v-for="s in SORTS"
             :key="s"
-            size="xs"
-            :color="sort === s ? 'primary' : 'neutral'"
-            :variant="sort === s ? 'soft' : 'ghost'"
-            :icon="s === 'live' ? 'i-lucide-radio' : s === 'new' ? 'i-lucide-sparkle' : 'i-lucide-flame'"
+            type="button"
+            class="flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
+            :class="sort === s ? 'bg-default text-highlighted shadow-xs ring-1 ring-default' : 'text-muted hover:text-highlighted'"
             role="tab"
             :aria-selected="sort === s"
             :data-testid="`directory-sort-${s}`"
             @click="onSort(s)"
           >
+            <UIcon :name="s === 'live' ? 'i-lucide-radio' : s === 'new' ? 'i-lucide-sparkle' : 'i-lucide-flame'" class="size-3.5" />
             {{ t(`community.chat.directory.sort.${s}`) }}
-          </UButton>
+          </button>
         </div>
-        <div class="-mx-2 flex gap-1 overflow-x-auto px-2 pb-0.5" data-testid="directory-categories">
+        <div class="-mx-2 flex gap-0.5 overflow-x-auto px-2 pb-0.5" data-testid="directory-categories">
           <button
             v-for="c in ROOM_CATEGORIES"
             :key="c"
             type="button"
-            class="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ring-1 transition"
-            :class="category === c ? 'bg-primary/15 text-highlighted ring-primary/50' : 'text-muted ring-default hover:text-highlighted'"
+            class="flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs transition-colors"
+            :class="category === c
+              ? 'bg-primary/12 font-medium text-primary ring-1 ring-inset ring-primary/40'
+              : 'text-muted hover:bg-elevated hover:text-highlighted'"
             :aria-pressed="category === c"
             @click="onCategory(c)"
           >
-            <UIcon :name="ROOM_CATEGORY_ICONS[c]" class="size-3" />{{ t(`community.chat.categories.${c}`) }}
+            <UIcon :name="ROOM_CATEGORY_ICONS[c]" class="size-3.5" :class="category === c ? '' : 'text-dimmed'" />{{ t(`community.chat.categories.${c}`) }}
           </button>
         </div>
       </template>

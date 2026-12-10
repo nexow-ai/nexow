@@ -217,6 +217,10 @@ const tabItems = computed((): PromptTabItem[] => {
   // back to, so the Widget tab stays away until it lands. Which editor tabs show is
   // visibleEditorTabs' call — the footer's icon cluster reads the same rule.
   const firstBuild = generating.value && !hasCode.value
+  // A conversation with no build yet (an interrupted first build, say): the Widget tab
+  // would only lead to the starter screen. The preview beside the chat already says
+  // the widget appears once built, so there is nowhere to go back to yet.
+  const nothingToShow = !hasCode.value && generation.chatMessages.value.length > 0
   const ids = visibleEditorTabs({
     firstBuild,
     hasCode: hasCode.value,
@@ -225,7 +229,7 @@ const tabItems = computed((): PromptTabItem[] => {
     current: tab.value
   })
   return [
-    ...(firstBuild ? [] : [{ value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' }]),
+    ...(firstBuild || nothingToShow ? [] : [{ value: WIDGET_TAB, label: t('widget.tabs.widget'), icon: 'i-lucide-layout-dashboard' }]),
     ...ids.map((id): PromptTabItem => ({
       value: id,
       label: t(WIDGET_EDITOR_TAB_META[id].labelKey),

@@ -48,7 +48,7 @@ const { t } = useI18n({ useScope: 'global' })
 const widgetInstall = useWidgetInstall()
 const savedLibrary = useWidgetLibrary()
 const { item, loading, missing, refresh, close } = useMarketItem()
-const { openMarketItem } = useMarketplacePanel()
+const { openMarketItem, marketItemOpening } = useMarketplacePanel()
 const { installOrPrice } = useAssetInstall()
 const { userId } = useAuth()
 const wallet = useSolanaWallet()
@@ -110,6 +110,13 @@ function closePage() {
   close()
 }
 
+// Try it (MarketplaceAssetTryStage): from a post ({ try: true }) the page never shows.
+const tryOpen = ref(false)
+const tryFromPost = ref(false)
+const tryComments = ref(false)
+const tryDetails = ref(false)
+const addedFromTry = ref<('canvas' | 'library')[]>([]) // one Add per stage visit: no pile of copies
+
 /** Locked = priced and not bought: the page shows the pitch, never the product. */
 const locked = computed(() => !!item.value && item.value.priceUsdc > 0 && !item.value.owned)
 
@@ -121,6 +128,26 @@ const widgetPreview = computed<WidgetArtifact | null>(() =>
     ? ((preview.value as WidgetArtifact | null) ?? null)
     : null
 )
+watch([item, widgetPreview], ([current, art]) => {
+  const request = marketItemOpening.value
+  if (!current || !request) return
+  marketItemOpening.value = null
+  if (!request.try || !art) return
+  tryFromPost.value = true
+  tryComments.value = request.comments
+  tryDetails.value = !!request.details
+  tryOpen.value = true
+}, { immediate: true })
+
+watch(tryOpen, (isOpen) => {
+  if (isOpen || !tryFromPost.value) return
+  tryFromPost.value = false
+  tryComments.value = false
+  closePage()
+})
+
+const openTry = () => { tryFromPost.value = tryComments.value = false; tryOpen.value = true }
+
 // The widget's docs — on a paid listing too: the docs are the pitch, only the code is locked
 // (the server sends a docs-only tree for a locked widget, ~/widgets/docsPublic).
 const docsTree = computed(() => (item.value?.kind === 'widget' ? publishedDocsTree(item.value.preview) : null))
@@ -209,6 +236,7 @@ async function install(target: 'canvas' | 'library', screenId?: string) {
       return
     }
     if (!installed) throw new Error('unavailable')
+    if (tryOpen.value) addedFromTry.value = [...addedFromTry.value, target]
     const assetId = current.assetId
     notify({
       level: 'success',
@@ -330,7 +358,7 @@ async function copyLink() {
 
 // Escape closes the page. Captured, so it wins over anything beneath it.
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && open.value && !gateOpen.value && !checkoutOpen.value && !historyOpen.value) {
+  if (e.key === 'Escape' && open.value && !tryOpen.value && !gateOpen.value && !checkoutOpen.value && !historyOpen.value) {
     e.stopPropagation()
     closePage()
   }
@@ -349,7 +377,8 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div
       v-if="open"
-      class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6"
+      v-show="!(tryOpen && tryFromPost)"
+      class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-black/50 p-3 backdrop-blur-sm sm:p-6 lg:items-center"
       @click.self="closePage"
     >
       <!-- Fixed corner radius: a themed radius must never clip the header. With the
@@ -357,7 +386,7 @@ onBeforeUnmount(() => {
            listing (lg+), fits the viewport so each side scrolls on its own. -->
       <div
         class="my-auto flex w-full max-w-4xl flex-col overflow-hidden rounded-[0.9rem] border border-[color-mix(in_oklch,var(--ui-color-neutral-500)_35%,transparent)] bg-default shadow-2xl"
-        :class="item?.postId ? 'lg:max-h-[calc(100dvh-3rem)] lg:max-w-6xl' : ''"
+        :class="item?.postId ? 'lg:max-h-full lg:max-w-6xl' : ''"
       >
         <!-- Header: what it is, and the way out. -->
         <div class="flex shrink-0 items-center gap-2 border-b border-[color-mix(in_oklch,var(--ui-color-neutral-500)_30%,transparent)] px-3 py-2">
@@ -404,7 +433,7 @@ onBeforeUnmount(() => {
         <div
           v-else-if="item"
           class="flex min-h-0 flex-1 flex-col lg:flex-row"
-          :class="item.postId ? 'lg:min-h-[min(28rem,calc(100dvh-6rem))]' : ''"
+          :class="item.postId ? 'lg:min-h-[min(28rem,60vh)]' : ''"
         >
           <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3 sm:p-4">
             <!-- Retracted: the link still opens (someone may own it), and says so. -->
@@ -469,28 +498,40 @@ onBeforeUnmount(() => {
                         :artifact="widgetPreview"
                         compact
                         eager
-                        :paused="!previewExpanded"
+                        :paused="!previewExpanded || tryOpen"
                         class="size-full"
                       />
                     </div>
-                    <UTooltip
-                      :text="previewExpanded
-                        ? t('marketplace.item.minimizePreview')
-                        : t('marketplace.item.expandPreview')"
-                    >
+                    <!-- Under the frame: over it, it covered the widget's own top-right button. -->
+                    <div class="mt-2 flex items-center justify-center gap-1.5">
                       <UButton
-                        :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
-                        color="neutral"
-                        variant="soft"
-                        size="xs"
-                        square
-                        class="absolute right-2 top-2 z-10 shadow-sm"
-                        :aria-label="previewExpanded
+                        icon="i-lucide-play"
+                        :label="t('community.tryStage.tryIt')"
+                        color="primary"
+                        size="sm"
+                        class="rounded-full"
+                        data-testid="asset-try"
+                        @click="openTry"
+                      />
+                      <UTooltip
+                        :text="previewExpanded
                           ? t('marketplace.item.minimizePreview')
                           : t('marketplace.item.expandPreview')"
-                        @click="previewExpanded = !previewExpanded"
-                      />
-                    </UTooltip>
+                      >
+                        <UButton
+                          :icon="previewExpanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
+                          color="neutral"
+                          variant="ghost"
+                          size="sm"
+                          square
+                          class="rounded-full"
+                          :aria-label="previewExpanded
+                            ? t('marketplace.item.minimizePreview')
+                            : t('marketplace.item.expandPreview')"
+                          @click="previewExpanded = !previewExpanded"
+                        />
+                      </UTooltip>
+                    </div>
                   </div>
                   <div v-else-if="screenPreview" class="p-2">
                     <MarketplaceListingPicture v-if="screenPreview.thumbnail" :src="screenPreview.thumbnail" :alt="screenPreview.title" />
@@ -825,6 +866,19 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </Teleport>
+
+  <MarketplaceAssetTryStage
+    v-if="item && widgetPreview"
+    v-model:open="tryOpen"
+    :item="item"
+    :artifact="widgetPreview"
+    :author-name="authorName" :author-handle="authorHandle" :venues="venues"
+    :busy="busy" :single-target="isSingleTarget"
+    :initial-tab="tryComments ? 'comments' : tryDetails ? 'details' : null" :added="addedFromTry"
+    :dismissible="!gateOpen && !checkoutOpen && !targetOpen"
+    @action="onAction"
+    @full-listing="tryFromPost = false; tryOpen = false"
+  />
 
   <!-- Mounted unconditionally: a v-if on `item` re-created it whenever the listing
        refreshed, and each new instance loaded the tree again. -->

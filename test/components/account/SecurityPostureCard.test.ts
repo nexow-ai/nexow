@@ -1,4 +1,5 @@
-// The Security tab's summary card: one ring, one sentence, one row of marks.
+// The Security tab's summary card: one ring, one sentence, one next-step button and
+// a labelled checklist of every control with its state.
 //
 // Its whole reason to exist is that the number has to be honest. Two rules from
 // securityPosture.ts show up here as rendering: paid guards live BEHIND a divider
@@ -7,8 +8,8 @@
 // underneath must name the single highest-weight thing still missing — and switch
 // to "you're done" rather than inventing a next step.
 //
-// The marks are also the page's table of contents: each one emits `focus` with the
-// control it stands for, which is what scrolls the tab.
+// The checklist rows are also the page's table of contents: each one emits `focus`
+// with the control it stands for, which is what scrolls the tab.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { computed, ref } from 'vue'
@@ -45,8 +46,9 @@ const mount = (over: Partial<PostureInput> = {}) => {
   return mountSuspended(SecurityPostureCard)
 }
 
-const marks = (w: VueWrapper) => w.findAll('button.mark')
-const markFor = (w: VueWrapper, label: string) => w.find(`button.mark[aria-label="${label}"]`)
+const rows = (w: VueWrapper) => w.findAll('button.check-row')
+const rowFor = (w: VueWrapper, label: string) => rows(w).find((r) => r.text().includes(label))!
+const stateOf = (w: VueWrapper, label: string) => rowFor(w, label).find('.check-row__state').text()
 
 beforeEach(() => {
   input.value = { ...NOTHING_ON }
@@ -104,14 +106,29 @@ describe('AccountSecurityPostureCard — the next step', () => {
   })
 })
 
-describe('AccountSecurityPostureCard — the marks', () => {
-  it('draws the four core controls, a divider, then the three paid ones', async () => {
+describe('AccountSecurityPostureCard — the next-step button', () => {
+  it('is a real button that asks for the control the sentence names', async () => {
     const w = await mount()
-    expect(marks(w)).toHaveLength(7)
-    expect(w.findAll('button.mark--premium')).toHaveLength(3)
-    expect(w.find('span[aria-hidden="true"].w-px').exists()).toBe(true)
+    const cta = w.find('button.next-step')
+    expect(cta.text()).toBe('Set it up')
+    await cta.trigger('click')
+    expect(w.emitted('focus')).toEqual([['mfa']])
+  })
 
-    const labels = marks(w).map((m) => m.attributes('aria-label'))
+  it('disappears once there is nothing left to do', async () => {
+    const w = await mount({ mfaEnrolled: true, recoveryCodes: 5, appLockEnabled: true, privateStorage: true })
+    expect(w.find('button.next-step').exists()).toBe(false)
+  })
+})
+
+describe('AccountSecurityPostureCard — the checklist', () => {
+  it('lists the four core controls by name, then the three paid ones under their own heading', async () => {
+    const w = await mount()
+    expect(rows(w)).toHaveLength(7)
+    expect(w.findAll('button.check-row--premium')).toHaveLength(3)
+    expect(w.find('.extras-heading').text()).toContain('Extra hardening')
+
+    const labels = rows(w).map((r) => r.find('.truncate').text())
     expect(labels).toEqual([
       'Two-factor authentication',
       'Recovery codes',
@@ -123,33 +140,35 @@ describe('AccountSecurityPostureCard — the marks', () => {
     ])
   })
 
-  it('lights only the controls that are actually on', async () => {
+  it('labels each control with its state in words, not just a colour', async () => {
     const w = await mount({ appLockEnabled: true, locationGuardArmed: true })
-    expect(markFor(w, 'App Lock PIN').classes()).toContain('mark--on')
-    expect(markFor(w, 'Location guard').classes()).toContain('mark--on')
-    expect(markFor(w, 'Two-factor authentication').classes()).not.toContain('mark--on')
-    expect(markFor(w, 'Security alerts').classes()).not.toContain('mark--on')
+    expect(stateOf(w, 'App Lock PIN')).toBe('On')
+    expect(rowFor(w, 'App Lock PIN').classes()).toContain('check-row--on')
+    expect(stateOf(w, 'Location guard')).toBe('On')
+    expect(stateOf(w, 'Two-factor authentication')).toBe('Off')
+    expect(rowFor(w, 'Two-factor authentication').classes()).toContain('check-row--off')
+    expect(stateOf(w, 'Security alerts')).toBe('Off')
   })
 
-  it('fades recovery codes rather than failing them while there is no factor', async () => {
+  it('marks recovery codes as waiting on two-factor rather than failing them', async () => {
     const noFactor = await mount()
-    expect(markFor(noFactor, 'Recovery codes').classes()).toContain('mark--na')
+    expect(rowFor(noFactor, 'Recovery codes').classes()).toContain('check-row--na')
+    expect(stateOf(noFactor, 'Recovery codes')).toBe('Needs 2FA first')
 
     const withFactor = await mount({ mfaEnrolled: true })
-    expect(markFor(withFactor, 'Recovery codes').classes()).not.toContain('mark--na')
-    expect(markFor(withFactor, 'Recovery codes').classes()).not.toContain('mark--on')
+    expect(rowFor(withFactor, 'Recovery codes').classes()).toContain('check-row--off')
   })
 
-  it('is a map of the page: each mark asks for its own control', async () => {
+  it('is a map of the page: each row asks for its own control', async () => {
     const w = await mount()
-    await markFor(w, 'App Lock PIN').trigger('click')
-    await markFor(w, 'Vault step-up').trigger('click')
+    await rowFor(w, 'App Lock PIN').trigger('click')
+    await rowFor(w, 'Vault step-up').trigger('click')
     expect(w.emitted('focus')).toEqual([['appLock'], ['vaultStepUp']])
   })
 
   it('carries the glyph the scoring module assigned each control', async () => {
     const w = await mount()
-    expect(markFor(w, 'Two-factor authentication').find('[name="i-lucide-smartphone"]').exists()).toBe(true)
-    expect(markFor(w, 'Location guard').find('[name="i-lucide-globe-lock"]').exists()).toBe(true)
+    expect(rowFor(w, 'Two-factor authentication').find('[name="i-lucide-smartphone"]').exists()).toBe(true)
+    expect(rowFor(w, 'Location guard').find('[name="i-lucide-globe-lock"]').exists()).toBe(true)
   })
 })

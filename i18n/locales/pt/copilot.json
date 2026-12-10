@@ -33,6 +33,7 @@
       "reasoningDeep": "Profundo",
       "reasoningDeepHint": "Raciocina com mais afinco em perguntas complexas",
       "label": "Controles",
+      "tools": "Ferramentas",
       "contextTip": "{level} · {used} / {limit} de contexto ({pct}%)",
       "compact": "Compactar",
       "compactHint": "Resume turnos antigos para liberar contexto"
@@ -49,6 +50,10 @@
     "example2": "Resuma os widgets do meu painel",
     "example3": "Consulte meu banco de dados pelas últimas linhas",
     "example4": "Crie um widget com o gráfico de BTC vs ETH",
+    "placeholder1": "Crie um widget de previsão do tempo",
+    "placeholder2": "Resuma o que há nesta tela",
+    "placeholder3": "Encontre as notícias de tecnologia de hoje",
+    "placeholder4": "Organize meu painel",
     "tryOne": "Experimente um",
     "answer": "Responder",
     "chose": "Escolhido",

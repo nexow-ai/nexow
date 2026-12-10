@@ -195,3 +195,12 @@ export function applyLibraryOrganisation(entry: LibraryEntry, patch: LibraryEntr
     && JSON.stringify(next.folderIds ?? []) === JSON.stringify(entry.folderIds ?? [])
   return same ? null : next
 }
+
+/** The entry following a new canvas instance: the old instance's resume bindings
+ *  go with it (see bindLibraryEntrySource). */
+export function reboundLibraryEntry(entry: LibraryEntry, sourceWidgetId: string): LibraryEntry {
+  const next: LibraryEntry = { ...entry, sourceWidgetId }
+  delete next.resumeSource
+  delete next.dataSession
+  return next
+}
