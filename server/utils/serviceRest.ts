@@ -19,6 +19,7 @@
 // read-only SQL checked in ./readOnlySql) and the Redshift Data API (an
 // action allow-list, SigV4-signed in ./awsSigV4 with the user's IAM keys).
 
+import { API_CONNECTOR_SPECS } from './apiConnectorSpecs'
 import { signAwsV4 } from './awsSigV4'
 import { hexBytes, hs256Jwt, rs256Jwt } from './jwtSign'
 import { isRefusedDbHost } from './net/privateHost'
@@ -39,6 +40,9 @@ export interface ServiceRestBody {
   refreshToken?: string
   /** Revolut Business: the JWT issuer — the domain of the app's redirect URI. */
   issuer?: string
+  /** The user's own account on a multi-tenant API (subdomain, store hash, site id…),
+   *  for specs with `account`: never a credential, only WHERE the key applies. */
+  account?: string
   path?: string
   params?: Record<string, string | number>
 }
@@ -56,8 +60,21 @@ export interface ServiceRestSpec {
   secretRequired?: boolean
   /** Extra read-only check on a POST body (e.g. refuse GraphQL mutations). */
   checkBody?: (path: string, body: Record<string, unknown>) => void
-  /** `region` is the resolved region key ('' for user-URL services). */
-  headers: (apiKey: string, secret: string, region: string) => Record<string, string>
+  /** `region` is the resolved region key ('' for user-URL services); `account` the
+   *  validated account for specs with `account` ('' otherwise). */
+  headers: (apiKey: string, secret: string, region: string, account: string) => Record<string, string>
+  /** Query parameters the SERVER adds (a key sent as ?api_key=, an account id). Set
+   *  after the caller's params, so a widget can never replace them. */
+  query?: (apiKey: string, secret: string, account: string) => Record<string, string>
+  /** The connection carries an account (see ServiceRestBody.account). `host`: it is a
+   *  DNS label in `accountBase`; otherwise it fills `{account}` in a path, a header or
+   *  the query, URL-encoded. */
+  account?: { label: string; host: boolean }
+  /** The API host for `account.host` specs, e.g. 'https://{account}.zendesk.com': a
+   *  vendor domain with the account as ONE label, so it can only ever reach that vendor. */
+  accountBase?: string
+  /** A read POST whose JSON body is an array (17TRACK's tracking-number list). */
+  allowArrayBody?: boolean
   /** Keyless multi-host APIs (DefiLlama): a first path segment listed here
    *  selects that host and is stripped, e.g. '/coins/prices/…' → coins host. */
   pathHosts?: Record<string, string>
@@ -779,7 +796,26 @@ export const SERVICE_REST: Record<string, ServiceRestSpec> = {
     keyRequired: true,
     secretRequired: true,
     headers: (k, s) => ({ Authorization: `Basic ${btoa(`${k}:${s}`)}` })
+  },
+  // The official REST APIs of app/assets/connections/api_connectors.json, built by
+  // ./apiConnectorSpecs from the same entries the docs and the catalog come from.
+  ...API_CONNECTOR_SPECS
+}
+
+/** A DNS label: what an account may be when it becomes part of the API host. */
+const ACCOUNT_HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i
+/** Anything else (store hash, site id, search-engine id, UUID): URL-encoded where used. */
+const ACCOUNT_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/
+
+/** The connection's account, checked; '' for specs without one. */
+export function resolveAccount(spec: ServiceRestSpec, raw: string | undefined): string {
+  if (!spec.account) return ''
+  const account = (raw ?? '').trim()
+  if (!account) throw new ServiceRestError(`Enter your ${spec.label} ${spec.account.label}`)
+  if (!(spec.account.host ? ACCOUNT_HOST_LABEL : ACCOUNT_VALUE).test(account)) {
+    throw new ServiceRestError(`Enter your ${spec.label} ${spec.account.label} as it appears in your ${spec.label} address`)
   }
+  return account
 }
 
 export class ServiceRestError extends Error {
@@ -841,9 +877,12 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
   if (spec.keyRequired && !apiKey) throw new ServiceRestError(`Missing ${spec.label} API key`)
   if (spec.secretRequired && !secret) throw new ServiceRestError(`Missing ${spec.label} secret key`)
 
+  const account = resolveAccount(spec, body?.account)
   let base: string
   let regionKey = ''
-  if (spec.regions) {
+  if (spec.accountBase) {
+    base = spec.accountBase.replace('{account}', account)
+  } else if (spec.regions) {
     const region = (body?.region ?? '').trim() || Object.keys(spec.regions)[0]!
     if (!Object.hasOwn(spec.regions, region)) throw new ServiceRestError(`Unknown ${spec.label} region '${region}'`)
     base = spec.regions[region]!
@@ -856,7 +895,9 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
     }
   }
 
-  const path = body?.path ?? ''
+  // A path names the account as the literal `{account}`; the server fills it in.
+  const withAccount = (p: string) => (spec.account ? p.split('{account}').join(encodeURIComponent(account)) : p)
+  const path = withAccount(body?.path ?? '')
   if (!path.startsWith('/') || path.startsWith('//') || /\.\.|%2e|[?#\\\s]|\p{Cc}/iu.test(path)) {
     throw new ServiceRestError(`Invalid ${spec.label} path`)
   }
@@ -870,7 +911,7 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
   }
   const authCheck = path === SERVICE_AUTH_CHECK_PATH && !!spec.clientCredentials
   const isPost = !!spec.aws || (spec.postRoutes ?? []).some((r) => r.test(path))
-  if (!authCheck && !isPost && !spec.getPrefixes.some((p) => (spec.exactPaths ? path === p : path.startsWith(p)))) {
+  if (!authCheck && !isPost && !spec.getPrefixes.map(withAccount).some((p) => (spec.exactPaths ? path === p : path.startsWith(p)))) {
     throw new ServiceRestError(`${spec.label} path '${path}' is not on the read-only allow-list`)
   }
   if (rawBody !== undefined && !isPost) {
@@ -885,6 +926,7 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
     if (s.length > MAX_PARAM_LEN) throw new ServiceRestError(`${spec.label} param '${k}' is too long`)
     qs.set(k, s)
   }
+  for (const [k, v] of Object.entries(spec.query?.(apiKey, secret, account) ?? {})) qs.set(k, v)
 
   let parsedBody: unknown
   if (isPost) {
@@ -895,7 +937,7 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
     } catch {
       throw new ServiceRestError(`${spec.label} params.body must be a JSON string`)
     }
-    if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+    if (!parsedBody || typeof parsedBody !== 'object' || (Array.isArray(parsedBody) && !spec.allowArrayBody)) {
       throw new ServiceRestError(`${spec.label} params.body must be a JSON object`)
     }
     spec.checkBody?.(path, parsedBody as Record<string, unknown>)
@@ -924,9 +966,9 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
   return {
     url: `${target}${query ? `?${query}` : ''}`,
     method: isPost ? 'POST' : 'GET',
-    headers: { 'User-Agent': 'Nexow/1.0', Accept: 'application/json', ...spec.headers(apiKey, secret, regionKey) },
+    headers: { 'User-Agent': 'Nexow/1.0', Accept: 'application/json', ...spec.headers(apiKey, secret, regionKey, account) },
     body: parsedBody,
-    userHost: !spec.regions,
+    userHost: !spec.regions && !spec.accountBase,
     ...(spec.clientCredentials
       ? {
           tokenExchange: {
