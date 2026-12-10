@@ -1,6 +1,6 @@
 # Vultr
 
-Vultr instances. Official API of vultr.com.
+The list of your Vultr cloud instances. Official API of vultr.com.
 
 **Keyed, read-only.** The user connects their own Vultr credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'vultr', path, params })` — `path` is the REST path on `https://api.vultr.com`, `params` the query string. `history()` / `subscribe()` throw.
 

@@ -1,6 +1,6 @@
 # NASA Image Library
 
-NASA photos and videos. Official API of images.nasa.gov.
+Search the NASA image and video library. Official API of images.nasa.gov.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

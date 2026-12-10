@@ -1,6 +1,6 @@
 # Chuck Norris facts
 
-Chuck Norris facts. Official API of chucknorris.io.
+A random Chuck Norris fact from chucknorris.io. Official API of chucknorris.io.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

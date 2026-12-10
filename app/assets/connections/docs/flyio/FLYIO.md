@@ -1,6 +1,6 @@
 # Fly.io
 
-Apps deployed on Fly.io. Official API of fly.io.
+The apps of your Fly.io organization. Official API of fly.io.
 
 **Keyed, read-only.** The user connects their own Fly.io credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'flyio', path, params })` — `path` is the REST path on `https://api.machines.dev`, `params` the query string. `history()` / `subscribe()` throw.
 

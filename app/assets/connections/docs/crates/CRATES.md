@@ -1,6 +1,6 @@
 # crates.io
 
-Rust packages. Official API of crates.io.
+Search Rust packages (crates) on crates.io. Official API of crates.io.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 
