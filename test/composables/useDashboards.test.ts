@@ -20,7 +20,7 @@ vi.mock('~/widgets/db', () => ({
 
 import { useDashboards, normalize, migrate, SCHEMA_VERSION, createDefaultState, isDefaultLayout, loadWindowView, type PersistedState } from '~/composables/widgets/useDashboards'
 import { createWidgetRecord } from '~/widgets/db'
-import { presetAspect } from '~/utils/dashboard/layout'
+import { presetAspect, TILE_PX } from '~/utils/dashboard/layout'
 import { useLayoutChoreography } from '~/composables/widgets/useLayoutChoreography'
 import { registerWidgetDataFlush } from '~/widgets/dataCollab/persistence'
 
@@ -310,6 +310,39 @@ describe('useDashboards', () => {
     expect(d2.handArranged).toBe(false)
     swapBoxes(d2.id, d2.widgets[0]!.id, d2.widgets[1]!.id)
     expect(d2.handArranged).toBe(true)
+  })
+
+  it('applyAutoLayout docks collapsed tiles along the top and tiles the widgets below', () => {
+    const { addDashboard, addWidget, applyAutoLayout, updateWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    for (let i = 0; i < 4; i++) addWidget(d.id)
+    const [a, b, c, e] = d.widgets
+    // Two tiles scattered mid-screen, as a user would leave them.
+    updateWidget(d.id, a!.id, { tiled: true, fx: 0.6, fy: 0.5, fw: TILE_PX / 1000, fh: TILE_PX / 800 })
+    updateWidget(d.id, b!.id, { tiled: true, fx: 0.2, fy: 0.7, fw: TILE_PX / 1000, fh: TILE_PX / 800 })
+
+    expect(applyAutoLayout('auto', d.id)).toBeGreaterThan(0)
+    // Reading order: b (left) is not above a, a is higher → a first.
+    expect(a).toMatchObject({ tiled: true, fx: 0, fy: 0 })
+    expect(a!.fw).toBeCloseTo(TILE_PX / 1000)
+    expect(b!.fy).toBe(0)
+    expect(b!.fx).toBeGreaterThan(a!.fx + a!.fw)
+    const dockBottom = a!.fy + a!.fh
+    for (const w of [c!, e!]) expect(w.fy).toBeGreaterThan(dockBottom)
+  })
+
+  it('applyAutoLayout arranges a screen of nothing but tiles', () => {
+    const { addDashboard, addWidget, applyAutoLayout, updateWidget, setCanvasSize } = useDashboards()
+    setCanvasSize(1000, 800)
+    const d = addDashboard()
+    addWidget(d.id)
+    addWidget(d.id)
+    for (const [i, w] of d.widgets.entries()) {
+      updateWidget(d.id, w.id, { tiled: true, fx: 0.3 + i * 0.3, fy: 0.6, fw: TILE_PX / 1000, fh: TILE_PX / 800 })
+    }
+    expect(applyAutoLayout('auto', d.id)).toBe(2)
+    expect(d.widgets.every((w) => w.fy === 0)).toBe(true)
   })
 
   it('tidyLayout fills the canvas with a single widget (applyAutoLayout refuses)', () => {

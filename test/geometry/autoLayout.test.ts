@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import {
+  dockTiles,
+  TILE_GAP_PX,
   autoLayout,
   freeRegion,
   readingOrder,
@@ -10,7 +12,7 @@ import {
   type LayoutStyle,
   type PlacedBox
 } from '~/utils/dashboard/autoLayout'
-import { BORDER_MERGE_PX, MIN_PX, type Bounds } from '~/utils/dashboard/layout'
+import { BORDER_MERGE_PX, MIN_PX, TILE_PX, type Bounds } from '~/utils/dashboard/layout'
 
 const B: Bounds = { w: 1440, h: 800 }
 
@@ -324,5 +326,47 @@ describe('autoLayout — canvas zoom', () => {
   it('freeRegion searches the frame it is given', () => {
     expect(freeRegion([], zoomFrame(0.5))).toEqual({ fx: 0, fy: 0, fw: 2, fh: 2 })
     expect(freeRegion([{ fx: 0, fy: 0, fw: 1, fh: 2 }], zoomFrame(0.5))).toEqual({ fx: 1, fy: 0, fw: 1, fh: 2 })
+  })
+})
+
+describe('dockTiles', () => {
+  const b: Bounds = { w: 1000, h: 800 }
+  const tile = (id: string, fx: number, fy: number) => ({ id, fx, fy, fw: 0.05, fh: 0.05 })
+
+  it('lines tiles up along the top in reading order, each a TILE_PX square', () => {
+    const { placed } = dockTiles([tile('b', 0.6, 0.5), tile('a', 0.1, 0.2)], b)
+    expect(placed.map((p) => p.id)).toEqual(['a', 'b'])
+    expect(placed[0]).toMatchObject({ fx: 0, fy: 0, fw: TILE_PX / b.w, fh: TILE_PX / b.h })
+    expect(placed[1]!.fx).toBeCloseTo((TILE_PX + TILE_GAP_PX) / b.w)
+    expect(placed[1]!.fy).toBe(0)
+  })
+
+  it('leaves the frame below the dock to the widgets', () => {
+    const { rest } = dockTiles([tile('a', 0, 0)], b)
+    const used = (TILE_PX + TILE_GAP_PX) / b.h
+    expect(rest.fy).toBeCloseTo(used)
+    expect(rest.fh).toBeCloseTo(1 - used)
+    expect(rest.fw).toBe(1)
+  })
+
+  it('wraps onto a new row when the frame is full', () => {
+    const perRow = Math.floor((b.w + TILE_GAP_PX) / (TILE_PX + TILE_GAP_PX))
+    const tiles = Array.from({ length: perRow + 1 }, (_, i) => tile(`t${i}`, i * 0.001, 0))
+    const { placed } = dockTiles(tiles, b)
+    expect(placed[perRow]).toMatchObject({ fx: 0 })
+    expect(placed[perRow]!.fy).toBeCloseTo((TILE_PX + TILE_GAP_PX) / b.h)
+  })
+
+  it('docks inside an offset frame', () => {
+    const frame = { fx: 0.5, fy: 0.25, fw: 0.5, fh: 0.75 }
+    const { placed, rest } = dockTiles([tile('a', 0, 0)], b, frame)
+    expect(placed[0]).toMatchObject({ fx: 0.5, fy: 0.25 })
+    expect(rest.fx).toBe(0.5)
+  })
+
+  it('gives the widgets the whole frame back when the dock would fill it', () => {
+    const tiny: Bounds = { w: 200, h: 150 }
+    const tiles = Array.from({ length: 6 }, (_, i) => tile(`t${i}`, i * 0.01, 0))
+    expect(dockTiles(tiles, tiny).rest).toEqual({ fx: 0, fy: 0, fw: 1, fh: 1 })
   })
 })

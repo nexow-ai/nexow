@@ -1,5 +1,6 @@
 {
   "header": {
+    "panelSwitcher": "Cambiar de panel",
     "addWidget": "Añadir widget",
     "toggleColorMode": "Cambiar modo de color",
     "autohideHeader": "Ocultar cabecera automáticamente",

@@ -1,5 +1,38 @@
 {
   "library": {
+    "onCanvasDisplay": { "phone": "Karten", "tile": "Kacheln", "row": "Liste" },
+    "onCanvasSearch": "Widgets auf deinen Bildschirmen suchen…",
+    "onCanvasNoResults": "Kein Widget auf deinen Bildschirmen passt zu „{query}“.",
+    "open": "Öffnen",
+    "openWidget": "Dieses Widget im Vollbild öffnen",
+    "selectShort": "Auswählen",
+    "selectDone": "Fertig",
+    "goTo": "Hin",
+    "saveFromCanvas": {
+      "action": "In der Bibliothek speichern",
+      "already": "Bereits als „{title}“ gespeichert",
+      "nothing": "Dieses Widget hat noch nichts zu speichern",
+      "failed": "Das Widget konnte nicht in der Bibliothek gespeichert werden",
+      "open": "In der Bibliothek ansehen"
+    },
+    "display": {
+      "label": "Anzeige",
+      "grid": "Raster",
+      "list": "Liste"
+    },
+    "sections": {
+      "closed": "Kürzlich geschlossen",
+      "drafts": "Entwürfe",
+      "recent": "Zuletzt",
+      "all": "Alle Widgets"
+    },
+    "seeOnScreen": "Ansehen",
+    "seeOnScreenOf": "Auf {screen} ansehen",
+    "duplicate": "Duplizieren",
+    "edit": "Bearbeiten",
+    "addShort": "Hinzufügen",
+    "resumeShort": "Fortsetzen",
+    "cardMore": "Weitere Aktionen",
     "title": "Widgets",
     "close": "Widgets schließen",
     "tabOnCanvas": "Auf dem Canvas",

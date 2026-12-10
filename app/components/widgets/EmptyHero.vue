@@ -29,7 +29,14 @@ import { siteHost } from '~/utils/dashboard/embedTarget'
 import { formatRelativeTime } from '~/utils/relativeTime'
 import { versionFiles, type WidgetFile } from '~/widgets/files'
 
-const props = defineProps<{ widgetId: string; disabled?: boolean }>()
+const props = defineProps<{
+  widgetId: string
+  disabled?: boolean
+  /** The widget has a conversation but no build yet: the main action takes you back
+   *  to it. Leaving the chat for the widget view before the first build used to land
+   *  here with no way back to the thread or the code. */
+  resume?: boolean
+}>()
 
 const emit = defineEmits<{
   /** Switch this widget into the prompt composer (View.vue owns the view-mode
@@ -744,8 +751,8 @@ const ctaGradient = {
         :disabled="interactionsDisabled"
         @click="onCreate"
       >
-        <UIcon name="i-lucide-wand-sparkles" class="empty-hero-cta-icon size-4" />
-        <span class="empty-hero-cta-label">{{ $t('widget.emptyHeroCreate') }}</span>
+        <UIcon :name="resume ? 'i-lucide-messages-square' : 'i-lucide-wand-sparkles'" class="empty-hero-cta-icon size-4" />
+        <span class="empty-hero-cta-label" data-testid="empty-hero-cta">{{ resume ? $t('widget.emptyHeroResume') : $t('widget.emptyHeroCreate') }}</span>
       </button>
 
       <div

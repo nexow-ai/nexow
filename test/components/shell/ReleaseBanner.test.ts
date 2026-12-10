@@ -26,7 +26,7 @@ describe('ReleaseBanner', () => {
     await mountSuspended(ReleaseBanner)
     expect(document.body.querySelector('.release-banner')).not.toBeNull()
     expect(document.body.textContent).toContain('0.4.0-dev.5')
-    expect(document.body.textContent).toContain('raise Node heap limit')
+    expect(document.body.textContent).toContain('Raise Node heap limit')
     expect(document.body.querySelector('a[href="/docs/changelog"]')).not.toBeNull()
   })
 

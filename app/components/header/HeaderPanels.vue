@@ -402,8 +402,12 @@ onBeforeUnmount(() => {
               <UAvatar v-if="p.avatar != null" :src="p.avatar || undefined" :alt="p.avatarAlt" size="3xs" class="panel-avatar shrink-0" />
               <UIcon v-else :name="p.icon" class="size-3 shrink-0" />
               <span class="panel-button-label">{{ p.label }}</span>
+              <!-- Named: the count rides after the name, inside the tab. Pinned to
+                   the icon's corner it sat on top of the icon and stuck out of the
+                   bar's top edge. -->
+              <span v-if="p.badge" class="panel-badge panel-badge--inline" :data-panel-badge="p.id" aria-hidden="true">{{ p.badge }}</span>
             </button>
-            <span v-if="p.badge" class="panel-badge" :data-panel-badge="p.id" aria-hidden="true">{{ p.badge }}</span>
+            <span v-if="p.badge && !showPanelLabels" class="panel-badge" :data-panel-badge="p.id" aria-hidden="true">{{ p.badge }}</span>
           </div>
         </UTooltip>
       </template>
@@ -485,8 +489,8 @@ onBeforeUnmount(() => {
    clicks through to the toggle under it. */
 .panel-badge {
   position: absolute;
-  top: 1px;
-  right: -1px;
+  top: 0;
+  right: 0;
   z-index: 2;
   display: flex;
   align-items: center;
@@ -504,10 +508,10 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
-/* A named toggle wears the count on its ICON's corner, so the name stays whole. */
-.chrome-tab-panel--labeled .panel-badge {
-  right: auto;
-  left: 0.55rem;
+/* A named toggle carries the count in line, after its name. */
+.panel-badge--inline {
+  position: static;
+  flex-shrink: 0;
 }
 
 /* Pulse the Library toggle when a widget's thumbnail lands in it (ghost fly or a

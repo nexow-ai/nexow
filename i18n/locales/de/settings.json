@@ -186,6 +186,12 @@
       }
     },
     "general": {
+      "sections": {
+        "display": "Sprache und Anzeige",
+        "workspace": "Arbeitsbereich",
+        "help": "Hilfe und Entdecken",
+        "privacy": "Datenschutz"
+      },
       "language": {
         "title": "Sprache",
         "hint": "Ändert die Sprache der App. Weitere Sprachen folgen bald."

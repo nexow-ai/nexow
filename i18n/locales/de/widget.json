@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "Deine Kacheln sind verstreut",
+      "action": "Anordnen",
+      "dismiss": "Nicht jetzt"
+    },
     "pc": {
       "shareRefused": "PCs können nicht geteilt oder veröffentlicht werden.",
       "pickerTitle": "PC starten",
@@ -544,6 +549,7 @@
     "close": "Schließen",
     "unlock": "Entsperren",
     "locked": "Gesperrt",
+    "emptyHeroResume": "Zurück zur Unterhaltung",
     "emptyHeroTitle": "Baue alles, was du dir vorstellst!",
     "emptyHeroSubtitle": "Wähle, wie du dieses Widget starten möchtest.",
     "emptyHeroCreate": "Eigenes Widget erstellen",

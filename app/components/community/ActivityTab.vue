@@ -24,6 +24,20 @@ const widgetInvites = useWidgetShareInvites()
 const widgetInviteIds = computed(() => widgetInvites.incomingIds.value)
 const highlightedInvite = computed(() => widgetInvites.arrival.value?.shareId ?? null)
 
+// A pile of invitations used to push every like, reply and comment below the
+// fold. The newest two stay open; the rest fold into one line, so the rest of
+// the activity is readable at first sight. The one a toast pointed at always shows.
+const INVITES_SHOWN = 2
+const invitesExpanded = ref(false)
+const visibleInviteIds = computed(() => {
+  const ids = widgetInviteIds.value
+  if (invitesExpanded.value || ids.length <= INVITES_SHOWN) return ids
+  const head = ids.slice(0, INVITES_SHOWN)
+  const lit = highlightedInvite.value
+  return lit && ids.includes(lit) && !head.includes(lit) ? [...head, lit] : head
+})
+const hiddenInviteCount = computed(() => widgetInviteIds.value.length - visibleInviteIds.value.length)
+
 // Opening the activity is the moment to re-read (as the bell popup does): an
 // invitation answered on another device, or taken back, is not announced live.
 watch(() => section.value === 'activity', (shown) => {
@@ -71,14 +85,26 @@ watch(inboxSectionRequest, (request) => {
     <div class="min-h-0 flex-1 overflow-y-auto p-2">
       <div class="mx-auto w-full max-w-2xl">
         <template v-if="section === 'activity'">
-          <ul v-if="widgetInviteIds.length" class="mb-2 flex flex-col overflow-hidden rounded-lg border border-default" data-testid="hub-widget-invites">
-            <ShareWidgetInviteNotification
-              v-for="id in widgetInviteIds"
-              :key="`invite-${id}`"
-              :share-id="id"
-              :highlighted="highlightedInvite === id"
-            />
-          </ul>
+          <div v-if="widgetInviteIds.length" class="mb-2 overflow-hidden rounded-lg border border-default">
+            <ul class="flex flex-col" data-testid="hub-widget-invites">
+              <ShareWidgetInviteNotification
+                v-for="id in visibleInviteIds"
+                :key="`invite-${id}`"
+                :share-id="id"
+                :highlighted="highlightedInvite === id"
+              />
+            </ul>
+            <button
+              v-if="hiddenInviteCount > 0 || (invitesExpanded && widgetInviteIds.length > INVITES_SHOWN)"
+              type="button"
+              class="flex w-full items-center justify-center gap-1 border-t border-default px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-elevated/60 hover:text-highlighted"
+              data-testid="hub-widget-invites-more"
+              @click="invitesExpanded = !invitesExpanded"
+            >
+              <UIcon :name="invitesExpanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="size-3.5" />
+              {{ invitesExpanded ? t('community.widgetInvite.showFewer') : t('community.widgetInvite.showMore', { n: hiddenInviteCount }, hiddenInviteCount) }}
+            </button>
+          </div>
           <CollabWidgetDataInbox class="mb-2" />
           <CommunityYouInbox />
         </template>

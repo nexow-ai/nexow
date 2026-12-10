@@ -44,6 +44,8 @@ const router = useRouter()
 const route = useRoute()
 const { openInboxSection } = useAccount()
 const modalPostId = ref<string | null>(null)
+/** The open post came from a comment, reply or mention: its comments open with it. */
+const modalFromComment = ref(false)
 
 function actorName(n: CommunityNotification): string {
   return n.actor?.display_name || n.actor?.username || t('community.post.unnamed')
@@ -105,6 +107,7 @@ function onRowClick(n: CommunityNotification) {
     return
   }
   if (n.post_id) {
+    modalFromComment.value = ['comment', 'reply', 'mention'].includes(n.type)
     modalPostId.value = n.post_id
     return
   }
@@ -286,6 +289,6 @@ onBeforeUnmount(() => {
       </ul>
     </div>
 
-    <CommunityPostModal v-model:post-id="modalPostId" />
+    <CommunityPostModal v-model:post-id="modalPostId" :start-with-comments="modalFromComment" />
   </div>
 </template>

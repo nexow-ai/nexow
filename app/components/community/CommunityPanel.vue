@@ -571,7 +571,14 @@ watch(
     >
       <header class="chrome-panel-header">
         <div class="flex min-w-0 items-center gap-2">
+          <UiPanelSwitcher v-if="expanded" panel-id="community">
+            <span class="flex min-w-0 items-center gap-2">
+              <UIcon :name="COMMUNITY_ICON" class="size-4 shrink-0 text-muted" />
+              <span class="truncate text-sm font-semibold text-highlighted">{{ t('community.title') }}</span>
+            </span>
+          </UiPanelSwitcher>
           <button
+            v-else
             type="button"
             class="flex min-w-0 items-center gap-2 rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
             :aria-label="t('community.tabs.home')"
@@ -592,13 +599,13 @@ watch(
             :variant="wide ? 'subtle' : (overlay === 'search' ? 'soft' : 'ghost')"
             size="xs"
             :square="!wide"
-            :class="wide ? 'w-64 justify-start' : ''"
+            :class="wide ? 'h-5 w-64 justify-start py-0' : ''"
             :aria-label="t('community.search.openHint')"
             data-testid="community-search-open"
             @click="overlay === 'search' ? closeOverlay() : openSearch()"
           >
             <template v-if="wide" #trailing>
-              <UKbd value="/" size="sm" class="ml-auto" />
+              <UKbd value="/" size="sm" class="ml-auto h-3.5 min-w-3.5 text-[10px]" />
             </template>
           </UButton>
           <UDropdownMenu :items="createItems" :content="{ align: 'end' }">
@@ -608,6 +615,7 @@ watch(
               color="primary"
               variant="soft"
               size="xs"
+              class="h-5 py-0"
               data-testid="community-create"
             />
           </UDropdownMenu>

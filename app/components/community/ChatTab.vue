@@ -154,8 +154,8 @@ async function onInviteJoined(roomId: string) {
           v-if="view === 'rooms'"
           icon="i-lucide-compass"
           :label="t('community.chat.directory.browseShort')"
-          color="neutral"
-          variant="subtle"
+          color="primary"
+          variant="soft"
           size="xs"
           :aria-label="t('community.chat.directory.browse')"
           data-testid="rooms-browse"
@@ -177,7 +177,7 @@ async function onInviteJoined(roomId: string) {
 
       <div class="min-h-0 flex-1">
         <CommunityChatDirectory v-if="view === 'directory'" @open="openRoomById" />
-        <CommunityChatRoomList v-else @open="openRoom" />
+        <CommunityChatRoomList v-else @open="openRoom" @browse="view = 'directory'" />
       </div>
     </template>
 

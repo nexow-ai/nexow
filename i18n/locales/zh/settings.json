@@ -186,6 +186,12 @@
       }
     },
     "general": {
+      "sections": {
+        "display": "语言与显示",
+        "workspace": "工作区",
+        "help": "帮助与探索",
+        "privacy": "隐私"
+      },
       "language": {
         "title": "语言",
         "hint": "更改应用语言。更多语言即将推出。"

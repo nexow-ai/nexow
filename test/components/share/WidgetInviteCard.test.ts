@@ -235,7 +235,8 @@ describe('ShareWidgetInviteNotification (in the inbox)', () => {
   it('says who invited the viewer to which widget, with avatar, picture and the answers', async () => {
     set()
     const wrapper = await mountRow()
-    expect(wrapper.find('[data-testid="widget-invite-sentence"]').text()).toBe('Alice invited you to the widget Revenue monitor')
+    expect(wrapper.find('[data-testid="widget-invite-sentence"]').text()).toBe('Alice sent you a widget')
+    expect(wrapper.text()).toContain('Revenue monitor')
     expect(wrapper.html()).toContain('https://cdn/alice.png')
     expect(wrapper.find('[data-testid="widget-invite-thumb"] img').attributes('src')).toBe('https://cdn/icon.jpg')
     expect(wrapper.find('[data-testid="widget-invite-add"]').exists()).toBe(true)

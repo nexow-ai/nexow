@@ -7,23 +7,26 @@ const { show: showReportBug } = useReportBugModal()
 </script>
 
 <template>
-  <section class="mb-1">
-    <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('settings.general.report.title') }}</div>
-    <div class="flex flex-col gap-2 px-1">
-      <p class="text-xs text-dimmed">{{ $t('settings.general.report.hint') }}</p>
-      <UButton
-        :label="$t('settings.general.report.button')"
-        icon="i-lucide-bug"
-        size="xs"
-        color="neutral"
-        variant="subtle"
-        class="w-fit"
-        @click="showReportBug()"
-      />
+  <section class="flex flex-col gap-2">
+    <h3 class="settings-heading">
+      <UIcon name="i-lucide-bug" class="size-4 text-muted" />
+      {{ $t('settings.general.report.title') }}
+    </h3>
+    <div class="settings-card">
+      <SettingsOptionRow :title="$t('settings.general.report.title')" :description="$t('settings.general.report.hint')">
+        <UButton
+          :label="$t('settings.general.report.button')"
+          icon="i-lucide-bug"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          @click="showReportBug()"
+        />
+      </SettingsOptionRow>
     </div>
 
     <!-- Version + Beta footer -->
-    <div class="mt-3 flex items-center justify-between border-t border-default px-1 pt-2">
+    <div class="mt-2 flex items-center justify-center px-1">
       <div class="flex items-center gap-1.5">
         <span class="text-xs text-dimmed">Nexow</span>
         <UBadge :label="$t('settings.general.about.beta')" color="primary" variant="subtle" size="xs" />

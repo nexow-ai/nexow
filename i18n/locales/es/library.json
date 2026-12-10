@@ -1,5 +1,31 @@
 {
   "library": {
+    "onCanvasDisplay": { "phone": "Tarjetas", "tile": "Mosaicos", "row": "Lista" },
+    "onCanvasSearch": "Buscar widgets en tus pantallas…",
+    "onCanvasNoResults": "Ningún widget de tus pantallas coincide con «{query}».",
+    "open": "Abrir",
+    "openWidget": "Abrir este widget en grande",
+    "selectShort": "Seleccionar",
+    "selectDone": "Listo",
+    "goTo": "Ir",
+    "display": {
+      "label": "Vista",
+      "grid": "Cuadrícula",
+      "list": "Lista"
+    },
+    "sections": {
+      "closed": "Cerrados recientemente",
+      "drafts": "Borradores",
+      "recent": "Recientes",
+      "all": "Todos los widgets"
+    },
+    "seeOnScreen": "Ver",
+    "seeOnScreenOf": "Ver en {screen}",
+    "duplicate": "Duplicar",
+    "edit": "Editar",
+    "addShort": "Añadir",
+    "resumeShort": "Reanudar",
+    "cardMore": "Más acciones",
     "title": "Widgets",
     "close": "Cerrar widgets",
     "tabOnCanvas": "En el lienzo",

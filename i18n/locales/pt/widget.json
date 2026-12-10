@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "Seus blocos estão espalhados",
+      "action": "Organizar",
+      "dismiss": "Agora não"
+    },
     "pc": {
       "shareRefused": "PCs não podem ser compartilhados nem publicados.",
       "pickerTitle": "Iniciar um PC",
@@ -544,6 +549,7 @@
     "close": "Fechar",
     "unlock": "Desbloquear",
     "locked": "Bloqueado",
+    "emptyHeroResume": "Voltar à conversa",
     "emptyHeroTitle": "Construa tudo o que imaginar!",
     "emptyHeroSubtitle": "Escolha como quer começar este widget.",
     "emptyHeroCreate": "Criar meu próprio widget",

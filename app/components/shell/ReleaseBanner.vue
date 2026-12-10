@@ -58,7 +58,8 @@ function iconForScope(scope: string) {
 const parsed = computed(() =>
   highlights.value.map((line) => {
     const { scope, text } = parseHighlight(line)
-    return { scope, text, icon: iconForScope(scope) }
+    // Commit subjects start lower-case; on a card they read as sentences.
+    return { scope, text: text.charAt(0).toUpperCase() + text.slice(1), icon: iconForScope(scope) }
   })
 )
 </script>
@@ -336,6 +337,7 @@ const parsed = computed(() =>
 .release-list {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -390,6 +392,8 @@ const parsed = computed(() =>
 
 .item-text {
   margin: 0;
+  /* A stray URL in a highlight must wrap, not push a sideways scrollbar. */
+  overflow-wrap: anywhere;
   font-size: 0.72rem;
   line-height: 1.45;
   color: var(--ui-text-muted);

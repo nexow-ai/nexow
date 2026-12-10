@@ -33,6 +33,7 @@
       "reasoningDeep": "深入",
       "reasoningDeepHint": "对复杂问题更努力地推理",
       "label": "控制",
+      "tools": "工具",
       "contextTip": "{level} · 上下文 {used} / {limit}（{pct}%）",
       "compact": "压缩",
       "compactHint": "总结较早的对话轮次以释放上下文"
@@ -49,6 +50,10 @@
     "example2": "总结我仪表盘上的小组件",
     "example3": "查询我的数据库中最新的行",
     "example4": "构建一个对比 BTC 与 ETH 的图表小组件",
+    "placeholder1": "帮我做一个天气小组件",
+    "placeholder2": "总结这个屏幕上的内容",
+    "placeholder3": "查找今天的科技新闻",
+    "placeholder4": "整理我的仪表盘",
     "tryOne": "试试看",
     "answer": "回答",
     "chose": "已选择",

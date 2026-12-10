@@ -1,5 +1,6 @@
 {
   "header": {
+    "panelSwitcher": "パネルを切り替え",
     "addWidget": "ウィジェットを追加",
     "toggleColorMode": "カラーモードを切り替え",
     "autohideHeader": "ヘッダーを自動非表示",

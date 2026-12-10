@@ -77,7 +77,7 @@ describe('VoiceButton', () => {
     const wrapper = await mount()
 
     expect(wrapper.find('button.voice-btn').exists()).toBe(true)
-    expect(wrapper.find('[name="i-lucide-mic-off"]').exists()).toBe(true)
+    expect(wrapper.find('[name="i-lucide-mic"]').exists()).toBe(true)
   })
 
   describe('dictating', () => {

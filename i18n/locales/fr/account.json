@@ -1597,6 +1597,14 @@
           "alerts": "Alertes de sécurité",
           "locationGuard": "Protection de localisation",
           "vaultStepUp": "Vérification renforcée du coffre"
+        },
+        "title": "Score de sécurité",
+        "cta": "Configurer",
+        "extras": "Renforcement supplémentaire — offres payantes",
+        "state": {
+          "on": "Activé",
+          "off": "Désactivé",
+          "na": "Nécessite la 2FA"
         }
       },
       "ai": {
@@ -1617,7 +1625,10 @@
         "platformLimit": "Avec les modèles Nexow, le texte de votre prompt passe par notre serveur avant d'atteindre le fournisseur du modèle. Choisissez un modèle sur votre propre clé si cela compte pour vous.",
         "pinNudge": "Quel que soit votre choix, la clé n'est aussi sûre que le navigateur qui la détient — activez App Lock pour la protéger derrière un code PIN.",
         "manage": "Gérer les clés de modèles dans Connecteurs",
-        "manageStorage": "Changer le stockage (mode confidentialité)"
+        "manageStorage": "Changer le stockage (mode confidentialité)",
+        "summary": "Quelle IA lit vos requêtes, et où votre espace de travail est stocké.",
+        "axisAi": "Traitement IA",
+        "axisStorage": "Stockage"
       },
       "alerts": {
         "title": "Alertes de sécurité",
@@ -1664,7 +1675,8 @@
         "recovery_generated": "Nouveaux codes de récupération générés",
         "password_changed": "Mot de passe modifié",
         "policy_changed": "Paramètres de sécurité modifiés"
-      }
+      },
+      "howItWorks": "Comment ça marche"
     },
     "appLock": {
       "title": "App Lock",
@@ -1731,7 +1743,8 @@
         "step3": "Pendant le verrouillage, tout ce qui est scellé dessous n'est que du texte chiffré — l'écran de verrouillage n'est pas un rideau sur l'application, c'est la clé manquante."
       },
       "scope": "Il ne couvre que cet appareil. Le mot de passe de votre compte et votre code à deux facteurs protègent la copie cloud ; le code PIN protège le navigateur devant lequel quelqu'un est assis.",
-      "throttle": "Les codes PIN erronés sont ralentis par un délai croissant qui survit à un rechargement, afin que le clavier ne puisse pas être martelé."
+      "throttle": "Les codes PIN erronés sont ralentis par un délai croissant qui survit à un rechargement, afin que le clavier ne puisse pas être martelé.",
+      "summary": "Un code PIN à 4 chiffres qui verrouille Nexow sur cet appareil et scelle vos clés enregistrées."
     },
     "privacy": {
       "title": "Confidentialité",
@@ -1860,7 +1873,8 @@
         "whatTheyDo": "Chaque code ne fonctionne qu'une fois, et en dépenser un supprime l'authentification à deux facteurs de votre compte au lieu de vous connecter. Vous pouvez ensuite la reconfigurer sur votre nouvel appareil.",
         "fileHeader": "Codes de récupération Nexow — chacun ne fonctionne qu'une fois. Utiliser un code supprime l'authentification à deux facteurs de votre compte.",
         "fileFooter": "Générer un nouvel ensemble fait cesser de fonctionner tous les codes ci-dessus."
-      }
+      },
+      "summary": "Un code de votre application d'authentification à chaque connexion, en plus du mot de passe."
     },
     "deletion": {
       "dangerTitle": "Zone de danger",

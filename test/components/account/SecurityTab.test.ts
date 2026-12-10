@@ -179,6 +179,17 @@ describe('SecurityTab — sections', () => {
     expect(wrapper.find('button')).toBeTruthy()
   })
 
+  it('lays out one card per control, with the long explanations folded away', async () => {
+    const wrapper = await mount()
+    // Sign-in, two-factor and the AI card are each a card; App Lock is stubbed here.
+    expect(wrapper.findAll('article.security-control').length).toBeGreaterThanOrEqual(3)
+    const folds = wrapper.findAll('details.security-control__details')
+    expect(folds.length).toBeGreaterThanOrEqual(2)
+    // Closed by default, but the content is still there (not deleted, just collapsed).
+    for (const d of folds) expect(d.attributes('open')).toBeUndefined()
+    expect(folds.some((d) => d.text().includes('that is what App Lock is for'))).toBe(true)
+  })
+
   it('warns when two-factor is on with no recovery codes left', async () => {
     mfaState.enrolled.value = true
     securityState.recovery.value = { remaining: 0, total: 10, createdAt: 'x' }

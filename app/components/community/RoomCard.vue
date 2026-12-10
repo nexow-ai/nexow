@@ -7,7 +7,8 @@
 //
 // What the room is — its name, what is being said in it, who is there — sits on a frosted
 // glass panel at the bottom, always visible (unlike the mosaic's hover glass: a room's
-// liveliness IS its picture). No hover motion: a stronger ring, nothing moves.
+// liveliness IS its picture). Under a mouse the card answers the pointer: a hand cursor,
+// a lifted ring and the picture easing in a touch.
 //
 // A room whose owner is LIVE (useRoomLive) says so first: a red LIVE badge in place of the
 // kind badge and a red ring — the list also sorts live rooms to the top (compareRooms).
@@ -114,7 +115,7 @@ function onFile(e: Event) {
 <template>
   <article
     ref="root"
-    class="room-card phone-card relative aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated ring-1 ring-default"
+    class="room-card phone-card group/room relative aspect-[9/16] w-full overflow-hidden rounded-2xl bg-elevated ring-1 ring-default"
     :class="{ 'room-card--unread': room.unread && !live, 'room-card--live': live }"
     :style="{ '--d': `${Math.min(index, 12) * 40}ms` }"
     data-testid="room-card"
@@ -128,17 +129,17 @@ function onFile(e: Event) {
       loop
       playsinline
       preload="metadata"
-      class="absolute inset-0 size-full object-cover"
+      class="room-card-media absolute inset-0 size-full object-cover"
     />
     <img
       v-else-if="room.coverUrl"
       :src="room.coverUrl"
       alt=""
-      class="absolute inset-0 size-full object-cover"
+      class="room-card-media absolute inset-0 size-full object-cover"
       loading="lazy"
       draggable="false"
     >
-    <div v-else class="absolute inset-0 flex items-center justify-center" :style="{ background: generated }" data-testid="room-card-art">
+    <div v-else class="room-card-media absolute inset-0 flex items-center justify-center" :style="{ background: generated }" data-testid="room-card-art">
       <span class="room-card-art-light" aria-hidden="true" />
       <span class="relative flex size-16 items-center justify-center rounded-full bg-white/18 shadow-xl ring-1 ring-white/35 backdrop-blur-sm">
         <UIcon :name="kindIcon" class="size-8 text-white" />
@@ -150,7 +151,7 @@ function onFile(e: Event) {
     <!-- The whole card opens the room. -->
     <button
       type="button"
-      class="absolute inset-0 z-[1] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+      class="absolute inset-0 z-[1] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
       :aria-label="t('community.chat.card.open', { room: room.title })"
       @click="emit('open')"
     />
@@ -188,6 +189,7 @@ function onFile(e: Event) {
         :icon="uploading ? undefined : 'i-lucide-image-up'"
         :loading="uploading"
         class="room-cover-btn absolute right-2 top-9 z-[2] rounded-full"
+        :class="uploading ? '' : 'room-cover-btn--hover'"
         :aria-label="t('community.chat.card.changeCover')"
         :title="t('community.chat.card.changeCover')"
         data-testid="room-card-cover"
@@ -196,7 +198,7 @@ function onFile(e: Event) {
     </template>
 
     <!-- The glass: the room's name, what's being said, how lively it is. -->
-    <div class="phone-glass pointer-events-none absolute inset-x-2 bottom-2 z-[2] flex flex-col gap-1 rounded-xl p-2.5 text-white">
+    <div class="phone-glass room-card-glass pointer-events-none absolute inset-x-2 bottom-2 z-[2] flex flex-col gap-1 rounded-xl p-2.5 text-white">
       <p class="line-clamp-2 text-[13px] font-semibold leading-4 drop-shadow-sm" :class="{ 'text-white': room.unread }">{{ room.title }}</p>
       <p v-if="subtitle" class="line-clamp-2 text-[11px] leading-4 text-white/80">{{ subtitle }}</p>
       <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-medium text-white/75">
@@ -224,6 +226,36 @@ function onFile(e: Event) {
 
 <style scoped>
 /* The card, its glass and badges are the shared phone card (main.css → "Phone cards"). */
+.room-card-media {
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (hover: hover) {
+  .room-card:hover {
+    box-shadow:
+      0 0 0 2px color-mix(in oklch, var(--ui-primary) 55%, transparent),
+      0 14px 30px -14px rgb(0 0 0 / 0.55);
+  }
+  .room-card:hover .room-card-media {
+    transform: scale(1.04);
+  }
+  /* The owner's cover button only shows when the card is pointed at: always on,
+     it sat on top of whatever the cover showed. */
+  .room-cover-btn--hover {
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+  .room-card:hover .room-cover-btn--hover,
+  .room-cover-btn--hover:focus-visible {
+    opacity: 1;
+  }
+}
+/* A cover full of text (a screenshot) showed straight through the glass and read
+   as the card's own text spilling over. A denser glass keeps the card's words alone. */
+.room-card-glass {
+  background: rgb(10 10 16 / 0.72);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+}
 .room-card--unread {
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--ui-primary) 60%, transparent);
 }
@@ -278,6 +310,12 @@ function onFile(e: Event) {
   80%, 100% { box-shadow: 0 0 0 6px rgb(52 211 153 / 0); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .room-card-media {
+    transition: none;
+  }
+  .room-card:hover .room-card-media {
+    transform: none;
+  }
   .room-live-dot,
   .room-live-badge-dot {
     animation: none;

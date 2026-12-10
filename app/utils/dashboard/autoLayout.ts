@@ -18,7 +18,7 @@
 // Individually locked boxes are never touched: they become obstacles, and
 // everything else is packed into the largest empty rectangle they leave behind.
 
-import { BORDER_MERGE_PX, MIN_PX, type Bounds, type FracGeom } from '~/utils/dashboard/layout'
+import { BORDER_MERGE_PX, MIN_PX, TILE_PX, type Bounds, type FracGeom } from '~/utils/dashboard/layout'
 
 /** A canvas-level box (free widget, group, or board element) as the arranger sees it. */
 export interface LayoutBox extends FracGeom {
@@ -475,4 +475,43 @@ export function autoLayout(
       local = justify(cells, rw, rh)
   }
   return toFractions(local, region, b)
+}
+
+/** Space between two docked tiles, and between the dock and the widgets under it, px.
+ *  Tiles read as a row of app icons, so unlike widgets they don't meet edge to edge. */
+export const TILE_GAP_PX = 12
+
+/**
+ * Line collapsed tiles up as a dock along the top of `frame`, in reading order,
+ * wrapping onto a new row when the frame is full — the "home screen" half of the
+ * Arrange tool. Every tile keeps its {@link TILE_PX} square. Returns where each
+ * tile goes and the part of the frame left for the widgets, below the dock.
+ *
+ * When the dock would eat the frame's whole height (a tiny canvas, dozens of
+ * tiles), the widgets get the full frame back and the tiles overlap them rather
+ * than squeezing the widgets to nothing.
+ */
+export function dockTiles(
+  tiles: LayoutBox[],
+  b: Bounds,
+  frame: Region = FULL_FRAME
+): { placed: PlacedBox[]; rest: Region } {
+  if (!tiles.length || b.w <= 0 || b.h <= 0) return { placed: [], rest: frame }
+  const tw = TILE_PX / b.w
+  const th = TILE_PX / b.h
+  const gx = TILE_GAP_PX / b.w
+  const gy = TILE_GAP_PX / b.h
+  const perRow = Math.max(1, Math.floor((frame.fw + gx) / (tw + gx)))
+  const placed = readingOrder(tiles).map((t, i) => ({
+    id: t.id,
+    fx: frame.fx + (i % perRow) * (tw + gx),
+    fy: frame.fy + Math.floor(i / perRow) * (th + gy),
+    fw: tw,
+    fh: th
+  }))
+  const rows = Math.ceil(tiles.length / perRow)
+  const used = rows * th + rows * gy
+  const restH = frame.fh - used
+  if (restH < MIN_PX.h / b.h) return { placed, rest: frame }
+  return { placed, rest: { fx: frame.fx, fy: frame.fy + used, fw: frame.fw, fh: restH } }
 }

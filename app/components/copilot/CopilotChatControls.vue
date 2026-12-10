@@ -125,27 +125,43 @@ const localClockIso = computed(() => new Date(props.now).toISOString())
 <template>
   <div class="mt-2">
     <div class="controls-bar w-full">
-      <button
-        type="button"
-        class="controls-bar-start"
-        :aria-expanded="prefs.controlsOpen"
-        @click="toggleControlsOpen()"
-      >
-        <UIcon
-          name="i-lucide-chevron-down"
-          class="controls-chevron size-3.5 shrink-0 text-dimmed"
-          :class="{ 'controls-chevron-open': prefs.controlsOpen }"
-        />
-        <span>{{ $t('copilot.controls.label') }}</span>
-        <span v-if="controlsKbds.length" class="composer-toggle-kbds">
-          <UKbd v-for="(k, i) in controlsKbds" :key="i" :value="k" size="sm" />
-        </span>
-      </button>
-      <time
-        class="controls-bar-clock font-mono tabular-nums"
-        :datetime="localClockIso"
-      >{{ localClock }}</time>
+      <UTooltip :text="$t('copilot.controls.label')" :kbds="controlsKbds">
+        <button
+          type="button"
+          class="controls-bar-start"
+          :aria-expanded="prefs.controlsOpen"
+          @click="toggleControlsOpen()"
+        >
+          <UIcon
+            name="i-lucide-sliders-horizontal"
+            class="size-3.5 shrink-0"
+          />
+          <span>{{ $t('copilot.controls.label') }}</span>
+          <UIcon
+            name="i-lucide-chevron-down"
+            class="controls-chevron size-3 shrink-0 text-dimmed"
+            :class="{ 'controls-chevron-open': prefs.controlsOpen }"
+          />
+        </button>
+      </UTooltip>
       <span class="controls-bar-end">
+        <!-- A skin, not a tool: an icon in the bar, apart from the tool row. -->
+        <UTooltip :text="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')" :kbds="crtKbds">
+          <button
+            type="button"
+            class="crt-toggle"
+            :class="{ 'crt-toggle-on': copilotCrt }"
+            :aria-pressed="copilotCrt"
+            :aria-label="$t('copilot.crtMode')"
+            @click="copilotCrt = !copilotCrt"
+          >
+            <UIcon name="i-lucide-scan-line" class="size-3.5" />
+          </button>
+        </UTooltip>
+        <time
+          class="controls-bar-clock font-mono tabular-nums"
+          :datetime="localClockIso"
+        >{{ localClock }}</time>
         <!-- Beside the meter, because it is what the meter is FOR: the number says
              the thread is getting expensive, and this is the thing to do about it. -->
         <UTooltip v-if="showCompact" :text="compactTip">
@@ -200,70 +216,57 @@ const localClockIso = computed(() => new Date(props.now).toISOString())
       @before-leave="beforeControlsLeave"
       @leave="controlsLeave"
     >
-      <div v-if="prefs.controlsOpen" class="controls-panel flex flex-col gap-2 pt-1.5">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <UTooltip
-            v-for="b in toolToggles"
-            :key="b.key"
-            :text="`${b.label} — ${b.hint}`"
-            :kbds="b.kbds"
-          >
-            <button
-              type="button"
-              class="composer-toggle"
-              :class="{ 'composer-toggle-on': b.on }"
-              :disabled="b.key === 'tradingEnabled' && !prefs.connectorsEnabled"
-              :aria-pressed="b.on"
-              :aria-label="b.label"
-              @click="toggle(b.key)"
+      <!-- Two labelled rows instead of one wall of pills: what the Copilot may
+           use, then how hard it thinks. Shortcuts live in the tooltips — printed
+           on every pill they doubled the width and made the panel unreadable. -->
+      <div v-if="prefs.controlsOpen" class="controls-panel">
+        <div class="controls-grid">
+          <span class="controls-row-label">{{ $t('copilot.controls.tools') }}</span>
+          <div class="flex min-w-0 flex-wrap items-center gap-1">
+            <UTooltip
+              v-for="b in toolToggles"
+              :key="b.key"
+              :text="`${b.label} — ${b.hint}`"
+              :kbds="b.kbds"
             >
-              <UIcon :name="b.icon" class="size-3.5" />
-              <span class="composer-toggle-label">{{ b.label }}</span>
-              <span v-if="b.kbds.length" class="composer-toggle-kbds">
-                <UKbd v-for="(k, i) in b.kbds" :key="i" :value="k" size="sm" />
-              </span>
-            </button>
-          </UTooltip>
-          <UTooltip :text="copilotCrt ? $t('copilot.crtOn') : $t('copilot.crtOff')" :kbds="crtKbds">
-            <button
-              type="button"
-              class="composer-toggle"
-              :class="{ 'composer-toggle-on': copilotCrt }"
-              :aria-pressed="copilotCrt"
-              :aria-label="$t('copilot.crtMode')"
-              @click="copilotCrt = !copilotCrt"
-            >
-              <UIcon name="i-lucide-scan-line" class="size-3.5" />
-              <span class="composer-toggle-label">{{ $t('copilot.crtMode') }}</span>
-              <span v-if="crtKbds.length" class="composer-toggle-kbds">
-                <UKbd v-for="(k, i) in crtKbds" :key="i" :value="k" size="sm" />
-              </span>
-            </button>
-          </UTooltip>
-        </div>
+              <button
+                type="button"
+                class="composer-toggle"
+                :class="{ 'composer-toggle-on': b.on }"
+                :disabled="b.key === 'tradingEnabled' && !prefs.connectorsEnabled"
+                :aria-pressed="b.on"
+                :aria-label="b.label"
+                @click="toggle(b.key)"
+              >
+                <UIcon :name="b.icon" class="size-3" />
+                <span class="composer-toggle-label">{{ b.label }}</span>
+              </button>
+            </UTooltip>
+          </div>
 
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <span class="text-[10px] font-medium uppercase tracking-wide text-dimmed">{{ $t('copilot.controls.reasoning') }}</span>
-          <UTooltip
-            v-for="level in reasoningLevels"
-            :key="level.value"
-            :text="level.hint"
-            :kbds="level.kbds"
-          >
-            <button
-              type="button"
-              class="composer-toggle"
-              :class="{ 'composer-toggle-on': prefs.reasoningLevel === level.value }"
-              :aria-pressed="prefs.reasoningLevel === level.value"
-              :aria-label="level.label"
-              @click="setReasoning(level.value)"
-            >
-              {{ level.label }}
-              <span v-if="level.kbds.length" class="composer-toggle-kbds">
-                <UKbd v-for="(k, i) in level.kbds" :key="i" :value="k" size="sm" />
-              </span>
-            </button>
-          </UTooltip>
+          <span class="controls-row-label">{{ $t('copilot.controls.reasoning') }}</span>
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <div class="reasoning-seg" role="radiogroup" :aria-label="$t('copilot.controls.reasoning')">
+              <UTooltip
+                v-for="level in reasoningLevels"
+                :key="level.value"
+                :text="level.hint"
+                :kbds="level.kbds"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  class="reasoning-seg-item"
+                  :class="{ 'reasoning-seg-item-on': prefs.reasoningLevel === level.value }"
+                  :aria-checked="prefs.reasoningLevel === level.value"
+                  :aria-label="level.label"
+                  @click="setReasoning(level.value)"
+                >
+                  {{ level.label }}
+                </button>
+              </UTooltip>
+            </div>
+          </div>
         </div>
       </div>
     </Transition>
@@ -271,41 +274,112 @@ const localClockIso = computed(() => new Date(props.now).toISOString())
 </template>
 
 <style scoped>
-/* Composer quick-toggle pills (mirrors widget PromptChat) */
+/* Tool pills: outlined when off, a quiet primary tint when on. */
 .composer-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.3rem;
   border-radius: 9999px;
   border: 1px solid var(--ui-border);
   background: transparent;
-  padding: 0.15rem 0.5rem;
-  font-size: 10.5px;
-  font-weight: 550;
-  color: var(--ui-text-dimmed);
+  padding: 0.2rem 0.55rem;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ui-text-muted);
   cursor: pointer;
   transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
 
 .composer-toggle:hover {
-  color: var(--ui-text-muted);
+  color: var(--ui-text-highlighted);
   border-color: var(--ui-border-accented);
 }
 
 .composer-toggle-on {
-  border-color: var(--ui-text-highlighted);
-  background: var(--ui-text-highlighted);
-  color: var(--ui-bg);
+  border-color: color-mix(in oklch, var(--ui-primary) 35%, transparent);
+  background: color-mix(in oklch, var(--ui-primary) 10%, transparent);
+  color: var(--ui-primary);
 }
 
 .composer-toggle-on:hover {
-  color: var(--ui-bg);
-  border-color: var(--ui-text-highlighted);
+  color: var(--ui-primary);
+  border-color: color-mix(in oklch, var(--ui-primary) 55%, transparent);
+}
+
+/* Label above its row: a side column of labels ate a third of a narrow panel
+   and pushed the pills onto three lines. */
+.controls-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.3rem;
+  padding: 0.5rem 0.25rem 0.1rem;
+}
+
+.controls-grid > .controls-row-label:not(:first-child) {
+  margin-top: 0.35rem;
+}
+
+.controls-row-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ui-text-dimmed);
+}
+
+.reasoning-seg {
+  display: inline-flex;
+  gap: 2px;
+  border-radius: 9999px;
+  padding: 2px;
+  background: var(--ui-bg-elevated);
+}
+
+.reasoning-seg-item {
+  border-radius: 9999px;
+  padding: 0.15rem 0.65rem;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ui-text-muted);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.reasoning-seg-item:hover {
+  color: var(--ui-text-highlighted);
+}
+
+.reasoning-seg-item-on {
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--ui-border);
+}
+
+.crt-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 9999px;
+  color: var(--ui-text-dimmed);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.crt-toggle:hover {
+  color: var(--ui-text-highlighted);
+  background: var(--ui-bg-elevated);
+}
+
+.crt-toggle-on {
+  color: var(--ui-primary);
+  background: color-mix(in oklch, var(--ui-primary) 10%, transparent);
 }
 
 .controls-bar {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  justify-content: space-between;
   width: 100%;
   align-items: center;
   gap: 0.35rem;
@@ -321,7 +395,6 @@ const localClockIso = computed(() => new Date(props.now).toISOString())
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  justify-self: start;
   min-width: 0;
   border: none;
   border-radius: 0.375rem;
@@ -334,7 +407,7 @@ const localClockIso = computed(() => new Date(props.now).toISOString())
 }
 
 .controls-bar-clock {
-  justify-self: center;
+  margin-inline-end: 0.25rem;
   font-size: 10px;
   letter-spacing: 0.02em;
   color: var(--ui-text-muted);
@@ -343,7 +416,6 @@ const localClockIso = computed(() => new Date(props.now).toISOString())
 }
 
 .controls-bar-end {
-  justify-self: end;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -450,21 +522,6 @@ const localClockIso = computed(() => new Date(props.now).toISOString())
 .composer-toggle:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-.composer-toggle-kbds {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.1rem;
-  margin-inline-start: 0.1rem;
-  opacity: 0.6;
-}
-
-.composer-toggle-kbds :deep(kbd) {
-  min-width: 0;
-  padding-inline: 0.2rem;
-  font-size: 8px;
-  line-height: 1.15;
 }
 
 @media (prefers-reduced-motion: reduce) {

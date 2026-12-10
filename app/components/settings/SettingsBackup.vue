@@ -175,25 +175,28 @@ async function confirmImport() {
 </script>
 
 <template>
-  <section class="mb-3">
-    <div class="px-1 pb-1.5 pt-1 text-xs font-medium text-muted">{{ $t('settings.general.backup.title') }}</div>
-    <div class="flex flex-col gap-2 px-1">
-      <p class="text-xs text-dimmed">{{ $t('settings.general.backup.hint') }}</p>
+  <section class="flex flex-col gap-2">
+    <h3 class="settings-heading">
+      <UIcon name="i-lucide-archive" class="size-4 text-muted" />
+      {{ $t('settings.general.backup.title') }}
+    </h3>
+    <div class="settings-card flex flex-col gap-3 px-4 py-3">
+      <p class="text-sm text-muted">{{ $t('settings.general.backup.hint') }}</p>
 
-      <UCheckbox v-model="includeSecrets" size="xs" :label="$t('settings.general.backup.includeSecrets')" />
+      <UCheckbox v-model="includeSecrets" size="sm" :label="$t('settings.general.backup.includeSecrets')" />
       <template v-if="includeSecrets">
         <p class="-mt-1 text-xs text-warning">{{ $t('settings.general.backup.includeSecretsWarn') }}</p>
         <UInput
           v-model="passphrase"
           type="password"
-          size="xs"
+          size="sm"
           autocomplete="new-password"
           :placeholder="$t('settings.general.backup.passphrasePlaceholder')"
         />
         <UInput
           v-model="passphrase2"
           type="password"
-          size="xs"
+          size="sm"
           autocomplete="new-password"
           :placeholder="$t('settings.general.backup.passphraseConfirmPlaceholder')"
         />
@@ -201,11 +204,11 @@ async function confirmImport() {
         <p v-else class="-mt-1 text-xs text-dimmed">{{ $t('settings.general.backup.passphraseHint') }}</p>
       </template>
 
-      <div class="flex flex-wrap items-center gap-1">
+      <div class="flex flex-wrap items-center gap-2">
         <UButton
           :label="$t('settings.general.backup.export')"
           icon="i-lucide-download"
-          size="xs"
+          size="sm"
           color="primary"
           variant="solid"
           :loading="busy"
@@ -215,9 +218,9 @@ async function confirmImport() {
         <UButton
           :label="$t('settings.general.backup.import')"
           icon="i-lucide-upload"
-          size="xs"
+          size="sm"
           color="neutral"
-          variant="subtle"
+          variant="outline"
           :disabled="busy"
           @click="pickFile"
         />

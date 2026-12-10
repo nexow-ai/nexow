@@ -186,6 +186,12 @@
       }
     },
     "general": {
+      "sections": {
+        "display": "言語と表示",
+        "workspace": "ワークスペース",
+        "help": "ヘルプと発見",
+        "privacy": "プライバシー"
+      },
       "language": {
         "title": "言語",
         "hint": "アプリの言語を変更します。対応言語は今後増える予定です。"

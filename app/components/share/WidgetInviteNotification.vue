@@ -25,6 +25,13 @@ const { invite, status, actions, busy, opening, title, senderName, statusText, p
 const unseen = computed(() => status.value === 'pending' && !store.seenIds.value.includes(props.shareId))
 const answered = computed(() => status.value !== 'pending' && status.value !== 'loading')
 
+/** Under the widget's name while the invite is open: what adding it does. The
+ *  sender is already named in the sentence above, so the message card's
+ *  "Sent privately by X" would only repeat it. */
+const rowStatus = computed(() =>
+  status.value === 'pending' ? t('community.widgetInvite.pendingHint') : statusText.value
+)
+
 function openSender() {
   card.markSeen()
   openCommunityProfile(invite.value?.sender?.username)
@@ -44,123 +51,119 @@ function onPreview() {
 
 <template>
   <li
-    class="group/notif flex items-start gap-2 border-b border-default px-3 py-2.5 transition-colors"
+    class="group/notif flex items-start gap-3 border-b border-default px-4 py-3 transition-colors last:border-b-0"
     :class="[unseen ? 'bg-primary/5' : '', highlighted ? 'ring-2 ring-inset ring-primary/50' : '']"
     data-testid="widget-invite-notification"
     :data-status="status"
   >
+    <!-- One line says who sent what; the card under it IS the widget, with its
+         answers beside it. The sender used to be named twice and the widget three
+         times (sentence, card title, card subtitle). -->
     <button
       type="button"
       class="shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
       :aria-label="senderName"
       @click="openSender"
     >
-      <span class="relative block rounded-full">
-        <UAvatar :src="invite?.sender?.avatar_url ?? undefined" :alt="senderName" size="sm" />
-        <span class="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-default">
-          <UIcon name="i-lucide-box" class="size-3 text-muted" />
-        </span>
-      </span>
+      <UAvatar :src="invite?.sender?.avatar_url ?? undefined" :alt="senderName" size="md" />
     </button>
 
     <div class="flex min-w-0 flex-1 flex-col gap-2">
-      <i18n-t
-        keypath="community.widgetInvite.sentence"
-        tag="p"
-        scope="global"
-        class="text-xs leading-5 text-default"
-        data-testid="widget-invite-sentence"
-      >
-        <template #name>
-          <button
-            type="button"
-            class="font-medium text-highlighted hover:underline focus:outline-none"
-            @click="openSender"
-          >{{ senderName }}</button>
-        </template>
-        <template #widget>
-          <span class="font-medium text-highlighted">{{ title }}</span>
-        </template>
-      </i18n-t>
-
-      <div class="flex items-center gap-2.5 rounded-lg border border-default bg-elevated/40 px-2 py-1.5">
-        <ShareWidgetInviteThumb :url="invite?.iconUrl ?? null" />
-        <span class="flex min-w-0 flex-col">
-          <span class="truncate text-[13px] font-semibold text-highlighted">{{ title }}</span>
-          <span
-            class="truncate text-[11px]"
-            :class="status === 'added' ? 'font-medium text-success' : 'text-muted'"
-            data-testid="widget-invite-status"
-          >{{ statusText }}</span>
-        </span>
-      </div>
-
-      <div v-if="actions.length" class="flex flex-wrap items-center gap-1.5">
-        <UButton
-          v-if="actions.includes('add')"
-          icon="i-lucide-plus"
-          color="primary"
-          size="xs"
-          :loading="busy === 'adding' || opening"
-          :disabled="!!busy || opening"
-          data-testid="widget-invite-add"
-          @click="onAdd"
+      <div class="flex items-baseline gap-2">
+        <i18n-t
+          keypath="community.widgetInvite.sentence"
+          tag="p"
+          scope="global"
+          class="min-w-0 flex-1 text-sm leading-5 text-default"
+          data-testid="widget-invite-sentence"
         >
-          {{ t('community.widgetInvite.add') }}
-        </UButton>
+          <template #name>
+            <button
+              type="button"
+              class="font-semibold text-highlighted hover:underline focus:outline-none"
+              @click="openSender"
+            >{{ senderName }}</button>
+          </template>
+        </i18n-t>
+        <span v-if="invite" class="shrink-0 text-xs text-dimmed">{{ relativeTime(invite.createdAt) }}</span>
+        <span v-if="unseen" class="size-2 shrink-0 self-center rounded-full bg-primary" />
         <UButton
-          v-if="actions.includes('open')"
-          icon="i-lucide-play"
-          color="primary"
-          variant="soft"
-          size="xs"
-          :loading="busy === 'adding' || opening"
-          :disabled="!!busy || opening"
-          data-testid="widget-invite-open"
-          @click="onAdd"
-        >
-          {{ t('community.widgetInvite.open') }}
-        </UButton>
-        <UButton
-          v-if="actions.includes('preview')"
-          :to="previewPath"
-          icon="i-lucide-eye"
-          color="neutral"
-          variant="soft"
-          size="xs"
-          data-testid="widget-invite-preview"
-          @click="onPreview"
-        >
-          {{ t('community.widgetInvite.preview') }}
-        </UButton>
-        <UButton
-          v-if="actions.includes('decline')"
+          v-if="answered"
+          icon="i-lucide-x"
           color="neutral"
           variant="ghost"
-          size="xs"
-          :loading="busy === 'declining'"
-          :disabled="!!busy || opening"
-          data-testid="widget-invite-decline"
-          @click="card.decline()"
-        >
-          {{ t('community.widgetInvite.decline') }}
-        </UButton>
+          size="3xs"
+          square
+          class="shrink-0 self-center opacity-0 transition-opacity group-hover/notif:opacity-100 focus-visible:opacity-100"
+          :aria-label="t('community.notifications.delete')"
+          data-testid="widget-invite-dismiss"
+          @click="store.dismiss(shareId)"
+        />
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-default bg-elevated/40 p-2">
+        <ShareWidgetInviteThumb :url="invite?.iconUrl ?? null" />
+        <span class="flex min-w-0 flex-1 basis-40 flex-col">
+          <span class="truncate text-sm font-semibold text-highlighted">{{ title }}</span>
+          <span
+            class="truncate text-xs"
+            :class="status === 'added' ? 'font-medium text-success' : 'text-muted'"
+            data-testid="widget-invite-status"
+          >{{ rowStatus }}</span>
+        </span>
+
+        <div v-if="actions.length" class="flex shrink-0 items-center gap-1">
+          <UButton
+            v-if="actions.includes('decline')"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            :loading="busy === 'declining'"
+            :disabled="!!busy || opening"
+            data-testid="widget-invite-decline"
+            @click="card.decline()"
+          >
+            {{ t('community.widgetInvite.decline') }}
+          </UButton>
+          <UButton
+            v-if="actions.includes('preview')"
+            :to="previewPath"
+            icon="i-lucide-eye"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            data-testid="widget-invite-preview"
+            @click="onPreview"
+          >
+            {{ t('community.widgetInvite.preview') }}
+          </UButton>
+          <UButton
+            v-if="actions.includes('add')"
+            icon="i-lucide-plus"
+            color="primary"
+            size="sm"
+            :loading="busy === 'adding' || opening"
+            :disabled="!!busy || opening"
+            data-testid="widget-invite-add"
+            @click="onAdd"
+          >
+            {{ t('community.widgetInvite.add') }}
+          </UButton>
+          <UButton
+            v-if="actions.includes('open')"
+            icon="i-lucide-play"
+            color="primary"
+            variant="soft"
+            size="sm"
+            :loading="busy === 'adding' || opening"
+            :disabled="!!busy || opening"
+            data-testid="widget-invite-open"
+            @click="onAdd"
+          >
+            {{ t('community.widgetInvite.open') }}
+          </UButton>
+        </div>
       </div>
     </div>
-
-    <span v-if="invite" class="shrink-0 pt-0.5 text-[10px] text-dimmed">{{ relativeTime(invite.createdAt) }}</span>
-    <span v-if="unseen" class="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-    <UButton
-      v-if="answered"
-      icon="i-lucide-x"
-      color="neutral"
-      variant="ghost"
-      size="3xs"
-      square
-      class="shrink-0 opacity-0 transition-opacity group-hover/notif:opacity-100 focus-visible:opacity-100"
-      :aria-label="t('community.notifications.delete')"
-      data-testid="widget-invite-dismiss"
-      @click="store.dismiss(shareId)"
-    />
   </li>
 </template>

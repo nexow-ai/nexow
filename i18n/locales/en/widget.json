@@ -1,5 +1,10 @@
 {
   "widget": {
+    "tidy": {
+      "hint": "Your tiles are scattered",
+      "action": "Arrange",
+      "dismiss": "Not now"
+    },
     "pc": {
       "shareRefused": "PCs can’t be shared or published.",
       "pickerTitle": "Launch a PC",
@@ -544,6 +549,7 @@
     "close": "Close",
     "unlock": "Unlock",
     "locked": "Locked",
+    "emptyHeroResume": "Back to the conversation",
     "emptyHeroTitle": "Build anything you imagine!",
     "emptyHeroSubtitle": "Pick how you'd like to start this widget.",
     "emptyHeroCreate": "Create my own widget",

@@ -1597,6 +1597,14 @@
           "alerts": "Alertas de seguridad",
           "locationGuard": "Guardia de ubicación",
           "vaultStepUp": "Verificación del baúl"
+        },
+        "title": "Puntuación de seguridad",
+        "cta": "Configurar",
+        "extras": "Protección adicional — planes de pago",
+        "state": {
+          "on": "Activado",
+          "off": "Desactivado",
+          "na": "Requiere 2FA"
         }
       },
       "ai": {
@@ -1617,7 +1625,10 @@
         "platformLimit": "Con los modelos de Nexow, el texto de tus prompts pasa por nuestro servidor de camino al proveedor del modelo. Elige un modelo con tu propia clave si eso te importa.",
         "pinNudge": "Elijas lo que elijas, la clave está tan segura como el navegador que la guarda: activa el Bloqueo de app para sellarla tras un PIN.",
         "manage": "Gestionar claves de modelos en Conectores",
-        "manageStorage": "Cambiar el almacenamiento (Modo privado)"
+        "manageStorage": "Cambiar el almacenamiento (Modo privado)",
+        "summary": "Qué IA lee tus peticiones y dónde se guarda tu espacio de trabajo.",
+        "axisAi": "Procesamiento de IA",
+        "axisStorage": "Almacenamiento"
       },
       "alerts": {
         "title": "Alertas de seguridad",
@@ -1664,7 +1675,8 @@
         "recovery_generated": "Nuevos códigos de recuperación generados",
         "password_changed": "Contraseña cambiada",
         "policy_changed": "Ajustes de seguridad modificados"
-      }
+      },
+      "howItWorks": "Cómo funciona"
     },
     "appLock": {
       "title": "Bloqueo de la app",
@@ -1731,7 +1743,8 @@
         "step3": "Mientras está bloqueado, todo lo sellado bajo ella es solo texto cifrado: la pantalla de bloqueo no es una cortina sobre la app, es la llave que falta."
       },
       "scope": "Cubre solo este dispositivo. Tu contraseña y tu código de dos pasos protegen la copia en la nube; el PIN protege el navegador ante el que alguien se sienta.",
-      "throttle": "Los PIN incorrectos se limitan con una espera creciente que sobrevive a recargar la página, así que no se puede probar a lo bruto."
+      "throttle": "Los PIN incorrectos se limitan con una espera creciente que sobrevive a recargar la página, así que no se puede probar a lo bruto.",
+      "summary": "Un PIN de 4 dígitos que bloquea Nexow en este dispositivo y sella tus claves guardadas."
     },
     "privacy": {
       "title": "Privacidad",
@@ -1860,7 +1873,8 @@
         "whatTheyDo": "Cada código sirve una vez, y usarlo elimina la verificación en dos pasos de tu cuenta en lugar de iniciar sesión. Después puedes volver a configurarla en tu nuevo dispositivo.",
         "fileHeader": "Códigos de recuperación de Nexow: cada uno sirve una vez. Usar un código elimina la verificación en dos pasos de tu cuenta.",
         "fileFooter": "Generar un juego nuevo invalida todos los códigos anteriores."
-      }
+      },
+      "summary": "Un código de tu app de autenticación en cada inicio de sesión, además de la contraseña."
     },
     "deletion": {
       "dangerTitle": "Zona de peligro",

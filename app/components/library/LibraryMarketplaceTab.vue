@@ -31,7 +31,7 @@ const ledger = ref<{ refresh: () => void, loading: boolean } | null>(null)
 // The live strip sits ABOVE the catalogue rather than inside it, because it is not a
 // shelf: what is happening right now is true whichever kind you are browsing. Collapsed
 // state persists — someone who never wants it should only have to say so once.
-const liveOpen = usePersistedBooleanState('nexow-marketplace-live-open', true)
+const liveOpen = usePersistedBooleanState('nexow-marketplace-live-open', false)
 
 // Browsing the shelf is the job; the live strip is ambient. The first scroll into
 // the catalogue folds it away so cards get the height back — same soft 0fr→1fr

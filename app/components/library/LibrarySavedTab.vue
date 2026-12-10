@@ -33,13 +33,13 @@ import {
 
 const { t } = useI18n({ useScope: 'global' })
 const { activeDashboard, addWidget, deployFromLibrary } = useDashboards()
+
 const widgetInstall = useWidgetInstall()
 const {
   library, loadLibrary, renameLibrary, removeFromLibrary,
   setFavorite, keepEntry, setInFolder, pinVersion, redundantCopies, cleanUpRedundantCopies
 } = useWidgetLibrary()
 const { pictureFor, thumbnailFor, isFresh, setThumbnail } = useWidgetThumbnails()
-const { startDrag, endLibraryDrag } = useWidgetDnD()
 // The category column is the first thing a narrow panel drops: the title is what
 // the list is scanned by, and the chips above already say which filter is on.
 // Widgets are phone cards at every panel width (the 9:16 card of Discover and the Store).
@@ -49,6 +49,9 @@ const { showMeta: showCategory, phoneGridClass } = useLibraryLayout()
 type LibrarySort = 'recent' | 'name' | 'versions'
 const query = ref('')
 const sort = usePersistedStringState<LibrarySort>('nexow-library-sort', 'recent')
+/** Grid (the 9:16 cards) or a list — name, category, date, where it is — which is
+ *  what finds one widget among two hundred. */
+const display = usePersistedStringState<'grid' | 'list'>('nexow-library-display', 'grid')
 
 const sortLabels = computed<Record<LibrarySort, string>>(() => ({
   recent: t('library.sortRecent'),
@@ -169,6 +172,13 @@ const cards = computed<LibraryCard[]>(() => {
   }
 })
 
+// Sections (Drafts, Recent, All widgets) on the plain "All" view only.
+const gridItems = computed(() => sectionLibraryCards(cards.value, {
+  plain: view.value === 'all' && !query.value.trim() && !category.value && !selecting.value && sort.value === 'recent',
+  isDraft,
+  labels: { drafts: t('library.sections.drafts'), recent: t('library.sections.recent'), all: t('library.sections.all'), closed: t('library.sections.closed') }
+}))
+
 /** Site per listed widget, resolved once per list change rather than once per
  *  render: reading it means scanning the entry's code. */
 const embedUrls = computed(() => {
@@ -183,6 +193,22 @@ const embedUrls = computed(() => {
 function folderNamesOf(entry: LibraryEntry): LibraryFolder[] {
   if (!entry.folderIds?.length) return []
   return folders.value.filter((f) => entry.folderIds!.includes(f.id))
+}
+
+/** The card's ⋯ menu: install, the two publish doors, then delete — last and red. */
+function cardMenu(entry: LibraryEntry) {
+  const draft = isDraft(entry)
+  return [
+    draft
+      ? []
+      : [
+          { label: t('library.duplicate'), icon: 'i-lucide-copy', onSelect: () => { void duplicateEntry(entry) } },
+          { label: t('widget.install.menu'), icon: 'i-lucide-monitor-smartphone', onSelect: () => widgetInstall.start({ entry, title: entry.title }) },
+          { label: t('widget.publishDoors.post'), icon: COMMUNITY_ICON, onSelect: () => postEntry(entry) },
+          { label: t('widget.publishDoors.sell'), icon: 'i-lucide-store', onSelect: () => openPublish(entry) }
+        ],
+    [{ label: t('library.deleteSavedWidget'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { pendingDelete.value = entry } }]
+  ].filter((group) => group.length)
 }
 
 function folderMenu(entry: LibraryEntry) {
@@ -298,6 +324,11 @@ function toggleSelected(id: string) {
   selected.value = next
 }
 
+const {
+  placementOf, showOnScreen, primaryAction, duplicateEntry, editEntry,
+  tryEntry, tryOpen, tryArtifact, onCardClick, onCardDragStart, onCardDragEnd
+} = useLibraryCardCanvas({ isDraft, selecting, toggleSelected })
+
 const visibleEntries = computed(() => cards.value.map((c) => c.entry))
 
 const allVisibleSelected = computed(() =>
@@ -332,7 +363,10 @@ const bulkFolderItems = computed(() => [
 ].filter((group) => group.length))
 
 async function confirmBulkDelete() {
-  for (const id of selected.value) await removeFromLibrary(id)
+  for (const id of selected.value) {
+    const entry = library.value.find((e) => e.id === id)
+    await removeFromLibrary(id, { dropClosedSource: !!entry && !placementOf(entry) })
+  }
   selected.value = new Set()
   selecting.value = false
 }
@@ -348,7 +382,7 @@ const emptyViewMessage = computed(() => {
 // Single-entry delete (kept from the pre-revamp row action).
 const pendingDelete = ref<LibraryEntry | null>(null)
 async function confirmDelete() {
-  if (pendingDelete.value) await removeFromLibrary(pendingDelete.value.id)
+  if (pendingDelete.value) await removeFromLibrary(pendingDelete.value.id, { dropClosedSource: !placementOf(pendingDelete.value) })
 }
 
 // --- Publish to marketplace --------------------------------------------------
@@ -617,13 +651,49 @@ function createWidget() {
           data-testid="library-filter"
         />
       </UDropdownMenu>
+      <!-- Old automatic copies a newer card already holds: a quiet count on a button,
+           not a yellow banner at the head of the library. -->
+      <UTooltip
+        v-if="redundantCopies.length && view === 'all' && !selecting"
+        :text="$t('library.org.cleanupBanner', { n: redundantCopies.length }, redundantCopies.length)"
+      >
+        <span data-testid="library-cleanup-banner" class="inline-flex shrink-0">
+          <span class="sr-only">{{ $t('library.org.cleanupBanner', { n: redundantCopies.length }, redundantCopies.length) }}</span>
+          <UButton
+            icon="i-lucide-eraser"
+            :label="String(redundantCopies.length)"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="tabular-nums"
+            :aria-label="$t('library.org.cleanupAction')"
+            data-testid="library-cleanup"
+            @click="cleanupOpen = true"
+          />
+        </span>
+      </UTooltip>
+      <div class="flex shrink-0 rounded-full bg-elevated/60 p-0.5 ring-1 ring-inset ring-default" role="group" :aria-label="t('library.display.label')">
+        <UTooltip v-for="d in (['grid', 'list'] as const)" :key="d" :text="t(`library.display.${d}`)">
+          <button
+            type="button"
+            class="flex size-6 items-center justify-center rounded-full transition-colors"
+            :class="display === d ? 'bg-default text-highlighted shadow-xs ring-1 ring-default' : 'text-muted hover:text-highlighted'"
+            :aria-label="t(`library.display.${d}`)"
+            :aria-pressed="display === d"
+            :data-testid="`library-display-${d}`"
+            @click="display = d"
+          >
+            <UIcon :name="d === 'grid' ? 'i-lucide-layout-grid' : 'i-lucide-list'" class="size-3.5" />
+          </button>
+        </UTooltip>
+      </div>
       <UTooltip :text="$t('library.selectMode')">
         <UButton
           icon="i-lucide-copy-check"
+          :label="selecting ? $t('library.selectDone') : $t('library.selectShort')"
           :color="selecting ? 'primary' : 'neutral'"
           :variant="selecting ? 'soft' : 'ghost'"
           size="xs"
-          square
           :aria-label="$t('library.selectMode')"
           @click="toggleSelecting"
         />
@@ -632,26 +702,6 @@ function createWidget() {
 
     <!-- The owner's mailboxes: all, favorites, saved versions, their folders. -->
     <LibraryFolderRail v-model:view="view" :counts="counts" @drop="onFolderDrop" />
-
-    <!-- Old automatic copies a newer card already holds: one tap to clear them. -->
-    <div
-      v-if="redundantCopies.length && view === 'all' && !selecting"
-      class="mb-2 flex shrink-0 items-center gap-2 rounded-md bg-warning/10 px-2 py-1.5"
-      data-testid="library-cleanup-banner"
-    >
-      <UIcon name="i-lucide-eraser" class="size-3.5 shrink-0 text-warning" />
-      <span class="min-w-0 flex-1 truncate text-xs text-muted">
-        {{ $t('library.org.cleanupBanner', { n: redundantCopies.length }, redundantCopies.length) }}
-      </span>
-      <UButton
-        :label="$t('library.org.cleanupAction')"
-        color="warning"
-        variant="soft"
-        size="3xs"
-        data-testid="library-cleanup"
-        @click="cleanupOpen = true"
-      />
-    </div>
 
     <!-- Selection bar -->
     <div
@@ -710,26 +760,34 @@ function createWidget() {
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
       <!-- Phone cards, as many columns as the panel's width fits (two at least). -->
-      <div :class="phoneGridClass" class="pb-2">
-        <div v-for="card in cards" :key="card.key">
+      <div :class="display === 'list' ? 'flex flex-col gap-0.5' : phoneGridClass" class="pb-2">
+        <template v-for="item in gridItems" :key="item.key">
+        <h3
+          v-if="item.kind === 'header'"
+          class="col-span-full flex items-center gap-1.5 px-0.5 pt-2 text-xs font-semibold text-highlighted first:pt-0"
+          data-testid="library-section"
+        >
+          <UIcon :name="item.icon" class="size-3.5 text-muted" />
+          {{ item.label }}
+        </h3>
+        <div v-else v-for="card in [item.card]" :key="card.key">
           <LibraryRow
             :title="card.entry.title"
             :subtitle="editedStamp(card.entry)"
             :subtitle-hint="editedAgo(card.entry)"
-            layout="phone"
+            :layout="display === 'list' ? 'row' : 'phone'"
             :draggable="!selecting"
             :editable="!selecting"
             :icon="isDraft(card.entry) ? 'i-lucide-message-square-dashed' : widgetGlyph(card.entry.title) ?? 'i-lucide-layout-dashboard'"
             :thumbnail="embedUrls.has(card.entry.id) ? undefined : pictureFor(card.entry.id)"
-            :version="card.entry.versions.length"
             :badge="isDraft(card.entry) ? t('library.draftBadge') : card.entry.pinned ? t('library.org.pinnedBadge') : undefined"
             :badge-class="isDraft(card.entry) ? 'text-warning' : 'text-primary'"
             :fresh="isFresh(card.entry.id)"
             :selected="selecting && selected.has(card.entry.id)"
             @rename="renameLibrary(card.entry.id, $event)"
-            @dragstart="startDrag($event, 'library', card.entry.id, card.entry.title)"
-            @dragend="endLibraryDrag"
-            @click="selecting && toggleSelected(card.entry.id)"
+            @dragstart="onCardDragStart($event, card.entry)"
+            @dragend="onCardDragEnd"
+            @click="onCardClick($event, card.entry)"
           >
             <!-- Top-left: the star (always shown once set, so favorites read at a
                  glance) and the history, which holds every version of the card. -->
@@ -753,8 +811,12 @@ function createWidget() {
               <LibrarySitePreview :url="embedUrls.get(card.entry.id)!" :title="card.entry.title" />
             </template>
 
-            <template v-if="(showCategory && card.entry.meta?.category) || card.entry.folderIds?.length" #meta>
-              <span class="flex min-w-0 items-center gap-1.5 overflow-hidden text-[11px] text-white/65">
+            <template v-if="(showCategory && card.entry.meta?.category) || card.entry.folderIds?.length || placementOf(card.entry)" #meta>
+              <span class="flex min-w-0 items-center gap-1.5 overflow-hidden text-[11px] text-muted">
+                <span v-if="placementOf(card.entry)" class="flex min-w-0 items-center gap-0.5 truncate" data-testid="card-placement">
+                  <UIcon name="i-lucide-monitor" class="size-3 shrink-0" />
+                  <span class="truncate">{{ placementOf(card.entry)!.screenName }}</span>
+                </span>
                 <span v-if="showCategory && card.entry.meta?.category" class="shrink-0 truncate capitalize">
                   {{ $t(`widget.categories.${card.entry.meta.category}`, card.entry.meta.category) }}
                 </span>
@@ -777,84 +839,19 @@ function createWidget() {
                 </span>
               </template>
               <template v-else>
-                <!-- Destructive and one-way actions stay faded until the pointer is
-                     on the line, but keep their box: revealing them by reflow would
-                     shift the buttons out from under the cursor on approach. -->
-                <UButton
-                  icon="i-lucide-trash-2"
-                  color="error"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  :aria-label="$t('library.deleteSavedWidget')"
-                  @click.stop="pendingDelete = card.entry"
-                />
-                <UDropdownMenu :items="folderMenu(card.entry)" size="xs">
-                  <UButton
-                    icon="i-lucide-folder-input"
-                    color="neutral"
-                    variant="ghost"
-                    size="3xs"
-                    square
-                    class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                    :aria-label="$t('library.org.folders')"
-                    data-testid="card-folders"
-                    @click.stop
-                  />
-                </UDropdownMenu>
-                <UButton
-                  v-if="!isDraft(card.entry)"
-                  icon="i-lucide-monitor-smartphone"
-                  color="neutral"
-                  variant="ghost"
-                  size="3xs"
-                  square
-                  class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                  :aria-label="t('widget.install.menu')"
-                  @click.stop="widgetInstall.start({ entry: card.entry, title: card.entry.title })"
-                />
-                <!-- The two publish doors, as in the widget header: post it to the
-                     community for free, or sell it on the Marketplace. -->
-                <template v-if="!isDraft(card.entry)">
-                  <UTooltip :text="t('widget.publishDoors.post')">
-                    <UButton
-                      :icon="COMMUNITY_ICON"
-                      color="neutral"
-                      variant="ghost"
-                      size="3xs"
-                      square
-                      class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                      :aria-label="t('widget.publishDoors.post')"
-                      @click.stop="postEntry(card.entry)"
-                    />
-                  </UTooltip>
-                  <UTooltip :text="t('widget.publishDoors.sell')">
-                    <UButton
-                      icon="i-lucide-store"
-                      color="neutral"
-                      variant="ghost"
-                      size="3xs"
-                      square
-                      class="opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
-                      :aria-label="t('widget.publishDoors.sell')"
-                      @click.stop="openPublish(card.entry)"
-                    />
-                  </UTooltip>
-                </template>
-                <UButton
-                  :icon="isDraft(card.entry) ? 'i-lucide-play' : 'i-lucide-plus'"
-                  color="neutral"
-                  variant="soft"
-                  size="3xs"
-                  square
-                  :aria-label="isDraft(card.entry) ? t('library.resumeDraft') : t('library.addCopyToCanvas')"
-                  @click.stop="deployFromLibrary(card.entry)"
+                <LibraryCardActions
+                  :folder-items="folderMenu(card.entry)"
+                  :menu-items="cardMenu(card.entry)"
+                  :screen-name="placementOf(card.entry)?.screenName ?? null"
+                  :draft="isDraft(card.entry)"
+                  @see="showOnScreen(card.entry)"
+                  @primary="primaryAction(card.entry)"
                 />
               </template>
             </template>
           </LibraryRow>
         </div>
+        </template>
       </div>
     </div>
   </div>
@@ -947,5 +944,17 @@ function createWidget() {
     :can-retake-thumbnail="publishPicture?.canRetake ?? false"
     @retake-thumbnail="publishPicture?.retake()"
     @publish="onPublish"
+  />
+  <!-- A card, opened: the widget running full window, with the card's actions. -->
+  <LibraryEntryTryStage
+    v-if="tryEntry && tryArtifact"
+    v-model:open="tryOpen"
+    :entry="tryEntry"
+    :artifact="tryArtifact"
+    :menu-items="cardMenu(tryEntry)"
+    :screen-name="placementOf(tryEntry)?.screenName ?? null"
+    @edit="editEntry(tryEntry)"
+    @see="() => { const e = tryEntry!; tryEntry = null; showOnScreen(e) }"
+    @primary="() => { const e = tryEntry!; tryEntry = null; void primaryAction(e) }"
   />
 </template>
