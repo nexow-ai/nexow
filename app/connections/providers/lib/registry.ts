@@ -130,6 +130,7 @@ import { nominatim } from '../nominatim'
 import { wikidata } from '../wikidata'
 import { gdelt } from '../gdelt'
 import { NEWS_PROVIDERS } from '../news'
+import { API_CONNECTOR_PROVIDERS } from '../apiConnectors'
 import { overpass } from '../overpass'
 import { acled } from '../acled'
 import { opensky } from '../opensky'
@@ -272,6 +273,8 @@ export const PROVIDERS: Record<string, MarketProvider> = {
   overpass,
   acled,
   opensky,
+  // The official REST APIs of api_connectors.json, one venue each (see ../apiConnectors).
+  ...API_CONNECTOR_PROVIDERS,
   // AI tab (kind: 'ai'): model credentials, never shown to the widget builder.
   anthropic,
   openai,
@@ -405,6 +408,7 @@ export const PROVIDER_LIST: MarketProvider[] = [
   wikidata,
   gdelt,
   ...Object.values(NEWS_PROVIDERS),
+  ...Object.values(API_CONNECTOR_PROVIDERS),
   overpass,
   acled,
   opensky,

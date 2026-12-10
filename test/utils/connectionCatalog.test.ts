@@ -40,6 +40,8 @@ describe('connectionCatalog', () => {
       'web_search',
       'open_data',
       'observability',
+      // The API connectors' business tools (CRM, accounting, projects…): their own facet.
+      'work_apps',
       'wallet_tracking',
       'ai_text',
       'ai_image',
@@ -465,12 +467,14 @@ describe('connectionCatalog', () => {
       expect(getVenue('fidelity')?.capabilities).not.toContain('trading')
 
       const payments = filterCatalog({ capabilities: ['payments'], tab: 'finance' })
+      // The API connectors added seven more payments venues and two status/uptime ones
+      // (api_connectors.json); they land on the same tabs and facets as the originals.
       expect(payments.map((v) => v.id).sort()).toEqual(
-        ['adyen', 'paypal', 'plaid', 'revolut', 'stripe', 'wise'].sort()
+        ['adyen', 'chargebee', 'gocardless', 'mollie', 'paypal', 'paystack', 'plaid', 'razorpay', 'recurly', 'revolut', 'stripe', 'sumup', 'wise'].sort()
       )
       const obs = filterCatalog({ capabilities: ['observability'], tab: 'services' })
       expect(obs.map((v) => v.id).sort()).toEqual(
-        ['datadog', 'grafana', 'pagerduty', 'prometheus', 'sentry'].sort()
+        ['betterstack', 'datadog', 'grafana', 'pagerduty', 'prometheus', 'sentry', 'statuspage'].sort()
       )
     })
 
