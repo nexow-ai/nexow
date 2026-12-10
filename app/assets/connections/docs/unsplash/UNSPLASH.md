@@ -1,6 +1,6 @@
 # Unsplash
 
-High quality free photos. Official API of unsplash.com.
+Search high-quality free photos on Unsplash. Official API of unsplash.com.
 
 **Keyed, read-only.** The user connects their own Unsplash credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'unsplash', path, params })` — `path` is the REST path on `https://api.unsplash.com`, `params` the query string. `history()` / `subscribe()` throw.
 

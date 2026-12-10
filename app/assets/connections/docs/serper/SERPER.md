@@ -1,6 +1,6 @@
 # Serper (Google)
 
-Real-time Google results. Official API of serper.dev.
+Real-time Google web and news results via Serper. Official API of serper.dev.
 
 **Keyed, read-only.** The user connects their own Serper (Google) credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'serper', path, params })` — `path` is the REST path on `https://google.serper.dev`, `params` the query string. `history()` / `subscribe()` throw.
 

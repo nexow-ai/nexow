@@ -1,6 +1,6 @@
 # Todoist
 
-Your Todoist tasks. Official API of todoist.com.
+Your Todoist tasks by filter, and your projects. Official API of todoist.com.
 
 **Keyed, read-only.** The user connects their own Todoist credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'todoist', path, params })` — `path` is the REST path on `https://api.todoist.com`, `params` the query string. `history()` / `subscribe()` throw.
 

@@ -1,6 +1,6 @@
 # Wrike
 
-Wrike active tasks. Official API of wrike.com.
+Search your active Wrike tasks by title. Official API of wrike.com.
 
 **Keyed, read-only.** The user connects their own Wrike credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'wrike', path, params })` — `path` is the REST path on `https://www.wrike.com`, `params` the query string. `history()` / `subscribe()` throw.
 

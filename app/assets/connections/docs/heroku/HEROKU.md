@@ -1,6 +1,6 @@
 # Heroku
 
-Your Heroku apps. Official API of heroku.com.
+The list of your Heroku apps. Official API of heroku.com.
 
 **Keyed, read-only.** The user connects their own Heroku credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'heroku', path, params })` — `path` is the REST path on `https://api.heroku.com`, `params` the query string. `history()` / `subscribe()` throw.
 

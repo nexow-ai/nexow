@@ -1,6 +1,6 @@
 # Coda
 
-Coda docs and tables. Official API of coda.io.
+Search your Coda docs and read the rows of a table. Official API of coda.io.
 
 **Keyed, read-only.** The user connects their own Coda credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'coda', path, params })` — `path` is the REST path on `https://coda.io`, `params` the query string. `history()` / `subscribe()` throw.
 

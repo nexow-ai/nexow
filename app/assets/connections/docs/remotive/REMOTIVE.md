@@ -1,6 +1,6 @@
 # Remotive
 
-Remote jobs by category. Official API of remotive.com.
+Remote job offers on Remotive that match your search. Official API of remotive.com.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

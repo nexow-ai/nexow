@@ -1,6 +1,6 @@
 # NuGet
 
-.NET packages from NuGet. Official API of nuget.org.
+Search .NET packages on NuGet. Official API of nuget.org.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

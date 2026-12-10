@@ -178,8 +178,8 @@
    "category": "fun",
    "site": "adviceslip.com",
    "description": {
-    "es": "Un consejo al azar.",
-    "en": "A random piece of advice."
+    "en": "A random piece of advice from the Advice Slip API.",
+    "es": "Un consejo al azar de la API Advice Slip."
    },
    "actions": [
     {
@@ -2084,8 +2084,8 @@
    "category": "nature",
    "site": "catfact.ninja",
    "description": {
-    "es": "Curiosidades sobre gatos.",
-    "en": "Facts about cats."
+    "en": "A random cat fact from the Cat Facts API.",
+    "es": "Un dato curioso sobre gatos al azar."
    },
    "actions": [
     {
@@ -2216,8 +2216,8 @@
    "category": "sports",
    "site": "chess.com",
    "description": {
-    "es": "Estadísticas de jugadores de Chess.com.",
-    "en": "Chess.com player stats."
+    "en": "Ratings and win-loss records of a Chess.com player.",
+    "es": "Puntuaciones y récord de victorias y derrotas de un jugador de Chess.com."
    },
    "actions": [
     {
@@ -2241,8 +2241,8 @@
    "category": "fun",
    "site": "chucknorris.io",
    "description": {
-    "es": "Datos sobre Chuck Norris.",
-    "en": "Chuck Norris facts."
+    "en": "A random Chuck Norris fact from chucknorris.io.",
+    "es": "Un chiste de Chuck Norris al azar de chucknorris.io."
    },
    "actions": [
     {
@@ -2391,8 +2391,8 @@
    "category": "development",
    "site": "circleci.com",
    "description": {
-    "es": "Pipelines de CircleCI.",
-    "en": "CircleCI pipelines."
+    "en": "Your CircleCI user and the latest pipelines of a project.",
+    "es": "Tu usuario de CircleCI y los últimos pipelines de un proyecto."
    },
    "actions": [
     {
@@ -2820,8 +2820,8 @@
    "category": "projects",
    "site": "coda.io",
    "description": {
-    "es": "Documentos y tablas de Coda.",
-    "en": "Coda docs and tables."
+    "en": "Search your Coda docs and read the rows of a table.",
+    "es": "Busca en tus documentos de Coda y lee las filas de una tabla."
    },
    "actions": [
     {
@@ -2890,8 +2890,8 @@
    "category": "ai",
    "site": "cohere.com",
    "description": {
-    "es": "Modelos de Cohere.",
-    "en": "Cohere models."
+    "en": "The list of Cohere models available with your key.",
+    "es": "La lista de modelos de Cohere disponibles con tu clave."
    },
    "actions": [
     {
@@ -3246,8 +3246,8 @@
    "category": "development",
    "site": "crates.io",
    "description": {
-    "es": "Paquetes de Rust.",
-    "en": "Rust packages."
+    "en": "Search Rust packages (crates) on crates.io.",
+    "es": "Busca paquetes de Rust (crates) en crates.io."
    },
    "actions": [
     {
@@ -3983,8 +3983,8 @@
    "category": "nature",
    "site": "dog.ceo",
    "description": {
-    "es": "Fotos de perros por raza.",
-    "en": "Dog photos by breed."
+    "en": "A random dog photo of the breed you choose.",
+    "es": "Una foto de perro al azar de la raza que elijas."
    },
    "actions": [
     {
@@ -4902,8 +4902,8 @@
    "category": "cloud",
    "site": "fly.io",
    "description": {
-    "es": "Apps desplegadas en Fly.io.",
-    "en": "Apps deployed on Fly.io."
+    "en": "The apps of your Fly.io organization.",
+    "es": "Las apps de tu organización en Fly.io."
    },
    "actions": [
     {
@@ -5347,8 +5347,8 @@
    "category": "movies",
    "site": "ghibli.jp",
    "description": {
-    "es": "Películas del Studio Ghibli.",
-    "en": "Studio Ghibli films."
+    "en": "Every Studio Ghibli film, with director and year.",
+    "es": "Todas las películas de Studio Ghibli, con director y año."
    },
    "actions": [
     {
@@ -6313,8 +6313,8 @@
    "category": "cloud",
    "site": "heroku.com",
    "description": {
-    "es": "Tus apps de Heroku.",
-    "en": "Your Heroku apps."
+    "en": "The list of your Heroku apps.",
+    "es": "La lista de tus apps de Heroku."
    },
    "actions": [
     {
@@ -6361,8 +6361,8 @@
    "category": "cloud",
    "site": "hetzner.com",
    "description": {
-    "es": "Servidores de Hetzner Cloud.",
-    "en": "Hetzner Cloud servers."
+    "en": "The list of your Hetzner Cloud servers.",
+    "es": "La lista de tus servidores de Hetzner Cloud."
    },
    "actions": [
     {
@@ -7435,8 +7435,8 @@
    "category": "search",
    "site": "kagi.com",
    "description": {
-    "es": "Búsqueda sin anuncios de Kagi.",
-    "en": "Ad-free search from Kagi."
+    "en": "Ad-free web search results from Kagi.",
+    "es": "Resultados de búsqueda web sin anuncios de Kagi."
    },
    "actions": [
     {
@@ -8600,8 +8600,8 @@
    "category": "design",
    "site": "miro.com",
    "description": {
-    "es": "Tus pizarras de Miro.",
-    "en": "Your Miro boards."
+    "en": "Search your Miro boards by name.",
+    "es": "Busca tus tableros de Miro por nombre."
    },
    "actions": [
     {
@@ -9002,8 +9002,8 @@
    "category": "space",
    "site": "images.nasa.gov",
    "description": {
-    "es": "Fotos y vídeos de la NASA.",
-    "en": "NASA photos and videos."
+    "en": "Search the NASA image and video library.",
+    "es": "Busca en la fototeca y videoteca de la NASA."
    },
    "actions": [
     {
@@ -9243,8 +9243,8 @@
    "category": "sports",
    "site": "nhl.com",
    "description": {
-    "es": "Clasificación oficial de hockey NHL.",
-    "en": "Official NHL standings."
+    "en": "The current official NHL standings.",
+    "es": "La clasificación oficial actual de la NHL."
    },
    "actions": [
     {
@@ -9262,8 +9262,8 @@
    "category": "vehicles",
    "site": "nhtsa.gov",
    "description": {
-    "es": "Llamadas a revisión de un modelo de coche.",
-    "en": "Recalls of a car model."
+    "en": "US safety recalls for a car make, model and year.",
+    "es": "Llamadas a revisión en EE. UU. por marca, modelo y año de coche."
    },
    "actions": [
     {
@@ -9297,8 +9297,8 @@
    "category": "vehicles",
    "site": "nhtsa.gov",
    "description": {
-    "es": "Descifra el número de bastidor (VIN) de un coche.",
-    "en": "Decode a car's VIN."
+    "en": "Decode a VIN into make, model, year and specs, and list a make's models.",
+    "es": "Descifra un VIN (marca, modelo, año y datos) y lista los modelos de una marca."
    },
    "actions": [
     {
@@ -9360,8 +9360,8 @@
    "category": "development",
    "site": "npmjs.com",
    "description": {
-    "es": "Paquetes de JavaScript.",
-    "en": "JavaScript packages."
+    "en": "Search JavaScript packages on npm.",
+    "es": "Busca paquetes de JavaScript en npm."
    },
    "actions": [
     {
@@ -9411,8 +9411,8 @@
    "category": "development",
    "site": "nuget.org",
    "description": {
-    "es": "Paquetes .NET de NuGet.",
-    "en": ".NET packages from NuGet."
+    "en": "Search .NET packages on NuGet.",
+    "es": "Busca paquetes .NET en NuGet."
    },
    "actions": [
     {
@@ -10122,8 +10122,8 @@
    "category": "development",
    "site": "packagist.org",
    "description": {
-    "es": "Paquetes PHP de Composer.",
-    "en": "PHP Composer packages."
+    "en": "Search PHP Composer packages on Packagist.",
+    "es": "Busca paquetes PHP de Composer en Packagist."
    },
    "actions": [
     {
@@ -10433,8 +10433,8 @@
    "category": "images",
    "site": "pexels.com",
    "description": {
-    "es": "Fotos y vídeos gratuitos.",
-    "en": "Free photos and videos."
+    "en": "Search free stock photos and videos on Pexels.",
+    "es": "Busca fotos y vídeos gratuitos en Pexels."
    },
    "actions": [
     {
@@ -11053,8 +11053,8 @@
    "category": "development",
    "site": "pypi.org",
    "description": {
-    "es": "Paquetes de Python.",
-    "en": "Python packages."
+    "en": "Latest version and summary of a Python package on PyPI.",
+    "es": "Última versión y resumen de un paquete de Python en PyPI."
    },
    "actions": [
     {
@@ -11414,8 +11414,8 @@
    "category": "jobs",
    "site": "reed.co.uk",
    "description": {
-    "es": "Ofertas de empleo en Reino Unido.",
-    "en": "UK job offers."
+    "en": "Search UK job offers on Reed.",
+    "es": "Busca ofertas de empleo en Reino Unido en Reed."
    },
    "actions": [
     {
@@ -11464,8 +11464,8 @@
    "category": "jobs",
    "site": "remotive.com",
    "description": {
-    "es": "Trabajos en remoto por categoría.",
-    "en": "Remote jobs by category."
+    "en": "Remote job offers on Remotive that match your search.",
+    "es": "Ofertas de empleo en remoto de Remotive que coinciden con tu búsqueda."
    },
    "actions": [
     {
@@ -11715,8 +11715,8 @@
    "category": "development",
    "site": "rubygems.org",
    "description": {
-    "es": "Gemas de Ruby.",
-    "en": "Ruby gems."
+    "en": "Search Ruby gems on rubygems.org.",
+    "es": "Busca gemas de Ruby en rubygems.org."
    },
    "actions": [
     {
@@ -11993,12 +11993,12 @@
   },
   {
    "id": "sec_tickers",
-   "name": "SEC EDGAR",
+   "name": "SEC EDGAR Submissions",
    "category": "finance",
    "site": "sec.gov",
    "description": {
-    "es": "Datos oficiales de empresas cotizadas en EE. UU.",
-    "en": "Official data on US listed companies."
+    "en": "Filing history summary of a US listed company, from the SEC.",
+    "es": "Resumen del historial de informes de una empresa cotizada en EE. UU., de la SEC."
    },
    "actions": [
     {
@@ -12299,8 +12299,8 @@
    "category": "search",
    "site": "serper.dev",
    "description": {
-    "es": "Resultados de Google en tiempo real.",
-    "en": "Real-time Google results."
+    "en": "Real-time Google web and news results via Serper.",
+    "es": "Resultados de Google web y de noticias en tiempo real con Serper."
    },
    "actions": [
     {
@@ -12693,8 +12693,8 @@
    "category": "projects",
    "site": "shortcut.com",
    "description": {
-    "es": "Busca historias en Shortcut.",
-    "en": "Search Shortcut stories."
+    "en": "Search the stories in your Shortcut workspace.",
+    "es": "Busca las historias de tu espacio de Shortcut."
    },
    "actions": [
     {
@@ -14238,8 +14238,8 @@
    "category": "projects",
    "site": "todoist.com",
    "description": {
-    "en": "Your Todoist tasks.",
-    "es": "Tus tareas de Todoist."
+    "en": "Your Todoist tasks by filter, and your projects.",
+    "es": "Tus tareas de Todoist por filtro y tus proyectos."
    },
    "actions": [
     {
@@ -14613,8 +14613,8 @@
    "category": "projects",
    "site": "trello.com",
    "description": {
-    "en": "Trello boards and cards.",
-    "es": "Tableros y tarjetas de Trello."
+    "en": "Your Trello boards, their lists, and a card search.",
+    "es": "Tus tableros de Trello, sus listas y búsqueda de tarjetas."
    },
    "actions": [
     {
@@ -15043,8 +15043,8 @@
    "category": "images",
    "site": "unsplash.com",
    "description": {
-    "es": "Fotos libres de alta calidad.",
-    "en": "High quality free photos."
+    "en": "Search high-quality free photos on Unsplash.",
+    "es": "Busca fotos gratuitas de alta calidad en Unsplash."
    },
    "actions": [
     {
@@ -15399,8 +15399,8 @@
    "category": "cloud",
    "site": "vultr.com",
    "description": {
-    "es": "Instancias de Vultr.",
-    "en": "Vultr instances."
+    "en": "The list of your Vultr cloud instances.",
+    "es": "La lista de tus instancias en la nube de Vultr."
    },
    "actions": [
     {
@@ -15872,8 +15872,8 @@
    "category": "projects",
    "site": "wrike.com",
    "description": {
-    "es": "Tareas activas de Wrike.",
-    "en": "Wrike active tasks."
+    "en": "Search your active Wrike tasks by title.",
+    "es": "Busca tus tareas activas de Wrike por título."
    },
    "actions": [
     {

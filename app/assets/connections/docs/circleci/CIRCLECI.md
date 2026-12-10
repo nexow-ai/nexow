@@ -1,6 +1,6 @@
 # CircleCI
 
-CircleCI pipelines. Official API of circleci.com.
+Your CircleCI user and the latest pipelines of a project. Official API of circleci.com.
 
 **Keyed, read-only.** The user connects their own CircleCI credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'circleci', path, params })` — `path` is the REST path on `https://circleci.com`, `params` the query string. `history()` / `subscribe()` throw.
 

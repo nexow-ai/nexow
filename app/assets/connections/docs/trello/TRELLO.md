@@ -1,6 +1,6 @@
 # Trello
 
-Trello boards and cards. Official API of trello.com.
+Your Trello boards, their lists, and a card search. Official API of trello.com.
 
 **Keyed, read-only.** The user connects their own Trello credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'trello', path, params })` — `path` is the REST path on `https://api.trello.com`, `params` the query string. `history()` / `subscribe()` throw.
 

@@ -1,6 +1,6 @@
 # Pexels
 
-Free photos and videos. Official API of pexels.com.
+Search free stock photos and videos on Pexels. Official API of pexels.com.
 
 **Keyed, read-only.** The user connects their own Pexels credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'pexels', path, params })` — `path` is the REST path on `https://api.pexels.com`, `params` the query string. `history()` / `subscribe()` throw.
 

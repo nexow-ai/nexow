@@ -1,6 +1,6 @@
 # NHTSA Recalls
 
-Recalls of a car model. Official API of nhtsa.gov.
+US safety recalls for a car make, model and year. Official API of nhtsa.gov.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

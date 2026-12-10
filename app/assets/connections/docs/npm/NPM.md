@@ -1,6 +1,6 @@
 # npm
 
-JavaScript packages. Official API of npmjs.com.
+Search JavaScript packages on npm. Official API of npmjs.com.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

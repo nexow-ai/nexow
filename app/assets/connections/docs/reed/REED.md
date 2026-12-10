@@ -1,6 +1,6 @@
 # Reed
 
-UK job offers. Official API of reed.co.uk.
+Search UK job offers on Reed. Official API of reed.co.uk.
 
 **Keyed, read-only.** The user connects their own Reed credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'reed', path, params })` — `path` is the REST path on `https://www.reed.co.uk`, `params` the query string. `history()` / `subscribe()` throw.
 

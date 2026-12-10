@@ -1,6 +1,6 @@
 # NHTSA vPIC
 
-Decode a car's VIN. Official API of nhtsa.gov.
+Decode a VIN into make, model, year and specs, and list a make's models. Official API of nhtsa.gov.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

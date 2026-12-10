@@ -1,6 +1,6 @@
 # PyPI
 
-Python packages. Official API of pypi.org.
+Latest version and summary of a Python package on PyPI. Official API of pypi.org.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

@@ -1,6 +1,6 @@
 # Chess.com
 
-Chess.com player stats. Official API of chess.com.
+Ratings and win-loss records of a Chess.com player. Official API of chess.com.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

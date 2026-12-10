@@ -1,6 +1,6 @@
 # Advice Slip
 
-A random piece of advice. Official API of adviceslip.com.
+A random piece of advice from the Advice Slip API. Official API of adviceslip.com.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

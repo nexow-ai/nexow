@@ -1,6 +1,6 @@
 # Cohere
 
-Cohere models. Official API of cohere.com.
+The list of Cohere models available with your key. Official API of cohere.com.
 
 **Keyed, read-only.** The user connects their own Cohere credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'cohere', path, params })` — `path` is the REST path on `https://api.cohere.com`, `params` the query string. `history()` / `subscribe()` throw.
 

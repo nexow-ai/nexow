@@ -1,6 +1,6 @@
 # NHL
 
-Official NHL standings. Official API of nhl.com.
+The current official NHL standings. Official API of nhl.com.
 
 **Keyless** — an **OPEN-DATA** venue: no connection needed. Read it with `ctx.data.http({ url })` (the host performs the request; the widget sandbox cannot reach the host directly).
 

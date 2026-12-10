@@ -1,6 +1,6 @@
 # Kagi
 
-Ad-free search from Kagi. Official API of kagi.com.
+Ad-free web search results from Kagi. Official API of kagi.com.
 
 **Keyed, read-only.** The user connects their own Kagi credentials; Nexow's server attaches them, so widget code never sees a key. Read with `ctx.data.venueGet({ provider: 'kagi', path, params })` — `path` is the REST path on `https://kagi.com`, `params` the query string. `history()` / `subscribe()` throw.
 
