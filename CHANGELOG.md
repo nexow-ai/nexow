@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.107.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.107.0...v0.107.1-dev.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ci:** authenticate the stg to main sync before it fetches ([9a3327f](https://github.com/nexow-ai/nexow/commit/9a3327fdbfb22344641bb5349a36d0c13269c4c6))
+
 # [0.107.0](https://github.com/nexow-ai/nexow/compare/v0.106.0...v0.107.0) (2026-12-10)
 
 
