@@ -2141,6 +2141,13 @@
       "buildingFrom": "Compilando… (mostrando {version})",
       "viewing": "Viendo {version}"
     },
+    "connectorWrite": {
+      "title": "¿Cambiar algo en {venue}?",
+      "allow": "Permitir este cambio",
+      "intro": "Este widget quiere cambiar algo en tu cuenta conectada. Permítelo solo si lo has pedido tú.",
+      "widget": "Widget",
+      "change": "Cambio"
+    },
     "autoTrade": {
       "title": "¿Permitir el trading automático?",
       "allow": "Permitir trading automático",

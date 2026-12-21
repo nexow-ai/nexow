@@ -35,6 +35,9 @@ interface OrderRequest {
   maxOrdersPerRun?: number
   // Public-widget kinds (roomJoin / walletAddress / walletTransfer).
   widgetTitle?: string
+  // A change on a connected account (connectorWrite).
+  action?: string
+  content?: string
   audience?: string | null
   ownerName?: string | null
   appName?: string | null
@@ -403,6 +406,23 @@ describe('OrderConfirmHost', () => {
 
       clickButton('Share address')
       expect(state.resolveCurrent).toHaveBeenCalledWith(true)
+    })
+  })
+
+  describe('a change on a connected account (connectorWrite)', () => {
+    it('shows the venue, the widget, the request and its whole content, uncut', async () => {
+      const wrapper = await mount()
+      const content = JSON.stringify({ title: 'x', body: 'y'.repeat(9000) }, null, 2)
+      state.current.value = { kind: 'connectorWrite', venue: 'GitHub', widgetTitle: 'Triage', action: 'POST /repos/o/r/issues', content }
+      await wrapper.vm.$nextTick()
+
+      expect(body().textContent).toContain('Change something on GitHub?')
+      expect(Object.values(fields())).toEqual(['Triage', 'POST /repos/o/r/issues'])
+      expect(body().querySelector('[data-testid="connector-write-content"]')!.textContent).toBe(content)
+      // Every change asks: there is no "don't ask again" here.
+      expect(body().querySelector('[data-testid="auto-trade-remember"]')).toBeNull()
+      clickButton('Allow this change')
+      await vi.waitFor(() => expect(state.resolveCurrent).toHaveBeenCalledWith(true))
     })
   })
 
