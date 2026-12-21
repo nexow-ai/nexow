@@ -62,7 +62,7 @@ export function connectionSecretName(connectionId: string): string {
 const VENUE_METHODS = new Set([
   'history', 'account', 'positions', 'order', 'closePosition', 'query', 'sheet', 'sheetTabs',
   'collections', 'collection', 'search', 'retrieve', 'scroll', 'count', 'upsert', 'delete',
-  'feed', 'optionsChain', 'economy', 'venueGet', 'scrape', 'customApi', 'subscribe'
+  'feed', 'optionsChain', 'economy', 'venueGet', 'venueSend', 'mcpTools', 'mcpCall', 'scrape', 'customApi', 'subscribe'
 ])
 
 const PROVIDER_KEY = /\bprovider\s*:/g

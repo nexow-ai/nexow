@@ -4,7 +4,10 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { placeOrderSpy, closePositionSpy } = vi.hoisted(() => ({
+const { placeOrderSpy, closePositionSpy, restSendSpy, mcpCallSpy, access } = vi.hoisted(() => ({
+  restSendSpy: vi.fn(async () => ({ number: 1 })),
+  mcpCallSpy: vi.fn(async () => ({ data: null, text: 'ok', resources: [] })),
+  access: { value: 'write' },
   placeOrderSpy: vi.fn(async () => ({ status: 'filled', orderId: 'o1' })),
   closePositionSpy: vi.fn(async () => ({ status: 'closed' }))
 }))
@@ -20,7 +23,13 @@ vi.mock('~/connections', () => ({
       fetchHistory: vi.fn(async () => []),
       subscribe: vi.fn(() => () => {}),
       placeOrder: placeOrderSpy,
-      closePosition: closePositionSpy
+      closePosition: closePositionSpy,
+      restSend: restSendSpy,
+      mcpCall: mcpCallSpy,
+      mcpTools: vi.fn(async () => [
+        { name: 'list_issues', readOnly: true, destructive: false },
+        { name: 'create_issue', readOnly: false, destructive: false }
+      ])
     }
   },
   defaultProviderFor: () => 'fake'
@@ -30,7 +39,7 @@ vi.mock('~/composables/connections/useConnections', () => ({
   useConnections: () => ({
     connections: { value: {} },
     ensureLoaded: async () => {},
-    runtimeConnFor: () => ({ providerId: 'fake' })
+    runtimeConnFor: () => ({ providerId: 'fake', meta: { access: access.value } })
   })
 }))
 
@@ -179,5 +188,61 @@ describe('useWidgetBridge — order consent gate (#6)', () => {
 
     await vi.waitFor(() => expect(confirm.hasPending.value).toBe(true))
     expect(placeOrderSpy).not.toHaveBeenCalled()
+  })
+})
+
+// GitHub: a widget changing something on the user's account asks every time.
+describe('useWidgetBridge — connector change gate', () => {
+  const confirm = useOrderConfirm()
+  const call = (method: string, params: Record<string, unknown>) => {
+    const h = makeBridge({ title: () => 'Triage' })
+    h.bridge.onMessage(h.evt({ __nexow: true, type: 'data:request', reqId: 9, method, params: { provider: 'fake', ...params } }))
+    return (match: Record<string, unknown>) => vi.waitFor(() =>
+      expect(h.win.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'data:response', reqId: 9, ...match }), '*'))
+  }
+  const send = { method: 'POST', path: '/repos/o/r/issues', params: { a: 1 }, body: { title: 'x' } }
+
+  beforeEach(() => {
+    restSendSpy.mockClear()
+    mcpCallSpy.mockClear()
+    access.value = 'write'
+    auto.on = false
+    while (confirm.hasPending.value) confirm.resolveCurrent(false)
+  })
+
+  it('shows the exact request, and sends it only after a yes', async () => {
+    const answered = call('venueSend', send)
+    await vi.waitFor(() => expect(confirm.hasPending.value).toBe(true))
+    expect(restSendSpy).not.toHaveBeenCalled()
+    expect(confirm.current.value).toMatchObject({
+      kind: 'connectorWrite', venue: 'Fake', widgetTitle: 'Triage', action: 'POST /repos/o/r/issues?a=1', content: JSON.stringify({ title: 'x' }, null, 2), danger: false
+    })
+    confirm.resolveCurrent(true)
+    await answered({ result: { number: 1 } })
+  })
+
+  it('a no sends nothing, and the auto-trade consent does not skip the question', async () => {
+    auto.on = true
+    const answered = call('mcpCall', { tool: 'create_issue', args: { title: 'x' } })
+    await vi.waitFor(() => expect(confirm.hasPending.value).toBe(true))
+    confirm.resolveCurrent(false)
+    await answered({ error: expect.stringContaining('not confirmed') })
+    expect(mcpCallSpy).not.toHaveBeenCalled()
+  })
+
+  it('a read-only tool runs at once, and is sent as a read', async () => {
+    await call('mcpCall', { tool: 'list_issues' })({ result: { data: null, text: 'ok', resources: [] } })
+    expect(confirm.hasPending.value).toBe(false)
+    expect(mcpCallSpy).toHaveBeenCalledWith(expect.objectContaining({ tool: 'list_issues' }), expect.anything(), { write: false })
+  })
+
+  it('a read-only connection and an unknown tool are refused without asking', async () => {
+    await call('mcpCall', { tool: 'nope' })({ error: expect.stringContaining('no tool "nope"') })
+    access.value = 'read'
+    await call('venueSend', send)({ error: expect.stringContaining('read-only') })
+    await call('mcpCall', { tool: 'create_issue' })({ error: expect.stringContaining('read-only') })
+    expect(confirm.hasPending.value).toBe(false)
+    expect(restSendSpy).not.toHaveBeenCalled()
+    expect(mcpCallSpy).not.toHaveBeenCalled()
   })
 })

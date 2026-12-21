@@ -26,6 +26,16 @@ function notRestData(name: string, id: string): string {
   return `${name} has no candle data — use ctx.data.venueGet({ provider: '${id}', path, params }) instead of ctx.data.history()/subscribe().`
 }
 
+/** GraphQL answers errors with 200 + { errors } and no data. */
+export function checkGraphqlResponse(label: string) {
+  return (data: unknown): void => {
+    const d = data as { data?: unknown; errors?: { message?: string }[] } | null
+    if (d && !d.data && Array.isArray(d.errors) && d.errors.length) {
+      throw new Error(`${label}: ${d.errors.map((e) => e.message).filter(Boolean).join('; ') || 'query failed'}`)
+    }
+  }
+}
+
 /** The proxy body for one call: key plus the connection's region/URL/secret. */
 export function serviceRestBody(
   apiKey: string,
@@ -47,7 +57,7 @@ export function serviceRestBody(
   }
 }
 
-async function callProxy(id: string, body: Record<string, unknown>): Promise<unknown> {
+export async function callServiceProxy(id: string, body: Record<string, unknown>): Promise<unknown> {
   return $fetch<unknown>('/api/connections/services', { method: 'POST', body: { ...body, service: id } })
 }
 
@@ -60,7 +70,7 @@ export function callService(
   path: string,
   params?: Record<string, string | number>
 ): Promise<unknown> {
-  return callProxy(id, serviceRestBody(apiKey, meta, path, params))
+  return callServiceProxy(id, serviceRestBody(apiKey, meta, path, params))
 }
 
 export function serviceRestProvider(opts: ServiceRestProviderOpts): MarketProvider {
@@ -73,7 +83,7 @@ export function serviceRestProvider(opts: ServiceRestProviderOpts): MarketProvid
     scopes: ['data'],
     multiAccount: false,
     async validate({ apiKey, meta }): Promise<ValidateResult> {
-      const res = await callProxy(opts.id, serviceRestBody(apiKey, meta, opts.ping.path, opts.ping.params))
+      const res = await callServiceProxy(opts.id, serviceRestBody(apiKey, meta, opts.ping.path, opts.ping.params))
       opts.checkResponse?.(res)
       opts.checkPingResponse?.(res)
       return {}
@@ -88,7 +98,8 @@ export function serviceRestProvider(opts: ServiceRestProviderOpts): MarketProvid
     async restGet(params: VenueRestParams, conn: ProviderConnection | null): Promise<unknown> {
       if (!conn) throw new Error(`Connect ${opts.name} to use this data`)
       const path = (params.path || '').trim()
-      if (!path.startsWith('/') || path.includes('..')) {
+      // Dot SEGMENTS only: GitHub compares branches at /compare/main...dev. The proxy decides per service.
+      if (!path.startsWith('/') || /(?:^|\/)\.\.?(?:\/|$)/.test(path)) {
         throw new Error(`Invalid ${opts.name} path '${path}' — pass an absolute REST path`)
       }
       const query: Record<string, string | number> = {}
@@ -96,7 +107,7 @@ export function serviceRestProvider(opts: ServiceRestProviderOpts): MarketProvid
         if (typeof v === 'string' || typeof v === 'number') query[k] = v
         else if (typeof v === 'boolean') query[k] = String(v)
       }
-      const res = await callProxy(opts.id, serviceRestBody(conn.apiKey, conn.meta, path, query))
+      const res = await callServiceProxy(opts.id, serviceRestBody(conn.apiKey, conn.meta, path, query))
       opts.checkResponse?.(res)
       return res
     }

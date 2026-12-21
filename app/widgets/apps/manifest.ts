@@ -143,7 +143,7 @@ export interface AppPermissions {
 
 /** The built-in tool sets an agent may hold (served by the host's data executor over the
  *  deployer's connections). Anything else in `tools` names a declared `tools.*` handler. */
-export const AGENT_TOOL_SETS = ['market', 'account', 'db', 'trading'] as const
+export const AGENT_TOOL_SETS = ['market', 'account', 'db', 'trading', 'github'] as const
 export type AgentToolSet = (typeof AGENT_TOOL_SETS)[number]
 
 /**
@@ -165,8 +165,9 @@ export interface AgentSpec {
    *  consulted agent answers with its own brief and read tools only: it never trades and
    *  never consults further, so one run is one order budget and one level deep. */
   consults?: string[]
-  /** Which declared connection serves the `account`/`trading` sets and the `db` set. */
-  connections?: { broker?: string; db?: string }
+  /** Which declared connection serves the `account`/`trading` sets, the `db` set and the
+   *  `github` set. */
+  connections?: { broker?: string; db?: string; github?: string }
   /** Keep a memory between runs (default true). */
   memory?: boolean
   maxRounds?: number
@@ -481,12 +482,13 @@ function checkAgents(raw: Record<string, unknown>, issues: ManifestIssue[]): voi
     })
     let broker: unknown
     let db: unknown
+    let github: unknown
     if (spec.connections !== undefined) {
-      if (!isPlainObject(spec.connections) || Object.keys(spec.connections).some((k) => k !== 'broker' && k !== 'db')) {
-        issues.push({ at: `${at}.connections`, message: 'connections must be { broker?, db? }' })
+      if (!isPlainObject(spec.connections) || Object.keys(spec.connections).some((k) => k !== 'broker' && k !== 'db' && k !== 'github')) {
+        issues.push({ at: `${at}.connections`, message: 'connections must be { broker?, db?, github? }' })
       } else {
-        ({ broker, db } = spec.connections)
-        for (const [k, id] of [['broker', broker], ['db', db]] as const) {
+        ({ broker, db, github } = spec.connections)
+        for (const [k, id] of [['broker', broker], ['db', db], ['github', github]] as const) {
           if (id !== undefined && (typeof id !== 'string' || !connections.includes(id))) {
             issues.push({ at: `${at}.connections.${k}`, message: `'${String(id)}' is not declared in permissions.connections` })
           }
@@ -497,6 +499,7 @@ function checkAgents(raw: Record<string, unknown>, issues: ManifestIssue[]): voi
       issues.push({ at: `${at}.connections.broker`, message: "the 'account' and 'trading' tools need connections.broker" })
     }
     if (tools.includes('db') && db === undefined) issues.push({ at: `${at}.connections.db`, message: "the 'db' tools need connections.db" })
+    if (tools.includes('github') && github === undefined) issues.push({ at: `${at}.connections.github`, message: "the 'github' tools need connections.github" })
     if (tools.includes('trading') && !trading) {
       issues.push({ at: `${at}.tools`, message: "the 'trading' tools need permissions.trading.unattended: true" })
     }

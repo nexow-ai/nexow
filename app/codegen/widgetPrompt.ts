@@ -132,6 +132,10 @@ export interface GenProvider {
     options?: boolean
     economy?: boolean
     rest?: boolean
+    /** Changes through the venue's REST API (GitHub) — ctx.data.venueSend(), confirmed by the user. */
+    send?: boolean
+    /** The venue's own MCP server (GitHub) — ctx.data.mcpTools()/mcpCall(). */
+    mcp?: boolean
     http?: boolean
     /** A user-configured "bring your own API" connection (venue id 'custom_api') —
      *  read with ctx.data.customApi({ path, params }), against THIS connection's
@@ -292,6 +296,8 @@ function formatProviderCard(p: GenProvider): string {
   if (p.capabilities?.options) can.push('options chain')
   if (p.capabilities?.economy) can.push('economic series')
   if (p.capabilities?.rest) can.push('venue REST')
+  if (p.capabilities?.send) can.push('venue writes (ctx.data.venueSend)')
+  if (p.capabilities?.mcp) can.push('MCP tools (ctx.data.mcpCall)')
   // Keyless open-data service: no candles/SQL/feed, just a public URL to GET. The
   // description above carries the endpoint, so the card tells the model HOW.
   if (p.capabilities?.http) can.push('public HTTP (ctx.data.http)')

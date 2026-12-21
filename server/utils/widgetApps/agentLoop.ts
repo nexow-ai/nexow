@@ -4,6 +4,7 @@
 //
 //   * built-in tool sets by name — 'market' | 'account' | 'db' | 'trading' — served by
 //     the server data executor over the deployer's connections (declared ids only).
+//   * 'github' — GitHub's API and MCP tools over a declared connection (githubTools.ts).
 //   * the app's own backend tools (`manifest.tools`), each executed by invoking the
 //     deployment's `/tool/<name>` handler with a depth+1 token — so a tool may itself
 //     call ctx.ai once more and no further (the gate refuses depth 2).
@@ -35,6 +36,9 @@ import { RATE_BUCKET, hitSharedRateLimit } from '../sharedRateLimit'
 import type { RateLimitState } from '../rateLimit'
 import { WA_STEP_BUDGET_MS, appTable, invokeDeployment, runStatusOf, widgetTradeConsent } from './deployments'
 import { WaRefusal, type WaInvocation } from './waAuth'
+import { githubAgentTools } from './githubTools'
+import { openAccountConnection } from './ownerConnections'
+import { adapterConnection } from '../venueAccount'
 import { platformClient } from '../platformAi'
 
 const TOOL_RESULT_MAX_CHARS = 6000
@@ -78,6 +82,9 @@ export interface AppAgentRequest {
   maxRounds: number
   dbConnectionId?: string
   brokerConnectionId?: string
+  githubConnectionId?: string
+  /** A consulted agent reads GitHub only, whatever the connection allows. */
+  githubReadOnly?: boolean
   /** Extra client tools, run in this process (a declared agent's consults). */
   extraTools?: ReadonlyArray<{ def: ToolDef; run: (input: Record<string, unknown>) => Promise<ToolResult> }>
   /** The declared agent running, for the activity label and the trade notices. */
@@ -274,11 +281,32 @@ export async function runAppAgent(ctx: WaInvocation, event: H3Event, apiKey: str
       }
     }
   })
-  const extras = new Map((req.extraTools ?? []).map((t) => [t.def.name, t.run]))
+  const githubId = builtin.has('github') ? req.githubConnectionId : undefined
+  const githubTools = githubId
+    ? githubAgentTools({
+        readOnly: req.githubReadOnly === true,
+        open: async () => {
+          const conn = await openAccountConnection(supabase, userId, githubId)
+          if (conn.providerId !== 'github') throw new Error(`connections.github is a '${conn.providerId}' connection, not GitHub`)
+          return adapterConnection(conn, 'github')
+        },
+        // The owner was not there to see it, so it is told to them like a trade is.
+        onChange: (action) => announceToOwner(supabase, userId, {
+          level: 'info',
+          kind: 'alert',
+          source: 'widget-app',
+          title: `${widgetTitle}${req.agent ? ` · ${req.agent.name}` : ''}: changed GitHub`,
+          description: action,
+          meta: { deploymentId: deployment.id, app: manifest.slug, ...(req.agent ? { agent: req.agent.key } : {}) }
+        }, { origin: 'server:widget-app', url: widgetNoticeUrl(deployment.widget_id), tag: `github:${deployment.id}`, event })
+      })
+    : []
+  const extraTools = [...githubTools, ...(req.extraTools ?? [])]
+  const extras = new Map(extraTools.map((t) => [t.def.name, t.run]))
   const clientTools: ToolDef[] = [
     ...agentClientTools(cfg, { interactive: false, memory: req.memory !== null }),
     ...req.backendTools.map((name) => backendToolDef(name, manifest.tools![name]!)),
-    ...(req.extraTools ?? []).map((t) => t.def)
+    ...extraTools.map((t) => t.def)
   ]
 
   // ---- the loop ---------------------------------------------------------------

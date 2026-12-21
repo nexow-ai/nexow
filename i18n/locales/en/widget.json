@@ -2141,6 +2141,13 @@
       "added": "“{title}” added from its HTML",
       "failed": "That HTML page could not be added as a widget"
     },
+    "connectorWrite": {
+      "title": "Change something on {venue}?",
+      "allow": "Allow this change",
+      "intro": "This widget wants to change something on your connected account. Allow it only if you asked for it.",
+      "widget": "Widget",
+      "change": "Change"
+    },
     "autoTrade": {
       "title": "Allow auto-trading?",
       "allow": "Allow auto-trading",

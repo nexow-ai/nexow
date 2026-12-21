@@ -11,8 +11,8 @@
 //   * a team — each `consults` sibling is offered as a `consult_<key>` tool that runs that
 //     sibling inline, in parallel with other consults of the same round, under the same
 //     clock. A consulted sibling answers from its own brief and memory with its read tools
-//     only: it never trades and never consults further, so a run is one order budget and
-//     one level deep;
+//     only: it never trades, never changes GitHub and never consults further, so a run is
+//     one order budget and one level deep;
 //   * history — a widget_app_runs row (trigger 'agent') with the report, the step timeline,
 //     the tokens and the model, which the Agents tab lists.
 
@@ -99,6 +99,8 @@ function agentRequest(
     maxRounds: resolveWidgetAppRounds(ctx.manifest, spec.maxRounds),
     dbConnectionId: spec.connections?.db,
     brokerConnectionId: spec.connections?.broker,
+    githubConnectionId: spec.connections?.github,
+    githubReadOnly: consulted,
     agent: { key, name: agentDisplayName(key, spec) },
     signal
   }

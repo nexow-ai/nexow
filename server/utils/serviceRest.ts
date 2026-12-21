@@ -100,6 +100,8 @@ export interface ServiceRestSpec {
     /** Authorization scheme of the API calls (default Bearer; Looker: `token`). */
     scheme?: string
   }
+  /** Paths may hold '..' inside a segment (GitHub's /compare/main...dev); a '..' segment never. */
+  rangePaths?: boolean
   /** Headers signed per request (Bloomberg Data License's JWT). */
   signRequest?: (r: { method: string; url: string; apiKey: string; secret: string }) => Promise<Record<string, string>>
 }
@@ -664,6 +666,7 @@ export const SERVICE_REST: Record<string, ServiceRestSpec> = {
     label: 'GitHub',
     regions: { api: 'https://api.github.com' },
     getPrefixes: ['/'],
+    rangePaths: true,
     postRoutes: [/^\/graphql$/],
     keyRequired: true,
     headers: (k) => ({ ...bearer(k), Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }),
@@ -869,6 +872,13 @@ export interface ResolvedServiceRequest {
   authCheck?: boolean
 }
 
+/** A path that could leave the API it was written for (another host, a '..' segment, a
+ *  smuggled query). `rangePaths` allows '..' inside a segment. */
+export function isUnsafePath(path: string, rangePaths = false): boolean {
+  if (!path.startsWith('/') || path.startsWith('//') || /%2e|[?#\\\s]|\p{Cc}/iu.test(path)) return true
+  return rangePaths ? /\/\.\.?(?:\/|$)/.test(path) : path.includes('..')
+}
+
 /** Validate a proxy body against a service spec and build the upstream request.
  *  Pure (no I/O) so the whole boundary is unit-testable. */
 export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBody): ResolvedServiceRequest {
@@ -898,7 +908,7 @@ export function resolveServiceRequest(spec: ServiceRestSpec, body: ServiceRestBo
   // A path names the account as the literal `{account}`; the server fills it in.
   const withAccount = (p: string) => (spec.account ? p.split('{account}').join(encodeURIComponent(account)) : p)
   const path = withAccount(body?.path ?? '')
-  if (!path.startsWith('/') || path.startsWith('//') || /\.\.|%2e|[?#\\\s]|\p{Cc}/iu.test(path)) {
+  if (isUnsafePath(path, spec.rangePaths)) {
     throw new ServiceRestError(`Invalid ${spec.label} path`)
   }
 
