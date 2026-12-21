@@ -696,6 +696,49 @@ export interface VenueRestParams {
   params?: Record<string, string | number | boolean>
 }
 
+/** A change (POST/PUT/PATCH/DELETE) on a connected venue's REST API, for venues whose card
+ *  lists `venue writes` (GitHub). The host asks the user to confirm every call. */
+export interface VenueSendParams extends VenueRestParams {
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /** JSON body. */
+  body?: unknown
+}
+
+/** One tool of a venue's own MCP server, as tools/list describes it. */
+export interface McpToolInfo {
+  name: string
+  description: string
+  /** JSON Schema of `args`. */
+  inputSchema: Record<string, unknown>
+  /** True only when the server marks the tool read-only; anything else asks the user first. */
+  readOnly: boolean
+  destructive: boolean
+}
+
+export interface McpToolsParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  /** Keep only tools whose name or description has every one of these words. */
+  query?: string
+}
+
+export interface McpCallParams {
+  provider?: string
+  connectionId?: string
+  account?: string
+  tool: string
+  args?: Record<string, unknown>
+}
+
+export interface McpCallResult {
+  /** The answer as JSON, or null when the tool answered plain text. */
+  data: unknown
+  text: string
+  /** Files the tool returned (a repository file's contents, …). `blob` is base64. */
+  resources: { uri: string; mimeType?: string; text?: string; blob?: string }[]
+}
+
 /**
  * A GET against a user-configured "custom API" connection (venue id 'custom_api') —
  * the bring-your-own-API escape hatch for data sources outside the curated catalog.
@@ -791,6 +834,13 @@ export interface WidgetDataApi {
   /** Raw read-only GET on a connected venue's REST API (key attached host-side);
    *  returns the venue's raw JSON. See VenueRestParams. */
   venueGet(params: VenueRestParams): Promise<unknown>
+  /** Change something through a connected venue's REST API (GitHub). WRITES real data:
+   *  the host asks the user to confirm each call. Null when the venue answers no body. */
+  venueSend(params: VenueSendParams): Promise<unknown>
+  /** List the tools of a connected venue's MCP server (GitHub). */
+  mcpTools(params?: McpToolsParams): Promise<McpToolInfo[]>
+  /** Call one MCP tool. A tool that is not read-only asks the user to confirm first. */
+  mcpCall(params: McpCallParams): Promise<McpCallResult>
   /** Scrape a web page through a connected SCRAPING venue (e.g. Firecrawl); the
    *  venue's own service fetches the target, not the host. See ScrapeParams. */
   scrape(params: ScrapeParams): Promise<ScrapeResult>

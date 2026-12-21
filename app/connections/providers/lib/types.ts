@@ -63,7 +63,12 @@ import type {
   SocialFeedParams,
   SocialPost,
   VectorPoint,
-  VenueRestParams
+  McpCallParams,
+  McpCallResult,
+  McpToolInfo,
+  McpToolsParams,
+  VenueRestParams,
+  VenueSendParams
 } from '~/connections/contract'
 import type { ConnectionAccount, ConnectionScope } from '~/connections/connectionTypes'
 import type { GoogleFastService } from './googleConnect'
@@ -240,6 +245,13 @@ export interface MarketProvider {
    *  enforces GET-only + a path allow-list; returns the venue's raw JSON. Its
    *  presence IS the venue-REST capability marker. */
   restGet?: (params: VenueRestParams, conn: ProviderConnection | null) => Promise<unknown>
+  /** A change on the venue's REST API (ctx.data.venueSend). Refuses a connection whose
+   *  owner left it read-only; CONFIRMING the change is the caller's job (the bridge). */
+  restSend?: (params: VenueSendParams, conn: ProviderConnection | null) => Promise<unknown>
+  /** The venue's own MCP server: its tools, and one call. `write` must be true for a tool
+   *  that is not read-only; without it the server itself is asked to allow reads only. */
+  mcpTools?: (params: McpToolsParams, conn: ProviderConnection | null) => Promise<McpToolInfo[]>
+  mcpCall?: (params: McpCallParams, conn: ProviderConnection | null, opts?: { write?: boolean }) => Promise<McpCallResult>
   /** Scrape a web page through this venue's own service (e.g. Firecrawl) — the
    *  venue fetches `params.url` itself, we only ever call the venue's fixed API
    *  host. Present only for SCRAPING venues (kind=service); its presence IS the

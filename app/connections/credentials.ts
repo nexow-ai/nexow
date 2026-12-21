@@ -68,3 +68,28 @@ export function credentialsUnavailable(conn: ProviderConnection | null | undefin
 export function assertCredentialsAvailable(venueName: string, conn: ProviderConnection | null | undefined): void {
   if (credentialsUnavailable(conn)) throw new CredentialsUnavailableError(venueName)
 }
+
+/**
+ * What a connection's "Access" setting allows, for venues that can change data (GitHub):
+ *  - `read`: reads only. Also every connection made before the setting existed.
+ *  - `write`: a widget may write, and the host asks the user before each change.
+ *  - `auto`: as `write`, and widget backends and agents may write with nobody watching.
+ * The owner picks it in the connect form, so no widget, manifest or model can raise it.
+ */
+export type ConnectionAccess = 'read' | 'write' | 'auto'
+
+export function connectionAccess(conn: Pick<ProviderConnection, 'meta'> | null | undefined): ConnectionAccess {
+  const access = conn?.meta?.access
+  return access === 'write' || access === 'auto' ? access : 'read'
+}
+
+/** Refuse a change the connection's owner has not allowed. `unattended`: nobody can confirm it. */
+export function assertWriteAccess(venueName: string, conn: Pick<ProviderConnection, 'meta'> | null | undefined, unattended = false): void {
+  const access = connectionAccess(conn)
+  if (access === 'read') {
+    throw new Error(`This ${venueName} connection is read-only. To allow changes, reconnect ${venueName} in Connections with Access set to "Read and write".`)
+  }
+  if (unattended && access !== 'auto') {
+    throw new Error(`This ${venueName} connection asks its owner before each change, so nothing can change data in the background. To allow it, reconnect ${venueName} in Connections with Access set to "Read and write, also in the background".`)
+  }
+}
