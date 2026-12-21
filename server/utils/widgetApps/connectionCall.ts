@@ -14,8 +14,9 @@
 // keeps every money-moving and destructive method unreachable by name), `account`
 // through venueAccount, `wallet` through the keyless snapshot fetchers, and
 // `sinkInsert` through connectionSink (the one WRITE, to the deployer's own
-// database, with a fixed column list). Anything not on those lists is refused
-// by name here.
+// database, with a fixed column list). GitHub's `venueSend`, `mcpTools` and `mcpCall` go
+// through githubTools, which changes nothing unless the owner set the connection's Access
+// to allow it in the background. Anything not on those lists is refused by name here.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { H3Event } from 'h3'
@@ -31,13 +32,14 @@ import { openCloudConnection, type OpenedConnection } from './ownerConnections'
 import { isKeylessConnectionId } from './holds'
 import type { SinkRow } from '~/bots/contract'
 import { MAX_SINK_ROWS, writeSinkRows } from './connectionSink'
+import { callGithubConnection } from './githubTools'
 
 /** Wall clock for one venue call. The widget-API step budget, so a stalled venue
  *  costs the backend one error rather than its whole invocation. */
 export const CONNECTION_CALL_TIMEOUT_MS = 15_000
 
 /** The extra methods beyond venueRead's publishable list. */
-const EXTRA_METHODS = new Set(['account', 'wallet', 'sinkInsert'])
+const EXTRA_METHODS = new Set(['account', 'wallet', 'sinkInsert', 'venueSend', 'mcpTools', 'mcpCall'])
 
 export function isConnectionMethod(method: string): boolean {
   return isPublishableDataMethod(method) || EXTRA_METHODS.has(method)
@@ -159,6 +161,13 @@ export async function callDeployerConnection(i: {
         const providerId = requireVenue(conn, params)
         const inserted = await writeSinkRows({ providerId, credentials: conn.credentials, table, rows })
         return { inserted }
+      }
+      case 'venueSend':
+      case 'mcpTools':
+      case 'mcpCall': {
+        const venue = requireVenue(conn, params)
+        if (venue !== 'github') throw new Error(`'${method}' works on a GitHub connection, not on '${venue}'`)
+        return callGithubConnection(toProviderConnection(conn, venue), method, params)
       }
       default: {
         const venue = requireVenue(conn, params)

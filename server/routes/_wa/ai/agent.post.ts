@@ -6,7 +6,7 @@
 // request shapes:
 //
 //   * ad-hoc: the caller names the instructions and the tools. Connection ids come from
-//     the request (`connections: { db?, broker? }`) and must be declared in the manifest;
+//     the request (`connections: { db?, broker?, github? }`) and must be declared in the manifest;
 //     trading additionally needs permissions.trading.unattended. Memory is the caller's:
 //     a `memory.text` comes in, memory_read/memory_write are offered, and whatever the
 //     loop wrote comes back in `result.memory` for the backend to persist. The run is the
@@ -17,7 +17,7 @@
 // Result: `{ text, rounds, usage, memory?: { text } }` (declared: `{ agent, text, rounds, usage, tradingOff }`).
 
 import { defineEventHandler } from 'h3'
-import { NAME_RE } from '~/widgets/apps/manifest'
+import { AGENT_TOOL_SETS, NAME_RE } from '~/widgets/apps/manifest'
 import { WA_AGENT_TIMEOUT_MS, resolveWidgetAppModel, resolveWidgetAppRounds, widgetAppAnthropicKey } from '../../../utils/widgetApps/ai'
 import { runAppAgent } from '../../../utils/widgetApps/agentLoop'
 import { runDeclaredAgent } from '../../../utils/widgetApps/declaredAgents'
@@ -27,7 +27,7 @@ import { WaRefusal, defineWaRoute, type WaInvocation } from '../../../utils/widg
 const INSTRUCTIONS_MAX_CHARS = 16_000
 const KICKOFF_MAX_CHARS = 16_000
 const MEMORY_MAX_CHARS = 8000
-const BUILTIN_SETS = new Set(['market', 'account', 'db', 'trading'])
+const BUILTIN_SETS = new Set<string>(AGENT_TOOL_SETS)
 
 interface AgentRequest {
   model: string
@@ -39,6 +39,7 @@ interface AgentRequest {
   maxRounds: number
   dbConnectionId?: string
   brokerConnectionId?: string
+  githubConnectionId?: string
 }
 
 function parseAgentRequest(ctx: WaInvocation): AgentRequest {
@@ -60,7 +61,7 @@ function parseAgentRequest(ctx: WaInvocation): AgentRequest {
     } else if (NAME_RE.test(t) && manifest.tools && Object.prototype.hasOwnProperty.call(manifest.tools, t)) {
       backendTools.push(t)
     } else {
-      throw new WaRefusal(200, `tool "${t}" is neither a built-in set (market, account, db, trading) nor declared in app.json "tools"`, 'badRequest')
+      throw new WaRefusal(200, `tool "${t}" is neither a built-in set (${AGENT_TOOL_SETS.join(', ')}) nor declared in app.json "tools"`, 'badRequest')
     }
   }
 
@@ -76,6 +77,8 @@ function parseAgentRequest(ctx: WaInvocation): AgentRequest {
   }
   const dbConnectionId = pickConnection('db')
   const brokerConnectionId = pickConnection('broker')
+  const githubConnectionId = pickConnection('github')
+  if (builtin.has('github') && !githubConnectionId) throw new WaRefusal(200, 'the "github" tool set needs connections.github (a declared connection id)', 'badRequest')
   if (builtin.has('db') && !dbConnectionId) throw new WaRefusal(200, 'the "db" tool set needs connections.db (a declared connection id)', 'badRequest')
   if ((builtin.has('account') || builtin.has('trading')) && !brokerConnectionId) {
     throw new WaRefusal(200, 'the "account" / "trading" tool sets need connections.broker (a declared connection id)', 'badRequest')
@@ -100,7 +103,8 @@ function parseAgentRequest(ctx: WaInvocation): AgentRequest {
     memory,
     maxRounds: resolveWidgetAppRounds(manifest, req.maxRounds),
     dbConnectionId,
-    brokerConnectionId
+    brokerConnectionId,
+    githubConnectionId
   }
 }
 
