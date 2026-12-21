@@ -15,7 +15,9 @@ interface Totals {
   flows: { type: string, sum: number }[]
   notes: string[]
 }
-const source = readFileSync(resolve(process.cwd(), 'starter/templates/trade-republic/v1.js'), 'utf8')
+const dir = resolve(process.cwd(), 'starter/templates/trade-republic')
+const template = JSON.parse(readFileSync(`${dir}/template.json`, 'utf8')) as { activeVersionId: string, versions: { id: string, file: string }[] }
+const source = readFileSync(`${dir}/${template.versions.find((v) => v.id === template.activeVersionId)!.file}`, 'utf8')
 const { readExport, render } = new Function(
   `${source.replace('export async function render', 'async function render')}\nreturn { readExport, render }`
 )() as { readExport: (text: string) => Totals, render: (ctx: unknown) => Promise<void> }
@@ -103,7 +105,7 @@ describe('the widget', () => {
       put: vi.fn(async (key: string, value: unknown) => { rows.set(key, structuredClone(value)) }),
       delete: vi.fn(async (key: string) => { rows.delete(key) })
     }
-    await render({ mount, store })
+    await render({ mount, store, onCleanup: () => {} })
     const choose = async (text: string) => {
       const input = mount.querySelector<HTMLInputElement>('input[type=file]')!
       Object.defineProperty(input, 'files', { configurable: true, value: [{ text: async () => text }] })

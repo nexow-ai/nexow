@@ -13,8 +13,8 @@
     "versions": "all",
     "chat": true
   },
-  "activeVersionId": "v1",
-  "codeHash": "c0c9b8b5d398fa4d",
+  "activeVersionId": "v2",
+  "codeHash": "4d6b0baa893dfea0",
   "lineage": {
     "id": "057e64c3-1f18-4f80-9f0f-f639946ae1a7",
     "createdAt": 1797880706719,
@@ -27,6 +27,13 @@
       "codeHash": "c0c9b8b5d398fa4d",
       "authorUsername": "nexow",
       "n": 0
+    },
+    {
+      "createdAt": 1797884691005,
+      "origin": "manual",
+      "codeHash": "4d6b0baa893dfea0",
+      "authorUsername": "nexow",
+      "n": 1
     }
   ],
   "versions": [
@@ -40,14 +47,25 @@
         "authorUsername": "nexow",
         "codeHash": "c0c9b8b5d398fa4d"
       }
+    },
+    {
+      "id": "v2",
+      "file": "v2.js",
+      "createdAt": 1797884691005,
+      "prompt": "Make it work properly on a phone: show each holding as a card on a narrow screen instead of a table that scrolls sideways, with full-size tap targets, no zoom when a price is edited, and padding that clears the notch and home bar.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "4d6b0baa893dfea0"
+      }
     }
   ],
   "asset": {
-    "id": "a4e28c26-3a5c-43f6-a218-106c6dbe4e4a",
+    "id": "f9937030-397c-4dbf-8e80-42cb4e27549f",
     "rootId": "a4e28c26-3a5c-43f6-a218-106c6dbe4e4a",
-    "version": 1,
+    "version": 2,
     "authorUsername": "nexowstudio",
     "originAuthorUsername": "nexowstudio",
-    "publishedAt": "2026-12-21T19:54:02.884217+00:00"
+    "publishedAt": "2026-12-21T20:28:30.905821+00:00"
   }
 }
