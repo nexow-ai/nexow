@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.109.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.109.1-dev.2...v0.109.1-dev.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **starter:** give the Trade Republic template a real phone layout ([2d0e0f3](https://github.com/nexow-ai/nexow/commit/2d0e0f3d2ec09827454697b0dddcd77ac0667a3e))
+
 ## [0.109.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.109.1-dev.1...v0.109.1-dev.2) (2026-12-21)
 
 
