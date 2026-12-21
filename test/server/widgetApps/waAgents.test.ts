@@ -167,4 +167,27 @@ describe('declared agents', () => {
   })
 })
 
+describe('the github tool set', () => {
+  it('needs a declared connection, offers its three tools, and opens the owner\'s connection', async () => {
+    const refused = await agent({ instructions: 'triage', tools: ['github'] })
+    expect(refused.error.message).toMatch(/needs connections\.github/)
+    const undeclared = await agent({ instructions: 'triage', tools: ['github'], connections: { github: 'other' } })
+    expect(undeclared.ok).toBe(false)
+    expect(loop.runs).toHaveLength(0)
+
+    let answer = ''
+    loop.script = async (opts) => { answer = (await opts.executeTool('github_api', { path: '/user' }, 'tu-1')).content }
+    const r = await agent({ instructions: 'triage', tools: ['github'], connections: { github: 'conn-1' } })
+    expect(r.ok).toBe(true)
+    expect(toolNames(loop.runs[0]!)).toEqual(expect.arrayContaining(['github_tools', 'github_call', 'github_api']))
+    // No such connection is stored in this fake: the agent reads why instead of the run failing.
+    expect(answer).toMatch(/^Error: /)
+  })
+
+  it('an agent without the set has none of them', async () => {
+    await agent({ instructions: 'look', tools: ['market'] })
+    expect(toolNames(loop.runs[0]!).some((n) => n.startsWith('github_'))).toBe(false)
+  })
+})
+
 void MEMBER

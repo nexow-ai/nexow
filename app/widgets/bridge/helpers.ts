@@ -30,6 +30,8 @@ export type BrokerCapability =
   | 'fetchOptionsChain'
   | 'fetchEconomic'
   | 'restGet'
+  | 'restSend'
+  | 'mcpCall'
   | 'restCustomApi'
   | 'scrape'
 
@@ -269,6 +271,7 @@ export function connectCapabilityMessage(capability: BrokerCapability): string {
     : capability === 'fetchOptionsChain' ? 'Connect an options-capable data venue (e.g. Massive) for this operation'
     : capability === 'fetchEconomic' ? 'Connect an economic-data venue (e.g. Massive) for this operation'
     : capability === 'restGet' ? 'Connect a venue with a REST read surface (e.g. Massive) for this operation'
+    : capability === 'restSend' || capability === 'mcpCall' ? 'Connect a venue that accepts changes or MCP calls (e.g. GitHub) for this operation'
     : capability === 'restCustomApi' ? 'Connect a custom API for this operation'
     : capability === 'scrape' ? 'Connect a scraping service (e.g. Firecrawl) for this operation'
     : 'Connect a broker (e.g. OANDA) for this operation'

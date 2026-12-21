@@ -4,22 +4,14 @@
 //   - Duffel (flight offers: search + reference data; no booking),
 //   - FlightAware AeroAPI (flight tracking, airports, schedules),
 //   - Football-Data.org (competitions, matches, standings),
-//   - GitHub (REST GETs + GraphQL queries), Airtable (bases and records),
-//     HubSpot (CRM reads and searches), Microsoft 365 (Graph, app-only).
+//   - Airtable (bases and records), HubSpot (CRM reads and searches),
+//     Microsoft 365 (Graph, app-only).
 // All READ-ONLY at the proxy. Widgets read them with ctx.data.venueGet.
+// GitHub, which can also write, is in ./github.
 
+import { github } from './github'
 import { serviceRestProvider } from './lib/serviceRest'
 import type { MarketProvider } from './lib/types'
-
-/** GraphQL answers errors with 200 + { errors } and no data. */
-export function checkGraphqlResponse(label: string) {
-  return (data: unknown): void => {
-    const d = data as { data?: unknown; errors?: { message?: string }[] } | null
-    if (d && !d.data && Array.isArray(d.errors) && d.errors.length) {
-      throw new Error(`${label}: ${d.errors.map((e) => e.message).filter(Boolean).join('; ') || 'query failed'}`)
-    }
-  }
-}
 
 export const duffel: MarketProvider = serviceRestProvider({
   id: 'duffel',
@@ -43,15 +35,6 @@ export const footballData: MarketProvider = serviceRestProvider({
   description:
     "Football-Data.org v4 (read-only; the free tier covers the top European leagues, 10 calls/min). Matches: ctx.data.venueGet({ provider: 'football_data', path: '/v4/competitions/PL/matches', params: { status: 'SCHEDULED' } }) → matches[{ utcDate, homeTeam { name }, awayTeam { name }, score { fullTime } }]. Standings: '/v4/competitions/PD/standings'. Scorers: '/v4/competitions/SA/scorers'. Today: '/v4/matches'. Team: '/v4/teams/<id>/matches'. Codes: PL, PD, SA, BL1, FL1, CL, ELC, DED, PPL, EC, WC.",
   ping: { path: '/v4/competitions', params: { areas: 2077 } }
-})
-
-export const github: MarketProvider = serviceRestProvider({
-  id: 'github',
-  name: 'GitHub',
-  description:
-    "GitHub with the user's token (read-only: any REST GET plus GraphQL queries; mutations refused). ctx.data.venueGet({ provider: 'github', path: '/repos/<owner>/<repo>/pulls', params: { state: 'open', per_page: 50 } }). Also '/user/repos', '/repos/<o>/<r>/issues', '/repos/<o>/<r>/commits', '/repos/<o>/<r>/actions/runs', '/notifications', '/search/issues' ({ q }). GraphQL: path '/graphql', params.body = JSON.stringify({ query: '{ viewer { login repositories(first: 20) { nodes { name stargazerCount } } } }' }).",
-  ping: { path: '/user' },
-  checkResponse: checkGraphqlResponse('GitHub')
 })
 
 export const airtable: MarketProvider = serviceRestProvider({

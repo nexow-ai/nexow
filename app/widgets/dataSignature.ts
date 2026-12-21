@@ -65,6 +65,10 @@ export const BLOCKED_DATA_METHODS = [
   'upsert',
   'delete',
   'scrape',
+  // Changes on the owner's account, and an MCP server's whole tool list: never for strangers.
+  'venueSend',
+  'mcpTools',
+  'mcpCall',
   'http',
   // The owner's calendar and mailbox: PRIVATE personal data. A published endpoint would
   // serve it to strangers from the author's own Google token.

@@ -1,0 +1,27 @@
+[
+  {
+    "role": "user",
+    "content": "Show my Trade Republic cash and portfolio in one widget. There is no public API for holdings, so read the CSV transaction export from their app: work out the cash balance, the open positions with shares, average cost, value and gain, and the net cash movements by type. Read the file on the device and never upload it, because it holds IBANs and names; keep only the totals. Value each position at its last trade in the file, let me type a newer price, and tell me when the history looks incomplete. Open on clearly marked example figures until I import a file.",
+    "at": 1797880705719,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Trade Republic Import was added to the library from the Nexow repository rather than built in this chat, so v1 is the code as it was written there. It opens on example figures; press Import CSV to load your own export. Prices are the last trade in the file, not live, so type over one to update it. Open the code to see how it is built, or ask for a change and the next version will start from this one.",
+    "at": 1797880706719,
+    "authorUsername": "nexow",
+    "versionId": "v1"
+  },
+  {
+    "role": "user",
+    "content": "Make it work properly on a phone: show each holding as a card on a narrow screen instead of a table that scrolls sideways, with full-size tap targets, no zoom when a price is edited, and padding that clears the notch and home bar.",
+    "at": 1797884691005,
+    "authorUsername": "nexow"
+  },
+  {
+    "role": "assistant",
+    "content": "Holdings now turn into cards on narrow screens, with value and gain on the right and the price field below. Buttons and price fields are at least 44 px tall, and the edges clear the notch and home bar. The import and the figures are unchanged.",
+    "at": 1797884692005,
+    "versionId": "v2"
+  }
+]

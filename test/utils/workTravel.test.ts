@@ -6,8 +6,7 @@
 
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { SERVICE_REST, handleServiceRest, msTenant, resolveServiceRequest } from '~~/server/utils/serviceRest'
-import { serviceRestBody } from '~/connections/providers/lib/serviceRest'
-import { checkGraphqlResponse } from '~/connections/providers/workTravel'
+import { checkGraphqlResponse, serviceRestBody } from '~/connections/providers/lib/serviceRest'
 import { PROVIDERS } from '~/connections'
 import { getVenue } from '~/connections/connectionCatalog'
 
@@ -41,6 +40,7 @@ describe('FlightAware and Football-Data', () => {
 })
 
 describe('GitHub, Airtable, HubSpot', () => {
+  // The read proxy stays read-only; changes and MCP are server/utils/github.ts.
   it('GitHub: any GET, GraphQL queries only', () => {
     const r = resolveServiceRequest(spec('github'), { apiKey: 'ghp', path: '/repos/o/r/pulls' })
     expect(r.headers).toMatchObject({ Authorization: 'Bearer ghp', 'X-GitHub-Api-Version': '2022-11-28' })

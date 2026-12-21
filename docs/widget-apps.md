@@ -86,7 +86,7 @@ switch.
 
 `db` (collections, bounded query DSL, 16 KB rows, tombstone deletes) · `state` (one blob per
 job in `_state`) · `secrets` (declared names, bound as `secret_text`) · `connections`
-(the deployer's venues; keyless venues by provider id; `sinkInsert` is the only write) ·
+(the deployer's venues; keyless venues by provider id; the only writes are `sinkInsert` and, on a GitHub connection whose Access allows background changes, `venueSend` / `mcpCall`) ·
 `http` (declared hosts) · `ai.chat` / `ai.agent` (the shared loop, deployer's credits, backend
 `tools` executed with `depth+1` tokens, refused at 2) · `notify` (Account Notices + push) ·
 `emit` (widget bus, topic verbatim) · `realtime.publish` (private topic

@@ -144,8 +144,9 @@
       "enum": [
         "account", "calendar", "calendarBusy", "chatMessages", "chats", "closePosition", "collection",
         "collections", "count", "customApi", "delete", "economy", "feed", "history", "http", "mail",
-        "mailThread", "mapGeocode", "mapStreetViewAt", "optionsChain", "order", "positions",
-        "query", "retrieve", "scrape", "scroll", "search", "sheet", "sheetTabs", "upsert", "venueGet"
+        "mailThread", "mapGeocode", "mapStreetViewAt", "mcpCall", "mcpTools", "optionsChain", "order",
+        "positions", "query", "retrieve", "scrape", "scroll", "search", "sheet", "sheetTabs", "upsert",
+        "venueGet", "venueSend"
       ]
     },
     "StoreMethod": { "type": "string", "enum": ["delete", "get", "list", "put"] },

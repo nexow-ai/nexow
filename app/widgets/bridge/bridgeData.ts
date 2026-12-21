@@ -30,10 +30,13 @@ import type {
   MailThreadParams,
   SheetTabsParams,
   SocialFeedParams,
-  VenueRestParams
+  McpCallParams,
+  McpToolsParams,
+  VenueRestParams,
+  VenueSendParams
 } from '~/connections/contract'
 import { PROVIDERS, defaultProviderFor, type ProviderConnection } from '~/connections'
-import { assertCredentialsAvailable, ConnectRequiredError } from '~/connections/credentials'
+import { assertCredentialsAvailable, assertWriteAccess, ConnectRequiredError } from '~/connections/credentials'
 import { canonicalVenueId } from '~/connections/connectionTypes'
 import { hubHistory, hubSubscribe } from '~/connections/dataHub'
 import type { useConnections } from '~/composables/connections/useConnections'
@@ -243,6 +246,20 @@ export function createBridgeData(ctx: BridgeContext, deps: {
       }
     }
     throw new Error(connectCapabilityMessage(capability))
+  }
+
+  /** Show the user exactly what a widget wants to change on their account and wait for their
+   *  yes. No "don't ask again": unlike an order, no two changes are alike. */
+  async function confirmChange(venue: string, action: string, content: unknown, danger: boolean): Promise<void> {
+    const proceed = await orderConfirm.requestOrderConfirm({
+      kind: 'connectorWrite',
+      venue,
+      action,
+      ...(content === undefined || content === null ? {} : { content: JSON.stringify(content, null, 2) }),
+      danger,
+      widgetTitle: opts.title?.()?.trim() || ''
+    })
+    if (!proceed) throw new Error('Change cancelled: not confirmed by the user')
   }
 
   // Host-side subscriptions for the live iframe, keyed by the iframe's subId. Each
@@ -557,6 +574,49 @@ export function createBridgeData(ctx: BridgeContext, deps: {
           .then((): Promise<unknown> => {
             const { provider, conn } = resolveCapable(params, 'restGet', m)
             return provider.restGet!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => handleDataError(m, err))
+      } else if (m.method === 'venueSend') {
+        // A CHANGE on the user's account at a venue (GitHub): refused on a read-only
+        // connection, else shown to the user in full before it is sent.
+        const params = m.params as VenueSendParams
+        connectionsReady()
+          .then(async (): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'restSend', m)
+            assertWriteAccess(provider.name, conn)
+            const query = Object.keys(params.params ?? {}).length ? `?${new URLSearchParams(params.params as Record<string, string>)}` : ''
+            await confirmChange(provider.name, `${params.method} ${params.path}${query}`, params.body, String(params.method).toUpperCase() === 'DELETE')
+            return provider.restSend!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => handleDataError(m, err))
+      } else if (m.method === 'mcpTools') {
+        const params = (m.params ?? {}) as McpToolsParams
+        connectionsReady()
+          .then((): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'mcpCall', m)
+            return provider.mcpTools!(params, conn)
+          })
+          .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
+          .catch((err) => handleDataError(m, err))
+      } else if (m.method === 'mcpCall') {
+        // One tool of the venue's own MCP server. Only a tool the server marks read-only
+        // runs without asking — and then the server is told to allow reads only, so a wrong
+        // mark cannot turn into an unconfirmed change.
+        const params = m.params as McpCallParams
+        connectionsReady()
+          .then(async (): Promise<unknown> => {
+            const { provider, conn } = resolveCapable(params, 'mcpCall', m)
+            const tool = (await provider.mcpTools!({}, conn)).find((t) => t.name === params.tool)
+            if (!tool) {
+              throw new Error(`${provider.name} offers no tool "${params.tool}" to this connection. List them with ctx.data.mcpTools(); tools that change data need the connection's Access set to "Read and write".`)
+            }
+            if (!tool.readOnly) {
+              assertWriteAccess(provider.name, conn)
+              await confirmChange(provider.name, tool.name, params.args, tool.destructive)
+            }
+            return provider.mcpCall!(params, conn, { write: !tool.readOnly })
           })
           .then((result) => post({ type: 'data:response', reqId: m.reqId, result }))
           .catch((err) => handleDataError(m, err))

@@ -1,7 +1,8 @@
-# Travel, sports and work tools (read-only, the user's own credentials)
+# Travel, sports and work tools (the user's own credentials)
 
 Nexow's server attaches each connection's credentials to every call. Every
-venue here is **read-only**: nothing is booked, posted, edited or deleted.
+venue here except GitHub is **read-only**: nothing is booked, posted, edited or
+deleted. GitHub can also change things when the user allowed it (see below).
 Read them with `ctx.data.venueGet({ provider, path, params })`. For a POST
 read, pass the JSON as `params.body = JSON.stringify(...)`.
 `history()` / `subscribe()` throw.
@@ -50,12 +51,43 @@ Competition codes: `PL`, `PD`, `SA`, `BL1`, `FL1`, `CL`, `ELC`, `DED`, `PPL`,
 
 ## GitHub (`provider: 'github'`)
 
-A **fine-grained personal access token** with read-only permissions.
+A **personal access token** (fine-grained or classic) plus the connection's
+**Access**: read only (default), read and write with the user confirming each
+change, or read and write also in the background (widget backends and agents).
+What a call may reach is also limited by the token's own permissions.
+
+**Read** with `ctx.data.venueGet`:
 - Any REST **GET**: `/user/repos`, `/repos/<o>/<r>/pulls`, `/issues`,
-  `/commits`, `/actions/runs`, `/releases`, `/notifications`,
-  `/search/issues` (`q`)…
+  `/commits`, `/compare/<base>...<head>`, `/actions/runs`, `/releases`,
+  `/notifications`, `/search/issues` (`q`)…
 - GraphQL **queries**: `path: '/graphql'`, `params.body = JSON.stringify({ query, variables })`.
-- Mutations are refused.
+- Page with `per_page` (max 100) and `page`.
+
+**Change** with `ctx.data.venueSend({ provider: 'github', method, path, params, body })`:
+
+| Change | Call |
+| --- | --- |
+| Open an issue | `POST /repos/<o>/<r>/issues` `{ title, body, labels, assignees }` |
+| Edit or close an issue | `PATCH /repos/<o>/<r>/issues/<n>` `{ state: 'closed' }` |
+| Comment (issue or PR) | `POST /repos/<o>/<r>/issues/<n>/comments` `{ body }` |
+| Open a pull request | `POST /repos/<o>/<r>/pulls` `{ title, head, base, body, draft }` |
+| Review a pull request | `POST /repos/<o>/<r>/pulls/<n>/reviews` `{ event: 'APPROVE', body }` |
+| Merge | `PUT /repos/<o>/<r>/pulls/<n>/merge` `{ merge_method: 'squash' }` |
+| Create or update a file | `PUT /repos/<o>/<r>/contents/<path>` `{ message, content (base64), sha, branch }` |
+| Run a workflow | `POST /repos/<o>/<r>/actions/workflows/<file>/dispatches` `{ ref, inputs }` (null on success) |
+| Re-run failed jobs | `POST /repos/<o>/<r>/actions/runs/<id>/rerun-failed-jobs` |
+| GraphQL mutation | `POST /graphql` `{ query, variables }` |
+
+**MCP**: every tool of GitHub's own MCP server.
+- `ctx.data.mcpTools({ provider: 'github', query: 'pull request' })` →
+  `[{ name, description, inputSchema, readOnly, destructive }]`. A read-only
+  connection lists only the read-only tools.
+- `ctx.data.mcpCall({ provider: 'github', tool, args })` → `{ data, text, resources }`.
+- Tool names and arguments change over time: read `inputSchema`, do not guess.
+- File contents come back in `resources[0].text`; a pull request's diff in `text`.
+
+Errors carry GitHub's own reason. A 404 on something that exists means the
+token cannot see it.
 
 ## Airtable (`provider: 'airtable'`)
 
