@@ -8,6 +8,7 @@
 //   import        -> { schemaVersion: 1, at, from, to, rows, cash, holdings[], flows[], notes[] }
 //                    replaced whole by each import, so re-importing never double-counts
 //   price:<isin>  -> { schemaVersion: 1, price }   a price the user typed over the file's
+// Until the first import it shows EXAMPLE, marked as such and never stored.
 //
 // ponytail: valued at the last trade in the file or a typed price. Use ctx.data.history on a
 // connected stock venue if live prices are needed (it needs an ISIN -> symbol mapping).
@@ -118,6 +119,19 @@ function readExport(text) {
   }
 }
 
+// Every name, ISIN and figure here is invented.
+const EXAMPLE = readExport(`date,category,type,asset_class,name,symbol,shares,price,amount,fee,tax
+2025-09-01,CASH,DEPOSIT,,,,,,12000,,
+2025-09-03,TRADING,BUY,FUND,World Shares ETF,XX0000000001,40,92.10,-3684.00,-1,
+2025-10-02,TRADING,BUY,STOCK,Example Motors,XX0000000002,12,148.00,-1776.00,-1,
+2025-11-03,TRADING,BUY,FUND,Clean Energy ETF,XX0000000003,150,8.40,-1260.00,-1,
+2025-12-01,CASH,INTEREST,,,,,,31.80,,-8.39
+2026-01-05,TRADING,BUY,FUND,World Shares ETF,XX0000000001,10,101.35,-1013.50,-1,
+2026-01-15,CASH,DIVIDEND,STOCK,Example Motors,XX0000000002,12,,21.60,,-5.70
+2026-02-02,TRADING,SELL,STOCK,Example Motors,XX0000000002,-4,171.20,684.80,-1,
+2026-02-10,TRADING,SELL,FUND,Clean Energy ETF,XX0000000003,-50,7.65,382.50,-1,
+2026-02-14,CASH,CARD_PAYMENT,,,,,,-318.45,,`)
+
 export async function render(ctx) {
   // File contents only ever reach the page as text nodes.
   const h = (tag, props = {}, ...kids) => {
@@ -172,42 +186,39 @@ export async function render(ctx) {
     .tr th{font-size:12px;font-weight:500;color:var(--nexow-muted)}
     .tr th:first-child,.tr td:first-child{text-align:left;white-space:normal}
     .tr input[type=number]{width:88px;text-align:right}
-    .tr .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+    .tr .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}
+    .tr .stats .nx-card{padding:8px}.tr .stats .nx-stat{font-size:16px}
     .tr .wide{overflow-x:auto}
     .tr .gain{color:var(--nexow-up)}.tr .loss{color:var(--nexow-down)}`)
   const app = h('div', { className: 'tr nx-stack' })
   ctx.mount.append(style, picker, app)
 
   const stat = (name, value) => h('div', { className: 'nx-card' },
-    h('div', { className: 'nx-label' }, name), h('div', { className: 'nx-stat', style: 'font-size:20px' }, value))
+    h('div', { className: 'nx-label' }, name), h('div', { className: 'nx-stat' }, value))
   const table = (heads, rows) => h('div', { className: 'wide' }, h('table', {},
     h('thead', {}, h('tr', {}, ...heads.map((t) => h('th', { scope: 'col' }, t)))), h('tbody', {}, ...rows)))
 
   function draw() {
     const button = h('button', { type: 'button', onclick: () => picker.click() }, data ? 'Import again' : 'Import CSV')
     const alert = error ? h('div', { role: 'alert', className: 'loss' }, error) : null
-    if (!data) {
-      app.replaceChildren(h('div', { className: 'nx-empty' },
-        h('strong', {}, 'Import your Trade Republic transactions'),
-        h('span', {}, 'In the app: profile → Account statements → Transaction export, period "since account opening".'),
-        h('span', { className: 'nx-small' }, 'The file is read on this device and not uploaded. Only the totals are saved.'),
-        button, ...(alert ? [alert] : [])))
-      return
-    }
-    const lines = data.holdings.map((p) => {
+    const shown = data || EXAMPLE
+    const lines = shown.holdings.map((p) => {
       const price = prices[p.isin] ?? p.price
       return { ...p, now: price, value: price === null ? null : price * p.shares }
     }).sort((a, b) => (b.value || 0) - (a.value || 0))
     const value = lines.reduce((sum, p) => sum + (p.value || 0), 0)
 
     app.replaceChildren(
-      h('div', { className: 'nx-row nx-between' }, h('strong', {}, 'Trade Republic'), button),
+      h('div', { className: 'nx-row nx-between' },
+        h('div', { className: 'nx-row' }, h('strong', {}, 'Trade Republic'), ...(data ? [] : [h('span', { className: 'nx-chip' }, 'Example')])), button),
       ...(alert ? [alert] : []),
-      h('div', { className: 'stats' }, stat('Portfolio', eur.format(value)), stat('Cash', eur.format(data.cash)), stat('Total', eur.format(value + data.cash))),
-      ...data.notes.map((n) => h('div', { className: 'nx-small', role: 'note' }, `⚠ ${n}`)),
+      ...(data ? [] : [h('div', { className: 'nx-small nx-muted' },
+        'Invented figures. To see yours, in the Trade Republic app open profile → Account statements → Transaction export, period "since account opening". The file is read on this device and never uploaded.')]),
+      h('div', { className: 'stats' }, stat('Portfolio', eur.format(value)), stat('Cash', eur.format(shown.cash)), stat('Total', eur.format(value + shown.cash))),
+      ...shown.notes.map((n) => h('div', { className: 'nx-small', role: 'note' }, `⚠ ${n}`)),
       lines.length ? table(['Holding', 'Value', 'Gain', 'Shares', 'Price', 'Avg cost'], lines.map((p) => {
         const gain = p.value === null || !p.costKnown ? null : p.value - p.cost
-        const input = h('input', { type: 'number', min: '0', step: 'any', value: p.now === null ? '' : String(+p.now.toFixed(4)) })
+        const input = h('input', { type: 'number', min: '0', step: 'any', disabled: !data, value: p.now === null ? '' : String(+p.now.toFixed(4)) })
         input.setAttribute('aria-label', `Price of ${p.name}`)
         input.addEventListener('change', () => setPrice(p.isin, input.value))
         return h('tr', {},
@@ -218,9 +229,9 @@ export async function render(ctx) {
           h('td', {}, input, h('div', { className: 'nx-small nx-muted' }, p.isin in prices ? 'your price' : p.priced ? `trade ${p.priced}` : 'no price')),
           h('td', {}, p.costKnown ? eur.format(p.cost / p.shares) : '–'))
       })) : h('div', { className: 'nx-muted' }, 'No open positions in this export.'),
-      table(['Cash movements', 'Net'], data.flows.map((f) => h('tr', {}, h('td', {}, label(f.type)), h('td', {}, signed(f.sum))))),
+      table(['Cash movements', 'Net'], shown.flows.map((f) => h('tr', {}, h('td', {}, label(f.type)), h('td', {}, signed(f.sum))))),
       h('div', { className: 'nx-small nx-muted' },
-        `${data.rows} transactions, ${data.from} to ${data.to}. Prices are your last trade in the file, not live: type over one to update it, clear it to go back.`))
+        `${shown.rows} transactions, ${shown.from} to ${shown.to}. Prices are your last trade in the file, not live: type over one to update it, clear it to go back.`))
   }
   draw()
 }

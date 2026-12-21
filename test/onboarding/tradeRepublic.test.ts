@@ -84,6 +84,16 @@ describe('readExport', () => {
 })
 
 describe('the widget', () => {
+  it('opens on example figures that say so, are never stored, and give way to an import', async () => {
+    const { rows, mount, choose } = await boot()
+    expect(mount.textContent).toContain('Example')
+    expect(mount.textContent).toContain('World Shares ETF')
+    expect(mount.querySelector<HTMLInputElement>('input[type=number]')!.disabled).toBe(true)
+    expect(rows.size).toBe(0)
+    await choose(file(deposit, buy))
+    expect(mount.textContent).not.toMatch(/Example|World Shares ETF|Invented/)
+  })
+
   async function boot() {
     const rows = new Map<string, unknown>()
     const mount = document.createElement('div')
@@ -105,7 +115,6 @@ describe('the widget', () => {
 
   it('imports, stores no names or IBANs, and lets a price be typed over', async () => {
     const { rows, mount, choose } = await boot()
-    expect(mount.textContent).toContain('Import your Trade Republic transactions')
     await choose(file(deposit, buy))
     expect(mount.textContent).toContain('World, ETF')
     expect(JSON.stringify([...rows])).not.toMatch(/SECRET|Jane/)
