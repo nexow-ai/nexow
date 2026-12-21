@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.109.1-dev.2](https://github.com/nexow-ai/nexow/compare/v0.109.1-dev.1...v0.109.1-dev.2) (2026-12-21)
+
+
+### Features
+
+* **onboarding:** add Trade Republic Import to the finance examples ([c882ae4](https://github.com/nexow-ai/nexow/commit/c882ae4dc3314c88a0ef5979e13da9315a8d9c2e))
+* **starter:** add a Trade Republic CSV import widget ([df30b9d](https://github.com/nexow-ai/nexow/commit/df30b9ddc83f2aa245001cca52d9ac2328b61580))
+* **starter:** open the Trade Republic widget on example figures ([723f47d](https://github.com/nexow-ai/nexow/commit/723f47d36de7faf776ed92ea8ffc3f37e65d1059))
+
 ## [0.109.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.109.0...v0.109.1-dev.1) (2026-12-21)
 
 
