@@ -1,0 +1,53 @@
+{
+  "slug": "trade-republic",
+  "title": "Trade Republic Import",
+  "description": "Cash, holdings and gains from Trade Republic's own CSV export, read on your device. Not affiliated with Trade Republic.",
+  "category": "money",
+  "tags": [
+    "portfolio",
+    "csv",
+    "broker"
+  ],
+  "connectors": [],
+  "scope": {
+    "versions": "all",
+    "chat": true
+  },
+  "activeVersionId": "v1",
+  "codeHash": "c0c9b8b5d398fa4d",
+  "lineage": {
+    "id": "057e64c3-1f18-4f80-9f0f-f639946ae1a7",
+    "createdAt": 1797880706719,
+    "originAuthorUsername": "nexow"
+  },
+  "history": [
+    {
+      "createdAt": 1797880706719,
+      "origin": "manual",
+      "codeHash": "c0c9b8b5d398fa4d",
+      "authorUsername": "nexow",
+      "n": 0
+    }
+  ],
+  "versions": [
+    {
+      "id": "v1",
+      "file": "v1.js",
+      "createdAt": 1797880706719,
+      "prompt": "Show my Trade Republic cash and portfolio in one widget. There is no public API for holdings, so read the CSV transaction export from their app: work out the cash balance, the open positions with shares, average cost, value and gain, and the net cash movements by type. Read the file on the device and never upload it, because it holds IBANs and names; keep only the totals. Value each position at its last trade in the file, let me type a newer price, and tell me when the history looks incomplete. Open on clearly marked example figures until I import a file.",
+      "provenance": {
+        "origin": "manual",
+        "authorUsername": "nexow",
+        "codeHash": "c0c9b8b5d398fa4d"
+      }
+    }
+  ],
+  "asset": {
+    "id": "a4e28c26-3a5c-43f6-a218-106c6dbe4e4a",
+    "rootId": "a4e28c26-3a5c-43f6-a218-106c6dbe4e4a",
+    "version": 1,
+    "authorUsername": "nexowstudio",
+    "originAuthorUsername": "nexowstudio",
+    "publishedAt": "2026-12-21T19:54:02.884217+00:00"
+  }
+}

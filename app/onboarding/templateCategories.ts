@@ -103,7 +103,7 @@ export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
     group: 'markets',
     icon: 'i-lucide-wallet',
     hue: '#14b8a6',
-    slugs: ['net-worth', 'savings-goals', 'subscriptions', 'compound', 'loan-calc', 'split-bill', 'fx-converter', 'fx-rates']
+    slugs: ['net-worth', 'savings-goals', 'subscriptions', 'compound', 'loan-calc', 'split-bill', 'fx-converter', 'fx-rates', 'trade-republic']
   },
 
   // ---- live world -----------------------------------------------------------
