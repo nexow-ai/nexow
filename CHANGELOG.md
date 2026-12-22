@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.109.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.109.1-dev.4...v0.109.1-dev.5) (2026-12-22)
+
+
+### Bug Fixes
+
+* **pwa:** keep the 4K wallpapers out of the offline precache ([f41f669](https://github.com/nexow-ai/nexow/commit/f41f66905843a75c2438de894a3304f52d5e1ee0))
+
+## [0.109.1-dev.4](https://github.com/nexow-ai/nexow/compare/v0.109.1-dev.3...v0.109.1-dev.4) (2026-12-22)
+
 ## [0.109.1-dev.3](https://github.com/nexow-ai/nexow/compare/v0.109.1-dev.2...v0.109.1-dev.3) (2026-12-21)
 
 
