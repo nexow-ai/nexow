@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+# [0.110.0](https://github.com/nexow-ai/nexow/compare/v0.109.0...v0.110.0) (2026-12-22)
+
+
+### Bug Fixes
+
+* **pwa:** keep the 4K wallpapers out of the offline precache ([f41f669](https://github.com/nexow-ai/nexow/commit/f41f66905843a75c2438de894a3304f52d5e1ee0))
+* **starter:** give the Trade Republic template a real phone layout ([2d0e0f3](https://github.com/nexow-ai/nexow/commit/2d0e0f3d2ec09827454697b0dddcd77ac0667a3e))
+
+
+### Features
+
+* **assets:** add 4k logo and x wallpapers ([5c32201](https://github.com/nexow-ai/nexow/commit/5c322018500fccc620f46627de85191634b1ef29))
+* **connections:** give the GitHub connector write access and MCP tools ([da65be7](https://github.com/nexow-ai/nexow/commit/da65be793911e40a4f0470452279c0104c59603c))
+* **onboarding:** add Trade Republic Import to the finance examples ([c882ae4](https://github.com/nexow-ai/nexow/commit/c882ae4dc3314c88a0ef5979e13da9315a8d9c2e))
+* **starter:** add a Trade Republic CSV import widget ([df30b9d](https://github.com/nexow-ai/nexow/commit/df30b9ddc83f2aa245001cca52d9ac2328b61580))
+* **starter:** open the Trade Republic widget on example figures ([723f47d](https://github.com/nexow-ai/nexow/commit/723f47d36de7faf776ed92ea8ffc3f37e65d1059))
+* **widget-apps:** add a GitHub tool set for agents and backends ([72222cc](https://github.com/nexow-ai/nexow/commit/72222cc0f5ba673cc39ad0a6609af9e1ab4895e5))
+* **widgets:** let widgets change GitHub after the user confirms ([f6a9a55](https://github.com/nexow-ai/nexow/commit/f6a9a55e5b35bf28b4eae87981411e5f86c23ed6))
+
 ## [0.109.1-dev.5](https://github.com/nexow-ai/nexow/compare/v0.109.1-dev.4...v0.109.1-dev.5) (2026-12-22)
 
 
