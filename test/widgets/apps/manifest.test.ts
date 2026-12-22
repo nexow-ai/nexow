@@ -156,6 +156,12 @@ describe('validateManifest — agents', () => {
     expect(issuesAt(withAgents({ a: { instructions: '' } }))).toContain('agents.a.instructions')
   })
 
+  it('the github tools need a declared connection of their own', () => {
+    expect(issuesAt(withAgents({ a: { instructions: 'x', tools: ['github'] } }))).toContain('agents.a.connections.github')
+    expect(issuesAt(withAgents({ a: { instructions: 'x', tools: ['github'], connections: { github: 'nope' } } }))).toContain('agents.a.connections.github')
+    expect(issuesAt(withAgents({ a: { instructions: 'x', tools: ['github'], connections: { github: 'conn-1' } } }))).toEqual([])
+  })
+
   it('the trading tools need the author’s unattended opt-in', () => {
     expect(issuesAt(withAgents({ a: { instructions: 'x', tools: ['trading'], connections: { broker: 'conn-1' } } }, { trading: { unattended: false } })))
       .toContain('agents.a.tools')

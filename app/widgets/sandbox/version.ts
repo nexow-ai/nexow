@@ -256,7 +256,9 @@ export function hash(s: string): string {
 // (data-nexow-skeleton on the root). No CSP change.
 // v55: ctx.files.content(path) — the host parses a widget's file into JSON (sheet rows,
 // text), which the File widget emits on `file` for its wires. No CSP change.
-export const SANDBOX_VERSION = 'sandbox-v55'
+// v56: ctx.data.venueSend()/mcpTools()/mcpCall() (GitHub) — same data:request RPC; the host
+// asks the user before anything that changes data. No CSP change.
+export const SANDBOX_VERSION = 'sandbox-v56'
 
 /** Structural iframe key: changes only when the widget code or the light/dark
  *  mode changes — those need a fresh document. The resolved theme COLORS are

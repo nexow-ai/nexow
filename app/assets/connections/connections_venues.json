@@ -11328,13 +11328,14 @@
       "id": "github",
       "name": "GitHub",
       "venue_type": "knowledge_service",
-      "notes": "Your repositories, pull requests, issues, Actions runs and notifications (read-only REST and GraphQL).",
+      "notes": "Your repositories, pull requests, issues, Actions runs and notifications: the full REST and GraphQL API and GitHub's MCP tools. Read-only until you choose otherwise under Access.",
       "docs": [
         "work_travel/WORK_TRAVEL.md"
       ],
       "keywords": [
         "github",
         "git",
+        "mcp",
         "repositories",
         "pull requests",
         "issues",
@@ -11345,7 +11346,7 @@
       "links": {
         "apiKey": {
           "url": "https://github.com/settings/personal-access-tokens",
-          "label": "Create a fine-grained token (read-only)"
+          "label": "Create a fine-grained token"
         },
         "officialDocs": {
           "url": "https://docs.github.com/en/rest",
@@ -11362,7 +11363,27 @@
             "key": "apiKey",
             "label": "Personal access token",
             "type": "password",
-            "placeholder": "github_pat_… (read-only permissions)"
+            "placeholder": "github_pat_… (with only the permissions you want to give)"
+          },
+          {
+            "key": "access",
+            "label": "Access",
+            "type": "select",
+            "value": "read",
+            "options": [
+              {
+                "label": "Read only",
+                "value": "read"
+              },
+              {
+                "label": "Read and write (ask me before each change)",
+                "value": "write"
+              },
+              {
+                "label": "Read and write, also in the background",
+                "value": "auto"
+              }
+            ]
           }
         ]
       },

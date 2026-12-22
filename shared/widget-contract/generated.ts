@@ -135,6 +135,8 @@ export type DataMethod =
   | 'mailThread'
   | 'mapGeocode'
   | 'mapStreetViewAt'
+  | 'mcpCall'
+  | 'mcpTools'
   | 'optionsChain'
   | 'order'
   | 'positions'
@@ -147,6 +149,7 @@ export type DataMethod =
   | 'sheetTabs'
   | 'upsert'
   | 'venueGet'
+  | 'venueSend'
 
 export type StoreMethod = 'delete' | 'get' | 'list' | 'put'
 

@@ -82,6 +82,8 @@ export function providerCards({ isVenueConnected, hasConnection }: ProviderCardI
         options: !!p.fetchOptionsChain,
         economy: !!p.fetchEconomic,
         rest: !!p.restGet,
+        send: !!p.restSend,
+        mcp: !!p.mcpCall,
         // Once a keyed service venue has a real restGet (venueGet works via
         // its own proxy), stop also advertising the keyless http capability
         // for it — ctx.data.http() would still 401 without the key attached,

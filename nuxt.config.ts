@@ -857,7 +857,8 @@ export default defineNuxtConfig({
       // it picked during onboarding. Precaching would download all of them on every
       // install. (chunkFileNames above puts them under _nuxt/starter/.)
       // Mermaid (docs diagrams, ~2 MB) is the same: fetched the first time a doc draws one.
-      globIgnores: ['**/ccxt*.js', '**/mermaid*.js', '**/_nuxt/starter/**'],
+      // The 4K wallpapers (public/wallpapers, ~11 MB) are downloads, not part of the app.
+      globIgnores: ['**/ccxt*.js', '**/mermaid*.js', '**/_nuxt/starter/**', '**/wallpapers/**'],
       // The main app chunk is >2 MiB (Supabase + connectors bundled in), which
       // exceeds workbox's default precache size cap and makes SW generation FAIL
       // the whole build (`nuxt build`). A failed build means a stale/partial deploy

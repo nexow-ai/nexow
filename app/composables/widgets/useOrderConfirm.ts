@@ -84,6 +84,19 @@ export interface WalletTransferConfirmRequest {
   reason?: string
 }
 
+/** Per-call approval: a widget wants to change something on the user's account at a
+ *  connected venue (open an issue, merge a pull request). Shown exactly as it is sent. */
+export interface ConnectorWriteConfirmRequest {
+  kind: 'connectorWrite'
+  widgetTitle: string
+  venue: string
+  /** The request line ('POST /repos/o/r/issues') or the MCP tool's name. */
+  action: string
+  /** The body or arguments, as formatted JSON. */
+  content?: string
+  danger?: boolean
+}
+
 /** A consequential app action the Copilot (or Kwami, by voice) was asked to take
  *  — sending a message, posting, closing a screen. The title says what will
  *  happen; the detail carries the exact content (recipient + full text). */
@@ -113,6 +126,7 @@ export type OrderConfirmRequest = (
   | AppJoinConfirmRequest
   | WalletAddressConfirmRequest
   | WalletTransferConfirmRequest
+  | ConnectorWriteConfirmRequest
   | CopilotActionConfirmRequest
 ) & ConfirmRequestOrigin
 

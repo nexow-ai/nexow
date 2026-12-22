@@ -60,7 +60,7 @@ const tradeWidget = computed(() => {
   const r = current.value
   if (r?.kind === 'autoTrade') return { id: r.widgetId, title: r.widgetTitle }
   // isBroker, not r.kind: a request with no kind is a broker order (the legacy fallback).
-  const b = r && isBroker.value ? (r as Extract<typeof r, { venue: string }>) : null
+  const b = r && isBroker.value ? (r as Extract<typeof r, { kind: 'order' | 'closePosition' }>) : null
   if (b?.widgetId) return { id: b.widgetId, title: b.widgetTitle || t('widget.autoTrade.untitled') }
   return null
 })
@@ -69,6 +69,11 @@ const canRemember = computed(() => isBroker.value && !!tradeWidget.value && curr
 const maxOrders = computed(() => {
   const r = current.value
   return r?.kind === 'autoTrade' ? r.maxOrdersPerRun ?? null : null
+})
+/** Everything the widget would send, uncut: what is not shown cannot be approved. */
+const writeContent = computed(() => {
+  const r = current.value
+  return r?.kind === 'connectorWrite' ? r.content ?? '' : ''
 })
 const actionDetail = computed(() => {
   const r = current.value
@@ -87,6 +92,7 @@ const title = computed(() => {
     case 'appJoin': return 'Join this app?'
     case 'walletAddress': return 'Share wallet address?'
     case 'walletTransfer': return 'Approve transaction'
+    case 'connectorWrite': return t('widget.connectorWrite.title', { venue: current.value?.kind === 'connectorWrite' ? current.value.venue : '' })
     default: return 'Confirm order'
   }
 })
@@ -99,6 +105,7 @@ const confirmLabel = computed(() => {
     case 'appJoin': return 'Join app'
     case 'walletAddress': return 'Share address'
     case 'walletTransfer': return 'Approve transfer'
+    case 'connectorWrite': return t('widget.connectorWrite.allow')
     case 'copilotAction': return t('common.actionConfirm.confirm')
     default: return 'Place order'
   }
@@ -106,7 +113,7 @@ const confirmLabel = computed(() => {
 
 const confirmColor = computed(() => {
   const r = current.value
-  if (r?.kind === 'copilotAction') return r.danger ? 'error' as const : 'primary' as const
+  if (r?.kind === 'copilotAction' || r?.kind === 'connectorWrite') return r.danger ? 'error' as const : 'primary' as const
   switch (kind.value) {
     case 'closePosition': return 'warning' as const
     case 'autoTrade': return 'warning' as const
@@ -148,6 +155,9 @@ const rows = computed(() => {
     out.push({ label: 'To', value: r.to })
     out.push({ label: 'Amount', value: `${r.amountUsdc} USDC` })
     if (r.reason) out.push({ label: 'Says', value: r.reason })
+  } else if (r.kind === 'connectorWrite') {
+    out.push({ label: t('widget.connectorWrite.widget'), value: r.widgetTitle || t('widget.autoTrade.untitled') })
+    out.push({ label: t('widget.connectorWrite.change'), value: r.action })
   } else {
     // Broker order/close — also the fallback when kind is absent (legacy
     // callers), which the component test exercises deliberately.
@@ -262,6 +272,9 @@ function onOpenChange(open: boolean) {
         is its own claim, not a verified fact. Approve only if you understand and initiated this
         payment — your wallet will ask you to sign it next.
       </p>
+      <p v-else-if="kind === 'connectorWrite'" class="mb-3 text-sm text-muted">
+        {{ t('widget.connectorWrite.intro') }}
+      </p>
       <p v-else-if="isAutoTrade" class="mb-3 text-sm text-muted" data-testid="auto-trade-risk">
         {{ t('widget.autoTrade.risk', { widget: tradeWidget?.title ?? '' }) }}
         <template v-if="maxOrders">{{ t('widget.autoTrade.cap', { n: maxOrders }) }}</template>
@@ -272,6 +285,12 @@ function onOpenChange(open: boolean) {
           <dd class="font-medium break-all text-highlighted">{{ row.value }}</dd>
         </template>
       </dl>
+      <pre
+        v-if="writeContent"
+        class="mt-3 max-h-64 overflow-auto rounded-md bg-elevated px-3 py-2 text-xs whitespace-pre-wrap break-words text-highlighted"
+        tabindex="0"
+        data-testid="connector-write-content"
+      >{{ writeContent }}</pre>
       <div v-if="canRemember" class="mt-4 space-y-2">
         <UCheckbox v-model="remember" :label="t('widget.autoTrade.remember')" data-testid="auto-trade-remember" />
         <p v-if="remember" class="rounded-md bg-warning/10 px-3 py-2 text-xs text-warning" data-testid="auto-trade-risk">
