@@ -86,7 +86,8 @@ const botRow = (delivery: string[], db_sink: unknown = null) => ({
   db_sink
 }) as never
 
-const SINK = { connectionId: 'conn-1', table: 'public.bot_signals' }
+// bot_connections ids are uuids: openCloudConnection answers "not found" for anything else.
+const SINK = { connectionId: '0b7c9a52-3f1e-4d8a-b6c4-9e2f1a7d5c30', table: 'public.bot_signals' }
 
 const signalInserts = (captures: Capture[]) =>
   captures.filter((c) => c.table === 'bot_signals' && c.op === 'insert')

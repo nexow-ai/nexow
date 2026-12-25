@@ -6,6 +6,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '~/types/database.types'
+import { isUuid } from '#shared/utils/uuid'
 import { decryptSecret, keyFingerprint } from '../secretBox'
 import { openUserConnection, readUserDoc, type ConnectionMetaDoc } from '../copilotUserData'
 
@@ -17,6 +18,9 @@ export interface OpenedConnection {
   credentials: Record<string, string>
 }
 
+/** Callers fall back to the vault on this message (they match /not found/). */
+const CLOUD_CONNECTION_NOT_FOUND = 'Cloud connection not found — reconnect it in the Bots panel'
+
 /** Load an owner-scoped cloud connection and decrypt its credentials. The plaintext
  *  lives only for the duration of the caller's operation. */
 export async function openCloudConnection(
@@ -24,13 +28,17 @@ export async function openCloudConnection(
   userId: string,
   connectionId: string
 ): Promise<OpenedConnection> {
+  // bot_connections ids are uuids; a vault connection id ('oanda', …) can never be one.
+  // Asking for it anyway made Postgres reject the filter (22P02, a 400) on every agent
+  // and widget-backend call before the vault fallback found the connection.
+  if (!isUuid(connectionId)) throw new Error(CLOUD_CONNECTION_NOT_FOUND)
   const { data: conn, error } = await supabase
     .from('bot_connections')
     .select('provider_id, environment, account_id, secret_ciphertext, secret_iv')
     .eq('id', connectionId)
     .eq('user_id', userId)
     .single()
-  if (error || !conn) throw new Error('Cloud connection not found — reconnect it in the Bots panel')
+  if (error || !conn) throw new Error(CLOUD_CONNECTION_NOT_FOUND)
   // bot_connections is sealed with the SAME NUXT_SECRETS_KEY as the vault, so it
   // inherits the same trap: a deployment configured with different key material
   // fails here with a bare WebCrypto auth-tag error that names nothing. Say which
