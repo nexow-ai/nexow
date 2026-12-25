@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from the commit history by semantic-release — do not edit it by hand.
 
+## [0.110.1-dev.1](https://github.com/nexow-ai/nexow/compare/v0.110.0...v0.110.1-dev.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **connections:** skip the legacy lookup for vault connection ids ([633bbdd](https://github.com/nexow-ai/nexow/commit/633bbddd631d95fe7f959adaaffa61229b66bb12))
+* **reputation:** grant the service role read access to the counted tables ([9636a4e](https://github.com/nexow-ai/nexow/commit/9636a4eac357ee95d1a87e3ca4bd4965d6a8146d))
+
 # [0.110.0](https://github.com/nexow-ai/nexow/compare/v0.109.0...v0.110.0) (2026-12-22)
 
 
